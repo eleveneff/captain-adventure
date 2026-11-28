@@ -1,8 +1,8 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/arcade-logo-mockups-6178` (draft, do not merge)
+## Current: `cursor/arcade-logo-mockups-6178` (draft PR #16, do not merge)
 
-Logo mockups only. No gameplay, no ocean or world edits. Eight shared clubs for Gridiron Blitz and Home Run Derby, plus a title card for Field Goal Kicker. Waiting on John before any play is built.
+Sports play is in. Gridiron Blitz has eight plays, a dive, a 24-yard camera, and Easy / Normal / Hard. Home Run Derby has four pitches, a wind-up tell, and bat aim. Field Goal Kicker has difficulty tiers and a last-second kick. Gulls are home. Tickets stay 30 / 30 / 10. Ocean and world code were not touched.
 
 Marks live in `docs/arcade-mockups/` and are drawn by `render_logos.py`. Harbor Gulls are home (navy and gold). Visitors: Golden Gate Gladiators, Rushmore Rockets, Alamo Outlaws, Gateway Arch Explorers, Monument Minutemen, Liberty Torches, Coastal Coconuts. Tickets on the title cards stay 30 / 30 / 10. First play is marked Easy.
 

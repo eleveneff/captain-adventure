@@ -26,6 +26,10 @@ The Alamo facade uses one albedo, tinted to the chapel's cream limestone.
 - File: `assets/textures/limestone-plaster001.jpg` (1024 px, JPEG)
 - License: CC0 1.0.
 
+## Sports tones
+
+Gridiron Blitz, Home Run Derby, and Field Goal Kicker play short original square-wave and triangle tones from the Web Audio oscillator. No commercial soundtrack and no downloaded sample pack. They stay silent when Sound is off.
+
 ## Reference photos
 
 Saved under `docs/refs/` for silhouette checks. They are not drawn in the game.

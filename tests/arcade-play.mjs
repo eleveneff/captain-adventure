@@ -1,0 +1,207 @@
+/**
+ * Opens the real sports games, checks the gate teach-it, and saves shots.
+ * Run alone: node tests/arcade-play.mjs
+ * Needs http://127.0.0.1:8765 and the puppeteer install used by smoke.
+ */
+import { createRequire } from "module";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const require = createRequire(import.meta.url);
+const puppeteer = require("/tmp/cap-tools/node_modules/puppeteer-core");
+const here = path.dirname(fileURLToPath(import.meta.url));
+const outDir = process.env.SHOT_DIR || "/opt/cursor/artifacts";
+fs.mkdirSync(outDir, { recursive: true });
+
+const failures = [];
+function check(name, ok, detail = "") {
+  failures.push({ name, ok: !!ok });
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? " — " + detail : ""}`);
+}
+
+const browser = await puppeteer.launch({
+  executablePath: "/usr/bin/google-chrome",
+  headless: "new",
+  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--no-sandbox"]
+});
+const errors = [];
+const page = await browser.newPage();
+page.on("pageerror", (e) => errors.push(String(e.message || e)));
+page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+await page.setViewport({ width: 1280, height: 720 });
+await page.goto("http://127.0.0.1:8765/index.html", { waitUntil: "networkidle0", timeout: 90000 });
+await page.waitForFunction(() => window.CaptainAdventure && window.CaptainAdventure.mg && window.CAGridiron && CaptainAdventure.mg.defs, { timeout: 30000 });
+await page.evaluate(() => document.getElementById("intro")?.classList.add("hidden"));
+
+const swapped = await page.evaluate(() => ({
+  tecmo: CaptainAdventure.mg.defs.tecmo.blurb,
+  baseball: CaptainAdventure.mg.defs.baseball.blurb,
+  football: CaptainAdventure.mg.defs.football.blurb
+}));
+check("gridiron module is the live game", /Eight plays/.test(swapped.tecmo || ""), swapped.tecmo);
+check("derby module is the live game", /Four pitches/.test(swapped.baseball || ""), swapped.baseball);
+check("field goal module is the live game", /Aim, power/.test(swapped.football || ""), swapped.football);
+
+async function skipGate(id) {
+  await page.evaluate((gameId) => {
+    const C = window.CaptainAdventure;
+    const s = C.state();
+    s.gatePlays = Object.assign({}, s.gatePlays, { [gameId]: 1 });
+    C.setScore(400);
+    C.save();
+  }, id);
+}
+
+async function startGame(id) {
+  await skipGate(id);
+  await page.evaluate((gameId) => window.CaptainAdventure.openMG(gameId), id);
+  await page.waitForSelector("#mg .mg-start", { timeout: 8000 });
+  const before = await page.evaluate(() => window.CaptainAdventure.state().score);
+  await page.evaluate(() => document.querySelector("#mg .mg-start").click());
+  await page.waitForFunction(() => {
+  const p = window.CaptainAdventure.mg.phase;
+  return p === "count" || p === "play";
+}, { timeout: 8000 });
+  const after = await page.evaluate(() => window.CaptainAdventure.state().score);
+  return { before, after };
+}
+
+async function dismissLearn() {
+  await page.evaluate(() => {
+    document.getElementById("learn-exit")?.click();
+    document.getElementById("liberty-exit")?.click();
+  });
+}
+
+async function shot(name) {
+  await dismissLearn();
+  const file = path.join(outDir, name);
+  const canvas = await page.$("#mg canvas");
+  if (canvas) await canvas.screenshot({ path: file });
+  else await page.screenshot({ path: file });
+  console.log("SHOT", name);
+}
+
+await skipGate("baseball");
+await page.evaluate(() => {
+  const C = window.CaptainAdventure;
+  C.state().gatePlays.baseball = 0;
+  C.setScore(400);
+  C.openMG("baseball");
+});
+await page.waitForSelector("#mg .mg-start", { timeout: 8000 });
+await page.click("#mg .mg-start");
+await page.waitForSelector("#mg .gch button", { timeout: 8000 });
+const taught = await page.evaluate(() => {
+  const buttons = [...document.querySelectorAll("#mg .gch button")];
+  const before = document.querySelector("#mg .gq")?.textContent || "";
+  const score = window.CaptainAdventure.state().score;
+  const marks = document.querySelectorAll("#mg .gmarks span").length;
+  const gate = window.CaptainAdventure.mg.gateState();
+  const right = gate.perm.indexOf(gate.q.answer_index);
+  buttons[(right + 1) % buttons.length].click();
+  const why = document.querySelector("#mg .gwhy")?.textContent || "";
+  return { before, why, score, marks, buttons: buttons.length };
+});
+check("a gate set has at least 3 marks", taught.marks >= 3, "marks " + taught.marks);
+check("a wrong answer shows a teach-it", taught.why.length > 8, taught.why.slice(0, 80));
+await page.evaluate(() => document.querySelector("#mg .mg-next").click());
+await new Promise((r) => setTimeout(r, 400));
+const practice = await page.evaluate((prev) => {
+  const prompt = document.querySelector("#mg .gq")?.textContent || "";
+  return { prompt, score: window.CaptainAdventure.state().score, different: prompt !== prev };
+}, taught.before);
+check("the next question is a different practice item", practice.different, practice.prompt.slice(0, 60));
+check("a miss pays 0 coins", practice.score === taught.score, String(practice.score));
+await page.evaluate(() => document.querySelector("#mg .mg-x")?.click());
+await dismissLearn();
+await new Promise((r) => setTimeout(r, 200));
+
+const grid = await startGame("tecmo");
+check("gridiron ticket is still 30", grid.before - grid.after === 30, grid.before + " -> " + grid.after);
+await page.waitForFunction(() => window.CaptainAdventure.mg.phase === "play", { timeout: 8000 });
+await shot("shot-gridiron-pick.png");
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "run"));
+await new Promise((r) => setTimeout(r, 150));
+await shot("shot-gridiron-run.png");
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "pass"));
+await new Promise((r) => setTimeout(r, 150));
+await shot("shot-gridiron-pass.png");
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "td"));
+await new Promise((r) => setTimeout(r, 150));
+await shot("shot-gridiron-td.png");
+await page.evaluate(() => document.querySelector("#mg .mg-x")?.click());
+
+const derby = await startGame("baseball");
+check("derby ticket is still 30", derby.before - derby.after === 30, derby.before + " -> " + derby.after);
+await page.waitForFunction(() => window.CaptainAdventure.mg.phase === "play", { timeout: 8000 });
+await page.evaluate(() => CAHomeRun.game.debugPose(CaptainAdventure.mg.game, "tell"));
+await new Promise((r) => setTimeout(r, 150));
+await shot("shot-derby-tell.png");
+await page.evaluate(() => CAHomeRun.game.debugPose(CaptainAdventure.mg.game, "contact"));
+await new Promise((r) => setTimeout(r, 150));
+await shot("shot-derby-contact.png");
+await page.evaluate(() => CAHomeRun.game.debugPose(CaptainAdventure.mg.game, "hr"));
+await new Promise((r) => setTimeout(r, 150));
+await shot("shot-derby-hr.png");
+await page.evaluate(() => document.querySelector("#mg .mg-x")?.click());
+
+await page.evaluate(() => {
+  const C = window.CaptainAdventure;
+  C.state().gatePlays.football = 1;
+  C.setScore(400);
+  C.openMG("football");
+});
+await page.waitForSelector("#mg .opts button", { timeout: 8000 });
+await page.evaluate(() => document.querySelector('#mg .opts button[data-id="football"]').click());
+await page.waitForSelector("#mg .mg-start", { timeout: 8000 });
+const fgBefore = await page.evaluate(() => window.CaptainAdventure.state().score);
+await page.evaluate(() => document.querySelector("#mg .mg-start").click());
+await page.waitForFunction(() => window.CaptainAdventure.mg.phase === "play", { timeout: 8000 });
+const fgAfter = await page.evaluate(() => window.CaptainAdventure.state().score);
+check("field goal ticket is still 10", fgBefore - fgAfter === 10, fgBefore + " -> " + fgAfter);
+await page.evaluate(() => CAFieldGoal.game.debugPose(CaptainAdventure.mg.game, "kick"));
+await new Promise((r) => setTimeout(r, 200));
+await shot("shot-field-goal-kick.png");
+await page.evaluate(() => document.querySelector("#mg .mg-x")?.click());
+
+await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+await startGame("tecmo");
+await page.waitForFunction(() => window.CaptainAdventure.mg.phase === "play", { timeout: 8000 });
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "pick"));
+await new Promise((r) => setTimeout(r, 200));
+await shot("shot-phone-gridiron.png");
+
+const kept = await page.evaluate(() => {
+  const C = window.CaptainAdventure;
+  const s = C.state();
+  s.badges = Object.assign({}, s.badges, { volcano: true });
+  s.prizes = Array.from(new Set([].concat(s.prizes || [], ["yacht"])));
+  s.fuel = Object.assign({}, s.fuel, { yacht: 0.8 });
+  C.setScore(88);
+  C.save();
+  return { score: 88 };
+});
+await page.reload({ waitUntil: "networkidle0", timeout: 90000 });
+await page.waitForFunction(() => window.CaptainAdventure && window.CAGridiron, { timeout: 30000 });
+const reloaded = await page.evaluate(() => {
+  const s = window.CaptainAdventure.state();
+  return {
+    score: s.score,
+    badge: !!(s.badges && s.badges.volcano),
+    yacht: (s.prizes || []).includes("yacht"),
+    fuel: s.fuel && s.fuel.yacht,
+    diff: s.mg && s.mg.arcade && s.mg.arcade.diff && s.mg.arcade.diff.tecmo
+  };
+});
+check("reload keeps coins, badge, prize, and fuel", reloaded.score === 88 && reloaded.badge && reloaded.yacht && reloaded.fuel === 0.8, JSON.stringify(reloaded));
+check("a new arcade field defaults without clearing the save", reloaded.diff === "easy" || reloaded.diff == null, JSON.stringify(reloaded));
+
+const noisy = errors.filter((e) => !/AudioContext|webkitAudio/.test(e));
+check("no page errors", noisy.length === 0, noisy.slice(0, 3).join(" | "));
+
+await browser.close();
+const failed = failures.filter((f) => !f.ok);
+console.log(`\n${failures.length - failed.length} passed, ${failed.length} failed`);
+process.exit(failed.length ? 1 : 0);

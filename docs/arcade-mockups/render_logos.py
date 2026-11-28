@@ -103,6 +103,7 @@ FONT = {
     "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
     "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
     ".": ["00000", "00000", "00000", "00000", "00000", "01100", "01100"],
+    ",": ["00000", "00000", "00000", "00000", "00110", "00110", "01100"],
     ":": ["00000", "01100", "01100", "00000", "01100", "01100", "00000"],
     "-": ["00000", "00000", "00000", "11111", "00000", "00000", "00000"],
     "'": ["00100", "00100", "01000", "00000", "00000", "00000", "00000"],
@@ -808,12 +809,13 @@ def picker(title, subtitle, ticket, sport, marks, scale_mark=2):
 
 
 def title_banner(p, line_a, line_b, ticket):
-    p.rect(0, 0, p.w, 52, NAVY)
-    p.rect(0, 50, p.w, 3, GOLD)
-    p.text("CAPTAIN ADVENTURE", 8, 4, 1, (140, 190, 220))
+    # Tall enough that the second line sits above the gold rule and the field.
+    p.rect(0, 0, p.w, 70, NAVY)
+    p.rect(0, 68, p.w, 3, GOLD)
+    p.text("CAPTAIN ADVENTURE", 8, 3, 1, (140, 190, 220))
     p.text(line_a, 8, 14, 3, GOLD, shadow=INK)
-    p.text(line_b, 8, 36, 2, WHITE)
-    p.text(ticket, p.w - 6, 8, 1, GOLD, align="right")
+    p.text(line_b, 8, 46, 2, WHITE)
+    p.text(ticket, p.w - 6, 6, 1, GOLD, align="right")
 
 
 def start_bar(p, extra):
@@ -836,7 +838,7 @@ def title_gridiron(gulls_mark, rival_mark):
     crowd = [GOLD, WHITE, (255, 107, 107), (125, 211, 252), (30, 95, 168)]
     for i in range(180):
         p.rect((i * 17) % 320, 54 + (i % 5) * 3, 3, 3, crowd[i % 5])
-    title_banner(p, "GRIDIRON BLITZ", "PICK A PLAY. THEN HIKE.", "TICKET 30")
+    title_banner(p, "GRIDIRON BLITZ", "PICK A PLAY, THEN HIKE.", "TICKET 30")
     g = gulls_mark.resize((72, 72), Image.NEAREST)
     r = rival_mark.resize((72, 72), Image.NEAREST)
     p.im.paste(g, (70, 78), g)
@@ -877,11 +879,11 @@ def title_field_goal(gulls_mark):
     p.rect(0, 120, 320, 80, (47, 168, 79))
     for y in range(120, 200, 8):
         p.rect(0, y, 320, 4, (54, 184, 90))
-    # football posts: the uprights continue above the crossbar
-    p.rect(124, 46, 4, 78, GOLD)
-    p.rect(192, 46, 4, 78, GOLD)
-    p.rect(124, 78, 72, 4, GOLD)
-    p.rect(156, 82, 4, 42, WHITE)
+    # football posts below the title band: uprights continue above the crossbar
+    p.rect(124, 76, 4, 52, GOLD)
+    p.rect(192, 76, 4, 52, GOLD)
+    p.rect(124, 98, 72, 4, GOLD)
+    p.rect(156, 102, 4, 26, WHITE)
     # ball
     p.fill_ellipse(70, 150, 10, 6, (120, 64, 32))
     p.line(64, 150, 76, 150, WHITE, 1)
@@ -891,8 +893,8 @@ def title_field_goal(gulls_mark):
     p.text("WIND", 268, 100, 1, NAVY, align="center")
     title_banner(p, "FIELD GOAL", "KICKER", "TICKET 10")
     # the banner covers the sky; repaint the second line area is already in the banner
-    g = gulls_mark.resize((56, 56), Image.NEAREST)
-    p.im.paste(g, (16, 64), g)
+    g = gulls_mark.resize((48, 48), Image.NEAREST)
+    p.im.paste(g, (8, 76), g)
     p.text("LAST-SECOND", 78, 128, 1, WHITE, align="center")
     start_bar(p, "60 SEC")
     return up(p.im, 3)

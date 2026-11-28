@@ -12,11 +12,13 @@ The game crops that photograph to the four faces and uses its average color as t
 
 ## Granite texture
 
-The cliff rock and the Rushmore carving share one albedo.
+The cliff rock uses the granite color. The Rushmore relief uses that color's roughness, with the face shading taken from the public-domain photograph.
 
-- Source: ambientCG, [Granite 001 A](https://ambientcg.com/view?id=Granite001A), color map `Granite001A_1K-JPG_Color.jpg`
-- File: `assets/textures/granite-001a.jpg` (1024 px, JPEG)
+- Source: ambientCG, [Granite 001 A](https://ambientcg.com/view?id=Granite001A), color map `Granite001A_1K-JPG_Color.jpg` and roughness map `Granite001A_1K-JPG_Roughness.jpg`
+- Files: `assets/textures/granite-001a.jpg` and `assets/textures/granite-001a-roughness.jpg` (1024 px, JPEG)
 - License: CC0 1.0. ambientCG releases its materials as CC0.
+
+The relief's height, cavity, normal, and silhouette are generated in the repo from the National Park Service photograph above. They are not a second downloaded texture. Files: `assets/textures/rushmore-height.png`, `rushmore-cavity.png`, `rushmore-normal.png`, and `rushmore-mask.png`.
 
 ## Limestone texture
 

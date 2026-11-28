@@ -1,8 +1,8 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/rushmore-alamo-polish-7899` (PR #12, ready, do not merge)
+## Current: `cursor/rushmore-heightmap-7899` (draft PR #13, do not merge)
 
-John approved only the Alamo polish. Rushmore in this branch matches main (the PR #11 carving). Alamo scale is 2.28 (1.3× the previous 1.75), with a darker base course, two arched niches, engaged columns, and weathered CC0 limestone. The plaque is shifted clear of the larger facade. Do not merge; John will merge.
+The height map stays. The plane is bowed into the cliff, the height falls off at the edges, and the color is the lightened shared granite plus a light crevice map. The dark sepia photo is no longer the albedo. From eye height the relief sits in the slope and matches the mountain's pale granite. The four heads are softer than the close-up plaque in 87e30508, and a separate talus sheet turned into a white wedge so it is not in the scene. Outdoor draw calls were 307. Do not merge.
 
 ## Previous: `cursor/rushmore-bridge-7899` (PR #11, merged 70febaf)
 

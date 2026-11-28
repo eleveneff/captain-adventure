@@ -69,6 +69,11 @@
   let rushmorePhoto = null;
   let granitePhoto = null;
   let limestonePhoto = null;
+  let rushHeightImg = null;
+  let rushNormalImg = null;
+  let rushAoImg = null;
+  let graniteRoughImg = null;
+  let rushmoreSun = null;
   let rushmoreTint = { r: 179 / 255, g: 174 / 255, b: 179 / 255 };
   const GROW = 1.275;
   const SHORE = 1.112;
@@ -1257,6 +1262,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     h += 12.4 * Math.exp(-((f + 2.4) * (f + 2.4)) / 18 - ((s - 7.4) * (s - 7.4)) / 12);
     h += 10.6 * Math.exp(-((f + 1.8) * (f + 1.8)) / 16 - ((s + 8.2) * (s + 8.2)) / 14);
     h += Math.sin(s * 0.48 + 0.3) * Math.cos(f * 0.32) * 0.85 * Math.exp(-(u * u + v * v));
+    h += 4.6 * Math.exp(-((f + 1.15) * (f + 1.15)) / 11 - (s * s) / 30);
     return h;
   }
   function cliffLine(s) {
@@ -4278,6 +4284,25 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     m[8] = nx; m[9] = ny; m[10] = nz; m[11] = 0;
     m[12] = frame.x; m[13] = frame.y; m[14] = frame.z; m[15] = 1;
     mesh.matrixWorldNeedsUpdate = true;
+    mesh.userData.right = { x: rx, y: ry, z: rz };
+    mesh.userData.up = { x: ux, y: uy, z: uz };
+    const K = kit();
+    if (!rushmoreSun && K && K.DirLight) {
+      const light = new K.DirLight(0xffa04a, 4.4);
+      const up = mesh.userData.up;
+      const right = mesh.userData.right;
+      const d = 36;
+      light.position.set(
+        frame.x + nx * d + up.x * 22 - right.x * 34,
+        frame.y + ny * d + up.y * 22 - right.y * 34,
+        frame.z + nz * d + up.z * 22 - right.z * 34
+      );
+      light.target.position.set(frame.x, frame.y, frame.z);
+      light.layers.set(1);
+      CA.scene.add(light);
+      CA.scene.add(light.target);
+      rushmoreSun = light;
+    }
   }
   function blurField(src, w, h) {
     const tmp = new Float32Array(src.length);
@@ -4447,6 +4472,43 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     graniteTex.cached = tex;
     return tex;
   }
+  function reliefTex(K, img, w, h, opts) {
+    const o = opts || {};
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d");
+    if (o.lighten) ctx.filter = "brightness(1.65) saturate(0.28)";
+    ctx.drawImage(img, 0, 0, w, h);
+    ctx.filter = "none";
+    if (o.lighten) {
+      ctx.fillStyle = "rgba(232, 226, 216, 0.5)";
+      ctx.fillRect(0, 0, w, h);
+    }
+    const tex = new K.CanvasTex(c);
+    tex.wrapS = o.wrap == null ? 1001 : o.wrap;
+    tex.wrapT = tex.wrapS;
+    tex.generateMipmaps = false;
+    tex.minFilter = 1006;
+    tex.magFilter = 1006;
+    if (o.colorSpace) tex.colorSpace = o.colorSpace;
+    if (o.repeat) tex.repeat.set(o.repeat[0], o.repeat[1]);
+    tex.needsUpdate = true;
+    return tex;
+  }
+  function reliefMaps(K) {
+    if (reliefMaps.cached) return reliefMaps.cached;
+    if (!K || !rushHeightImg || !rushNormalImg || !granitePhoto) return null;
+    const repeat = [5, 2];
+    reliefMaps.cached = {
+      color: reliefTex(K, granitePhoto, 1024, 1024, { wrap: 1000, colorSpace: "srgb", repeat: repeat, lighten: true }),
+      rough: graniteRoughImg ? reliefTex(K, graniteRoughImg, 1024, 1024, { wrap: 1000, repeat: repeat }) : null,
+      height: reliefTex(K, rushHeightImg, rushHeightImg.width, rushHeightImg.height),
+      normal: reliefTex(K, rushNormalImg, rushNormalImg.width, rushNormalImg.height),
+      ao: rushAoImg ? reliefTex(K, rushAoImg, rushAoImg.width, rushAoImg.height) : null
+    };
+    return reliefMaps.cached;
+  }
   function bindGranite(K, rock, cliff) {
     const tex = graniteTex(K);
     rock.onBeforeCompile = (shader) => {
@@ -4530,112 +4592,54 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     light = Math.max(0.05, Math.min(1, light));
     return { z: z, light: light, face: edge < 0.75 };
   }
+  function bowRelief(geo, w, h) {
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const u = x / w;
+      const v = y / h;
+      const ux = (x / w) * 2;
+      const vy = (y / h) * 2;
+      let z = -ux * ux * 3.4;
+      z -= Math.max(0, vy) * vy * 2.2;
+      z -= Math.max(0, -vy) * (-vy) * 1.4;
+      pos.setZ(i, z);
+    }
+    pos.needsUpdate = true;
+  }
   function rushmoreMesh(K) {
     const g = new K.Group();
     const frame = rushmoreFrame();
     g.userData.frame = frame;
-    const mat = graniteCarveMat(K);
-    const heads = [
-      { kind: "washington", x: -9.0, y: 0.15, z: 0.48, hw: 4.45, hh: 5.15 },
-      { kind: "jefferson", x: -3.2, y: 0.85, z: 0.16, hw: 4.05, hh: 5.25 },
-      { kind: "roosevelt", x: 2.45, y: -0.25, z: 0.02, hw: 4.05, hh: 4.9 },
-      { kind: "lincoln", x: 8.4, y: 0.0, z: 0.22, hw: 4.15, hh: 5.35 }
-    ];
-    const x0 = -14.6;
-    const x1 = 13.2;
-    const y0 = -6.8;
-    const y1 = 7.6;
-    const nu = 200;
-    const nv = 112;
-    const cols = nu + 1;
-    const Z = new Float32Array(cols * (nv + 1));
-    const L = new Float32Array(cols * (nv + 1));
-    const ok = new Uint8Array(cols * (nv + 1));
-    for (let j = 0; j <= nv; j++) {
-      for (let i = 0; i <= nu; i++) {
-        const x = x0 + (x1 - x0) * (i / nu);
-        const y = y0 + (y1 - y0) * (j / nv);
-        let best = null;
-        let bestM = -1;
-        let secondM = -1;
-        for (let h = 0; h < heads.length; h++) {
-          const head = heads[h];
-          const u = (x - head.x) / head.hw;
-          const v = (y - head.y) / head.hh;
-          const feat = headRelief(u, v, head.kind);
-          if (!feat) continue;
-          const m = 1 - (u * u * 0.65 + v * v * 0.55);
-          if (m > bestM) {
-            secondM = bestM;
-            bestM = m;
-            best = feat.face ? { z: head.z + feat.z, light: feat.light } : { z: feat.z * 0.35, light: feat.light * 0.45 };
-          } else if (m > secondM) secondM = m;
-        }
-        const id = j * cols + i;
-        if (!best) continue;
-        if (secondM > 0.28 && bestM - secondM < 0.22) {
-          best.z *= 0.72;
-          best.light *= 0.42;
-        }
-        ok[id] = 1;
-        Z[id] = best.z;
-        L[id] = best.light;
-      }
-    }
-    const pos = [];
-    const col = [];
-    const idx = [];
-    const grid = new Int32Array(cols * (nv + 1));
-    grid.fill(-1);
-    for (let j = 0; j <= nv; j++) {
-      for (let i = 0; i <= nu; i++) {
-        const id = j * cols + i;
-        if (!ok[id]) continue;
-        const x = x0 + (x1 - x0) * (i / nu);
-        const y = y0 + (y1 - y0) * (j / nv);
-        const z = 0.35 + Math.max(0, Z[id]) * 1.35;
-        grid[id] = pos.length / 3;
-        pos.push(x, y, z);
-        const tone = carveTone(x, y, z, L[id]);
-        col.push(tone[0], tone[1], tone[2]);
-      }
-    }
-    for (let j = 0; j < nv; j++) {
-      for (let i = 0; i < nu; i++) {
-        const a = grid[j * cols + i];
-        const b = grid[j * cols + i + 1];
-        const c = grid[(j + 1) * cols + i];
-        const d = grid[(j + 1) * cols + i + 1];
-        if (a < 0 || b < 0 || c < 0 || d < 0) continue;
-        idx.push(a, c, b, b, c, d);
-      }
-    }
-    const geo = new K.Geo();
-    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
-    geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    g.add(new K.Mesh(geo, mat));
-    for (let i = 0; i < 18; i++) {
-      const chunk = new K.Sphere(0.46 + (i % 4) * 0.22, 7, 5);
-      const rock = new K.Mesh(chunk, mat);
-      const x = -11.2 + (i * 1.7) % 23.5;
-      const y = -8.4 - (i % 5) * 0.55;
-      const z = -0.05 + (i % 4) * 0.1;
-      rock.position.set(x, y, z);
-      rock.scale.set(1.1 + (i % 3) * 0.35, 0.62 + (i % 4) * 0.12, 0.9 + (i % 5) * 0.15);
-      rock.rotation.set(i * 0.4, i * 0.7, i * 0.2);
-      const p = chunk.attributes.position;
-      const colors = new Float32Array(p.count * 3);
-      for (let v = 0; v < p.count; v++) {
-        const tone = carveTone(x + p.getX(v), y, z, 0.42 + (i % 3) * 0.12);
-        colors[v * 3] = tone[0];
-        colors[v * 3 + 1] = tone[1];
-        colors[v * 3 + 2] = tone[2];
-      }
-      chunk.setAttribute("color", new K.Attr(colors, 3));
-      g.add(rock);
-    }
+    const maps = reliefMaps(K);
+    const w = 30.4;
+    const h = w * (202 / 610);
+    const geo = new K.Plane(w, h, 256, 256);
+    bowRelief(geo, w, h);
+    if (geo.attributes.uv) geo.setAttribute("uv2", geo.attributes.uv);
+    const mat = maps && K.Standard
+      ? new K.Standard({
+        color: 0xfff4ea,
+        map: maps.color,
+        roughness: 0.92,
+        roughnessMap: maps.rough || null,
+        metalness: 0,
+        displacementMap: maps.height,
+        displacementScale: 3.05,
+        displacementBias: -1.15,
+        normalMap: maps.normal,
+        aoMap: maps.ao || null,
+        aoMapIntensity: 0.22
+      })
+      : graniteCarveMat(K);
+    if (mat.normalScale) mat.normalScale.set(1.15, 1.15);
+    const mesh = new K.Mesh(geo, mat);
+    mesh.name = "v51-rushmore-relief";
+    mesh.userData.nofade = 1;
+    mesh.layers.enable(1);
+    mesh.position.set(0.15, -1.55, 0.15);
+    g.add(mesh);
     return g;
   }
   function bridgeMesh(K, lamb) {
@@ -5268,7 +5272,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
   function loadPack() {
     const start = () => {
       const go = () => { try { boot(); } catch (err) { /* the island can still be walked */ } readyResolve(!!PACK); };
-      let pending = 3;
+      let pending = 7;
       const done = () => { if (--pending <= 0) go(); };
       const img = new Image();
       img.onload = () => { rushmorePhoto = img; done(); };
@@ -5282,6 +5286,22 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       limeImg.onload = () => { limestonePhoto = limeImg; done(); };
       limeImg.onerror = () => done();
       limeImg.src = "assets/textures/limestone-plaster001.jpg";
+      const heightImg = new Image();
+      heightImg.onload = () => { rushHeightImg = heightImg; done(); };
+      heightImg.onerror = () => done();
+      heightImg.src = "assets/textures/rushmore-height.png";
+      const normalImg = new Image();
+      normalImg.onload = () => { rushNormalImg = normalImg; done(); };
+      normalImg.onerror = () => done();
+      normalImg.src = "assets/textures/rushmore-normal.png";
+      const roughImg = new Image();
+      roughImg.onload = () => { graniteRoughImg = roughImg; done(); };
+      roughImg.onerror = () => done();
+      roughImg.src = "assets/textures/granite-001a-roughness.jpg";
+      const aoImg = new Image();
+      aoImg.onload = () => { rushAoImg = aoImg; done(); };
+      aoImg.onerror = () => done();
+      aoImg.src = "assets/textures/rushmore-ao.png";
     };
     fetch("content/liberty-isle/history-pack.json").then((res) => res.json()).then((pack) => {
       try { applyPack(pack); } catch (err) { PACK = null; }

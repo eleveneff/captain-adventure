@@ -1,12 +1,20 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/gate-walk-7899` (draft, do not merge)
+## Current: `cursor/ocean-grow-7899` (draft PR #14, do not merge)
+
+Open ocean radius, water plane, fog, camera far, and the overhead map camera are 1.2×. Islands and stations stay on the previous SEA_SPREAD positions. Power boat top speed is 40 (main 32), yacht 30 (main 24), BlueFlame clamp 106.25 (main 85), with acceleration scaled by the same 1.25. The aerial white bands were short-wave aliasing, so the swell is a few long waves only. The sea stays deep blue: troughs darker, crests a lighter blue, foam only as a thin crest line near the camera. Fog starts farther out and is a deeper blue so the helm view does not wash out. The swell fades in over a wide band so it does not draw a ring. The boat pitches on that same height. Harbors and lagoons stay calm. Every island beach slopes into the water with a wobble in the outline, a turquoise shallows band, and foam on the waterline. Docks, stations, and monuments stay put. Static props are merged, but Liberty's monuments, terrain, and the Rushmore carve are left as they are on main. Outdoor views stay under 400 draws. Rebased onto main after the Golden Gate walk fix (PR #15, merged as 103e950). Do not merge.
+
+## Paused: Rushmore height map (draft PR #13, leave open, do not merge)
+
+John paused Rushmore. The last height-map round lost the faces; they read as rubble. Do no more work on PR #13 until John says otherwise. Main still has the PR #11 carving.
+
+## Previous: `cursor/gate-walk-7899` (PR #15, merged as 103e950)
 
 Golden Gate walk fix. Both ramp mouths are clear of posts, abutments, and props. Deck height is the ramp toe eased up to the span. Rail colliders keep the Captain on the deck. The camera eases to a close view down the span while he is on it and eases back when he steps off.
 
 ## Previous: `cursor/rushmore-alamo-polish-7899` (PR #12, merged as 9f49065)
 
-John approved only the Alamo polish. Rushmore on main is still the PR #11 carving. A later height-map attempt lives on draft PR #13. Do not merge that until John says so.
+John approved only the Alamo polish. Rushmore on main is still the PR #11 carving. The paused height-map attempt is draft PR #13.
 
 ## Previous: `cursor/rushmore-bridge-7899` (PR #11, merged 70febaf)
 

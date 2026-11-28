@@ -138,9 +138,33 @@
     ctx.fillRect(cx - spread, bar, spread * 2 + 8, 8);
     ctx.fillStyle = "#fff";
     ctx.fillRect(cx - 3, bar + 8, 6, 150);
+    /* holder kneels at the spot; the kicker steps in from the left */
+    function figure(x, y, jersey, leg) {
+      ctx.fillStyle = "rgba(0,0,0,.25)";
+      ctx.beginPath();
+      ctx.ellipse(x, y + 4, 16, 5, 0, 0, 6.3);
+      ctx.fill();
+      ctx.fillStyle = jersey;
+      ctx.fillRect(x - 14, y - 36, 28, 32);
+      ctx.fillStyle = "#ffd23f";
+      ctx.fillRect(x - 14, y - 22, 28, 5);
+      ctx.fillStyle = "#ffd23f";
+      ctx.beginPath();
+      ctx.arc(x, y - 48, 12, 0, 6.3);
+      ctx.fill();
+      ctx.strokeStyle = jersey;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(x + 8, y - 8);
+      ctx.lineTo(x + 8 + leg, y - 8 - Math.abs(leg) * 0.3);
+      ctx.stroke();
+    }
+    var spotX = st.phase === "flight" ? 180 : 200;
+    figure(spotX + 28, 455, "#1e5fa8", 0);
+    figure(spotX - 36, 430, "#1e5fa8", st.phase === "flight" ? 28 : 8);
     /* ball */
-    var by = st.phase === "flight" ? 420 - Math.sin(Math.min(1, st.flight) * Math.PI) * 220 : 470;
-    var bx = st.phase === "flight" ? 180 + st.flight * (cx - 180) : 180;
+    var by = st.phase === "flight" ? 420 - Math.sin(Math.min(1, st.flight) * Math.PI) * 220 : 455;
+    var bx = st.phase === "flight" ? 180 + st.flight * (cx - 180) : spotX;
     ctx.fillStyle = "#8b4513";
     ctx.beginPath();
     ctx.ellipse(bx, by, 16, 10, 0, 0, 6.3);

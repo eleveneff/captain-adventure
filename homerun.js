@@ -45,6 +45,9 @@
       showTell: false,
       tellV: "high",
       tellH: "in",
+      view: "plate",
+      fly: 0,
+      feet: 0,
       msg: "",
       msgT: 0,
       opp: opts.opp || 6,
@@ -59,6 +62,7 @@
 
   function beginWind(st) {
     st.phase = "wind";
+    st.view = "plate";
     st.windT = 0;
     st.pitchT = 0;
     st.swung = false;
@@ -123,6 +127,9 @@
       st.hr++;
       st.score += 4;
       st.msg = "HOME RUN";
+      st.view = "outfield";
+      st.fly = 0.94;
+      st.feet = 428;
       st.freeze = 4 / 60;
       st.wantShake = true;
       S.audio.blip(880, 0.16, "square");
@@ -130,6 +137,9 @@
       st.score += 1;
       st.outs++;
       st.msg = "BASE HIT — OUT";
+      st.view = "outfield";
+      st.fly = 0.32;
+      st.feet = 286;
       S.audio.blip(620, 0.1, "triangle");
     } else if (q === "foul") {
       st.outs++;
@@ -213,138 +223,257 @@
     st.win = WINDOWS[st.diffName];
   }
 
-  function draw(st, ctx) {
+  function drawFielder(ctx, x, y, scale, jersey) {
+    ctx.fillStyle = "rgba(0,0,0,.25)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + 2, 10 * scale, 4 * scale, 0, 0, 6.3);
+    ctx.fill();
+    ctx.fillStyle = jersey;
+    round(ctx, x - 8 * scale, y - 22 * scale, 16 * scale, 20 * scale, 4, jersey);
+    ctx.fillStyle = "#f0d2b0";
+    ctx.beginPath();
+    ctx.arc(x, y - 28 * scale, 7 * scale, 0, 6.3);
+    ctx.fill();
+    ctx.fillStyle = "#f4efe6";
+    ctx.beginPath();
+    ctx.arc(x + 9 * scale, y - 16 * scale, 5 * scale, 0, 6.3);
+    ctx.fill();
+  }
+  function drawBall(ctx, x, y, r) {
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 6.3);
+    ctx.fill();
+    ctx.strokeStyle = "#d82800";
+    ctx.lineWidth = Math.max(2, r * 0.18);
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.62, 0.5, 2.4);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.62, 3.6, 5.6);
+    ctx.stroke();
+  }
+  function drawPlateView(st, ctx) {
+    var opp = S.OPPONENTS[st.opp % 7];
+    ctx.fillStyle = "#7ec8ea";
+    ctx.fillRect(0, 36, 960, 90);
     ctx.fillStyle = "#20205c";
-    ctx.fillRect(0, 0, 960, 140);
+    ctx.fillRect(0, 36, 960, 78);
     var crowd = ["#fc9838", "#fcfcfc", "#d82800", "#f8d878", "#3cbcfc"];
-    for (var i = 0; i < 160; i++) ctx.fillStyle = crowd[i % 5], ctx.fillRect((i * 29) % 960, 16 + (i % 6) * 16, 10, 10);
+    for (var i = 0; i < 180; i++) {
+      ctx.fillStyle = crowd[i % 5];
+      ctx.fillRect((i * 23) % 960, 44 + (i % 5) * 12, 8, 8);
+    }
+    ctx.fillStyle = "#1e5fa8";
+    ctx.fillRect(0, 114, 960, 26);
+    ctx.fillStyle = "#ffd23f";
+    ctx.fillRect(0, 114, 960, 4);
+    ctx.fillStyle = "#fff";
+    ctx.font = "700 16px Trebuchet MS, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("380 FT", 480, 128);
     ctx.fillStyle = "#00a844";
-    ctx.fillRect(0, 140, 960, 460);
+    ctx.beginPath();
+    ctx.moveTo(80, 560);
+    ctx.lineTo(880, 560);
+    ctx.lineTo(700, 150);
+    ctx.lineTo(260, 150);
+    ctx.closePath();
+    ctx.fill();
     ctx.fillStyle = "#c87c3c";
     ctx.beginPath();
-    ctx.moveTo(480, 520);
-    ctx.lineTo(760, 250);
-    ctx.lineTo(480, 160);
-    ctx.lineTo(200, 250);
+    ctx.moveTo(300, 545);
+    ctx.lineTo(660, 545);
+    ctx.lineTo(560, 210);
+    ctx.lineTo(400, 210);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = "#00b84c";
     ctx.beginPath();
-    ctx.moveTo(480, 470);
-    ctx.lineTo(680, 270);
-    ctx.lineTo(480, 190);
-    ctx.lineTo(280, 270);
+    ctx.moveTo(340, 530);
+    ctx.lineTo(620, 530);
+    ctx.lineTo(540, 230);
+    ctx.lineTo(420, 230);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = "#1e5fa8";
-    ctx.fillRect(0, 168, 960, 28);
-    ctx.fillStyle = "#ffd23f";
-    ctx.fillRect(0, 168, 960, 4);
-    ctx.fillStyle = "#fff";
-    ctx.font = "700 16px Trebuchet MS, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("380 FT", 480, 188);
-    ctx.fillStyle = "#c87c3c";
+    /* fielders, small in the distance, facing home */
+    drawFielder(ctx, 480, 168, 0.7, opp.jersey);
+    drawFielder(ctx, 300, 200, 0.75, opp.jersey);
+    drawFielder(ctx, 660, 200, 0.75, opp.jersey);
+    drawFielder(ctx, 390, 250, 0.85, opp.jersey);
+    drawFielder(ctx, 570, 250, 0.85, opp.jersey);
+    drawFielder(ctx, 250, 310, 0.95, opp.jersey);
+    drawFielder(ctx, 710, 310, 0.95, opp.jersey);
+    /* mound and pitcher facing the camera */
+    ctx.fillStyle = "#a56b3c";
     ctx.beginPath();
-    ctx.ellipse(480, 250, 34, 12, 0, 0, 6.3);
+    ctx.ellipse(480, 248, 46, 16, 0, 0, 6.3);
     ctx.fill();
-    /* pitcher */
-    var arm = st.phase === "wind" ? -0.4 - Math.min(1, st.windT / WIND) * 2.4 : 0.8;
-    ctx.fillStyle = S.OPPONENTS[st.opp % 7].jersey;
-    ctx.fillRect(456, 210, 48, 36);
+    var arm = st.phase === "wind" ? -0.6 - Math.min(1, st.windT / WIND) * 2.2 : 0.9;
+    ctx.fillStyle = opp.jersey;
+    round(ctx, 456, 200, 48, 40, 8, opp.jersey);
+    ctx.fillStyle = opp.trim;
+    ctx.fillRect(456, 214, 48, 6);
     ctx.fillStyle = "#f0d2b0";
     ctx.beginPath();
-    ctx.arc(480, 200, 14, 0, 6.3);
+    ctx.arc(480, 188, 16, 0, 6.3);
     ctx.fill();
-    ctx.strokeStyle = "#503000";
-    ctx.lineWidth = 6;
+    ctx.fillStyle = "#1a120c";
+    ctx.fillRect(472, 184, 4, 4);
+    ctx.fillRect(486, 184, 4, 4);
+    ctx.strokeStyle = "#f0d2b0";
+    ctx.lineWidth = 7;
     ctx.beginPath();
-    ctx.moveTo(500, 224);
-    ctx.lineTo(500 + Math.sin(arm) * 36, 224 + Math.cos(arm) * 28);
+    ctx.moveTo(498, 214);
+    ctx.lineTo(498 + Math.sin(arm) * 28, 214 - Math.abs(Math.cos(arm)) * 26);
     ctx.stroke();
-    if (st.showTell && st.phase === "wind") {
-      ctx.fillStyle = "#0d2748";
-      round(ctx, 700, 40, 220, 90, 12, "#ffd23f");
-      ctx.fillStyle = "#0d2748";
-      ctx.font = "800 22px Trebuchet MS, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(st.tellV.toUpperCase() + "  " + st.tellH.toUpperCase(), 810, 78);
-      ctx.beginPath();
-      var ax = st.tellH === "in" ? 760 : 860;
-      var ay = st.tellV === "high" ? 52 : 100;
-      ctx.moveTo(810, 86);
-      ctx.lineTo(ax, ay);
-      ctx.strokeStyle = "#0d2748";
-      ctx.lineWidth = 4;
-      ctx.stroke();
-    }
-    if (st.phase === "pitch" || (st.phase === "result" && st.result !== "take")) {
-      var depth = Math.min(1, st.u);
-      var ballX = 480 + st.bx * 70 * depth;
-      var ballY = 230 + depth * 250;
-      var r = 4 + depth * 10;
-      ctx.fillStyle = "#fff";
-      ctx.beginPath();
-      ctx.arc(ballX, ballY, r, 0, 6.3);
-      ctx.fill();
-      ctx.strokeStyle = "#d82800";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(ballX, ballY, r * 0.7, 0.4, 2.2);
-      ctx.stroke();
+    ctx.fillStyle = "#6b3a1f";
+    ctx.beginPath();
+    ctx.arc(498 + Math.sin(arm) * 28, 214 - Math.abs(Math.cos(arm)) * 26, 7, 0, 6.3);
+    ctx.fill();
+    /* home plate and the two boxes */
+    ctx.strokeStyle = "rgba(255,255,255,.85)";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(300, 470, 150, 90);
+    ctx.strokeRect(510, 470, 150, 90);
+    ctx.fillStyle = "#f4f4f4";
+    ctx.beginPath();
+    ctx.moveTo(460, 530);
+    ctx.lineTo(500, 530);
+    ctx.lineTo(500, 548);
+    ctx.lineTo(480, 566);
+    ctx.lineTo(460, 548);
+    ctx.closePath();
+    ctx.fill();
+    /* catcher, low, between us and the plate */
+    ctx.fillStyle = "#222";
+    round(ctx, 452, 500, 56, 28, 8, "#222");
+    ctx.fillStyle = "#f0d2b0";
+    ctx.beginPath();
+    ctx.arc(480, 492, 12, 0, 6.3);
+    ctx.fill();
+    /* batter large, in the left-hand box, beside the plate */
+    var sw = st.swung ? 1.2 : -0.7;
+    ctx.fillStyle = "#1e5fa8";
+    round(ctx, 330, 430, 70, 78, 12, "#1e5fa8");
+    ctx.fillStyle = "#ffd23f";
+    ctx.fillRect(330, 458, 70, 8);
+    ctx.font = "700 16px Trebuchet MS, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("7", 365, 448);
+    ctx.fillStyle = "#ffd23f";
+    ctx.beginPath();
+    ctx.arc(365, 400, 26, 0, 6.3);
+    ctx.fill();
+    ctx.fillStyle = "#1e5fa8";
+    ctx.fillRect(344, 392, 42, 6);
+    ctx.strokeStyle = "#503000";
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(390, 470);
+    ctx.lineTo(390 + Math.sin(sw) * 90, 470 - Math.cos(sw) * 70);
+    ctx.stroke();
+    if (st.phase === "pitch" || (st.phase === "result" && st.view !== "outfield" && st.result !== "take")) {
+      var depth = Math.min(1, Math.max(0, st.u));
+      var ballX = 480 + st.bx * (30 + depth * 90);
+      var ballY = 210 + depth * 300;
+      var rad = 4 + depth * 18;
+      drawBall(ctx, ballX, ballY, rad);
       if (st.phase === "pitch") {
-        var ring = 8 + (1 - Math.min(1, st.u)) * 70;
-        ctx.strokeStyle = Math.abs(1 - st.u) < 0.08 ? "#7dff9b" : "#fff";
+        var ring = 10 + (1 - depth) * 54;
+        ctx.strokeStyle = Math.abs(1 - depth) < 0.08 ? "#7dff9b" : "#fff";
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(480 + st.aimX * 70, 470, ring, 0, 6.3);
+        ctx.arc(480 + st.aimX * 80, 500 + st.aimY * 20, ring, 0, 6.3);
         ctx.stroke();
       }
     }
-    /* aim mark */
     ctx.strokeStyle = "#ffd23f";
     ctx.lineWidth = 3;
-    var mx = 480 + st.aimX * 70, my = 470 + st.aimY * 40;
+    var mx = 480 + st.aimX * 80, my = 500 + st.aimY * 24;
     ctx.beginPath();
-    ctx.moveTo(mx - 12, my); ctx.lineTo(mx + 12, my);
-    ctx.moveTo(mx, my - 12); ctx.lineTo(mx, my + 12);
+    ctx.moveTo(mx - 14, my); ctx.lineTo(mx + 14, my);
+    ctx.moveTo(mx, my - 14); ctx.lineTo(mx, my + 14);
     ctx.stroke();
-    /* batter */
-    ctx.fillStyle = "#1e5fa8";
-    ctx.fillRect(250, 470, 46, 40);
+    if (st.showTell && st.phase === "wind") {
+      round(ctx, 16, 158, 250, 48, 12, "#ffd23f");
+      ctx.fillStyle = "#0d2748";
+      ctx.font = "800 22px Trebuchet MS, sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(st.tellV.toUpperCase() + "   " + st.tellH.toUpperCase(), 32, 182);
+    }
+  }
+  function drawOutfield(st, ctx) {
+    var opp = S.OPPONENTS[st.opp % 7];
+    ctx.fillStyle = "#7ec8ea";
+    ctx.fillRect(0, 36, 960, 200);
+    ctx.fillStyle = "#20205c";
+    ctx.fillRect(0, 36, 960, 70);
+    var crowd = ["#fc9838", "#fcfcfc", "#d82800", "#f8d878", "#3cbcfc"];
+    for (var i = 0; i < 120; i++) {
+      ctx.fillStyle = crowd[i % 5];
+      ctx.fillRect((i * 29) % 960, 48 + (i % 4) * 12, 8, 8);
+    }
+    ctx.fillStyle = "#1a6b34";
+    ctx.fillRect(0, 220, 960, 380);
+    for (var y = 220; y < 600; y += 10) {
+      ctx.fillStyle = ((y / 10) | 0) % 2 ? "#178a40" : "#1a9a48";
+      ctx.fillRect(0, y, 960, 10);
+    }
+    ctx.fillStyle = "#0d2748";
+    ctx.fillRect(0, 188, 960, 36);
     ctx.fillStyle = "#ffd23f";
-    ctx.fillRect(250, 486, 46, 6);
+    ctx.fillRect(0, 188, 960, 5);
+    ctx.fillStyle = "#fff";
+    ctx.font = "800 18px Trebuchet MS, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("380", 480, 208);
+    var t = Math.max(0, Math.min(1, st.fly));
+    var bx = 200 + t * 520;
+    var by = 500 - Math.sin(t * Math.PI) * 390;
+    ctx.fillStyle = "rgba(0,0,0,.25)";
     ctx.beginPath();
-    ctx.arc(273, 452, 16, 0, 6.3);
+    ctx.ellipse(bx, 500, 16, 5, 0, 0, 6.3);
     ctx.fill();
-    ctx.strokeStyle = "#503000";
-    ctx.lineWidth = 7;
-    var sw = st.swung ? 1.4 : -0.8;
-    ctx.beginPath();
-    ctx.moveTo(290, 490);
-    ctx.lineTo(290 + Math.sin(sw) * 70, 490 - Math.cos(sw) * 50);
-    ctx.stroke();
+    drawFielder(ctx, 240, 400, 1.4, opp.jersey);
+    drawFielder(ctx, 470, 370, 1.45, opp.jersey);
+    drawFielder(ctx, 720, 400, 1.4, opp.jersey);
+    drawBall(ctx, bx, by, 22);
+    round(ctx, 700, 150, 160, 40, 10, "#ffd23f");
+    ctx.fillStyle = "#0d2748";
+    ctx.font = "800 22px Trebuchet MS, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(st.feet + " FT", 780, 170);
+  }
+  function draw(st, ctx) {
+    ctx.fillStyle = "#20205c";
+    ctx.fillRect(0, 0, 960, 600);
+    if (st.view === "outfield") drawOutfield(st, ctx);
+    else drawPlateView(st, ctx);
+    var oppName = S.OPPONENTS[st.opp % 7].short;
     ctx.fillStyle = "#0d2748";
     ctx.fillRect(0, 0, 960, 36);
     ctx.fillStyle = "#ffd23f";
     ctx.font = "800 20px Trebuchet MS, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("HOME RUN DERBY", 12, 24);
-    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.fillText("HOME RUN DERBY", 12, 18);
+    ctx.textAlign = "center";
     ctx.fillStyle = "#fff";
     ctx.font = "700 16px Trebuchet MS, sans-serif";
-    ctx.fillText(st.diffName.toUpperCase() + "   OUTS " + st.outs + "   HR " + st.hr, 948, 24);
+    ctx.fillText("VS " + oppName, 480, 18);
+    ctx.textAlign = "right";
+    ctx.fillText(st.diffName.toUpperCase() + "  OUTS " + st.outs + "  HR " + st.hr, 948, 18);
     if (st.msg && st.msgT > 0) {
-      ctx.font = "800 42px Trebuchet MS, sans-serif";
+      ctx.font = "800 40px Trebuchet MS, sans-serif";
       ctx.textAlign = "center";
       ctx.fillStyle = st.msg === "HOME RUN" ? "#ffd23f" : "#fff";
-      ctx.fillText(st.msg, 480, 120);
+      ctx.fillText(st.msg, 480, 64);
     }
-    var opp = S.OPPONENTS[st.opp % 7];
-    ctx.font = "700 16px Trebuchet MS, sans-serif";
-    ctx.fillStyle = "#fff";
-    ctx.textAlign = "left";
-    ctx.fillText("VS " + opp.short, 16, 210);
   }
   function round(ctx, x, y, w, h, r, fill) {
     ctx.beginPath();
@@ -379,14 +508,22 @@
       st.locX = 0; st.locY = 0; st.bx = 0; st.by = 0;
       st.win = kind === "hr" ? WINDOWS.easy : st.win;
       if (kind === "hr") st.diffName = "easy";
-      resolveSwing(st);
+      st.phase = "result";
+      st.view = "outfield";
+      st.swung = true;
+      st.resultT = 4;
+      st.msgT = 4;
       if (kind === "hr") {
         st.result = "perfect";
+        st.fly = 0.55;
+        st.feet = 428;
+        st.hr = Math.max(1, st.hr);
         st.msg = "HOME RUN";
-        st.msgT = 2;
       } else {
+        st.result = "good";
+        st.fly = 0.42;
+        st.feet = 402;
         st.msg = "CONTACT";
-        st.msgT = 2;
       }
     }
   }

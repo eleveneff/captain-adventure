@@ -10,6 +10,21 @@
     liberty.ready.then(() => setTimeout(pack, 800)).catch(() => setTimeout(pack, 800));
   };
 
+  function heroMesh(o) {
+    let p = o;
+    while (p) {
+      const name = p.name || "";
+      if (name === "v51-monument" || name === "v51-terrain" || name === "v51-massif" || name === "v51-plot-model" || name === "v51-arch" || name === "v51-alamo-plaque" || name === "v51-us-flag") return true;
+      if (/^v51-(path|dock|plaque|map|cave|rally|room|lantern|bulb|label|ring)/.test(name)) return true;
+      if (p.userData && (p.userData.role === "rushmore" || p.userData.role === "gate" || p.userData.role === "arch")) return true;
+      p = p.parent;
+    }
+    const mat = o.material;
+    if (mat && mat.onBeforeCompile && mat.onBeforeCompile.toString().length > 120) return true;
+    if (mat && (mat.displacementMap || mat.normalMap) && !(mat.color && mat.color.getHexString && mat.color.getHexString() === "1a6fbf")) return true;
+    return false;
+  }
+
   function frozen(o, moving) {
     let p = o;
     while (p) {
@@ -19,7 +34,7 @@
       if (p.userData && (p.userData.v50cloud || p.userData.v50puff || p.userData.packKeep)) return false;
       p = p.parent;
     }
-    return true;
+    return !heroMesh(o);
   }
 
   function keyOf(mesh) {
@@ -55,7 +70,7 @@
       if (!o.isMesh || o.isInstancedMesh || !o.visible || !o.geometry || !o.material) return;
       if (Array.isArray(o.material)) return;
       const mat = o.material;
-      if (mat.isShaderMaterial || mat.isSpriteMaterial) return;
+      if (mat.isShaderMaterial || mat.isSpriteMaterial || mat.transparent) return;
       if (mat.normalMap && mat.color && mat.color.getHexString && mat.color.getHexString() === "1a6fbf") return;
       if (!o.geometry.attributes || !o.geometry.attributes.position) return;
       if (o.geometry.morphAttributes && o.geometry.morphAttributes.position) return;
@@ -80,11 +95,9 @@
       merged += list.length;
     });
     scene.traverse((o) => {
-      if (!o.isMesh) return;
-      o.userData.inked = true;
-      if (o.userData.fxPart) {
-        Object.defineProperty(o, "visible", { configurable: true, get() { return false; }, set() {} });
-      }
+      if (!o.isMesh || !o.userData || !o.userData.fxPart) return;
+      if (heroMesh(o)) return;
+      Object.defineProperty(o, "visible", { configurable: true, get() { return false; }, set() {} });
     });
     let shaved = 0;
     scene.updateMatrixWorld(true);
@@ -104,7 +117,7 @@
       const prev = CA.renderer.render.bind(CA.renderer);
       CA.renderer.render = function (scene, camera) {
         const cam = camera || CA.camera;
-        const limit = cam && cam.position.y > 50 ? 1400 : 250;
+        const limit = cam && cam.position.y > 55 ? 1600 : 680;
         const list = pack.chunks || [];
         for (let i = 0; i < list.length; i++) {
           const mesh = list[i];
@@ -114,10 +127,31 @@
           const dz = cam.position.z - c.z;
           mesh.visible = dx * dx + dz * dz < limit * limit;
         }
+        const bits = pack.farBits || [];
+        const bitLimit = cam && cam.position.y > 55 ? 150 : 980;
+        for (let i = 0; i < bits.length; i++) {
+          const mesh = bits[i];
+          const e = mesh.matrixWorld.elements;
+          const dx = cam.position.x - e[12];
+          const dy = cam.position.y - e[13];
+          const dz = cam.position.z - e[14];
+          mesh.visible = dx * dx + dy * dy + dz * dz < bitLimit * bitLimit;
+        }
         return prev(scene, camera);
       };
       pack.hooked = true;
     }
+    const bits = [];
+    scene.updateMatrixWorld(true);
+    scene.traverse((o) => {
+      if (!o.isMesh || !o.geometry || o.name === "pack-static" || (o.userData && o.userData.fxPart)) return;
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      const e = o.matrixWorld.elements;
+      const sc = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10]));
+      const radius = (o.geometry.boundingSphere ? o.geometry.boundingSphere.radius : 1) * sc;
+      if (radius < 4.5) bits.push(o);
+    });
+    pack.farBits = bits;
     pack.done = true;
     window.__packDraws = { merged: merged, groups: groups.size, biggest: biggest, shaved: shaved };
   }

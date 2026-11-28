@@ -31,6 +31,7 @@
 - Sound (vendor and credit, keep files small, add a mute toggle): Kenney audio (CC0), Freesound (freesound.org, CC0 filter) and OpenGameArt (check each license).
 - Performance: the three.js manual (threejs.org/manual) and Discover three.js (discoverthreejs.com). Use InstancedMesh, merged geometry, atlases, dispose(), renderer.info draw-call counts, and a capped pixel ratio on tablets.
 ## Round notes
+- 2026-11-28: Do not merge Liberty's monuments, terrain, or the Rushmore carve into the static pack. Those meshes have to stay as they are on main when you stand next to them. Pack only repeated untextured props, and keep that distance switch well out at sea.
 - 2026-11-28: Short waves on the big water mesh alias into white diagonal bands from the air. Keep the swells long, keep the normal map coarse, and hide the low cloud puffs when the camera is high. Repeated static props have to be merged or the outdoor view sits far above 400 draws.
 - 2026-11-28: Rushmore is paused. The height-map round lost the faces and they read as rubble. Leave draft PR #13 open and do no more work on it until John says otherwise.
 - 2026-11-28: The Golden Gate deck needs its own height, sampled from the ramp toe and eased up to the span. Side rails are real colliders, both mouths stay clear of posts and props, and the camera eases into a close view down the deck only while the Captain is on it.

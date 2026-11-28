@@ -2400,8 +2400,8 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
   }
   function dressClearings(K, root) {
     const map = [];
-    const mf = LAYOUT.map[0] - 1.4;
-    const ms = LAYOUT.map[1] + 1.6;
+    const mf = LAYOUT.table[0] + 5.8;
+    const ms = LAYOUT.table[1];
     [[-1.3, -0.9], [1.3, -0.9], [-1.3, 0.9], [1.3, 0.9]].forEach((p) => {
       map.push(Object.assign({ geo: new K.Cyl(0.07, 0.08, 1.7, 6), color: 0x6d4c2f }, propAt(mf + p[0], ms + p[1], 0.85)));
     });

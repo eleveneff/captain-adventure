@@ -1,6 +1,10 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/rushmore-bridge-7899` (PR #11, do not merge)
+## Current: `cursor/rushmore-alamo-polish-7899` (draft, do not merge)
+
+Polish after PR #11. Reference photos stay in `docs/refs/`. Alamo scale is 2.28 (1.3× the previous 1.75), with a stepped parapet, a darker base course, two arched niches, and weathered CC0 limestone. Rushmore heads are still separate reliefs on the upper face, not one continuous carving. The old cat-ear lobes are gone. Talus is a pile of stones under the faces and still reads sharper than a real scree slope. Draw calls about 321. Do not merge until John says so.
+
+## Previous: `cursor/rushmore-bridge-7899` (PR #11, merged 70febaf)
 
 Liberty Isle Rushmore and Alamo, plus the Golden Gate ramps already on this branch. Shared lessons live in `docs/LESSONS.md`.
 

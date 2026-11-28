@@ -1251,12 +1251,23 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     return x - Math.floor(x);
   }
   function massifDome(f, s) {
-    const u = f / 6.4;
-    const v = s / 8.6;
-    let h = 21.5 * Math.exp(-(u * u * 0.9 + v * v * 0.78));
-    h += 12.4 * Math.exp(-((f + 2.4) * (f + 2.4)) / 18 - ((s - 7.4) * (s - 7.4)) / 12);
-    h += 10.6 * Math.exp(-((f + 1.8) * (f + 1.8)) / 16 - ((s + 8.2) * (s + 8.2)) / 14);
-    h += Math.sin(s * 0.48 + 0.3) * Math.cos(f * 0.32) * 0.85 * Math.exp(-(u * u + v * v));
+    const u = f / 6.8;
+    const v = s / 9.4;
+    let h = 17.6 * Math.exp(-(u * u * 0.72 + v * v * 0.48));
+    const crags = [
+      [-1.5, -3.4, 2.6, 3.1, 2.4],
+      [-0.7, 2.2, 2.2, 2.6, 2.0],
+      [-1.1, 6.4, 1.8, 2.4, 1.7],
+      [-0.3, -7.2, 2.0, 2.8, 1.9],
+      [0.3, 4.6, 1.4, 2.0, 1.5]
+    ];
+    for (let i = 0; i < crags.length; i++) {
+      const c = crags[i];
+      const df = (f - c[0]) / c[3];
+      const ds = (s - c[1]) / c[4];
+      h += c[2] * Math.exp(-(df * df + ds * ds));
+    }
+    h += Math.sin(s * 0.55) * 0.35 * Math.exp(-(u * u + v * v));
     return h;
   }
   function cliffLine(s) {
@@ -1795,6 +1806,9 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
         let h = lip * (1 - u) + toeH * u + t * (1 - t) * (1 - t) * m0;
         if (h > lip) h = lip;
         if (h < toeH) h = toeH;
+        const pile = Math.exp(-((s + 1.8) * (s + 1.8)) / 26) * Math.exp(-Math.pow((t - 0.58) / 0.2, 2));
+        h += pile * 2.2;
+        if (h > lip) h = lip;
         put(f, s, h);
       }
     }
@@ -3873,9 +3887,9 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       if (lm.id === "needle") mesh.scale.setScalar(2.2);
       if (lm.id === "washington") mesh.scale.setScalar(1.5);
       if (lm.id === "alamo") {
-        mesh.scale.setScalar(1.75);
-        const side = lay.rx * 4.2 + lay.fx * 4.8;
-        const sideZ = lay.rz * 4.2 + lay.fz * 4.8;
+        mesh.scale.setScalar(2.28);
+        const side = lay.rx * 6.4 + lay.fx * 5.6;
+        const sideZ = lay.rz * 6.4 + lay.fz * 5.6;
         const base = new K.Mesh(new K.Box(1.5, 0.28, 0.7), lamb(0xb7aa96));
         base.position.set(mesh.position.x + side, mesh.position.y + 0.14, mesh.position.z + sideZ);
         const post = new K.Mesh(new K.Box(0.22, 0.85, 0.22), lamb(0x8d7b66));
@@ -3959,7 +3973,22 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     return tex;
   }
   function alamoStoneTex(K) {
-    if (limestonePhoto) return photoTex(K, limestonePhoto, "lime");
+    if (limestonePhoto) {
+      const c = document.createElement("canvas");
+      c.width = 1024;
+      c.height = 1024;
+      const g = c.getContext("2d");
+      g.drawImage(limestonePhoto, 0, 0, 1024, 1024);
+      for (let i = 0; i < 70; i++) {
+        g.fillStyle = i % 2 ? "rgba(92,68,40,0.2)" : "rgba(255,246,226,0.14)";
+        g.fillRect((i * 53) % 1024, (i * 31) % 1024, 36 + (i % 6) * 10, 16);
+      }
+      const tex = new K.CanvasTex(c);
+      tex.wrapS = 1000;
+      tex.wrapT = 1000;
+      tex.needsUpdate = true;
+      return tex;
+    }
     const c = document.createElement("canvas");
     c.width = 128;
     c.height = 128;
@@ -3984,6 +4013,9 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     const wall = new K.Mesh(new K.Box(5.5, 2.7, 0.72), stone);
     wall.position.y = 1.35;
     g.add(wall);
+    const course = new K.Mesh(new K.Box(5.7, 0.46, 0.84), lamb(0x7a6248));
+    course.position.set(0, 0.23, 0.02);
+    g.add(course);
     const cornice = new K.Mesh(new K.Box(5.8, 0.14, 0.95), trim);
     cornice.position.y = 2.78;
     g.add(cornice);
@@ -4005,7 +4037,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     });
     [-1.38, -0.58, 0.58, 1.38].forEach((x) => {
       const col = new K.Mesh(new K.Cyl(0.1, 0.12, 2.28, 8), trim);
-      col.position.set(x, 1.18, 0.34);
+      col.position.set(x, 1.18, 0.22);
       g.add(col);
       const cap = new K.Mesh(new K.Box(0.28, 0.08, 0.22), trim);
       cap.position.set(x, 2.34, 0.34);
@@ -4014,16 +4046,14 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       foot.position.set(x, 0.08, 0.34);
       g.add(foot);
     });
-    [-1, 1].forEach((side) => {
-      [1.02, 2.02].forEach((y) => {
-        const niche = new K.Mesh(new K.Box(0.32, 0.46, 0.08), lamb(0x5c4636));
-        niche.position.set(side * 2.18, y, 0.4);
-        g.add(niche);
-        const crown = new K.Mesh(new K.Sphere(0.16, 8, 6), lamb(0x5c4636));
-        crown.scale.set(1, 0.7, 0.35);
-        crown.position.set(side * 2.18, y + 0.26, 0.4);
-        g.add(crown);
-      });
+    [-1.55, 1.55].forEach((x) => {
+      const niche = new K.Mesh(new K.Box(0.38, 0.62, 0.1), lamb(0x4e3b2c));
+      niche.position.set(x, 2.05, 0.4);
+      g.add(niche);
+      const crown = new K.Mesh(new K.Sphere(0.2, 10, 8), lamb(0x4e3b2c));
+      crown.scale.set(1, 0.72, 0.4);
+      crown.position.set(x, 2.36, 0.4);
+      g.add(crown);
     });
     const door = new K.Mesh(new K.Box(0.72, 1.25, 0.14), lamb(0x5a3a28));
     door.position.set(0, 0.64, 0.46);
@@ -4217,8 +4247,8 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     return { f: f, h: h, lip: lip, toeH: toeH, span: span };
   }
   function rushmoreFrame() {
-    const s = 0.05;
-    const t = 0.34;
+    const s = -1.8;
+    const t = 0.24;
     const mid = cliffApron(s, t);
     mid.s = s;
     const above = cliffApron(s, Math.max(0.05, t - 0.12));
@@ -4520,15 +4550,15 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     g.userData.frame = frame;
     const mat = graniteCarveMat(K);
     const heads = [
-      { kind: "washington", x: -9.0, y: 0.15, z: 0.48, hw: 4.45, hh: 5.15 },
-      { kind: "jefferson", x: -3.2, y: 0.85, z: 0.16, hw: 4.05, hh: 5.25 },
-      { kind: "roosevelt", x: 2.45, y: -0.25, z: 0.02, hw: 4.05, hh: 4.9 },
-      { kind: "lincoln", x: 8.4, y: 0.0, z: 0.22, hw: 4.15, hh: 5.35 }
+      { kind: "washington", x: -5.4, y: 1.15, z: 0.38, hw: 4.35, hh: 5.05 },
+      { kind: "jefferson", x: -0.7, y: 2.05, z: -0.22, hw: 3.45, hh: 4.7 },
+      { kind: "roosevelt", x: 1.85, y: 0.45, z: -0.48, hw: 3.05, hh: 4.05 },
+      { kind: "lincoln", x: 5.7, y: 0.85, z: 0.12, hw: 3.95, hh: 5.05 }
     ];
-    const x0 = -14.6;
-    const x1 = 13.2;
-    const y0 = -6.8;
-    const y1 = 7.6;
+    const x0 = -15.5;
+    const x1 = 13.5;
+    const y0 = -4.8;
+    const y1 = 10.2;
     const nu = 200;
     const nv = 112;
     const cols = nu + 1;
@@ -4539,6 +4569,8 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       for (let i = 0; i <= nu; i++) {
         const x = x0 + (x1 - x0) * (i / nu);
         const y = y0 + (y1 - y0) * (j / nv);
+        let z = 0;
+        let light = 0.8;
         let best = null;
         let bestM = -1;
         let secondM = -1;
@@ -4548,22 +4580,24 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
           const v = (y - head.y) / head.hh;
           const feat = headRelief(u, v, head.kind);
           if (!feat) continue;
-          const m = 1 - (u * u * 0.65 + v * v * 0.55);
+          const m = 1 - (u * u * 0.62 + v * v * 0.5);
           if (m > bestM) {
             secondM = bestM;
             bestM = m;
-            best = feat.face ? { z: head.z + feat.z, light: feat.light } : { z: feat.z * 0.35, light: feat.light * 0.45 };
+            best = { z: head.z + feat.z, light: feat.light, face: feat.face };
           } else if (m > secondM) secondM = m;
         }
-        const id = j * cols + i;
         if (!best) continue;
-        if (secondM > 0.28 && bestM - secondM < 0.22) {
-          best.z *= 0.72;
-          best.light *= 0.42;
+        z = best.face ? 0.7 + best.z * 0.45 : -0.55;
+        light = best.light;
+        if (secondM > 0.3 && bestM - secondM < 0.2) {
+          z -= 0.2;
+          light *= 0.5;
         }
+        const id = j * cols + i;
         ok[id] = 1;
-        Z[id] = best.z;
-        L[id] = best.light;
+        Z[id] = z;
+        L[id] = light;
       }
     }
     const pos = [];
@@ -4577,7 +4611,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
         if (!ok[id]) continue;
         const x = x0 + (x1 - x0) * (i / nu);
         const y = y0 + (y1 - y0) * (j / nv);
-        const z = 0.35 + Math.max(0, Z[id]) * 1.35;
+        const z = Z[id];
         grid[id] = pos.length / 3;
         pos.push(x, y, z);
         const tone = carveTone(x, y, z, L[id]);
@@ -4600,26 +4634,50 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     geo.setIndex(idx);
     geo.computeVertexNormals();
     g.add(new K.Mesh(geo, mat));
-    for (let i = 0; i < 18; i++) {
-      const chunk = new K.Sphere(0.46 + (i % 4) * 0.22, 7, 5);
+    const scree = [];
+    for (let i = 0; i < 24; i++) {
+      const t = i / 23;
+      const y = -6.8 - t * 3.2;
+      const spread = 1.6 + t * 5;
+      const x = (hsh(i * 5.3) - 0.5) * spread * 2;
+      const z = 0.85 + t * 1.1 + hsh(i * 1.9) * 0.25;
+      const chunk = new K.Sphere(0.55 + hsh(i * 4.4) * 0.5, 10, 8);
       const rock = new K.Mesh(chunk, mat);
-      const x = -11.2 + (i * 1.7) % 23.5;
-      const y = -8.4 - (i % 5) * 0.55;
-      const z = -0.05 + (i % 4) * 0.1;
       rock.position.set(x, y, z);
-      rock.scale.set(1.1 + (i % 3) * 0.35, 0.62 + (i % 4) * 0.12, 0.9 + (i % 5) * 0.15);
-      rock.rotation.set(i * 0.4, i * 0.7, i * 0.2);
+      rock.scale.set(1.05 + hsh(i) * 0.35, 0.72, 0.9);
+      rock.rotation.set(hsh(i * 8) * 2, hsh(i * 3) * 2, 0);
       const p = chunk.attributes.position;
       const colors = new Float32Array(p.count * 3);
+      const shade = 0.38 + hsh(i * 6.6) * 0.28;
       for (let v = 0; v < p.count; v++) {
-        const tone = carveTone(x + p.getX(v), y, z, 0.42 + (i % 3) * 0.12);
+        const tone = carveTone(x + p.getX(v), y, z, shade);
         colors[v * 3] = tone[0];
         colors[v * 3 + 1] = tone[1];
         colors[v * 3 + 2] = tone[2];
       }
       chunk.setAttribute("color", new K.Attr(colors, 3));
-      g.add(rock);
+      scree.push(rock);
     }
+    const screePos = [];
+    const screeCol = [];
+    scree.forEach((m) => {
+      m.updateWorldMatrix(true, false);
+      const e = m.matrixWorld.elements;
+      const p = m.geometry.attributes.position;
+      const c = m.geometry.attributes.color;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i);
+        const y = p.getY(i);
+        const z = p.getZ(i);
+        screePos.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]);
+        screeCol.push(c ? c.getX(i) : 0.5, c ? c.getY(i) : 0.48, c ? c.getZ(i) : 0.44);
+      }
+    });
+    const screeGeo = new K.Geo();
+    screeGeo.setAttribute("position", new K.Attr(new Float32Array(screePos), 3));
+    screeGeo.setAttribute("color", new K.Attr(new Float32Array(screeCol), 3));
+    screeGeo.computeVertexNormals();
+    g.add(new K.Mesh(screeGeo, mat));
     return g;
   }
   function bridgeMesh(K, lamb) {

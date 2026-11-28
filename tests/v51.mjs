@@ -48,6 +48,7 @@ await new Promise((r) => server.listen(8802, "127.0.0.1", r));
 const browser = await puppeteer.launch({
   executablePath: "/usr/bin/google-chrome",
   headless: "new",
+  protocolTimeout: 240000,
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--no-sandbox", "--disable-dev-shm-usage"]
 });
 const errors = [];
@@ -225,6 +226,80 @@ const bridgeWalk = await page.evaluate(() => new Promise((resolve) => {
 }));
 check("W walks from the island onto the bridge without a step", !!(bridgeWalk && bridgeWalk.onto && bridgeWalk.snag === 0 && bridgeWalk.gap === 0), JSON.stringify(bridgeWalk));
 check("W walks off the far ramp onto Turtle Cove", !!(bridgeWalk && bridgeWalk.off), JSON.stringify(bridgeWalk));
+
+const bridgeCross = await page.evaluate(() => {
+  const C = window.CaptainAdventure;
+  let span = null;
+  C.scene.traverse((o) => { if (o.userData && o.userData.span) span = o.userData.span; });
+  if (!span) return { missing: true };
+  window.__libertyCam = null;
+  C.keys.KeyW = false;
+  const sideOf = (x, z) => (x - span.ax) * span.px + (z - span.az) * span.pz;
+  const alongOf = (x, z) => (x - span.ax) * span.ux + (z - span.az) * span.uz;
+  let jump = 0;
+  let prev = null;
+  [1, -1].forEach((dir) => {
+    prev = null;
+    const startT = dir > 0 ? -span.lead : span.len + span.lead;
+    const endT = dir > 0 ? span.len + span.lead : -span.lead;
+    for (let t = startT; dir > 0 ? t <= endT : t >= endT; t += dir * 0.4) {
+      for (const s of [0, 0.65, -0.65]) {
+        const x = span.ax + span.ux * t + span.px * s;
+        const z = span.az + span.uz * t + span.pz * s;
+        const y = C.groundAt(x, z);
+        if (prev != null && Math.abs(y - prev) > 0.34) jump += 1;
+        prev = y;
+      }
+    }
+  });
+  const tick = () => C.renderer.render(C.scene, C.camera);
+  const mid = span.len * 0.5;
+  C.captain.position.set(span.ax + span.ux * mid + span.px * 1.7, 2, span.az + span.uz * mid + span.pz * 1.7);
+  tick();
+  const clamped = Math.abs(sideOf(C.captain.position.x, C.captain.position.z));
+  let sideMax = 0;
+  let jumpWalk = 0;
+  let prevY = null;
+  let blendHi = 0;
+  [1, -1].forEach((dir) => {
+    C.captain.rotation.y = Math.atan2(span.ux * dir, span.uz * dir);
+    const from = dir > 0 ? 0.4 : span.len - 0.4;
+    const to = dir > 0 ? span.len - 0.4 : 0.4;
+    for (let i = 0; i <= 18; i++) {
+      const t = from + (to - from) * (i / 18);
+      const side = ((i % 5) - 2) * 0.28;
+      const x = span.ax + span.ux * t + span.px * side;
+      const z = span.az + span.uz * t + span.pz * side;
+      C.captain.position.set(x, C.groundAt(x, z), z);
+      tick();
+      const pos = C.captain.position;
+      const held = Math.abs(sideOf(pos.x, pos.z));
+      if (held > sideMax) sideMax = held;
+      const expectY = C.groundAt(pos.x, pos.z);
+      if (expectY != null && Math.abs(pos.y - expectY) > 0.08) jumpWalk += 1;
+      const blend = window.__bridgeCam || 0;
+      if (blend > blendHi) blendHi = blend;
+    }
+  });
+  const cam = C.camera.position;
+  const cap = C.captain.position;
+  const camDist = Math.hypot(cam.x - cap.x, cam.y - cap.y, cam.z - cap.z);
+  const offX = span.ax - span.ux * (span.lead + 10);
+  const offZ = span.az - span.uz * (span.lead + 10);
+  C.captain.position.set(offX, C.groundAt(offX, offZ) || 0.6, offZ);
+  let blendLo = 1;
+  for (let i = 0; i < 24; i++) {
+    tick();
+    const blend = window.__bridgeCam || 0;
+    if (blend < blendLo) blendLo = blend;
+  }
+  return {
+    jump: jump, jumpWalk: jumpWalk, sideMax: +sideMax.toFixed(2), clamped: +clamped.toFixed(2),
+    blendHi: +blendHi.toFixed(2), blendLo: +blendLo.toFixed(2), camDist: +camDist.toFixed(2)
+  };
+});
+check("crossing the bridge both ways stays on the deck", !!(bridgeCross && bridgeCross.sideMax < 1.05 && bridgeCross.clamped < 1.0 && bridgeCross.jump === 0 && bridgeCross.jumpWalk === 0), JSON.stringify(bridgeCross));
+check("bridge camera eases in on the span and back off it", !!(bridgeCross && bridgeCross.blendHi > 0.55 && bridgeCross.blendLo < 0.25 && bridgeCross.camDist < 6), JSON.stringify(bridgeCross));
 
 const trip = await page.evaluate(() => {
   const C = window.CaptainAdventure;

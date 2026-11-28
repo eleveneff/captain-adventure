@@ -1,8 +1,12 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/rushmore-alamo-polish-7899` (PR #12, ready, do not merge)
+## Current: `cursor/gate-walk-7899` (draft, do not merge)
 
-John approved only the Alamo polish. Rushmore in this branch matches main (the PR #11 carving). Alamo scale is 2.28 (1.3× the previous 1.75), with a darker base course, two arched niches, engaged columns, and weathered CC0 limestone. The plaque is shifted clear of the larger facade. Do not merge; John will merge.
+Golden Gate walk fix. Both ramp mouths are clear of posts, abutments, and props. Deck height is the ramp toe eased up to the span. Rail colliders keep the Captain on the deck. The camera eases to a close view down the span while he is on it and eases back when he steps off.
+
+## Previous: `cursor/rushmore-alamo-polish-7899` (PR #12, merged as 9f49065)
+
+John approved only the Alamo polish. Rushmore on main is still the PR #11 carving. A later height-map attempt lives on draft PR #13. Do not merge that until John says so.
 
 ## Previous: `cursor/rushmore-bridge-7899` (PR #11, merged 70febaf)
 

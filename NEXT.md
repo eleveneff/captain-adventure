@@ -1,8 +1,8 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/rushmore-alamo-polish-7899` (PR #12, ready, do not merge)
+## Current: `cursor/rushmore-heightmap-7899` (draft, do not merge)
 
-John approved only the Alamo polish. Rushmore in this branch matches main (the PR #11 carving). Alamo scale is 2.28 (1.3× the previous 1.75), with a darker base course, two arched niches, engaged columns, and weathered CC0 limestone. The plaque is shifted clear of the larger facade. Do not merge; John will merge.
+Rushmore is a 256×256 cliff plane in the same frame as the old carving. A grayscale map made from the NPS face crop drives `displacementMap`, with a matching normal map and the ambientCG Granite 001 A roughness. No extra meshes wrap the heads. The lesson station is unchanged. From the approach the four heads read as a relief (Washington left, Lincoln's beard on the right). From the air it is still a dark rectangular plaque on the cliff, not rock wrapping the faces. Outdoor draw calls stayed at 320. Do not merge.
 
 ## Previous: `cursor/rushmore-bridge-7899` (PR #11, merged 70febaf)
 

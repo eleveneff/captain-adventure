@@ -2,7 +2,7 @@
 
 ## Current: `cursor/outlying-islands-7899` (draft, do not merge)
 
-Walkable outer shores off main `25b4ece`. Parrot Palms keeps its dock and adds three lesson rings and paths. Sandy Sandbar and Lighthouse Rock each get a short dock, a walk disk, and lesson rings. Dolphin pod, blue whale, and treasure buoy stay boat-side cards. Progress is `state.v52`. A perfect first try of a 3-question set pays 30 coins (10 each) once. The lamp tending costs 25 and refunds 1 on a perfect first try. Sports mini-games are another branch. Do not merge.
+Walkable outer shores off main `25b4ece`. Parrot Palms keeps its dock and adds three lesson rings, paths, and parrots in the palms. Sandy Sandbar and Lighthouse Rock each get a short dock at the rim, a walk disk, and lesson rings. The sandbar has shells, tide pools, driftwood, crabs, gulls, grass, and a sandcastle. Lighthouse Rock uses rounded boulders with a gap, stairs, and a paver path up to the door; rocks between the camera and the captain fade. Dolphin pod, blue whale, and treasure buoy stay boat-side cards. Progress is `state.v52`. A perfect 3-question set pays 20 coins once. A set that needed practice pays 10 once. The lamp tending is a plain 25-coin purchase with no refund. The walk camera sits a little closer `(0, 7.4, 10)`. Sports mini-games are another branch. Do not merge.
 
 ## Previous: ocean update (PR #14, merged as 25b4ece)
 

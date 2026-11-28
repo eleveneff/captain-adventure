@@ -5,8 +5,8 @@
   const CA = window.CaptainAdventure;
   if (!CA || !CA.scene || !CA.deep || !CA.isl) return;
 
-  const PAY_FIRST = 10;
-  const PAY_SECOND = 5;
+  const SET_PERFECT = 20;
+  const SET_RETRY = 10;
   const LAMP_PRICE = 25;
 
   const SETS = {
@@ -157,16 +157,15 @@
     "light-lamp": {
       place: "lighthouse",
       name: "Light the lamp",
-      blurb: "Pay 25 coins to tend the lamp. A perfect first try refunds 1.",
+      blurb: "Pay 25 coins to tend the lamp.",
       price: LAMP_PRICE,
-      refund: 1,
       questions: [
         q("The lamp burns only when someone checks the oil.",
           "What do you check before you light it?",
           ["The oil", "The sandbar's length", "A parrot's shells", "The home garage"], 0, "A lamp needs oil before it will burn."),
-        q("You paid 25 coins to tend the lamp. A perfect first try gives 1 coin back.",
-          "How many coins does a perfect first try cost in the end?",
-          ["24", "25", "26", "1"], 0, "25 − 1 = 24."),
+        q("Tending this lamp costs 25 coins. That price does not come back.",
+          "How many coins do you pay to tend the lamp?",
+          ["25", "20", "1", "0"], 0, "The lamp is a plain 25-coin purchase."),
         q("The lit lamp is a promise, not a prize.",
           "Who is the light for?",
           ["Boats that need to see the rock", "Only the captain who paid", "The parrots", "The sandbar marker"], 0, "The beam is for boats on the water.")
@@ -300,6 +299,76 @@
     return mesh;
   }
 
+  function decor(geo, color, x, y, z, parent) {
+    const mesh = new K.Mesh(geo, new K.Lambert({ color: color }));
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.name = "outlying-life";
+    parent.add(mesh);
+    return mesh;
+  }
+
+  function perchBird(parent, x, y, z, yaw, colors, scale) {
+    const g = new K.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = yaw;
+    g.scale.setScalar(scale || 1);
+    parent.add(g);
+    const body = decor(new K.Sphere(0.32, 10, 8), colors.body, 0, 0.34, 0, g);
+    body.scale.set(1, 0.78, 1.2);
+    decor(new K.Sphere(0.18, 8, 7), colors.body, 0, 0.64, 0.16, g);
+    const beak = decor(new K.Cone(0.06, 0.18, 6), colors.beak, 0, 0.62, 0.32, g);
+    beak.rotation.x = Math.PI / 2;
+    const wingL = decor(new K.Sphere(0.2, 8, 6), colors.wing, 0.2, 0.36, 0, g);
+    wingL.scale.set(0.28, 0.85, 1.05);
+    wingL.rotation.z = 1.05;
+    const wingR = decor(new K.Sphere(0.2, 8, 6), colors.wing, -0.2, 0.36, 0, g);
+    wingR.scale.set(0.28, 0.85, 1.05);
+    wingR.rotation.z = -1.05;
+    const tail = decor(new K.Sphere(0.1, 6, 5), colors.tail, 0, 0.3, -0.36, g);
+    tail.scale.set(0.55, 0.28, 1.7);
+    decor(new K.Sphere(0.03, 6, 4), 0x1a1a1a, 0.06, 0.7, 0.26, g);
+    decor(new K.Sphere(0.03, 6, 4), 0x1a1a1a, -0.06, 0.7, 0.26, g);
+    decor(new K.Sphere(0.045, 5, 4), 0xf6c445, 0.08, 0.06, 0.06, g);
+    decor(new K.Sphere(0.045, 5, 4), 0xf6c445, -0.08, 0.06, 0.06, g);
+    return g;
+  }
+
+  function crab(parent, x, y, z, yaw, scale) {
+    const g = new K.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = yaw || 0;
+    g.scale.setScalar(scale || 1);
+    parent.add(g);
+    const body = decor(new K.Sphere(0.22, 8, 6), 0xe53935, 0, 0.16, 0, g);
+    body.scale.set(1.25, 0.55, 1);
+    decor(new K.Sphere(0.07, 6, 5), 0xc62828, 0.2, 0.2, 0.12, g);
+    decor(new K.Sphere(0.07, 6, 5), 0xc62828, -0.2, 0.2, 0.12, g);
+    decor(new K.Sphere(0.035, 5, 4), 0x111111, 0.08, 0.28, 0.1, g);
+    decor(new K.Sphere(0.035, 5, 4), 0x111111, -0.08, 0.28, 0.1, g);
+    return g;
+  }
+
+  function gull(parent, x, y, z, yaw) {
+    const g = new K.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = yaw || 0;
+    parent.add(g);
+    const body = decor(new K.Sphere(0.16, 8, 6), 0xf7f4ee, 0, 0.28, 0, g);
+    body.scale.set(0.8, 0.7, 1.35);
+    decor(new K.Sphere(0.09, 7, 6), 0xf7f4ee, 0, 0.4, 0.16, g);
+    const beak = decor(new K.Cone(0.03, 0.12, 5), 0xf6a21a, 0, 0.4, 0.26, g);
+    beak.rotation.x = Math.PI / 2;
+    const wingL = decor(new K.Sphere(0.1, 6, 5), 0xece8e0, 0.16, 0.3, 0, g);
+    wingL.scale.set(0.35, 0.2, 1.1);
+    const wingR = decor(new K.Sphere(0.1, 6, 5), 0xece8e0, -0.16, 0.3, 0, g);
+    wingR.scale.set(0.35, 0.2, 1.1);
+    decor(new K.Sphere(0.02, 5, 4), 0x111111, 0.035, 0.44, 0.2, g);
+    decor(new K.Sphere(0.02, 5, 4), 0x111111, -0.035, 0.44, 0.2, g);
+    return g;
+  }
+
   function dock(parent, length) {
     const group = new K.Group();
     group.name = "outlying-dock";
@@ -315,16 +384,25 @@
     return group;
   }
 
-  function placeDock(id, length) {
+  function homeDir(s) {
+    const len = Math.hypot(s.x, s.z) || 1;
+    return { x: -s.x / len, z: -s.z / len };
+  }
+
+  function placeDock(id, length, edge) {
     const s = sight(id);
-    const spot = shorePoint(id, 0);
-    if (!s || !spot) return null;
+    if (!s) return null;
+    const inward = homeDir(s);
     const group = dock(CA.scene, length);
-    group.position.set(s.x, 0, s.z);
-    group.rotation.y = Math.atan2(-s.x, -s.z);
-    const end = length + 6;
-    const boat = shorePoint(id, end);
-    return { group: group, boat: boat, land: shorePoint(id, 2.2) };
+    group.position.set(s.x + inward.x * edge, 0, s.z + inward.z * edge);
+    group.rotation.y = Math.atan2(inward.x, inward.z);
+    const boatDist = edge + length + 4;
+    const at = (dist) => ({
+      x: s.x + inward.x * dist,
+      z: s.z + inward.z * dist,
+      yaw: Math.atan2(inward.x, inward.z)
+    });
+    return { group: group, boat: at(boatDist), land: at(Math.max(1.5, edge - 1.4)) };
   }
 
   function ring(x, y, z, name) {
@@ -372,11 +450,27 @@
     station("parrot-shells", shells.x, shells.z, 0.7);
     station("parrot-tide", perch.x, perch.z, 0.7);
     station("parrot-listen", isle.cx + uz * 4, isle.cz - ux * 4, 0.7);
+    const palms = (isle.props || []).filter((p) => p.name === "palm");
+    const colors = [
+      { body: 0xe53935, wing: 0x1e88e5, tail: 0xf6c445, beak: 0xf6a21a },
+      { body: 0x1565c0, wing: 0xfdd835, tail: 0x1565c0, beak: 0x212121 },
+      { body: 0x2e7d32, wing: 0xfdd835, tail: 0xe53935, beak: 0xf6a21a },
+      { body: 0xf9a825, wing: 0x2e7d32, tail: 0x1565c0, beak: 0x212121 }
+    ];
+    palms.filter((p) => (p.g || 0) > 0.3).filter((_, i) => i % 2 === 0).slice(0, 4).forEach((palm, i) => {
+      const ang = i * 1.5 + 0.6;
+      const ox = Math.cos(ang) * 0.45;
+      const oz = Math.sin(ang) * 0.45;
+      const px = palm.x + ox;
+      const pz = palm.z + oz;
+      const yaw = Math.atan2(isle.cx - px, isle.cz - pz);
+      perchBird(CA.scene, px, (palm.g || palm.y || 0.4) + 5.15, pz, yaw, colors[i], 1.45);
+    });
   }
 
   function buildSandbar() {
     const s = sight("sandbar");
-    const placed = placeDock("sandbar", 8);
+    const placed = placeDock("sandbar", 7, 7.15);
     if (!s || !placed) return;
     walkDisk(s.x, s.z, 7);
     const land = placed.land;
@@ -384,21 +478,135 @@
     station("sand-measure", s.x + 2, s.z, 0.45);
     station("sand-tide", s.x - 2, s.z + 1.5, 0.45);
     station("sand-deep", s.x, s.z - 2, 0.45);
+    const bar = CA.scene.getObjectByName("sandbar");
+    if (bar && bar.parent) dressSandbar(bar.parent);
     placed.boat.id = "sandbar";
     return placed;
   }
 
+  function dressSandbar(parent) {
+    const pool = (x, z) => {
+      const rim = decor(new K.Cyl(0.72, 0.78, 0.08, 14), 0xd7c098, x, 0.2, z, parent);
+      rim.scale.set(1.15, 1, 0.85);
+      const water = decor(new K.Cyl(0.55, 0.55, 0.06, 14), 0x2f7f99, x, 0.24, z, parent);
+      water.scale.set(1.15, 1, 0.85);
+    };
+    pool(0.4, 4.2);
+    pool(-1.6, 9.2);
+    const log = decor(new K.Cyl(0.11, 0.14, 2.6, 7), 0x8a5a32, 2.4, 0.24, 1.4, parent);
+    log.rotation.x = Math.PI / 2;
+    log.rotation.z = 0.35;
+    const log2 = decor(new K.Cyl(0.08, 0.11, 1.8, 6), 0x6d4c2f, -1.1, 0.22, -10.4, parent);
+    log2.rotation.z = Math.PI / 2;
+    log2.rotation.y = 0.6;
+    [[3.4, -7.2], [2.6, -6.2], [4.1, -6.6]].forEach(([x, z], i) => {
+      const shell = decor(new K.Sphere(0.16, 7, 5), i === 1 ? 0xf3b7a4 : 0xf6ead2, x, 0.26, z, parent);
+      shell.scale.set(1.25, 0.42, 0.9);
+      shell.rotation.y = i;
+    });
+    [[-2.2, 5.4], [1.1, 2.6], [3.6, 8.4], [-3.2, -1.2]].forEach(([x, z], i) => {
+      const shell = decor(new K.Cone(0.08, 0.16, 6), i % 2 ? 0xf7d7c4 : 0xfff6e4, x, 0.28, z, parent);
+      shell.rotation.z = Math.PI / 2;
+      shell.rotation.y = i * 0.8;
+    });
+    crab(parent, 1.8, 0.2, -1.4, 0.8, 0.85);
+    crab(parent, 3.6, 0.2, 6.4, -0.6, 0.7);
+    crab(parent, -2.8, 0.2, 4.2, 1.4, 0.65);
+    gull(parent, 2.4, 0.2, 11.2, 0.4);
+    gull(parent, -1.8, 0.2, -7.4, -1.1);
+    gull(parent, 0.6, 0.2, -12.2, 1.2);
+    [[-4.2, 2.2], [-3.4, 3.1], [4.6, -2.4], [5.1, -1.2], [-4.8, -6.4], [1.4, 12.4], [-2.2, 11.6]].forEach(([x, z]) => {
+      for (let i = 0; i < 3; i++) {
+        const blade = decor(new K.Cone(0.05, 0.42, 5), i === 1 ? 0x7cb342 : 0x558b2f, x + (i - 1) * 0.08, 0.36, z, parent);
+        blade.rotation.z = (i - 1) * 0.25;
+      }
+    });
+    const castle = new K.Group();
+    castle.position.set(3.1, 0.22, -8.4);
+    parent.add(castle);
+    decor(new K.Cyl(0.55, 0.62, 0.45, 10), 0xf0d7a4, 0, 0.22, 0, castle);
+    decor(new K.Cyl(0.28, 0.34, 0.55, 8), 0xf6e2b8, 0, 0.7, 0, castle);
+    const roof = decor(new K.Cone(0.3, 0.38, 8), 0xe7c48a, 0, 1.1, 0, castle);
+    roof.rotation.y = 0.4;
+    decor(new K.Cyl(0.03, 0.03, 0.45, 5), 0x6d4c2f, 0.34, 0.7, 0, castle);
+    const flag = decor(new K.Cone(0.1, 0.22, 4), 0xe53935, 0.42, 0.92, 0, castle);
+    flag.rotation.z = -Math.PI / 2;
+  }
+
+  const lightSamples = [];
+  const DOOR = { x: 4.15, z: 3.55 };
+
   function buildLighthouse() {
     const s = sight("lighthouse");
-    const placed = placeDock("lighthouse", 8);
+    const placed = placeDock("lighthouse", 7, 10.4);
     if (!s || !placed) return;
     walkDisk(s.x, s.z, 12);
-    walkPath(placed.land.x, placed.land.z, s.x + 7, s.z);
+    const land = placed.land;
+    const inward = homeDir(s);
+    const side = { x: -inward.z, z: inward.x };
+    const rock = CA.scene.getObjectByName("lighthouse");
+    const group = rock ? rock.parent : CA.scene;
+    const steps = 8;
+    for (let i = 0; i < steps; i++) {
+      const t = (i + 0.5) / steps;
+      const dist = 10.6 - t * 5.5;
+      const y = 0.28 + t * 1.95;
+      const px = inward.x * dist;
+      const pz = inward.z * dist;
+      const tread = decor(new K.Cyl(0.72, 0.78, 0.16, 12), i % 2 ? 0xe4dcc8 : 0xd4cbb6, px, y, pz, group);
+      tread.scale.set(1.55, 1, 0.85);
+      tread.rotation.y = Math.atan2(side.x, side.z);
+    }
+    for (let i = 0; i < steps; i++) {
+      const t = (i + 0.5) / steps;
+      const dist = 10.6 - t * 5.5;
+      const y = 0.28 + t * 1.95;
+      lightSamples.push({
+        x: s.x + inward.x * dist,
+        z: s.z + inward.z * dist,
+        y: y + 0.16,
+        reach: 1.45
+      });
+    }
+    const topA = Math.atan2(inward.z, inward.x);
+    const doorA = Math.atan2(DOOR.z, DOOR.x);
+    let sweep = Math.atan2(Math.sin(doorA - topA), Math.cos(doorA - topA));
+    const arcN = Math.max(3, Math.ceil(Math.abs(sweep) / 0.42));
+    for (let i = 0; i <= arcN; i++) {
+      const a = topA + sweep * (i / arcN);
+      const rad = 5.15;
+      const px = Math.cos(a) * rad;
+      const pz = Math.sin(a) * rad;
+      const paver = decor(new K.Cyl(0.42, 0.46, 0.1, 8), 0xe6dcc4, px, 2.2, pz, group);
+      paver.scale.set(1.15, 1, 0.85);
+      lightSamples.push({ x: s.x + px, z: s.z + pz, y: 2.28, reach: 1.35 });
+    }
+    const front = decor(new K.Cyl(0.5, 0.55, 0.1, 8), 0xe6dcc4, DOOR.x, 2.2, DOOR.z, group);
+    front.scale.set(1.3, 1, 1);
+    lightSamples.push({ x: s.x + DOOR.x, z: s.z + DOOR.z, y: 2.28, reach: 1.5 });
+    walkPath(land.x, land.z, s.x + inward.x * 5.2, s.z + inward.z * 5.2);
+    walkPath(s.x + inward.x * 5.2, s.z + inward.z * 5.2, s.x + DOOR.x, s.z + DOOR.z);
+    for (let i = 0; i < 14; i++) {
+      const a = topA + Math.PI * 0.55 + i * 0.38;
+      const rad = 4.3 + (i % 3) * 0.35;
+      const px = Math.cos(a) * rad;
+      const pz = Math.sin(a) * rad;
+      if (Math.hypot(px - 4.1, pz - 1.5) < 2.1) continue;
+      if (Math.hypot(px - DOOR.x, pz - DOOR.z) < 1.3) continue;
+      for (let b = 0; b < 3; b++) {
+        const blade = decor(new K.Cone(0.06, 0.38, 5), b === 1 ? 0x8bc34a : 0x689f38, px + (b - 1) * 0.07, 2.32, pz, group);
+        blade.rotation.z = (b - 1) * 0.3;
+      }
+      if (i % 2 === 0) {
+        const flower = decor(new K.Sphere(0.1, 7, 6), [0xf06292, 0xffd54f, 0xef5350, 0xffffff][i % 4], px + 0.12, 2.48, pz + 0.05, group);
+        flower.scale.set(1, 0.7, 1);
+      }
+    }
     const ang = Math.atan2(s.z, s.x);
     station("light-beam", s.x + Math.cos(ang + 1.2) * 8, s.z + Math.sin(ang + 1.2) * 8, 0.55);
     station("light-stripes", s.x + Math.cos(ang + 2.2) * 8, s.z + Math.sin(ang + 2.2) * 8, 0.55);
     station("light-log", s.x + Math.cos(ang + 3.2) * 8, s.z + Math.sin(ang + 3.2) * 8, 0.55);
-    station("light-lamp", s.x + Math.cos(ang + 0.4) * 7.2, s.z + Math.sin(ang + 0.4) * 7.2, 0.55);
+    station("light-lamp", s.x + DOOR.x + side.x * 1.4, s.z + DOOR.z + side.z * 1.4, 2.3);
     return placed;
   }
 
@@ -420,15 +628,30 @@
     if (docks.sandbar) docks.sandbar.boatReach = 12;
     if (docks.lighthouse) docks.lighthouse.boatReach = 12;
     buildBoatStops();
+    CA.scene.traverse((o) => { if (o.name === "lh-rock") rockMeshes.push(o); });
     window.__outlyingGround = groundAt;
+  }
+
+  function lightAt(x, z) {
+    let best = null;
+    for (let i = 0; i < lightSamples.length; i++) {
+      const p = lightSamples[i];
+      const d = Math.hypot(x - p.x, z - p.z);
+      if (d < p.reach && (!best || d < best.d)) best = { y: p.y, d: d };
+    }
+    return best;
   }
 
   function groundAt(x, z) {
     const sand = sight("sandbar");
     if (sand && Math.hypot(x - sand.x, z - sand.z) < 7.2) return 0.32;
     const rock = sight("lighthouse");
-    if (rock && Math.hypot(x - rock.x, z - rock.z) < 12) {
-      if (Math.hypot(x - rock.x, z - rock.z) < 6.2) return null;
+    if (rock && Math.hypot(x - rock.x, z - rock.z) < 12.4) {
+      const step = lightAt(x, z);
+      if (step) return step.y;
+      const d = Math.hypot(x - rock.x, z - rock.z);
+      if (d < 5.8 && d > 2.55) return 2.22;
+      if (d < 6.2) return null;
       return 0.5;
     }
     return null;
@@ -442,10 +665,49 @@
     const dx = p.x - rock.x;
     const dz = p.z - rock.z;
     const d = Math.hypot(dx, dz);
-    if (d > 14 || d < 0.2 || d > 6.1) return;
-    const k = 6.4 / d;
+    if (d > 14 || d < 0.2) return;
+    const step = lightAt(p.x, p.z);
+    if ((step && d > 2.45) || (d > 2.55 && d < 5.9)) return;
+    const limit = d < 2.55 ? 2.7 : 6.4;
+    if (d > 6.1) return;
+    const k = limit / d;
     p.x = rock.x + dx * k;
     p.z = rock.z + dz * k;
+  }
+
+  const rockMeshes = [];
+  const fadeTmp = new K.Vector3();
+  function fadeRocks() {
+    const walking = CA.mode === "walk" && CA.captain && CA.camera;
+    const cam = walking ? CA.camera.position : null;
+    const pl = walking ? CA.captain.position : null;
+    let abx = 0;
+    let aby = 0;
+    let abz = 0;
+    let ab2 = 1;
+    if (walking) {
+      abx = pl.x - cam.x;
+      abz = pl.z - cam.z;
+      ab2 = abx * abx + abz * abz || 1;
+    }
+    rockMeshes.forEach((m) => {
+      const mat = m.material;
+      if (!mat) return;
+      let fade = 1;
+      if (walking) {
+        const wp = m.getWorldPosition(fadeTmp);
+        const t = ((wp.x - cam.x) * abx + (wp.z - cam.z) * abz) / ab2;
+        if (t > 0.05 && t < 0.94) {
+          const dist = Math.hypot(wp.x - (cam.x + abx * t), wp.z - (cam.z + abz * t));
+          if (dist < (m.userData.rad || 1.4) + 0.7) fade = 0.18;
+        }
+      }
+      if (mat.userData.fade === fade) return;
+      mat.userData.fade = fade;
+      mat.opacity = fade;
+      mat.transparent = fade < 1;
+      mat.depthWrite = fade > 0.9;
+    });
   }
 
   function nearest(x, z, boatMode) {
@@ -558,10 +820,6 @@
     }
     const firstTry = session.first[session.i] !== false && !session.second;
     session.first[session.i] = firstTry;
-    const key = session.id;
-    if (!bag().cleared[key]) {
-      addCoins(firstTry ? PAY_FIRST : PAY_SECOND);
-    }
     session.second = false;
     session.i += 1;
     if (session.i >= set.questions.length) return finish();
@@ -574,11 +832,14 @@
     const set = SETS[id];
     const perfect = session.first.length === set.questions.length && session.first.every(Boolean);
     const firstRound = !bag().cleared[id];
-    if (firstRound && set.refund && perfect) addCoins(set.refund);
+    const gain = firstRound ? (perfect ? SET_PERFECT : SET_RETRY) : 0;
+    if (gain) addCoins(gain);
     if (firstRound) bag().cleared[id] = 1;
     bag().tries[id] = (bag().tries[id] || 0) + 1;
     persist();
-    const paid = firstRound ? "" : " You already finished this lesson, so this round did not pay again.";
+    const paid = firstRound
+      ? " +" + gain + " coins."
+      : " You already finished this lesson, so this round did not pay again.";
     ensureCard();
     card.style.display = "block";
     card.innerHTML = `<div style="font-weight:800">${set.name}</div><p>${perfect ? "A perfect first try." : "Round complete."}${paid}</p><button type="button" id="outlying-done" style="padding:8px 12px;border-radius:10px;border:2px solid #1e88e5;background:#fff">Back to the island</button>`;
@@ -605,8 +866,22 @@
     }
   }
 
+  function aimWalk() {
+    const rock = sight("lighthouse");
+    const on = CA.mode === "walk" && CA.captain && rock && Math.hypot(CA.captain.position.x - rock.x, CA.captain.position.z - rock.z) < 16;
+    if (on) {
+      if (CA.setCam) CA.setCam(0, 8.6, 12.4);
+      window.__walkAim = 4.2;
+    } else if (window.__walkAim) {
+      if (CA.setCam) CA.setCam(0, 7.4, 10);
+      window.__walkAim = 0;
+    }
+  }
+
   function frame() {
     pushRock();
+    fadeRocks();
+    aimWalk();
     if (session) { showPrompt(""); return; }
     if (CA.mode === "walk" && CA.captain) {
       const hit = nearest(CA.captain.position.x, CA.captain.position.z, false);

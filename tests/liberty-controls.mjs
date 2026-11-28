@@ -103,7 +103,7 @@ async function stand(spot) {
     if (p.name !== "lair") C.teleport(p.x, p.z);
     const cap = C.captain.position;
     if (p.name !== "liberty" && p.name !== "lair") {
-      C.camera.position.set(cap.x, cap.y + 9, cap.z + 12.5);
+      C.camera.position.set(cap.x, cap.y + 7.4, cap.z + 10);
       C.camera.lookAt(cap.x, cap.y + 1.6, cap.z);
       if (C.snapCam) C.snapCam();
     }
@@ -117,9 +117,9 @@ async function stand(spot) {
     const dx = cam.position.x - cap.x;
     const dz = cam.position.z - cap.z;
     const dist = Math.hypot(dx, dz);
-    if (name === "lair") return dist > 3 && Math.hypot(dx, dz - 12.5) > 4;
+    if (name === "lair") return dist > 3 && Math.hypot(dx, dz - 10) > 4;
     if (name === "liberty") return dist > 6;
-    return Math.hypot(dx, dz - 12.5) < 2.5;
+    return Math.hypot(dx, dz - 10) < 2.5;
   }, { timeout: 4000 }, spot.name);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }

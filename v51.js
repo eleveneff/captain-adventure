@@ -2241,7 +2241,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     [[-13.2, 17.4, 0.4, 4.6, 1], [-14.6, 19.2, -0.3, 5.1, 2], [-15.4, 21.0, 0.5, 4.4, 3],
       [-13.8, -18.2, 0.2, 4.8, 4], [-15.2, -20.4, -0.4, 5.2, 5], [-16.2, -22.2, 0.3, 4.5, 6],
       [0.6, -23.4, 0.5, 4.7, 7], [0.4, -25.6, -0.2, 5.0, 8], [-1.2, -21.6, 0.4, 4.3, 9],
-      [9.2, 22.4, 0.25, 4.6, 11], [10.4, 24.2, -0.35, 5.0, 12], [8.2, 20.6, 0.15, 4.4, 13]].forEach((row) => palmAt(K, root, row[0], row[1], row[2], row[3], row[4]));
+      [14.6, 23.2, 0.25, 4.2, 11], [16.2, 21.4, -0.35, 4.4, 12], [5.4, 23.6, 0.15, 4.0, 13]].forEach((row) => palmAt(K, root, row[0], row[1], row[2], row[3], row[4]));
     const bushes = [[18.4, -3.2], [16.2, 3.4], [12.8, -8.6], [11.2, 6.4], [20.4, 9.2], [9.4, -12.4], [21.6, -8.2], [14.2, 14.2], [8.2, 8.4], [19.2, -12.6]];
     bushes.forEach((b, i) => {
       const greens = [0x2f7d32, 0x388e3c, 0x1b5e20];
@@ -3475,8 +3475,8 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     g.fillStyle = "#3e3428";
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.font = "bold 64px Palatino, Times New Roman, serif";
-    g.fillText("The Alamo", 256, 140);
+    g.font = "bold 92px Palatino, Times New Roman, serif";
+    g.fillText("The Alamo", 256, 148);
     const tex = new K.CanvasTex(c);
     tex.needsUpdate = true;
     return tex;
@@ -3705,7 +3705,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       const along = -lead + (span * i) / segs;
       const x = -len / 2 + along;
       const top = yAt(along);
-      deckPos.push(x, top, -halfW, x, top, halfW, x, top - 0.16, -halfW, x, top - 0.16, halfW);
+      deckPos.push(x, top, -halfW, x, top, halfW, x, top - 0.42, -halfW, x, top - 0.42, halfW);
     }
     for (let i = 0; i < segs; i++) {
       const a = i * 4;
@@ -3719,26 +3719,55 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     deckGeo.setAttribute("position", new K.Attr(new Float32Array(deckPos), 3));
     deckGeo.setIndex(deckIdx);
     deckGeo.computeVertexNormals();
-    g.add(new K.Mesh(deckGeo, lamb(0x5d6d7a)));
-    [-halfW + 0.06, halfW - 0.06].forEach((z) => {
+    g.add(new K.Mesh(deckGeo, lamb(0x3e4750)));
+    const stripe = (z, width, color, lift) => {
+      const pos = [];
+      const idx = [];
+      for (let i = 0; i <= segs; i++) {
+        const along = -lead + (span * i) / segs;
+        const x = -len / 2 + along;
+        const y = yAt(along) + lift;
+        pos.push(x, y, z - width, x, y, z + width);
+      }
+      for (let i = 0; i < segs; i++) {
+        const a = i * 2;
+        idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      }
+      const geo = new K.Geo();
+      geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      g.add(new K.Mesh(geo, lamb(color)));
+    };
+    stripe(0, 0.11, 0xf0c43a, 0.08);
+    stripe(-0.86, 0.045, 0xf4f1ea, 0.025);
+    stripe(0.86, 0.045, 0xf4f1ea, 0.025);
+    [-halfW + 0.02, halfW - 0.02].forEach((z) => {
       const railPos = [];
       const railIdx = [];
       for (let i = 0; i <= segs; i++) {
         const along = -lead + (span * i) / segs;
         const x = -len / 2 + along;
-        const y = yAt(along) + 0.34;
-        railPos.push(x, y, z - 0.04, x, y, z + 0.04, x, y + 0.22, z - 0.04, x, y + 0.22, z + 0.04);
+        const y = yAt(along) + 0.78;
+        railPos.push(x, y, z - 0.05, x, y, z + 0.05, x, y + 0.12, z - 0.05, x, y + 0.12, z + 0.05);
       }
       for (let i = 0; i < segs; i++) {
         const a = i * 4;
         const b = a + 4;
         railIdx.push(a + 2, b + 2, a + 3, b + 2, b + 3, a + 3);
+        railIdx.push(a, a + 2, b, b, a + 2, b + 2);
       }
       const railGeo = new K.Geo();
       railGeo.setAttribute("position", new K.Attr(new Float32Array(railPos), 3));
       railGeo.setIndex(railIdx);
       railGeo.computeVertexNormals();
       g.add(new K.Mesh(railGeo, orange));
+      for (let i = 0; i <= segs; i += 2) {
+        const along = -lead + (span * i) / segs;
+        const post = new K.Mesh(new K.Box(0.09, 0.86, 0.09), orange);
+        post.position.set(-len / 2 + along, yAt(along) + 0.43, z);
+        g.add(post);
+      }
     });
     const towerX = len * 0.22;
     const towerTop = deckY + 8.6;
@@ -3858,15 +3887,19 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       if (lm.id === "washington") mesh.scale.setScalar(1.5);
       if (lm.id === "alamo") {
         mesh.scale.setScalar(1.75);
-        const side = lay.rx * 5.4 + lay.fx * 1.6;
-        const sideZ = lay.rz * 5.4 + lay.fz * 1.6;
-        const post = new K.Mesh(new K.Cyl(0.08, 0.1, 1.05, 6), lamb(0x6d5c4a));
-        post.position.set(mesh.position.x + side, mesh.position.y + 0.52, mesh.position.z + sideZ);
-        const slab = new K.Mesh(new K.Box(1.15, 0.72, 0.08), new K.Lambert({ map: alamoPlaqueTex(K), color: 0xffffff }));
-        slab.position.set(mesh.position.x + side, mesh.position.y + 1.22, mesh.position.z + sideZ);
+        const side = lay.rx * 4.2 + lay.fx * 4.8;
+        const sideZ = lay.rz * 4.2 + lay.fz * 4.8;
+        const base = new K.Mesh(new K.Box(1.5, 0.28, 0.7), lamb(0xb7aa96));
+        base.position.set(mesh.position.x + side, mesh.position.y + 0.14, mesh.position.z + sideZ);
+        const post = new K.Mesh(new K.Box(0.22, 0.85, 0.22), lamb(0x8d7b66));
+        post.position.set(mesh.position.x + side, mesh.position.y + 0.62, mesh.position.z + sideZ);
+        const slab = new K.Mesh(new K.Box(2.4, 1.35, 0.1), new K.Lambert({ map: alamoPlaqueTex(K), color: 0xffffff }));
+        slab.position.set(mesh.position.x + side, mesh.position.y + 1.45, mesh.position.z + sideZ);
         slab.rotation.y = lay.yaw;
+        base.name = "v51-alamo-plaque";
         post.name = "v51-alamo-plaque";
         slab.name = "v51-alamo-plaque";
+        root.add(base);
         root.add(post);
         root.add(slab);
       }
@@ -3918,26 +3951,44 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     g.add(roof);
     return g;
   }
+  function alamoStoneTex(K) {
+    const c = document.createElement("canvas");
+    c.width = 128;
+    c.height = 128;
+    const g = c.getContext("2d");
+    g.fillStyle = "#e4d3b4";
+    g.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 90; i++) {
+      g.fillStyle = i % 3 ? "rgba(120,96,64,0.22)" : "rgba(255,248,230,0.28)";
+      g.fillRect((i * 37) % 128, (i * 19) % 128, 10 + (i % 5), 6);
+    }
+    g.strokeStyle = "rgba(110,88,60,0.35)";
+    g.lineWidth = 2;
+    for (let y = 16; y < 128; y += 22) g.strokeRect(0, y, 128, 18);
+    const tex = new K.CanvasTex(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
   function alamoMesh(K, lamb) {
     const g = new K.Group();
-    const stone = lamb(0xe7d3b0);
+    const stone = new K.Lambert({ map: alamoStoneTex(K), color: 0xffffff });
     stone.side = 2;
     const geo = new K.Geo();
     const pos = [];
-    const n = 18;
+    const n = 22;
     const W = 5.6;
     function topY(t) {
       const x = (t - 0.5) * 2;
-      let y = 2.15 + Math.cos(x * Math.PI * 0.5) * 0.95;
-      const c = Math.max(0, 1 - Math.abs(t - 0.5) / 0.07);
-      y += c * 0.62;
+      let y = 2.05 + Math.cos(x * Math.PI * 0.5) * 1.15;
+      const c = Math.max(0, 1 - Math.abs(t - 0.5) / 0.09);
+      y += c * c * 1.35;
       return y;
     }
     for (let i = 0; i <= n; i++) {
       const t = i / n;
       const x = (t - 0.5) * W;
       const y = topY(t);
-      pos.push(x, 0, 0.32, x, y, 0.32, x, 0, -0.32, x, y, -0.32);
+      pos.push(x, 0, 0.42, x, y, 0.42, x, 0, -0.42, x, y, -0.42);
     }
     const idx = [];
     for (let i = 0; i < n; i++) {
@@ -3950,19 +4001,29 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     geo.setIndex(idx);
     geo.computeVertexNormals();
     g.add(new K.Mesh(geo, stone));
-    const door = new K.Mesh(new K.Box(0.7, 1.15, 0.2), lamb(0x4e342e));
-    door.position.set(0, 0.6, 0.36);
-    g.add(door);
-    const arch = new K.Mesh(new K.Torus(0.38, 0.07, 6, 10), lamb(0x4e342e));
-    arch.position.set(0, 1.15, 0.38);
-    g.add(arch);
-    [-1.6, 1.6].forEach((x) => {
-      const win = new K.Mesh(new K.Box(0.28, 0.42, 0.12), lamb(0x3e2723));
-      win.position.set(x, 1.35, 0.38);
-      g.add(win);
+    const trim = lamb(0xd7c4a4);
+    [-2.2, 2.2].forEach((x) => {
+      const col = new K.Mesh(new K.Cyl(0.16, 0.18, 2.5, 8), trim);
+      col.position.set(x, 1.25, 0.5);
+      g.add(col);
     });
-    const step = new K.Mesh(new K.Box(2.2, 0.18, 0.9), stone);
-    step.position.set(0, 0.09, 0.7);
+    [-0.7, 0.7].forEach((x) => {
+      const col = new K.Mesh(new K.Cyl(0.12, 0.14, 2.15, 8), trim);
+      col.position.set(x, 1.08, 0.52);
+      g.add(col);
+      const niche = new K.Mesh(new K.Box(0.28, 0.55, 0.08), lamb(0x5c4a38));
+      niche.position.set(x * 1.7, 1.55, 0.48);
+      g.add(niche);
+    });
+    const door = new K.Mesh(new K.Box(0.78, 1.35, 0.16), lamb(0x5a3a28));
+    door.position.set(0, 0.7, 0.5);
+    g.add(door);
+    const arch = new K.Mesh(new K.Torus(0.42, 0.07, 8, 14, Math.PI), lamb(0x4a3022));
+    arch.position.set(0, 1.35, 0.56);
+    arch.rotation.z = Math.PI;
+    g.add(arch);
+    const step = new K.Mesh(new K.Box(2.4, 0.16, 1.05), lamb(0xd9c7aa));
+    step.position.set(0, 0.08, 0.85);
     g.add(step);
     return g;
   }
@@ -4343,70 +4404,85 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     ng.putImageData(imgData, 0, 0);
     return { albedo: c, broad: broad, detail: detail, mask: maskField, normals: normals, w: w, h: h };
   }
+  function carveHead(K, lamb, kind, x) {
+    const rock = lamb(0xa39888);
+    const light = lamb(0xc2b6a2);
+    const shade = lamb(0x3f3a34);
+    const g = new K.Group();
+    const tall = kind === "lincoln" ? 1.18 : kind === "jefferson" ? 1.06 : kind === "washington" ? 1.02 : 0.98;
+    const wide = kind === "lincoln" ? 0.82 : kind === "roosevelt" ? 1.08 : 0.96;
+    const skull = new K.Mesh(new K.Sphere(0.78, 14, 12), rock);
+    skull.scale.set(wide, tall, 0.78);
+    skull.position.set(0, 0.05, 0.05);
+    g.add(skull);
+    const brow = new K.Mesh(new K.Box(0.62 * wide, 0.14, 0.2), light);
+    brow.position.set(0, 0.32 * tall, 0.52);
+    g.add(brow);
+    const nose = new K.Mesh(new K.Box(0.16, 0.42 * tall, 0.32), light);
+    nose.position.set(0, -0.02, 0.68);
+    g.add(nose);
+    [-1, 1].forEach((side) => {
+      const socket = new K.Mesh(new K.Sphere(0.14, 8, 6), shade);
+      socket.position.set(side * 0.24 * wide, 0.16 * tall, 0.5);
+      g.add(socket);
+      const lid = new K.Mesh(new K.Box(0.16, 0.05, 0.08), rock);
+      lid.position.set(side * 0.24 * wide, 0.24 * tall, 0.58);
+      g.add(lid);
+    });
+    const mouth = new K.Mesh(new K.Box(0.22, 0.05, 0.08), shade);
+    mouth.position.set(0, -0.38 * tall, 0.52);
+    g.add(mouth);
+    const chin = new K.Mesh(new K.Sphere(0.3, 8, 6), rock);
+    chin.scale.set(0.85 * wide, 0.62, 0.7);
+    chin.position.set(0, -0.58 * tall, 0.32);
+    g.add(chin);
+    if (kind === "washington") {
+      const hair = new K.Mesh(new K.Sphere(0.62, 10, 8), lamb(0x9c9386));
+      hair.scale.set(1.35 * wide, 0.42, 0.85);
+      hair.position.set(0, 0.62 * tall, -0.08);
+      g.add(hair);
+    }
+    if (kind === "jefferson") {
+      const hair = new K.Mesh(new K.Sphere(0.4, 8, 6), lamb(0xa3988a));
+      hair.scale.set(1.1, 0.55, 0.6);
+      hair.position.set(0, 0.7 * tall, -0.12);
+      g.add(hair);
+    }
+    if (kind === "roosevelt") {
+      const glass = lamb(0x2c2824);
+      [-1, 1].forEach((side) => {
+        const ring = new K.Mesh(new K.Torus(0.1, 0.025, 6, 10), glass);
+        ring.position.set(side * 0.22, 0.14, 0.62);
+        g.add(ring);
+      });
+      const bridge = new K.Mesh(new K.Box(0.16, 0.025, 0.03), glass);
+      bridge.position.set(0, 0.16, 0.6);
+      g.add(bridge);
+      const stache = new K.Mesh(new K.Box(0.32, 0.07, 0.12), lamb(0x6d665c));
+      stache.position.set(0, -0.24, 0.66);
+      g.add(stache);
+    }
+    if (kind === "lincoln") {
+      const beard = new K.Mesh(new K.Sphere(0.36, 10, 8), lamb(0x8d8578));
+      beard.scale.set(0.72, 1.15, 0.5);
+      beard.position.set(0, -0.72, 0.42);
+      g.add(beard);
+      const hair = new K.Mesh(new K.Box(0.55, 0.16, 0.4), lamb(0x8d8578));
+      hair.position.set(0, 0.72, -0.05);
+      g.add(hair);
+    }
+    g.position.x = x;
+    g.position.z = 0.35;
+    return g;
+  }
   function rushmoreMesh(K) {
     const g = new K.Group();
     const frame = rushmoreFrame();
     g.userData.frame = frame;
-    if (!rushmorePhoto) return g;
-    const maps = rushmoreMaps(rushmorePhoto);
-    const cols = 128;
-    const rows = 64;
-    const span = 13.4;
-    const tall = Math.max(7.2, span * (maps.h / maps.w) * 1.65);
-    const positions = [];
-    const uvs = [];
-    const index = [];
-    for (let iy = 0; iy <= rows; iy++) {
-      for (let ix = 0; ix <= cols; ix++) {
-        const u = ix / cols;
-        const v = iy / rows;
-        const x = (u - 0.5) * span;
-        const y = (v - 0.5) * tall;
-        const mask = sampleField(maps.mask, maps.w, maps.h, u, 1 - v);
-        const base = sampleField(maps.broad, maps.w, maps.h, u, 1 - v);
-        const z = 0.28 + Math.max(0, base - 0.46) * 0.55 * mask;
-        positions.push(x, y, z);
-        uvs.push(u, 1 - v);
-      }
-    }
-    const stride = cols + 1;
-    for (let iy = 0; iy < rows; iy++) {
-      for (let ix = 0; ix < cols; ix++) {
-        const u0 = ix / cols;
-        const u1 = (ix + 1) / cols;
-        const v0 = iy / rows;
-        const v1 = (iy + 1) / rows;
-        const m = Math.max(
-          sampleField(maps.mask, maps.w, maps.h, u0, 1 - v0),
-          sampleField(maps.mask, maps.w, maps.h, u1, 1 - v0),
-          sampleField(maps.mask, maps.w, maps.h, u0, 1 - v1),
-          sampleField(maps.mask, maps.w, maps.h, u1, 1 - v1)
-        );
-        if (m < 0.08) continue;
-        const a = iy * stride + ix;
-        index.push(a, a + 1, a + stride, a + 1, a + stride + 1, a + stride);
-      }
-    }
-    const geo = new K.Geo();
-    geo.setAttribute("position", new K.Attr(new Float32Array(positions), 3));
-    geo.setAttribute("uv", new K.Attr(new Float32Array(uvs), 2));
-    geo.setIndex(index);
-    geo.computeVertexNormals();
-    try { if (geo.computeTangents) geo.computeTangents(); } catch (err) { /* the displaced vertices still carry smooth normals */ }
-    const albedo = new K.CanvasTex(maps.albedo);
-    albedo.needsUpdate = true;
-    const normal = new K.CanvasTex(maps.normals);
-    normal.needsUpdate = true;
-    albedo.flipY = false;
-    normal.flipY = false;
-    const mat = new K.Lambert({ map: albedo, normalMap: normal, transparent: true, depthWrite: false });
-    mat.polygonOffset = true;
-    mat.polygonOffsetFactor = -1;
-    mat.polygonOffsetUnits = -1;
-    const mesh = new K.Mesh(geo, mat);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    g.add(mesh);
+    const lamb = (hex) => new K.Lambert({ color: hex });
+    ["washington", "jefferson", "roosevelt", "lincoln"].forEach((kind, i) => {
+      g.add(carveHead(K, lamb, kind, -4.8 + i * 3.2));
+    });
     return g;
   }
   function bridgeMesh(K, lamb) {
@@ -4951,11 +5027,44 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     };
     renderer.__v51 = 1;
   }
+  function shiftBridgePalms() {
+    if (!bridgeWalk || !CA.scene) return;
+    const b = bridgeWalk;
+    CA.scene.updateMatrixWorld(true);
+    CA.scene.traverse((o) => {
+      if (!o.isMesh || o.userData.v51palmShift) return;
+      const name = o.name || "";
+      const named = name === "leaf" || name === "v50-frond" || name === "v51-palm";
+      o.updateWorldMatrix(true, false);
+      const e = o.matrixWorld.elements;
+      const dx = e[12] - b.bx;
+      const dz = e[14] - b.bz;
+      if (dx * dx + dz * dz > 100) return;
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      const reach = (o.geometry.boundingSphere.radius || 0) * Math.max(o.scale.x || 1, o.scale.y || 1, o.scale.z || 1);
+      const col = o.material && o.material.color && o.material.color.getHex ? o.material.color.getHex() : 0;
+      const red = (col >> 16) & 255;
+      const green = (col >> 8) & 255;
+      const leafy = named || (green > red + 25 && green > 70 && reach > 0.8);
+      if (!leafy) return;
+      const K = kit();
+      if (!K || !o.parent) return;
+      o.userData.v51palmShift = 1;
+      o.scale.multiplyScalar(0.4);
+      const side = dx * b.px + dz * b.pz;
+      const push = side >= 0 ? 1 : -1;
+      const world = new K.Vector3(e[12] + b.px * push * 6, e[13], e[14] + b.pz * push * 6);
+      o.parent.updateWorldMatrix(true, false);
+      o.parent.worldToLocal(world);
+      o.position.copy(world);
+    });
+  }
   function boot() {
     bag();
     version();
     ensureUi();
     try { dress(); } catch (err) { console.error(err); }
+    setTimeout(shiftBridgePalms, 500);
     try { hookRender(); } catch (err) { console.error(err); }
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("keydown", (e) => {

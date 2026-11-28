@@ -29,7 +29,8 @@ function sourceHas(needle) {
 }
 
 check("spread constant", sourceHas("var SEA_SPREAD=Math.sqrt(1.25)"));
-check("sea radius uses spread", sourceHas("m=232*p*SEA_SPREAD"));
+check("ocean grow constant", sourceHas("var OCEAN_GROW=1.2"));
+check("sea radius uses spread", sourceHas("m=232*p*SEA_SPREAD*OCEAN_GROW"));
 check("pirate radius unchanged", sourceHas("r:218*SEA_SPREAD,R:20"));
 check("turtle radius unchanged", sourceHas("r:222*SEA_SPREAD,R:19"));
 check("parrot radius unchanged", sourceHas("r:226*SEA_SPREAD,R:18"));
@@ -110,12 +111,12 @@ const world = await page.evaluate(() => {
 
 check("version v4.6", world.version === "v4.6", world.version);
 check("spread value", Math.abs(world.spread - S) < 1e-9, String(world.spread));
-check("area +25%", Math.abs(world.deepR / OLD_R - S) < 1e-6 && Math.abs((world.deepR / OLD_R) ** 2 - 1.25) < 1e-6, `R=${world.deepR}`);
+check("ocean radius +20% on the spread sea", Math.abs(world.deepR / (OLD_R * S) - 1.2) < 1e-6, `R=${world.deepR}`);
 check("home radius", Math.abs(world.homeR - 15 * 1.5625) < 1e-6, String(world.homeR));
 check("ring radius", Math.abs(world.stR - 40 * 1.5625) < 1e-6, String(world.stR));
 check("activity radius", Math.abs(world.isR - 11 * 1.5625) < 1e-6, String(world.isR));
 check("camera far still clears the sea", world.camFar > world.deepR + 80, String(world.camFar));
-const fogWant = 175 + (OLD_R * S - 175) * (470 - 175) / (OLD_R - 175);
+const fogWant = 175 + (OLD_R * S * 1.2 - 175) * (470 - 175) / (OLD_R - 175);
 check("fog far tracks the new edge", Math.abs(world.fogFar - fogWant) < 0.01, `got ${world.fogFar} want ${fogWant}`);
 check("fuel price untouched", world.tank === 20, String(world.tank));
 check("ticket prices untouched", world.mg === 10 && world.big.baseball === 30 && world.big.tecmo === 30, JSON.stringify({ mg: world.mg, big: world.big }));

@@ -18,6 +18,14 @@ The cliff rock and the Rushmore carving share one albedo.
 - File: `assets/textures/granite-001a.jpg` (1024 px, JPEG)
 - License: CC0 1.0. ambientCG releases its materials as CC0.
 
+## Ocean foam
+
+Shoreline rings sample a CC0 foam strip so the lace is a photographed texture, not only painted dots.
+
+- Source: ambientCG, [Foam 001](https://ambientcg.com/view?id=Foam001), opacity map `Foam001_1K-JPG_Opacity.jpg`
+- File: `assets/textures/foam-001-opacity.jpg` (512×128, JPEG)
+- License: CC0 1.0.
+
 ## Limestone texture
 
 The Alamo facade uses one albedo, tinted to the chapel's cream limestone.

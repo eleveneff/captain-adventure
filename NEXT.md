@@ -1,12 +1,20 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/gate-walk-7899` (draft, do not merge)
+## Current: `cursor/ocean-grow-7899` (draft PR #14, do not merge)
+
+Open ocean radius, water plane, fog, camera far, and the overhead map camera are 1.2×. Islands and stations stay on the previous SEA_SPREAD positions. Power boat, yacht, the buoy race, and the sailboat race are 25% faster in top speed and acceleration; turn rates are unchanged. Rebased onto main after the Golden Gate walk fix (PR #15, merged as 103e950). Do not merge.
+
+## Paused: Rushmore height map (draft PR #13, leave open, do not merge)
+
+John paused Rushmore. The last height-map round lost the faces; they read as rubble. Do no more work on PR #13 until John says otherwise. Main still has the PR #11 carving.
+
+## Previous: `cursor/gate-walk-7899` (PR #15, merged as 103e950)
 
 Golden Gate walk fix. Both ramp mouths are clear of posts, abutments, and props. Deck height is the ramp toe eased up to the span. Rail colliders keep the Captain on the deck. The camera eases to a close view down the span while he is on it and eases back when he steps off.
 
 ## Previous: `cursor/rushmore-alamo-polish-7899` (PR #12, merged as 9f49065)
 
-John approved only the Alamo polish. Rushmore on main is still the PR #11 carving. A later height-map attempt lives on draft PR #13. Do not merge that until John says so.
+John approved only the Alamo polish. Rushmore on main is still the PR #11 carving. The paused height-map attempt is draft PR #13.
 
 ## Previous: `cursor/rushmore-bridge-7899` (PR #11, merged 70febaf)
 

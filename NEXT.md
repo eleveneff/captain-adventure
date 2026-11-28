@@ -1,6 +1,12 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/gate-walk-7899` (draft, do not merge)
+## Current: `cursor/arcade-logo-mockups-6178` (draft, do not merge)
+
+Logo mockups only. No gameplay, no ocean or world edits. Eight shared clubs for Gridiron Blitz and Home Run Derby, plus a title card for Field Goal Kicker. Waiting on John before any play is built.
+
+Marks live in `docs/arcade-mockups/` and are drawn by `render_logos.py`. Harbor Gulls are home (navy and gold). Visitors: Golden Gate Gladiators, Rushmore Rockets, Alamo Outlaws, Gateway Arch Explorers, Monument Minutemen, Liberty Torches, Coastal Coconuts. Tickets on the title cards stay 30 / 30 / 10. First play is marked Easy.
+
+## Previous: `cursor/gate-walk-7899` (merged as 103e950)
 
 Golden Gate walk fix. Both ramp mouths are clear of posts, abutments, and props. Deck height is the ramp toe eased up to the span. Rail colliders keep the Captain on the deck. The camera eases to a close view down the span while he is on it and eases back when he steps off.
 

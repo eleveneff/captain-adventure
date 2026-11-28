@@ -1,8 +1,8 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/arcade-logo-mockups-6178` (draft PR #16, do not merge)
+## Current: `cursor/arcade-logo-mockups-6178` (PR #16, approved, do not merge from this branch)
 
-Sports play is in, on top of main (ocean update and the outer shores). Gridiron Blitz has eight plays, a dive, an 18-yard camera, and Easy / Normal / Hard. Home Run Derby has four pitches, a wind-up tell, and bat aim. Field Goal Kicker has difficulty tiers and a last-second kick. Gulls are home. Tickets stay 30 / 30 / 10. Saves, coins, and items stay compatible.
+Release name: Captain Adventure 6.0: Arcade and Outlying Islands Mega Update. Sports play is in, on top of main (ocean update and the outer shores). Gridiron Blitz has eight plays, a dive, an 18-yard camera, and Easy / Normal / Hard. Home Run Derby has four pitches, a wind-up tell, and bat aim. Field Goal Kicker has difficulty tiers and a last-second kick. Gulls are home. Tickets stay 30 / 30 / 10. Saves, coins, and items stay compatible.
 
 Marks live in `docs/arcade-mockups/` and are drawn by `render_logos.py`. Harbor Gulls are home (navy and gold). Visitors: Golden Gate Gladiators, Rushmore Rockets, Alamo Outlaws, Gateway Arch Explorers, Monument Minutemen, Liberty Torches, Coastal Coconuts. Tickets on the title cards stay 30 / 30 / 10. First play is marked Easy.
 

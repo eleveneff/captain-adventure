@@ -1,5 +1,19 @@
 # NEXT — Captain Adventure
 
+## Current: `cursor/rushmore-bridge-7899` (PR #11, do not merge)
+
+Liberty Isle Rushmore and Alamo, plus the Golden Gate ramps already on this branch. Shared lessons live in `docs/LESSONS.md`.
+
+Rushmore is a relief on the approach cliff, not a photo panel. Cliff and heads share ambientCG Granite 001 A (`assets/textures/granite-001a.jpg`, CC0, credited in `docs/CREDITS.md`). Washington is leftmost and most forward, Jefferson higher and back, Roosevelt recessed, Lincoln on the right. Eye sockets, brows, and noses read on the outer heads. The rim is still a low-poly stair, the middle two heads are flatter than the real memorial, and the talus is a row of stones rather than a blasted slope. Compared with NPS photos of the memorial: the real carving is one continuous granite face with deep recesses between the heads, not four separate ovals.
+
+Alamo is the limestone facade at 1.75× with columns, an arched door, niches, palms moved off the door, and the “The Alamo” plaque. The parapet is a low center curve. Next to the real church it still reads rounder than the scrolled camel-back. Do not put a spire back.
+
+Bridge deck, orange rails, yellow center line, and both ramps stay. Washington Monument 1.5× on the south lawn. Gateway Arch scale 3.08. Do not merge until John says so.
+
+Shots: `liberty-rushmore-approach.png`, `liberty-rushmore-close.png`, `liberty-rushmore-overview.png`, `liberty-rushmore-eye.png`, `liberty-alamo.png`.
+
+# NEXT — earlier Captain Adventure notes
+
 Branch `cursor/sea-spread-lair-concepts-fa88`. PR https://github.com/eleveneff/captain-adventure/pull/1. Do not merge and do not publish. The coordinator reviews the release. Live site is still v4.4 on `main`.
 
 Game version marker: **v4.6**.

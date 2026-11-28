@@ -64,8 +64,11 @@
   let caveWalls = null;
   let builderPlot = null;
   let bridgeWalk = null;
+  let alamoAnchor = null;
   let rallyPad = null;
   let rushmorePhoto = null;
+  let granitePhoto = null;
+  let limestonePhoto = null;
   let rushmoreTint = { r: 179 / 255, g: 174 / 255, b: 179 / 255 };
   const GROW = 1.275;
   const SHORE = 1.112;
@@ -1810,23 +1813,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     geo.setIndex(index);
     geo.computeVertexNormals();
     const rock = new K.Lambert({ vertexColors: true, side: 2 });
-    rock.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vRockWorld;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRockWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-      shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vRockWorld;")
-        .replace("#include <color_fragment>", `#include <color_fragment>
-          {
-            vec3 wp = vRockWorld;
-            float g1 = fract(sin(dot(floor(wp * 6.4), vec3(127.1, 311.7, 74.7))) * 43758.5);
-            float g2 = fract(sin(dot(floor(wp * 14.8), vec3(269.5, 183.3, 91.7))) * 43758.5);
-            float grit = 0.76 + g1 * 0.2 + g2 * 0.18;
-            if (g2 > 0.93) grit *= 0.8;
-            float rockMix = smoothstep(0.22, 0.46, diffuseColor.r);
-            diffuseColor.rgb *= mix(1.0, grit, rockMix);
-          }`);
-    };
+    bindGranite(K, rock, true);
     const mesh = new K.Mesh(geo, rock);
     mesh.name = "v51-massif";
     mesh.userData.nofade = 1;
@@ -2241,7 +2228,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     [[-13.2, 17.4, 0.4, 4.6, 1], [-14.6, 19.2, -0.3, 5.1, 2], [-15.4, 21.0, 0.5, 4.4, 3],
       [-13.8, -18.2, 0.2, 4.8, 4], [-15.2, -20.4, -0.4, 5.2, 5], [-16.2, -22.2, 0.3, 4.5, 6],
       [0.6, -23.4, 0.5, 4.7, 7], [0.4, -25.6, -0.2, 5.0, 8], [-1.2, -21.6, 0.4, 4.3, 9],
-      [14.6, 23.2, 0.25, 4.2, 11], [16.2, 21.4, -0.35, 4.4, 12], [5.4, 23.6, 0.15, 4.0, 13]].forEach((row) => palmAt(K, root, row[0], row[1], row[2], row[3], row[4]));
+      [10.2, 15.6, 0.25, 4.2, 11], [10.4, 26.6, -0.35, 4.4, 12], [2.4, 24.8, 0.15, 4.0, 13]].forEach((row) => palmAt(K, root, row[0], row[1], row[2], row[3], row[4]));
     const bushes = [[18.4, -3.2], [16.2, 3.4], [12.8, -8.6], [11.2, 6.4], [20.4, 9.2], [9.4, -12.4], [21.6, -8.2], [14.2, 14.2], [8.2, 8.4], [19.2, -12.6]];
     bushes.forEach((b, i) => {
       const greens = [0x2f7d32, 0x388e3c, 0x1b5e20];
@@ -3902,6 +3889,11 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
         root.add(base);
         root.add(post);
         root.add(slab);
+        alamoAnchor = {
+          x: mesh.position.x + lay.fx * 1.4,
+          z: mesh.position.z + lay.fz * 1.4,
+          fx: lay.fx, fz: lay.fz, rx: lay.rx, rz: lay.rz
+        };
       }
       mesh.name = "v51-monument";
       mesh.visible = lm.id === "gate" || lm.id === "rushmore" ? true : !!bag().landmarks[lm.id];
@@ -3951,7 +3943,23 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     g.add(roof);
     return g;
   }
+  function photoTex(K, img, key) {
+    photoTex.cache = photoTex.cache || {};
+    if (photoTex.cache[key]) return photoTex.cache[key];
+    const c = document.createElement("canvas");
+    const side = 1024;
+    c.width = side;
+    c.height = side;
+    c.getContext("2d").drawImage(img, 0, 0, side, side);
+    const tex = new K.CanvasTex(c);
+    tex.wrapS = 1000;
+    tex.wrapT = 1000;
+    tex.needsUpdate = true;
+    photoTex.cache[key] = tex;
+    return tex;
+  }
   function alamoStoneTex(K) {
+    if (limestonePhoto) return photoTex(K, limestonePhoto, "lime");
     const c = document.createElement("canvas");
     c.width = 128;
     c.height = 128;
@@ -3971,59 +3979,64 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
   }
   function alamoMesh(K, lamb) {
     const g = new K.Group();
-    const stone = new K.Lambert({ map: alamoStoneTex(K), color: 0xffffff });
-    stone.side = 2;
-    const geo = new K.Geo();
-    const pos = [];
-    const n = 22;
-    const W = 5.6;
-    function topY(t) {
-      const x = (t - 0.5) * 2;
-      let y = 2.05 + Math.cos(x * Math.PI * 0.5) * 1.15;
-      const c = Math.max(0, 1 - Math.abs(t - 0.5) / 0.09);
-      y += c * c * 1.35;
-      return y;
+    const stone = new K.Lambert({ map: alamoStoneTex(K), color: limestonePhoto ? 0xe4d2b4 : 0xffffff });
+    const trim = lamb(0xd8c6a6);
+    const wall = new K.Mesh(new K.Box(5.5, 2.7, 0.72), stone);
+    wall.position.y = 1.35;
+    g.add(wall);
+    const cornice = new K.Mesh(new K.Box(5.8, 0.14, 0.95), trim);
+    cornice.position.y = 2.78;
+    g.add(cornice);
+    const camelN = 16;
+    const camelBase = 2.84;
+    for (let i = 0; i < camelN; i++) {
+      const u = ((i + 0.5) / camelN) * 2 - 1;
+      const bell = Math.pow(Math.cos(u * Math.PI * 0.5), 0.8);
+      const h = Math.max(0.12, Math.round((0.08 + bell * 1.25) / 0.16) * 0.16);
+      const block = new K.Mesh(new K.Box(4.3 / camelN, h, 0.36), stone);
+      block.position.set(u * 2.05, camelBase + h * 0.5, 0.04);
+      g.add(block);
     }
-    for (let i = 0; i <= n; i++) {
-      const t = i / n;
-      const x = (t - 0.5) * W;
-      const y = topY(t);
-      pos.push(x, 0, 0.42, x, y, 0.42, x, 0, -0.42, x, y, -0.42);
-    }
-    const idx = [];
-    for (let i = 0; i < n; i++) {
-      const a = i * 4;
-      idx.push(a, a + 4, a + 1, a + 1, a + 4, a + 5);
-      idx.push(a + 2, a + 3, a + 6, a + 3, a + 7, a + 6);
-      idx.push(a + 1, a + 5, a + 3, a + 3, a + 5, a + 7);
-    }
-    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    g.add(new K.Mesh(geo, stone));
-    const trim = lamb(0xd7c4a4);
-    [-2.2, 2.2].forEach((x) => {
-      const col = new K.Mesh(new K.Cyl(0.16, 0.18, 2.5, 8), trim);
-      col.position.set(x, 1.25, 0.5);
-      g.add(col);
+    [-1.42, 1.42].forEach((x) => {
+      const scroll = new K.Mesh(new K.Sphere(0.18, 8, 6), trim);
+      scroll.scale.set(1.15, 0.72, 0.8);
+      scroll.position.set(x, 2.96, 0.12);
+      g.add(scroll);
     });
-    [-0.7, 0.7].forEach((x) => {
-      const col = new K.Mesh(new K.Cyl(0.12, 0.14, 2.15, 8), trim);
-      col.position.set(x, 1.08, 0.52);
+    [-1.38, -0.58, 0.58, 1.38].forEach((x) => {
+      const col = new K.Mesh(new K.Cyl(0.1, 0.12, 2.28, 8), trim);
+      col.position.set(x, 1.18, 0.34);
       g.add(col);
-      const niche = new K.Mesh(new K.Box(0.28, 0.55, 0.08), lamb(0x5c4a38));
-      niche.position.set(x * 1.7, 1.55, 0.48);
-      g.add(niche);
+      const cap = new K.Mesh(new K.Box(0.28, 0.08, 0.22), trim);
+      cap.position.set(x, 2.34, 0.34);
+      g.add(cap);
+      const foot = new K.Mesh(new K.Box(0.26, 0.08, 0.22), trim);
+      foot.position.set(x, 0.08, 0.34);
+      g.add(foot);
     });
-    const door = new K.Mesh(new K.Box(0.78, 1.35, 0.16), lamb(0x5a3a28));
-    door.position.set(0, 0.7, 0.5);
+    [-1, 1].forEach((side) => {
+      [1.02, 2.02].forEach((y) => {
+        const niche = new K.Mesh(new K.Box(0.32, 0.46, 0.08), lamb(0x5c4636));
+        niche.position.set(side * 2.18, y, 0.4);
+        g.add(niche);
+        const crown = new K.Mesh(new K.Sphere(0.16, 8, 6), lamb(0x5c4636));
+        crown.scale.set(1, 0.7, 0.35);
+        crown.position.set(side * 2.18, y + 0.26, 0.4);
+        g.add(crown);
+      });
+    });
+    const door = new K.Mesh(new K.Box(0.72, 1.25, 0.14), lamb(0x5a3a28));
+    door.position.set(0, 0.64, 0.46);
     g.add(door);
-    const arch = new K.Mesh(new K.Torus(0.42, 0.07, 8, 14, Math.PI), lamb(0x4a3022));
-    arch.position.set(0, 1.35, 0.56);
-    arch.rotation.z = Math.PI;
-    g.add(arch);
-    const step = new K.Mesh(new K.Box(2.4, 0.16, 1.05), lamb(0xd9c7aa));
-    step.position.set(0, 0.08, 0.85);
+    for (let i = 0; i <= 6; i++) {
+      const a = Math.PI * (i / 6);
+      const voussoir = new K.Mesh(new K.Box(0.16, 0.14, 0.12), lamb(0x4a3022));
+      voussoir.position.set(Math.cos(a) * 0.42, 1.26 + Math.sin(a) * 0.4, 0.5);
+      voussoir.rotation.z = a - Math.PI / 2;
+      g.add(voussoir);
+    }
+    const step = new K.Mesh(new K.Box(2.5, 0.16, 1.1), lamb(0xd9c7aa));
+    step.position.set(0, 0.08, 0.9);
     g.add(step);
     return g;
   }
@@ -4218,7 +4231,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     let nz = lay.fz * nf;
     const nl = Math.hypot(nx, ny, nz) || 1;
     nx /= nl; ny /= nl; nz /= nl;
-    const w = worldFS(mid.f + 0.08, mid.s);
+    const w = worldFS(mid.f - 1.05, mid.s);
     return {
       x: host.x + w.x, y: mid.h * GROW, z: host.z + w.z,
       nx: nx, ny: ny, nz: nz,
@@ -4404,85 +4417,209 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     ng.putImageData(imgData, 0, 0);
     return { albedo: c, broad: broad, detail: detail, mask: maskField, normals: normals, w: w, h: h };
   }
-  function carveHead(K, lamb, kind, x) {
-    const rock = lamb(0xa39888);
-    const light = lamb(0xc2b6a2);
-    const shade = lamb(0x3f3a34);
-    const g = new K.Group();
-    const tall = kind === "lincoln" ? 1.18 : kind === "jefferson" ? 1.06 : kind === "washington" ? 1.02 : 0.98;
-    const wide = kind === "lincoln" ? 0.82 : kind === "roosevelt" ? 1.08 : 0.96;
-    const skull = new K.Mesh(new K.Sphere(0.78, 14, 12), rock);
-    skull.scale.set(wide, tall, 0.78);
-    skull.position.set(0, 0.05, 0.05);
-    g.add(skull);
-    const brow = new K.Mesh(new K.Box(0.62 * wide, 0.14, 0.2), light);
-    brow.position.set(0, 0.32 * tall, 0.52);
-    g.add(brow);
-    const nose = new K.Mesh(new K.Box(0.16, 0.42 * tall, 0.32), light);
-    nose.position.set(0, -0.02, 0.68);
-    g.add(nose);
-    [-1, 1].forEach((side) => {
-      const socket = new K.Mesh(new K.Sphere(0.14, 8, 6), shade);
-      socket.position.set(side * 0.24 * wide, 0.16 * tall, 0.5);
-      g.add(socket);
-      const lid = new K.Mesh(new K.Box(0.16, 0.05, 0.08), rock);
-      lid.position.set(side * 0.24 * wide, 0.24 * tall, 0.58);
-      g.add(lid);
-    });
-    const mouth = new K.Mesh(new K.Box(0.22, 0.05, 0.08), shade);
-    mouth.position.set(0, -0.38 * tall, 0.52);
-    g.add(mouth);
-    const chin = new K.Mesh(new K.Sphere(0.3, 8, 6), rock);
-    chin.scale.set(0.85 * wide, 0.62, 0.7);
-    chin.position.set(0, -0.58 * tall, 0.32);
-    g.add(chin);
-    if (kind === "washington") {
-      const hair = new K.Mesh(new K.Sphere(0.62, 10, 8), lamb(0x9c9386));
-      hair.scale.set(1.35 * wide, 0.42, 0.85);
-      hair.position.set(0, 0.62 * tall, -0.08);
-      g.add(hair);
-    }
-    if (kind === "jefferson") {
-      const hair = new K.Mesh(new K.Sphere(0.4, 8, 6), lamb(0xa3988a));
-      hair.scale.set(1.1, 0.55, 0.6);
-      hair.position.set(0, 0.7 * tall, -0.12);
-      g.add(hair);
-    }
-    if (kind === "roosevelt") {
-      const glass = lamb(0x2c2824);
-      [-1, 1].forEach((side) => {
-        const ring = new K.Mesh(new K.Torus(0.1, 0.025, 6, 10), glass);
-        ring.position.set(side * 0.22, 0.14, 0.62);
-        g.add(ring);
-      });
-      const bridge = new K.Mesh(new K.Box(0.16, 0.025, 0.03), glass);
-      bridge.position.set(0, 0.16, 0.6);
-      g.add(bridge);
-      const stache = new K.Mesh(new K.Box(0.32, 0.07, 0.12), lamb(0x6d665c));
-      stache.position.set(0, -0.24, 0.66);
-      g.add(stache);
-    }
-    if (kind === "lincoln") {
-      const beard = new K.Mesh(new K.Sphere(0.36, 10, 8), lamb(0x8d8578));
-      beard.scale.set(0.72, 1.15, 0.5);
-      beard.position.set(0, -0.72, 0.42);
-      g.add(beard);
-      const hair = new K.Mesh(new K.Box(0.55, 0.16, 0.4), lamb(0x8d8578));
-      hair.position.set(0, 0.72, -0.05);
-      g.add(hair);
-    }
-    g.position.x = x;
-    g.position.z = 0.35;
-    return g;
+  function graniteTex(K) {
+    if (!K || !granitePhoto) return null;
+    if (graniteTex.cached) return graniteTex.cached;
+    const c = document.createElement("canvas");
+    c.width = 1024;
+    c.height = 1024;
+    c.getContext("2d").drawImage(granitePhoto, 0, 0, 1024, 1024);
+    const tex = new K.CanvasTex(c);
+    tex.wrapS = 1000;
+    tex.wrapT = 1000;
+    tex.needsUpdate = true;
+    graniteTex.cached = tex;
+    return tex;
+  }
+  function bindGranite(K, rock, cliff) {
+    const tex = graniteTex(K);
+    rock.onBeforeCompile = (shader) => {
+      if (tex) shader.uniforms.uGranite = { value: tex };
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vRockWorld;\nvarying vec3 vRockNn;")
+        .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nvRockNn = normalize(mat3(modelMatrix) * objectNormal);")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRockWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      const sample = tex ? `
+            vec3 gn = abs(normalize(vRockNn));
+            gn /= gn.x + gn.y + gn.z + 0.0001;
+            vec3 gcol = texture2D(uGranite, vRockWorld.yz * 0.16).rgb * gn.x
+              + texture2D(uGranite, vRockWorld.xz * 0.16).rgb * gn.y
+              + texture2D(uGranite, vRockWorld.xy * 0.16).rgb * gn.z;` : "";
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vRockWorld;\nvarying vec3 vRockNn;\n" + (tex ? "uniform sampler2D uGranite;\n" : ""))
+        .replace("#include <color_fragment>", `#include <color_fragment>
+          {
+            vec3 wp = vRockWorld;
+            float g1 = fract(sin(dot(floor(wp * 6.4), vec3(127.1, 311.7, 74.7))) * 43758.5);
+            float g2 = fract(sin(dot(floor(wp * 14.8), vec3(269.5, 183.3, 91.7))) * 43758.5);
+            float grit = 0.76 + g1 * 0.2 + g2 * 0.18;
+            if (g2 > 0.93) grit *= 0.8;
+            float rockMix = smoothstep(0.22, 0.46, diffuseColor.r);
+            ${sample}
+            ${tex ? (cliff
+              ? "diffuseColor.rgb = mix(diffuseColor.rgb, gcol * (0.72 + 0.38 * grit), rockMix);"
+              : "diffuseColor.rgb = gcol * (0.35 + diffuseColor.r * 1.15);")
+              : "diffuseColor.rgb *= mix(1.0, grit, rockMix);"}
+          }`);
+    };
+  }
+  function graniteCarveMat(K) {
+    const rock = new K.Lambert({ vertexColors: true, side: 2 });
+    bindGranite(K, rock, false);
+    return rock;
+  }
+  function carveTone(x, y, z, light) {
+    const n = hsh(x * 0.42 + y * 0.33);
+    const n2 = hsh(x * 0.7 + y * 0.51 + 1.7);
+    const rock = n > 0.72 ? [0.62, 0.51, 0.4] : n < 0.28 ? [0.43, 0.41, 0.39] : [0.56, 0.53, 0.48];
+    const shade = (0.88 + n2 * 0.14) * (0.2 + 0.8 * light);
+    return rock.map((c) => Math.max(0, Math.min(1, c * shade)));
+  }
+  function headRelief(u, v, kind) {
+    const yaw = kind === "washington" ? 0.18 : kind === "lincoln" ? -0.16 : kind === "jefferson" ? 0.06 : 0;
+    const uu = u - yaw * 0.05;
+    let rx = kind === "jefferson" ? 0.8 : kind === "washington" ? 1.02 : kind === "lincoln" ? 0.9 : 0.94;
+    const ry = kind === "jefferson" ? 1.08 : kind === "lincoln" ? 1.14 : 1.02;
+    if (v < -0.18 && kind !== "lincoln") rx *= 0.8;
+    const e = (uu / rx) * (uu / rx) + ((v + 0.02) / ry) * ((v + 0.02) / ry);
+    if (e > 1.2) return null;
+    const edge = smoothstep((e - 0.7) / 0.42);
+    const keep = 1 - edge;
+    const brow = Math.exp(-Math.pow((v - 0.38) / 0.11, 2)) * Math.exp(-Math.pow(uu / 0.68, 2));
+    const eyePit = (s) => Math.exp(-Math.pow((uu - s * 0.38) / 0.16, 2)) * Math.exp(-Math.pow((v - 0.14) / 0.09, 2));
+    const eyes = Math.min(1, eyePit(-1) + eyePit(1));
+    const nose = Math.exp(-Math.pow(uu / 0.24, 2)) * Math.exp(-Math.pow((v + 0.02) / 0.4, 2));
+    const tip = Math.exp(-Math.pow(uu / 0.18, 2)) * Math.exp(-Math.pow((v + 0.3) / 0.11, 2));
+    const jaw = Math.exp(-Math.pow((v + 0.52) / 0.16, 2)) * Math.exp(-Math.pow(uu / 0.5, 2));
+    const mouth = Math.exp(-Math.pow(uu / 0.3, 2)) * Math.exp(-Math.pow((v + 0.34) / 0.05, 2));
+    const hair = v > 0.18 ? smoothstep((v - 0.18) / 0.38) * Math.max(0, 1 - uu * uu * 0.75) : 0;
+    const beard = kind === "lincoln" ? smoothstep((-0.06 - v) / 0.16) * Math.exp(-Math.pow(uu / 0.55, 2)) : 0;
+    const stache = kind === "roosevelt" ? Math.exp(-Math.pow(uu / 0.36, 2)) * Math.exp(-Math.pow((v + 0.16) / 0.07, 2)) : 0;
+    const glasses = 0;
+    let z = 0.3 + brow * 0.42 + nose * 0.58 + tip * 0.16 + jaw * 0.26;
+    z += hair * (kind === "jefferson" ? 0.04 : 0.26);
+    z += beard * 0.34 + stache * 0.18;
+    z -= eyes * 0.4;
+    z -= mouth * 0.06;
+    if (kind === "washington") z += Math.exp(-Math.pow((Math.abs(uu) - 0.62) / 0.24, 2)) * Math.exp(-Math.pow(v / 0.4, 2)) * 0.16;
+    z += uu * yaw * 0.18;
+    const faceZ = Math.max(0.72, Math.min(1.15, z));
+    z = faceZ * keep + 0.02 * (1 - keep);
+    const groove = Math.exp(-Math.pow((e - 0.88) / 0.18, 2));
+    let light = 0.92 + nose * 0.08 - eyes * 0.88 - brow * 0.2 - mouth * 0.35 - groove * 0.55;
+    light -= hair * (kind === "jefferson" ? 0.02 : 0.14);
+    light -= beard * 0.34;
+    light -= stache * 0.32;
+    light -= glasses * 0.62;
+    light = Math.max(0.05, Math.min(1, light));
+    return { z: z, light: light, face: edge < 0.75 };
   }
   function rushmoreMesh(K) {
     const g = new K.Group();
     const frame = rushmoreFrame();
     g.userData.frame = frame;
-    const lamb = (hex) => new K.Lambert({ color: hex });
-    ["washington", "jefferson", "roosevelt", "lincoln"].forEach((kind, i) => {
-      g.add(carveHead(K, lamb, kind, -4.8 + i * 3.2));
-    });
+    const mat = graniteCarveMat(K);
+    const heads = [
+      { kind: "washington", x: -9.0, y: 0.15, z: 0.48, hw: 4.45, hh: 5.15 },
+      { kind: "jefferson", x: -3.2, y: 0.85, z: 0.16, hw: 4.05, hh: 5.25 },
+      { kind: "roosevelt", x: 2.45, y: -0.25, z: 0.02, hw: 4.05, hh: 4.9 },
+      { kind: "lincoln", x: 8.4, y: 0.0, z: 0.22, hw: 4.15, hh: 5.35 }
+    ];
+    const x0 = -14.6;
+    const x1 = 13.2;
+    const y0 = -6.8;
+    const y1 = 7.6;
+    const nu = 200;
+    const nv = 112;
+    const cols = nu + 1;
+    const Z = new Float32Array(cols * (nv + 1));
+    const L = new Float32Array(cols * (nv + 1));
+    const ok = new Uint8Array(cols * (nv + 1));
+    for (let j = 0; j <= nv; j++) {
+      for (let i = 0; i <= nu; i++) {
+        const x = x0 + (x1 - x0) * (i / nu);
+        const y = y0 + (y1 - y0) * (j / nv);
+        let best = null;
+        let bestM = -1;
+        let secondM = -1;
+        for (let h = 0; h < heads.length; h++) {
+          const head = heads[h];
+          const u = (x - head.x) / head.hw;
+          const v = (y - head.y) / head.hh;
+          const feat = headRelief(u, v, head.kind);
+          if (!feat) continue;
+          const m = 1 - (u * u * 0.65 + v * v * 0.55);
+          if (m > bestM) {
+            secondM = bestM;
+            bestM = m;
+            best = feat.face ? { z: head.z + feat.z, light: feat.light } : { z: feat.z * 0.35, light: feat.light * 0.45 };
+          } else if (m > secondM) secondM = m;
+        }
+        const id = j * cols + i;
+        if (!best) continue;
+        if (secondM > 0.28 && bestM - secondM < 0.22) {
+          best.z *= 0.72;
+          best.light *= 0.42;
+        }
+        ok[id] = 1;
+        Z[id] = best.z;
+        L[id] = best.light;
+      }
+    }
+    const pos = [];
+    const col = [];
+    const idx = [];
+    const grid = new Int32Array(cols * (nv + 1));
+    grid.fill(-1);
+    for (let j = 0; j <= nv; j++) {
+      for (let i = 0; i <= nu; i++) {
+        const id = j * cols + i;
+        if (!ok[id]) continue;
+        const x = x0 + (x1 - x0) * (i / nu);
+        const y = y0 + (y1 - y0) * (j / nv);
+        const z = 0.35 + Math.max(0, Z[id]) * 1.35;
+        grid[id] = pos.length / 3;
+        pos.push(x, y, z);
+        const tone = carveTone(x, y, z, L[id]);
+        col.push(tone[0], tone[1], tone[2]);
+      }
+    }
+    for (let j = 0; j < nv; j++) {
+      for (let i = 0; i < nu; i++) {
+        const a = grid[j * cols + i];
+        const b = grid[j * cols + i + 1];
+        const c = grid[(j + 1) * cols + i];
+        const d = grid[(j + 1) * cols + i + 1];
+        if (a < 0 || b < 0 || c < 0 || d < 0) continue;
+        idx.push(a, c, b, b, c, d);
+      }
+    }
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    g.add(new K.Mesh(geo, mat));
+    for (let i = 0; i < 18; i++) {
+      const chunk = new K.Sphere(0.46 + (i % 4) * 0.22, 7, 5);
+      const rock = new K.Mesh(chunk, mat);
+      const x = -11.2 + (i * 1.7) % 23.5;
+      const y = -8.4 - (i % 5) * 0.55;
+      const z = -0.05 + (i % 4) * 0.1;
+      rock.position.set(x, y, z);
+      rock.scale.set(1.1 + (i % 3) * 0.35, 0.62 + (i % 4) * 0.12, 0.9 + (i % 5) * 0.15);
+      rock.rotation.set(i * 0.4, i * 0.7, i * 0.2);
+      const p = chunk.attributes.position;
+      const colors = new Float32Array(p.count * 3);
+      for (let v = 0; v < p.count; v++) {
+        const tone = carveTone(x + p.getX(v), y, z, 0.42 + (i % 3) * 0.12);
+        colors[v * 3] = tone[0];
+        colors[v * 3 + 1] = tone[1];
+        colors[v * 3 + 2] = tone[2];
+      }
+      chunk.setAttribute("color", new K.Attr(colors, 3));
+      g.add(rock);
+    }
     return g;
   }
   function bridgeMesh(K, lamb) {
@@ -5028,10 +5165,10 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     renderer.__v51 = 1;
   }
   function shiftBridgePalms() {
-    if (!bridgeWalk || !CA.scene) return;
+    if (!CA.scene) return;
     const b = bridgeWalk;
     CA.scene.updateMatrixWorld(true);
-    CA.scene.traverse((o) => {
+    if (b) CA.scene.traverse((o) => {
       if (!o.isMesh || o.userData.v51palmShift) return;
       const name = o.name || "";
       const named = name === "leaf" || name === "v50-frond" || name === "v51-palm";
@@ -5054,6 +5191,35 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       const side = dx * b.px + dz * b.pz;
       const push = side >= 0 ? 1 : -1;
       const world = new K.Vector3(e[12] + b.px * push * 6, e[13], e[14] + b.pz * push * 6);
+      o.parent.updateWorldMatrix(true, false);
+      o.parent.worldToLocal(world);
+      o.position.copy(world);
+    });
+    if (!alamoAnchor) return;
+    const K = kit();
+    if (!K) return;
+    const A = alamoAnchor;
+    CA.scene.traverse((o) => {
+      if (!o.isMesh || o.userData.v51alamoPalm || !o.parent || !o.geometry) return;
+      const name = o.name || "";
+      const named = name === "leaf" || name === "v50-frond" || name === "v51-palm";
+      if (!named) return;
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      const bs = o.geometry.boundingSphere;
+      if (!bs) return;
+      o.updateWorldMatrix(true, false);
+      const e = o.matrixWorld.elements;
+      const cx = e[0] * bs.center.x + e[4] * bs.center.y + e[8] * bs.center.z + e[12];
+      const cz = e[2] * bs.center.x + e[6] * bs.center.y + e[10] * bs.center.z + e[14];
+      const dx = cx - A.x;
+      const dz = cz - A.z;
+      const fwd = dx * A.fx + dz * A.fz;
+      const side = dx * A.rx + dz * A.rz;
+      if (fwd < -2 || fwd > 14 || Math.abs(side) > 5.5) return;
+      o.userData.v51alamoPalm = 1;
+      const push = side >= 0 ? 1 : -1;
+      const dist = Math.max(4.5, 8 - Math.abs(side));
+      const world = new K.Vector3(e[12] + A.rx * push * dist, e[13], e[14] + A.rz * push * dist);
       o.parent.updateWorldMatrix(true, false);
       o.parent.worldToLocal(world);
       o.position.copy(world);
@@ -5086,10 +5252,20 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
   function loadPack() {
     const start = () => {
       const go = () => { try { boot(); } catch (err) { /* the island can still be walked */ } readyResolve(!!PACK); };
+      let pending = 3;
+      const done = () => { if (--pending <= 0) go(); };
       const img = new Image();
-      img.onload = () => { rushmorePhoto = img; go(); };
-      img.onerror = () => go();
+      img.onload = () => { rushmorePhoto = img; done(); };
+      img.onerror = () => done();
       img.src = "assets/rushmore-faces.jpg";
+      const rockImg = new Image();
+      rockImg.onload = () => { granitePhoto = rockImg; done(); };
+      rockImg.onerror = () => done();
+      rockImg.src = "assets/textures/granite-001a.jpg";
+      const limeImg = new Image();
+      limeImg.onload = () => { limestonePhoto = limeImg; done(); };
+      limeImg.onerror = () => done();
+      limeImg.src = "assets/textures/limestone-plaster001.jpg";
     };
     fetch("content/liberty-isle/history-pack.json").then((res) => res.json()).then((pack) => {
       try { applyPack(pack); } catch (err) { PACK = null; }

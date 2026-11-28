@@ -29,7 +29,8 @@ function sourceHas(needle) {
 }
 
 check("spread constant", sourceHas("var SEA_SPREAD=Math.sqrt(1.25)"));
-check("sea radius uses spread", sourceHas("m=232*p*SEA_SPREAD"));
+check("ocean grow constant", sourceHas("var OCEAN_GROW=1.2"));
+check("sea radius uses spread", sourceHas("m=232*p*SEA_SPREAD*OCEAN_GROW"));
 check("pirate radius unchanged", sourceHas("r:218*SEA_SPREAD,R:20"));
 check("turtle radius unchanged", sourceHas("r:222*SEA_SPREAD,R:19"));
 check("parrot radius unchanged", sourceHas("r:226*SEA_SPREAD,R:18"));
@@ -39,7 +40,7 @@ check("big mini-games still 30", sourceHas("baseball:30,tecmo:30"));
 check("other tickets still 10", sourceHas("Z_=10"));
 check("home radius formula unchanged", sourceHas("var $n=15*Ot"));
 check("activity radius formula unchanged", sourceHas("var Vc=40*Ot,Hc=11*Ot"));
-check("deep swell band unchanged", sourceHas("Lf(120,185"));
+check("open swell begins outside the harbor", sourceHas("Lf(50,210"));
 check("layout migration relocates instead of erasing", sourceHas("function relocateSave()") && sourceHas("Ne.layoutVer===4"));
 
 const browser = await puppeteer.launch({
@@ -110,12 +111,12 @@ const world = await page.evaluate(() => {
 
 check("version v4.6", world.version === "v4.6", world.version);
 check("spread value", Math.abs(world.spread - S) < 1e-9, String(world.spread));
-check("area +25%", Math.abs(world.deepR / OLD_R - S) < 1e-6 && Math.abs((world.deepR / OLD_R) ** 2 - 1.25) < 1e-6, `R=${world.deepR}`);
+check("ocean radius +20% on the spread sea", Math.abs(world.deepR / (OLD_R * S) - 1.2) < 1e-6, `R=${world.deepR}`);
 check("home radius", Math.abs(world.homeR - 15 * 1.5625) < 1e-6, String(world.homeR));
 check("ring radius", Math.abs(world.stR - 40 * 1.5625) < 1e-6, String(world.stR));
 check("activity radius", Math.abs(world.isR - 11 * 1.5625) < 1e-6, String(world.isR));
 check("camera far still clears the sea", world.camFar > world.deepR + 80, String(world.camFar));
-const fogWant = 175 + (OLD_R * S - 175) * (470 - 175) / (OLD_R - 175);
+const fogWant = 175 + (OLD_R * S * 1.2 - 175) * (470 - 175) / (OLD_R - 175);
 check("fog far tracks the new edge", Math.abs(world.fogFar - fogWant) < 0.01, `got ${world.fogFar} want ${fogWant}`);
 check("fuel price untouched", world.tank === 20, String(world.tank));
 check("ticket prices untouched", world.mg === 10 && world.big.baseball === 30 && world.big.tecmo === 30, JSON.stringify({ mg: world.mg, big: world.big }));
@@ -207,6 +208,63 @@ const drive = await page.evaluate(() => new Promise((resolve) => {
 check("W drives the power boat", drive.moved > 2, drive.moved.toFixed(2));
 check("driving does not mint or spend coins", drive.score === 0, String(drive.score));
 check("nofuel debug does not empty the tank", drive.fuel > 0.9, String(drive.fuel));
+check("power boat top is 1.25x main's 32", sourceHas("let p=u?40:30"));
+check("yacht accel is 1.25x", sourceHas("u?17.5:8.75:11.25"));
+check("blueflame top is 1.25x main's 85", sourceHas("di.clamp(a.v,-12.5,106.25)"));
+
+const fast = await page.evaluate(() => new Promise((resolve) => {
+  const C = window.CaptainAdventure;
+  const ang = 2.2;
+  const radius = C.deep.DEEP_R * 0.55;
+  C.boatAt(Math.cos(ang) * radius, Math.sin(ang) * radius, ang + Math.PI / 2);
+  C.keys.KeyW = true;
+  let n = 0;
+  function step() {
+    n++;
+    const v = C.VEH.motorboat.v;
+    if (v < 38 && n < 240) requestAnimationFrame(step);
+    else {
+      C.keys.KeyW = false;
+      const boat = C.VEH.motorboat.obj.position;
+      const pirate = C.isl.L.find((isle) => isle.id === "pirate");
+      resolve({
+        v: +v.toFixed(2),
+        knots: document.getElementById("speed").textContent,
+        score: C.state().score,
+        away: Math.hypot(boat.x - pirate.cx, boat.z - pirate.cz)
+      });
+    }
+  }
+  requestAnimationFrame(step);
+}));
+check("full throttle beats main's 32 cap", fast.v > 36, JSON.stringify(fast));
+check("knots readout matches the faster boat", Number(fast.knots) >= 55, JSON.stringify(fast));
+check("the speed run does not mint coins", fast.score === 0, String(fast.score));
+
+const draws = await page.evaluate(() => new Promise((resolve) => {
+  const start = performance.now();
+  function ready() {
+    const packed = window.__packDraws && window.__packDraws.biggest > 10;
+    if (!packed && performance.now() - start < 9000) { requestAnimationFrame(ready); return; }
+    const C = window.CaptainAdventure;
+    const ang = 0.4;
+    const radius = C.deep.DEEP_R * 0.62;
+    const x = Math.cos(ang) * radius;
+    const z = Math.sin(ang) * radius;
+    C.camera.position.set(x + 30, 168, z + 120);
+    C.camera.lookAt(x, 0, z);
+    C.renderer.render(C.scene, C.camera);
+    const aerial = C.renderer.info.render.calls;
+    const host = C.liberty.host();
+    C.camera.position.set(host.x + 48, 78, host.z + 48);
+    C.camera.lookAt(host.x, 6, host.z);
+    C.renderer.render(C.scene, C.camera);
+    resolve({ aerial, liberty: C.renderer.info.render.calls, pack: window.__packDraws || null });
+  }
+  ready();
+}));
+check("open-water aerial stays within 400 draws", draws.aerial <= 400, JSON.stringify(draws));
+check("Liberty overview stays within 400 draws", draws.liberty <= 400, JSON.stringify(draws));
 
 const keys = await page.evaluate(() => new Promise((resolve) => {
   const C = window.CaptainAdventure;

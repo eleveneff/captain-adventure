@@ -58,6 +58,7 @@
   let lay = null;
   let mountainBlock = null;
   let host = null;
+  let shoreFoam = null;
   let mapMesh = null;
   let mapAnchor = null;
   let caveAnchor = null;
@@ -2034,7 +2035,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     dressFlag(K, root, lamb);
     dressFoliage(K, root, lamb);
     dressPines(K, root);
-    /* The shore ends at the water. No underwater skirt and no foam sheet. */
+    dressShoreWash(K, root);
     dressMapTable(K, root, lamb);
     dressTunnel(K, root, lamb);
     dressBench(K, root, lamb);
@@ -2046,6 +2047,43 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     dressVisitors(K, root);
     bakeIsland(K, root);
     hookShore();
+  }
+  function dressShoreWash(K, root) {
+    const seg = 96;
+    const waterY = -0.55;
+    function ribbon(innerPad, outerPad, y, color, opacity, name) {
+      const pos = [];
+      const idx = [];
+      for (let i = 0; i <= seg; i++) {
+        const ang = (i / seg) * Math.PI * 2;
+        const cf = Math.cos(ang);
+        const cs = Math.sin(ang);
+        const shore = shoreOf(cf, cs);
+        const pads = [innerPad, outerPad];
+        for (let k = 0; k < pads.length; k++) {
+          const f = cf * (shore + pads[k]);
+          const s = cs * (shore + pads[k]);
+          const w = worldFS(f, s);
+          pos.push(host.x + w.x, y, host.z + w.z);
+        }
+      }
+      for (let i = 0; i < seg; i++) {
+        const a = i * 2;
+        idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      }
+      const geo = new K.Geo();
+      geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+      geo.setIndex(idx);
+      const mesh = new K.Mesh(geo, new K.Basic({ color: color, transparent: true, opacity: opacity, depthWrite: false }));
+      mesh.name = name;
+      mesh.userData.nofade = 1;
+      mesh.renderOrder = 2;
+      root.add(mesh);
+      return mesh;
+    }
+    ribbon(0.35, 3.1, waterY + 0.03, 0x3ecfbe, 0.4, "v51-shallows");
+    ribbon(2.7, 6.2, waterY + 0.02, 0x149fb8, 0.2, "v51-shallows");
+    shoreFoam = ribbon(-0.2, 0.75, waterY + 0.06, 0xf4fbff, 0.5, "v51-shore-foam");
   }
   function dressVisitors(K, root) {
     const pads = [LAYOUT.map, LAYOUT.tunnel, LAYOUT.builder, LAYOUT.quiz, LAYOUT.table, LAYOUT.plot, LAYOUT.flag];
@@ -5124,6 +5162,11 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       const s = 1 + Math.sin(Date.now() / 280) * 0.06;
       st.ring.scale.set(s, s, s);
     });
+    if (shoreFoam && shoreFoam.material) {
+      shoreFoam.material.opacity = 0.36 + Math.sin(Date.now() / 520) * 0.14;
+      const lap = 1 + Math.sin(Date.now() / 900) * 0.006;
+      shoreFoam.scale.set(lap, 1, lap);
+    }
     if (monuments.wheel) monuments.wheel.rotation.y += session && session.mode === "wheel" ? 0.03 : 0.008;
     if (session && session.speed) {
       const asking = session.phase === "ask";

@@ -208,6 +208,63 @@ const drive = await page.evaluate(() => new Promise((resolve) => {
 check("W drives the power boat", drive.moved > 2, drive.moved.toFixed(2));
 check("driving does not mint or spend coins", drive.score === 0, String(drive.score));
 check("nofuel debug does not empty the tank", drive.fuel > 0.9, String(drive.fuel));
+check("power boat top is 1.25x main's 32", sourceHas("let p=u?40:30"));
+check("yacht accel is 1.25x", sourceHas("u?17.5:8.75:11.25"));
+check("blueflame top is 1.25x main's 85", sourceHas("di.clamp(a.v,-12.5,106.25)"));
+
+const fast = await page.evaluate(() => new Promise((resolve) => {
+  const C = window.CaptainAdventure;
+  const ang = 2.2;
+  const radius = C.deep.DEEP_R * 0.55;
+  C.boatAt(Math.cos(ang) * radius, Math.sin(ang) * radius, ang + Math.PI / 2);
+  C.keys.KeyW = true;
+  let n = 0;
+  function step() {
+    n++;
+    const v = C.VEH.motorboat.v;
+    if (v < 38 && n < 240) requestAnimationFrame(step);
+    else {
+      C.keys.KeyW = false;
+      const boat = C.VEH.motorboat.obj.position;
+      const pirate = C.isl.L.find((isle) => isle.id === "pirate");
+      resolve({
+        v: +v.toFixed(2),
+        knots: document.getElementById("speed").textContent,
+        score: C.state().score,
+        away: Math.hypot(boat.x - pirate.cx, boat.z - pirate.cz)
+      });
+    }
+  }
+  requestAnimationFrame(step);
+}));
+check("full throttle beats main's 32 cap", fast.v > 36, JSON.stringify(fast));
+check("knots readout matches the faster boat", Number(fast.knots) >= 55, JSON.stringify(fast));
+check("the speed run does not mint coins", fast.score === 0, String(fast.score));
+
+const draws = await page.evaluate(() => new Promise((resolve) => {
+  const start = performance.now();
+  function ready() {
+    const packed = window.__packDraws && window.__packDraws.biggest > 10;
+    if (!packed && performance.now() - start < 9000) { requestAnimationFrame(ready); return; }
+    const C = window.CaptainAdventure;
+    const ang = 0.4;
+    const radius = C.deep.DEEP_R * 0.62;
+    const x = Math.cos(ang) * radius;
+    const z = Math.sin(ang) * radius;
+    C.camera.position.set(x + 30, 168, z + 120);
+    C.camera.lookAt(x, 0, z);
+    C.renderer.render(C.scene, C.camera);
+    const aerial = C.renderer.info.render.calls;
+    const host = C.liberty.host();
+    C.camera.position.set(host.x + 48, 78, host.z + 48);
+    C.camera.lookAt(host.x, 6, host.z);
+    C.renderer.render(C.scene, C.camera);
+    resolve({ aerial, liberty: C.renderer.info.render.calls, pack: window.__packDraws || null });
+  }
+  ready();
+}));
+check("open-water aerial stays within 400 draws", draws.aerial <= 400, JSON.stringify(draws));
+check("Liberty overview stays within 400 draws", draws.liberty <= 400, JSON.stringify(draws));
 
 const keys = await page.evaluate(() => new Promise((resolve) => {
   const C = window.CaptainAdventure;

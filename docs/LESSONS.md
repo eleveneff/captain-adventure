@@ -31,6 +31,8 @@
 - Sound (vendor and credit, keep files small, add a mute toggle): Kenney audio (CC0), Freesound (freesound.org, CC0 filter) and OpenGameArt (check each license).
 - Performance: the three.js manual (threejs.org/manual) and Discover three.js (discoverthreejs.com). Use InstancedMesh, merged geometry, atlases, dispose(), renderer.info draw-call counts, and a capped pixel ratio on tablets.
 ## Round notes
+- 2026-11-28: Short waves on the big water mesh alias into white diagonal bands from the air. Keep the swells long, keep the normal map coarse, and hide the low cloud puffs when the camera is high. Repeated static props have to be merged or the outdoor view sits far above 400 draws.
+- 2026-11-28: Rushmore is paused. The height-map round lost the faces and they read as rubble. Leave draft PR #13 open and do no more work on it until John says otherwise.
 - 2026-11-28: The Golden Gate deck needs its own height, sampled from the ramp toe and eased up to the span. Side rails are real colliders, both mouths stay clear of posts and props, and the camera eases into a close view down the deck only while the Captain is on it.
 - 2026-11-28: Rushmore still reads as four discs until the rim sits inside the cliff and the heads use the same granite albedo as the rock. A nose taller than the eye plane becomes a horn. The Alamo parapet reads as a dome when the camel-back is a smooth hump instead of a scrolled shoulder.
 - 2026-11-28: Match the Alamo to a Library of Congress facade photo with stepped parapet blocks, not a smooth hump. Burying Rushmore's rim to hide the stair also crops the middle heads into half-moons, so the faces have to stay proud of the cliff.

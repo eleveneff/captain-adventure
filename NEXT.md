@@ -2,7 +2,7 @@
 
 ## Current: `cursor/ocean-grow-7899` (draft PR #14, do not merge)
 
-Open ocean radius, water plane, fog, camera far, and the overhead map camera are 1.2×. Islands and stations stay on the previous SEA_SPREAD positions. Power boat, yacht, the buoy race, and the sailboat race are 25% faster in top speed and acceleration; turn rates are unchanged. Rebased onto main after the Golden Gate walk fix (PR #15, merged as 103e950). Do not merge.
+Open ocean radius, water plane, fog, camera far, and the overhead map camera are 1.2×. Islands and stations stay on the previous SEA_SPREAD positions. Power boat top speed is 40 (main 32), yacht 30 (main 24), BlueFlame clamp 106.25 (main 85), with acceleration scaled by the same 1.25. The aerial white bands were short-wave aliasing; swells stay long and the normal map is coarse. Static props are merged so the outdoor views fit under 400 draws. Rebased onto main after the Golden Gate walk fix (PR #15, merged as 103e950). Do not merge.
 
 ## Paused: Rushmore height map (draft PR #13, leave open, do not merge)
 

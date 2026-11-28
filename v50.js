@@ -1757,11 +1757,14 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
     if (root) {
       const puff = new K.Group();
       puff.name = "v50-cloud";
-      puff.position.set(24, 26, 6);
-      [[0, 0, 0, 3.2], [2.4, 0.4, 0.2, 2.4], [-2.2, 0.2, -0.3, 2.1]].forEach(([x, y, z, s]) => {
-        const ball = new K.Mesh(new K.Sphere(1, 8, 6), lamb(0xffffff));
+      puff.position.set(24, 58, 6);
+      [[0, 0, 0, 4.4], [3.2, 0.3, 0.2, 3.2], [-2.8, 0.15, -0.3, 2.8]].forEach(([x, y, z, s]) => {
+        const mat = lamb(0xffffff);
+        mat.transparent = true;
+        mat.opacity = 0.82;
+        const ball = new K.Mesh(new K.Sphere(1, 8, 6), mat);
         ball.position.set(x, y, z);
-        ball.scale.set(s, s * 0.62, s);
+        ball.scale.set(s, s * 0.38, s);
         puff.add(ball);
       });
       puff.userData.v50cloud = { x: 24, z: 6 };
@@ -1889,12 +1892,16 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
       gfx.swell.position.x = 20 + Math.sin(t * 0.35) * 28;
       gfx.swell.position.z = 8 + Math.cos(t * 0.22) * 16;
     }
-    if (gfx.clouds) gfx.clouds.forEach((cloud, i) => {
-      const base = cloud.userData.v50cloud;
-      if (!base) return;
-      cloud.position.x = base.x + Math.sin(t * 0.05 + i) * 3.2;
-      cloud.position.z = base.z + Math.cos(t * 0.04 + i * 0.7) * 1.4;
-    });
+    if (gfx.clouds) {
+      const camHigh = CA.camera && CA.camera.position.y > 40;
+      gfx.clouds.forEach((cloud, i) => {
+        const base = cloud.userData.v50cloud;
+        if (!base) return;
+        cloud.visible = !camHigh;
+        cloud.position.x = base.x + Math.sin(t * 0.05 + i) * 3.2;
+        cloud.position.z = base.z + Math.cos(t * 0.04 + i * 0.7) * 1.4;
+      });
+    }
     if (gfx.boats) gfx.boats.forEach((veh) => {
       const obj = veh.obj;
       if (!obj || !obj.visible) return;

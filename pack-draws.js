@@ -1,0 +1,224 @@
+/* Merge repeated static meshes so the outdoor view stays within the draw budget. */
+(function () {
+  const wait = () => {
+    const CA = window.CaptainAdventure;
+    const liberty = window.CaptainLiberty;
+    if (!CA || !CA.scene || !liberty || !liberty.ready || !liberty.ready.then) {
+      setTimeout(wait, 200);
+      return;
+    }
+    liberty.ready.then(() => setTimeout(pack, 800)).catch(() => setTimeout(pack, 800));
+  };
+
+  function frozen(o, moving) {
+    let p = o;
+    while (p) {
+      if (moving.has(p)) return false;
+      const name = p.name || "";
+      if (name === "v50-cloud" || name === "v50-smoke" || name === "pack-static") return false;
+      if (p.userData && (p.userData.v50cloud || p.userData.v50puff || p.userData.packKeep)) return false;
+      p = p.parent;
+    }
+    return true;
+  }
+
+  function keyOf(mesh) {
+    const mat = mesh.material;
+    const map = mat.map && mat.map.uuid || "";
+    const kind = mat.type === "MeshPhongMaterial" ? "phong" : "lambert";
+    if (!map && !mat.transparent) {
+      const e = mesh.matrixWorld.elements;
+      const cx = Math.round(e[12] / 260);
+      const cz = Math.round(e[14] / 260);
+      return "solid|" + kind + "|" + cx + "|" + cz;
+    }
+    const color = mat.color && mat.color.getHexString ? mat.color.getHexString() : "";
+    return [kind, color, map, mat.transparent ? 1 : 0, mat.depthWrite ? 1 : 0].join("|");
+  }
+
+  function pack() {
+    const CA = window.CaptainAdventure;
+    if (!CA || !CA.scene || pack.done) return;
+    try { packNow(CA); } catch (err) { window.__packDraws = { error: String(err && err.message || err) }; }
+  }
+  function packNow(CA) {
+    const scene = CA.scene;
+    scene.updateMatrixWorld(true);
+    const moving = new Set();
+    const veh = CA.VEH || {};
+    Object.keys(veh).forEach((id) => {
+      if (veh[id] && veh[id].obj) moving.add(veh[id].obj);
+    });
+    if (CA.captain) moving.add(CA.captain);
+    const groups = new Map();
+    scene.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || !o.visible || !o.geometry || !o.material) return;
+      if (Array.isArray(o.material)) return;
+      const mat = o.material;
+      if (mat.isShaderMaterial || mat.isSpriteMaterial) return;
+      if (mat.normalMap && mat.color && mat.color.getHexString && mat.color.getHexString() === "1a6fbf") return;
+      if (!o.geometry.attributes || !o.geometry.attributes.position) return;
+      if (o.geometry.morphAttributes && o.geometry.morphAttributes.position) return;
+      if (!frozen(o, moving)) return;
+      const list = groups.get(keyOf(o)) || [];
+      list.push(o);
+      groups.set(keyOf(o), list);
+    });
+    let merged = 0;
+    let biggest = 0;
+    groups.forEach((list) => {
+      if (list.length > biggest) biggest = list.length;
+      if (list.length < 2) return;
+      const built = build(list);
+      if (!built) return;
+      scene.add(built);
+      list.forEach((mesh) => {
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        Object.defineProperty(mesh, "visible", { configurable: true, get() { return false; }, set() {} });
+      });
+      merged += list.length;
+    });
+    scene.traverse((o) => {
+      if (!o.isMesh) return;
+      o.userData.inked = true;
+      if (o.userData.fxPart) {
+        Object.defineProperty(o, "visible", { configurable: true, get() { return false; }, set() {} });
+      }
+    });
+    let shaved = 0;
+    scene.updateMatrixWorld(true);
+    scene.traverse((o) => {
+      if (!o.isMesh || !o.castShadow || o.name === "pack-static") return;
+      if (!o.geometry || !frozen(o, moving)) return;
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      const e = o.matrixWorld.elements;
+      const world = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10]));
+      const radius = (o.geometry.boundingSphere ? o.geometry.boundingSphere.radius : 1) * world;
+      if (radius < 6) {
+        o.castShadow = false;
+        shaved++;
+      }
+    });
+    if (!pack.hooked && CA.renderer) {
+      const prev = CA.renderer.render.bind(CA.renderer);
+      CA.renderer.render = function (scene, camera) {
+        const cam = camera || CA.camera;
+        const limit = cam && cam.position.y > 50 ? 1400 : 250;
+        const list = pack.chunks || [];
+        for (let i = 0; i < list.length; i++) {
+          const mesh = list[i];
+          const c = mesh.userData.packCenter;
+          if (!c || !cam) continue;
+          const dx = cam.position.x - c.x;
+          const dz = cam.position.z - c.z;
+          mesh.visible = dx * dx + dz * dz < limit * limit;
+        }
+        return prev(scene, camera);
+      };
+      pack.hooked = true;
+    }
+    pack.done = true;
+    window.__packDraws = { merged: merged, groups: groups.size, biggest: biggest, shaved: shaved };
+  }
+
+  function build(list) {
+    const first = list[0];
+    const Attr = first.geometry.attributes.position.constructor;
+    const positions = [];
+    const normals = [];
+    const uvs = [];
+    const colors = [];
+    const indices = [];
+    let vcount = 0;
+    const needsUv = list.some((m) => m.geometry.attributes.uv) && !!(first.material && first.material.map);
+    const solid = !first.material.map && !first.material.transparent;
+    const needsColor = solid || list.some((m) => m.geometry.attributes.color || (m.material && m.material.vertexColors));
+    let cast = false;
+    let receive = false;
+    for (let m = 0; m < list.length; m++) {
+      const mesh = list[m];
+      mesh.updateWorldMatrix(true, false);
+      const e = mesh.matrixWorld.elements;
+      const det = e[0] * (e[5] * e[10] - e[6] * e[9]) - e[1] * (e[4] * e[10] - e[6] * e[8]) + e[2] * (e[4] * e[9] - e[5] * e[8]);
+      const flip = det < 0;
+      const pos = mesh.geometry.attributes.position;
+      const nrm = mesh.geometry.attributes.normal;
+      const uv = mesh.geometry.attributes.uv;
+      const col = mesh.geometry.attributes.color;
+      const idx = mesh.geometry.index;
+      const base = vcount;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        positions.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]);
+        let nx = 0;
+        let ny = 1;
+        let nz = 0;
+        if (nrm) {
+          nx = nrm.getX(i);
+          ny = nrm.getY(i);
+          nz = nrm.getZ(i);
+        }
+        let tx = e[0] * nx + e[4] * ny + e[8] * nz;
+        let ty = e[1] * nx + e[5] * ny + e[9] * nz;
+        let tz = e[2] * nx + e[6] * ny + e[10] * nz;
+        const len = Math.hypot(tx, ty, tz) || 1;
+        normals.push(tx / len, ty / len, tz / len);
+        if (needsUv) uvs.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
+        if (needsColor) {
+          if (col) colors.push(col.getX(i), col.getY(i), col.getZ(i));
+          else if (mesh.material.color) colors.push(mesh.material.color.r, mesh.material.color.g, mesh.material.color.b);
+          else colors.push(1, 1, 1);
+        }
+      }
+      if (idx) {
+        for (let i = 0; i < idx.count; i += 3) {
+          const a = idx.getX(i) + base;
+          const b = idx.getX(i + 1) + base;
+          const c = idx.getX(i + 2) + base;
+          if (flip) indices.push(a, c, b);
+          else indices.push(a, b, c);
+        }
+      } else {
+        for (let i = 0; i < pos.count; i += 3) {
+          if (flip) indices.push(base + i, base + i + 2, base + i + 1);
+          else indices.push(base + i, base + i + 1, base + i + 2);
+        }
+      }
+      vcount += pos.count;
+      if (mesh.castShadow) cast = true;
+      if (mesh.receiveShadow) receive = true;
+    }
+    if (!positions.length) return null;
+    const geo = new first.geometry.constructor();
+    geo.setAttribute("position", new Attr(new Float32Array(positions), 3));
+    geo.setAttribute("normal", new Attr(new Float32Array(normals), 3));
+    if (needsUv) geo.setAttribute("uv", new Attr(new Float32Array(uvs), 2));
+    if (needsColor) geo.setAttribute("color", new Attr(new Float32Array(colors), 3));
+    geo.setIndex(indices);
+    geo.computeBoundingSphere();
+    const sphere = geo.boundingSphere;
+    let mat = first.material;
+    if (needsColor) {
+      mat = mat.clone();
+      mat.vertexColors = true;
+      if (mat.color && mat.color.set) mat.color.set(0xffffff);
+    }
+    const mesh = new first.constructor(geo, mat);
+    mesh.name = "pack-static";
+    mesh.castShadow = false;
+    mesh.receiveShadow = receive;
+    mesh.frustumCulled = true;
+    mesh.userData.packKeep = 1;
+    if (sphere) mesh.userData.packCenter = { x: sphere.center.x, z: sphere.center.z };
+    pack.chunks = pack.chunks || [];
+    pack.chunks.push(mesh);
+    return mesh;
+  }
+
+  wait();
+  setTimeout(() => { pack.done = false; pack(); }, 2500);
+  setTimeout(() => { pack.done = false; pack(); }, 5000);
+})();

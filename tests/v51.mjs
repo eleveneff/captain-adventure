@@ -165,6 +165,67 @@ const spanLay = await page.evaluate(() => {
 check("bridge ends sit on land", !!(spanLay && spanLay.landA && spanLay.landB && spanLay.gapA < 0.6 && spanLay.gapB < 0.6), JSON.stringify(spanLay));
 check("rally pad is on Turtle Cove and reachable across the bridge", !!(spanLay && spanLay.rallyD < spanLay.turtleR - 2 && spanLay.blocked === 0), JSON.stringify(spanLay));
 
+const bridgeWalk = await page.evaluate(() => new Promise((resolve) => {
+  const C = window.CaptainAdventure;
+  let span = null;
+  C.scene.traverse((o) => { if (o.userData && o.userData.span) span = o.userData.span; });
+  if (!span) { resolve({ missing: true }); return; }
+  const samples = [];
+  let prev = null;
+  let snag = 0;
+  let gap = 0;
+  for (let t = -span.lead; t <= span.len + span.lead; t += 0.45) {
+    const x = span.ax + span.ux * t;
+    const z = span.az + span.uz * t;
+    const y = C.groundAt(x, z);
+    const walk = C.walkable(x, z);
+    if (!walk) gap += 1;
+    if (prev != null && Math.abs(y - prev) > 0.42) snag += 1;
+    prev = y;
+    if (samples.length < 3 || t > span.len + span.lead - 0.5) samples.push({ t: +t.toFixed(1), y: +y.toFixed(2), walk: walk });
+  }
+  const aim = (fromT, lookT) => {
+    const x = span.ax + span.ux * fromT;
+    const z = span.az + span.uz * fromT;
+    window.__libertyCam = {
+      x: x - span.ux * 8, y: 5.5, z: z - span.uz * 8,
+      lx: span.ax + span.ux * lookT, ly: 1.6, lz: span.az + span.uz * lookT
+    };
+  };
+  const startT = -span.lead * 0.35;
+  const start = { x: span.ax + span.ux * startT, z: span.az + span.uz * startT };
+  C.captain.position.set(start.x, C.groundAt(start.x, start.z), start.z);
+  aim(startT, span.len);
+  C.keys.KeyW = true;
+  const t0 = performance.now();
+  function ontoDeck() {
+    const along = (C.captain.position.x - span.ax) * span.ux + (C.captain.position.z - span.az) * span.uz;
+    if (along > 2.4 || performance.now() - t0 > 12000) {
+      const nearEnd = span.len + span.lead * 0.15;
+      const ex = span.ax + span.ux * nearEnd;
+      const ez = span.az + span.uz * nearEnd;
+      C.captain.position.set(ex, C.groundAt(ex, ez), ez);
+      aim(nearEnd, span.len + span.lead + 6);
+      const t1 = performance.now();
+      function offEnd() {
+        const along2 = (C.captain.position.x - span.ax) * span.ux + (C.captain.position.z - span.az) * span.uz;
+        if (along2 > span.len + span.lead + 0.8 || performance.now() - t1 > 12000) {
+          C.keys.KeyW = false;
+          window.__libertyCam = null;
+          resolve({
+            snag: snag, gap: gap, onto: along > 2.4, off: along2 > span.len + span.lead + 0.4,
+            along: +along.toFixed(2), along2: +along2.toFixed(2), len: +span.len.toFixed(1)
+          });
+        } else requestAnimationFrame(offEnd);
+      }
+      requestAnimationFrame(offEnd);
+    } else requestAnimationFrame(ontoDeck);
+  }
+  requestAnimationFrame(ontoDeck);
+}));
+check("W walks from the island onto the bridge without a step", !!(bridgeWalk && bridgeWalk.onto && bridgeWalk.snag === 0 && bridgeWalk.gap === 0), JSON.stringify(bridgeWalk));
+check("W walks off the far ramp onto Turtle Cove", !!(bridgeWalk && bridgeWalk.off), JSON.stringify(bridgeWalk));
+
 const trip = await page.evaluate(() => {
   const C = window.CaptainAdventure;
   const host = C.liberty.host();

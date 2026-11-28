@@ -1,8 +1,12 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/ocean-grow-7899` (draft PR #14, do not merge)
+## Current: `cursor/outlying-islands-7899` (draft, do not merge)
 
-Open ocean radius, water plane, fog, camera far, and the overhead map camera are 1.2×. Islands and stations stay on the previous SEA_SPREAD positions. Power boat top speed is 40 (main 32), yacht 30 (main 24), BlueFlame clamp 106.25 (main 85), with acceleration scaled by the same 1.25. The aerial white bands were short-wave aliasing, so the swell is a few long waves only. The sea stays deep blue: troughs darker, crests a lighter blue, foam only as a thin crest line near the camera. Fog starts farther out and is a deeper blue so the helm view does not wash out. The swell fades in over a wide band so it does not draw a ring. The boat pitches on that same height. Harbors and lagoons stay calm. Every island beach slopes into the water with a wobble in the outline, a turquoise shallows band, and foam on the waterline. Docks, stations, and monuments stay put. Static props are merged, but Liberty's monuments, terrain, and the Rushmore carve are left as they are on main. Outdoor views stay under 400 draws. Rebased onto main after the Golden Gate walk fix (PR #15, merged as 103e950). Do not merge.
+Walkable outer shores off main `25b4ece`. Parrot Palms keeps its dock and adds three lesson rings and paths. Sandy Sandbar and Lighthouse Rock each get a short dock, a walk disk, and lesson rings. Dolphin pod, blue whale, and treasure buoy stay boat-side cards. Progress is `state.v52`. A perfect first try of a 3-question set pays 30 coins (10 each) once. The lamp tending costs 25 and refunds 1 on a perfect first try. Sports mini-games are another branch. Do not merge.
+
+## Previous: ocean update (PR #14, merged as 25b4ece)
+
+Open ocean is 1.2×. The sea stays deep blue. Fog, glint, and broad whitecaps were the helm washout. The swell fade is wide so it does not draw a ring.
 
 ## Paused: Rushmore height map (draft PR #13, leave open, do not merge)
 

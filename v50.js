@@ -1914,6 +1914,18 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
       if (obj.userData.v50keel == null) obj.userData.v50keel = keelDrop(obj);
       const waterY = typeof CA.waterY === "number" ? CA.waterY : -0.55;
       obj.position.y = waterY - 0.1 - obj.userData.v50keel + wave;
+      if (typeof CA.waveH === "function") {
+        const fx = Math.sin(obj.rotation.y);
+        const fz = Math.cos(obj.rotation.y);
+        const ahead = CA.waveH(x + fx * 4.2, z + fz * 4.2, t);
+        const back = CA.waveH(x - fx * 4.2, z - fz * 4.2, t);
+        const port = CA.waveH(x + fz * 2.2, z - fx * 2.2, t);
+        const star = CA.waveH(x - fz * 2.2, z + fx * 2.2, t);
+        const pitch = Math.max(-0.28, Math.min(0.28, (back - ahead) / 2.4));
+        const roll = Math.max(-0.22, Math.min(0.22, (port - star) / 4.2));
+        obj.rotation.x = pitch;
+        obj.rotation.z = roll;
+      }
     });
     const preview = document.querySelector("#shop-preview canvas");
     const shop = document.getElementById("shop");

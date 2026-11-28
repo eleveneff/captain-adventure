@@ -80,6 +80,22 @@ for (let a = 0; a < defs.length; a++) {
 }
 check("defenders do not stack", minD > 0.5, "min " + minD.toFixed(2));
 
+function spriteTop(st, y, arrow) {
+  const foot = CAGridiron.screenY(st, y);
+  const helmet = foot - (52 + 11) * 1.65;
+  const mark = arrow ? foot - 62 * 1.65 : helmet;
+  return Math.min(helmet, mark);
+}
+for (const kind of ["pick", "run", "pass"]) {
+  const g = { sim: CAGridiron.create({ diff: "easy", seed: 3, noTackle: true }) };
+  CAGridiron.pose(g, kind);
+  const top = Math.min(...g.sim.players.map((p) => spriteTop(g.sim, p.y, !g.sim.ball.air && g.sim.ball.carrier === p)));
+  check(kind + " helmets stay on the grass", top >= 96, "top " + top.toFixed(1));
+}
+const sideline = CAGridiron.create({ seed: 1 });
+sideline.phase = "live";
+check("an outside route stays on the grass", spriteTop(sideline, -12, true) >= 96, "top " + spriteTop(sideline, -12, true).toFixed(1));
+
 const early = CAGridiron.create({ diff: "easy", seed: 1 });
 early.buf.action = 0.08;
 CAGridiron.step(early, 1 / 60, { held: {}, hit: {} });

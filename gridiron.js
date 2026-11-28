@@ -493,7 +493,11 @@
   }
 
   function sx(st, x) { return (x - st.camX) * PX; }
-  function sy(st, y) { return (st.phase === "pick" ? 250 : 330) + y * (st.phase === "pick" ? 10 : 16); }
+  function sy(st, y) {
+    // Feet sit low enough that the helmet and the carrier arrow stay under the header.
+    if (st.phase === "pick") return 318 + y * 11;
+    return 390 + y * 13;
+  }
   function fitLabel(ctx, text, x0, x1, y) {
     var left = Math.max(10, x0), right = Math.min(950, x1);
     var w = right - left;
@@ -834,6 +838,7 @@
     pose: pose,
     DIFF: DIFF,
     PAGES: PAGES,
-    playList: playList
+    playList: playList,
+    screenY: sy
   };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -3199,11 +3199,12 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
         CA.walkCircles.push({ x: host.x + w.x, z: host.z + w.z, r: 2.15 });
       }
       if (bridgeWalk) {
-        for (let t = 0; t <= bridgeWalk.len; t += 2.1) {
+        const lead = bridgeWalk.lead || 0;
+        for (let t = -lead; t <= bridgeWalk.len + lead; t += 1.6) {
           CA.walkCircles.push({
             x: bridgeWalk.ax + bridgeWalk.ux * t,
             z: bridgeWalk.az + bridgeWalk.uz * t,
-            r: 1.7
+            r: 2.15
           });
         }
       }
@@ -3457,6 +3458,29 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     tex.needsUpdate = true;
     return tex;
   }
+  function alamoPlaqueTex(K) {
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 280;
+    const g = c.getContext("2d");
+    g.fillStyle = "#c4b49a";
+    g.fillRect(0, 0, 512, 280);
+    for (let i = 0; i < 80; i++) {
+      g.fillStyle = i % 2 ? "rgba(90,70,48,0.18)" : "rgba(255,248,230,0.16)";
+      g.fillRect((i * 47) % 512, (i * 29) % 280, 18, 8);
+    }
+    g.strokeStyle = "#6d5c45";
+    g.lineWidth = 14;
+    g.strokeRect(10, 10, 492, 260);
+    g.fillStyle = "#3e3428";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.font = "bold 64px Palatino, Times New Roman, serif";
+    g.fillText("The Alamo", 256, 140);
+    const tex = new K.CanvasTex(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
   function labelTex(K, text) {
     const c = document.createElement("canvas");
     c.width = 512; c.height = 128;
@@ -3635,12 +3659,13 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     const dz = z - b.az;
     const along = dx * b.ux + dz * b.uz;
     const side = dx * b.px + dz * b.pz;
-    if (side < -1.35 || side > 1.35 || along < -0.6 || along > b.len + 0.6) return null;
+    const lead = b.lead || 0;
+    if (side < -1.05 || side > 1.05 || along < -lead || along > b.len + lead) return null;
     const ramp = b.ramp;
     const deck = b.deckY;
     const ease = (u) => { const t = u < 0 ? 0 : u > 1 ? 1 : u; return t * t * (3 - 2 * t); };
-    if (along < ramp) return b.deckA + (deck - b.deckA) * ease(Math.max(0, along) / ramp);
-    if (along > b.len - ramp) return b.deckB + (deck - b.deckB) * ease(Math.max(0, b.len - along) / ramp);
+    if (along < ramp) return b.deckA + (deck - b.deckA) * ease((along + lead) / (ramp + lead));
+    if (along > b.len - ramp) return b.deckB + (deck - b.deckB) * ease((b.len + lead - along) / (ramp + lead));
     return deck;
   }
   function placeSpan(K, lamb, root) {
@@ -3655,13 +3680,14 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     const deckY = 3.45;
     const yA = ends.terrainA != null && ends.terrainA > 0.2 ? ends.terrainA : 0.7;
     const yB = ends.terrainB != null && ends.terrainB > 0.2 ? ends.terrainB : 0.7;
-    const deckA = yA + 0.42;
-    const deckB = yB + 0.42;
-    const ramp = Math.min(11, Math.max(7, len * 0.26));
+    const deckA = yA;
+    const deckB = yB;
+    const lead = 1.8;
+    const ramp = Math.min(12, Math.max(8, len * 0.28));
     const ease = (u) => { const t = u < 0 ? 0 : u > 1 ? 1 : u; return t * t * (3 - 2 * t); };
     const yAt = (along) => {
-      if (along < ramp) return deckA + (deckY - deckA) * ease(along / ramp);
-      if (along > len - ramp) return deckB + (deckY - deckB) * ease((len - along) / ramp);
+      if (along < ramp) return deckA + (deckY - deckA) * ease((along + lead) / (ramp + lead));
+      if (along > len - ramp) return deckB + (deckY - deckB) * ease((len + lead - along) / (ramp + lead));
       return deckY;
     };
     const g = new K.Group();
@@ -3672,10 +3698,11 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     const concrete = lamb(0xc8c2b8);
     const deckPos = [];
     const deckIdx = [];
-    const segs = 22;
+    const segs = 28;
     const halfW = 1.08;
+    const span = len + lead * 2;
     for (let i = 0; i <= segs; i++) {
-      const along = (len * i) / segs;
+      const along = -lead + (span * i) / segs;
       const x = -len / 2 + along;
       const top = yAt(along);
       deckPos.push(x, top, -halfW, x, top, halfW, x, top - 0.16, -halfW, x, top - 0.16, halfW);
@@ -3697,10 +3724,10 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       const railPos = [];
       const railIdx = [];
       for (let i = 0; i <= segs; i++) {
-        const along = (len * i) / segs;
+        const along = -lead + (span * i) / segs;
         const x = -len / 2 + along;
-        const y = yAt(along) + 0.28;
-        railPos.push(x, y, z - 0.03, x, y, z + 0.03, x, y + 0.08, z - 0.03, x, y + 0.08, z + 0.03);
+        const y = yAt(along) + 0.34;
+        railPos.push(x, y, z - 0.04, x, y, z + 0.04, x, y + 0.22, z - 0.04, x, y + 0.22, z + 0.04);
       }
       for (let i = 0; i < segs; i++) {
         const a = i * 4;
@@ -3783,7 +3810,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     bridgeWalk = {
       ax: ends.ax, az: ends.az, bx: ends.bx, bz: ends.bz,
       ux: ux, uz: uz, px: -uz, pz: ux,
-      len: len, deckY: deckY, ramp: ramp,
+      len: len, deckY: deckY, ramp: ramp, lead: lead,
       terrainA: yA, terrainB: yB, deckA: deckA, deckB: deckB,
       mesh: g
     };
@@ -3806,9 +3833,9 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       liberty: [30.2, -8.2, 0],
       arch: [24.2, 0.2, 0],
       bell: [20.4, 3.2, 0],
-      alamo: [7.4, 15.6, 0],
+      alamo: [9.4, 21.2, 0],
       needle: [15.2, 10.4, 0],
-      washington: [14.2, -7.6, 0],
+      washington: [5.2, -21.4, 0],
       rushmore: [-1.4, -1.5, 2.4]
     };
     BANK.landmarks.forEach((lm) => {
@@ -3824,12 +3851,27 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       if (lm.id === "liberty" || lm.id === "alamo" || lm.id === "bell" || lm.id === "needle" || lm.id === "washington") mesh.rotation.y = lay.yaw;
       if (lm.id === "arch") {
         mesh.rotation.y = lay.yaw;
-        mesh.scale.setScalar(3.5);
+        mesh.scale.setScalar(3.08);
         mesh.userData.role = "arch";
       }
       if (lm.id === "needle") mesh.scale.setScalar(2.2);
+      if (lm.id === "washington") mesh.scale.setScalar(1.5);
+      if (lm.id === "alamo") {
+        mesh.scale.setScalar(1.75);
+        const side = lay.rx * 5.4 + lay.fx * 1.6;
+        const sideZ = lay.rz * 5.4 + lay.fz * 1.6;
+        const post = new K.Mesh(new K.Cyl(0.08, 0.1, 1.05, 6), lamb(0x6d5c4a));
+        post.position.set(mesh.position.x + side, mesh.position.y + 0.52, mesh.position.z + sideZ);
+        const slab = new K.Mesh(new K.Box(1.15, 0.72, 0.08), new K.Lambert({ map: alamoPlaqueTex(K), color: 0xffffff }));
+        slab.position.set(mesh.position.x + side, mesh.position.y + 1.22, mesh.position.z + sideZ);
+        slab.rotation.y = lay.yaw;
+        post.name = "v51-alamo-plaque";
+        slab.name = "v51-alamo-plaque";
+        root.add(post);
+        root.add(slab);
+      }
       mesh.name = "v51-monument";
-      mesh.visible = lm.id === "gate" ? true : !!bag().landmarks[lm.id];
+      mesh.visible = lm.id === "gate" || lm.id === "rushmore" ? true : !!bag().landmarks[lm.id];
       monuments[lm.id] = mesh;
       const shade = new K.Mesh(new K.Circle(1.3, 12), new K.Basic({ color: 0x14301c, transparent: true, opacity: 0.22, depthWrite: false }));
       shade.rotation.x = -Math.PI / 2;
@@ -4083,18 +4125,44 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     g.add(shaft);
     return g;
   }
+  function cliffApron(s, t) {
+    const face = cliffLine(s);
+    const lipF = 1.48;
+    const lip = crestHeight(lipF, s);
+    const toeF = face + 2.05;
+    const toeY = lowland(toeF, s);
+    const toeH = toeY == null ? 1.2 : toeY / GROW;
+    const span = Math.max(0.4, toeF - lipF);
+    const f = lipF + span * t;
+    const u = smoothstep(t);
+    const back = crestHeight(lipF - 0.3, s);
+    const m0 = (lip - back) / 0.3 * span;
+    let h = lip * (1 - u) + toeH * u + t * (1 - t) * (1 - t) * m0;
+    if (h > lip) h = lip;
+    if (h < toeH) h = toeH;
+    return { f: f, h: h, lip: lip, toeH: toeH, span: span };
+  }
   function rushmoreFrame() {
-    const s = 0.1;
-    const f = cliffLine(s) + 0.22;
-    const lip = massifH(cliffLine(s), s);
-    const h = lip - 2.15;
-    let nx = lay.fx * 0.94;
-    let ny = 0.22;
-    let nz = lay.fz * 0.94;
+    const s = 0.05;
+    const t = 0.34;
+    const mid = cliffApron(s, t);
+    mid.s = s;
+    const above = cliffApron(s, Math.max(0.05, t - 0.12));
+    const drop = Math.max(0.4, above.h - mid.h);
+    const run = Math.max(0.25, mid.f - above.f);
+    const tilt = Math.min(1.15, 0.95 + Math.atan2(drop, run) * 0.08);
+    const nf = Math.sin(tilt);
+    let nx = lay.fx * nf;
+    let ny = Math.cos(tilt);
+    let nz = lay.fz * nf;
     const nl = Math.hypot(nx, ny, nz) || 1;
     nx /= nl; ny /= nl; nz /= nl;
-    const w = worldFS(f, s);
-    return { x: host.x + w.x, y: h * GROW, z: host.z + w.z, nx: nx, ny: ny, nz: nz, f: f, s: s, h: h };
+    const w = worldFS(mid.f + 0.08, mid.s);
+    return {
+      x: host.x + w.x, y: mid.h * GROW, z: host.z + w.z,
+      nx: nx, ny: ny, nz: nz,
+      f: mid.f, s: mid.s, h: mid.h
+    };
   }
   function seatRushmore(mesh) {
     const frame = mesh.userData.frame;
@@ -4283,8 +4351,8 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     const maps = rushmoreMaps(rushmorePhoto);
     const cols = 128;
     const rows = 64;
-    const span = 15.4;
-    const tall = span * (maps.h / maps.w) * 1.2;
+    const span = 13.4;
+    const tall = Math.max(7.2, span * (maps.h / maps.w) * 1.65);
     const positions = [];
     const uvs = [];
     const index = [];
@@ -4296,7 +4364,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
         const y = (v - 0.5) * tall;
         const mask = sampleField(maps.mask, maps.w, maps.h, u, 1 - v);
         const base = sampleField(maps.broad, maps.w, maps.h, u, 1 - v);
-        const z = 1.15 + Math.max(0, base - 0.5) * 0.35 * mask;
+        const z = 0.28 + Math.max(0, base - 0.46) * 0.55 * mask;
         positions.push(x, y, z);
         uvs.push(u, 1 - v);
       }

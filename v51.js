@@ -72,14 +72,14 @@
   const CHAN = { s: 17.4, half: 1.65, f0: 16, f1: 34 };
   const CAVE = { f: 6.4, s: 0.3 };
   const LAYOUT = {
-    map: [18.6, -9.2],
+    map: [11.5, -17.2],
     tunnel: [CAVE.f + 2.5, CAVE.s],
-    lawn: [13.8, -12.4],
-    builder: [11.2, 10.2],
-    quiz: [19.4, 5.2],
-    table: [19.6, -13.1],
-    plot: [13.4, 8.2],
-    flag: [25.6, 3.2],
+    lawn: [15.2, -14.2],
+    builder: [21.2, 13.2],
+    quiz: [7.6, 16.4],
+    table: [14.4, -15.6],
+    plot: [18.8, 11.4],
+    flag: [10.4, 14.2],
     isleSign: [23.0, 3.5]
   };
   const ui = { layer: null, prompt: null };
@@ -1248,17 +1248,12 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     return x - Math.floor(x);
   }
   function massifDome(f, s) {
-    const u = (f + 0.15) / 5.4;
-    const v = (s - 0.15) / 14.2;
-    const lump = Math.sin(s * 0.33 + 0.4) * 0.55
-      + Math.sin(s * 0.72 + f * 0.2) * 0.28
-      + Math.cos(f * 0.5 + 0.6) * 0.18;
-    let h = 24.8 * Math.exp(-(u * u * 0.72 + v * v * 0.3));
-    h += lump * Math.exp(-(u * u + v * v) * 0.45);
-    const edge = Math.max(0, Math.abs(s) - 7.5);
-    h *= Math.exp(-(edge * edge) / 26);
-    h += 3.2 * Math.exp(-((f + 0.8) * (f + 0.8)) / 18 - ((s - 9.5) * (s - 9.5)) / 16);
-    h += 2.8 * Math.exp(-((f + 0.4) * (f + 0.4)) / 16 - ((s + 9.2) * (s + 9.2)) / 18);
+    const u = f / 6.4;
+    const v = s / 8.6;
+    let h = 21.5 * Math.exp(-(u * u * 0.9 + v * v * 0.78));
+    h += 12.4 * Math.exp(-((f + 2.4) * (f + 2.4)) / 18 - ((s - 7.4) * (s - 7.4)) / 12);
+    h += 10.6 * Math.exp(-((f + 1.8) * (f + 1.8)) / 16 - ((s + 8.2) * (s + 8.2)) / 14);
+    h += Math.sin(s * 0.48 + 0.3) * Math.cos(f * 0.32) * 0.85 * Math.exp(-(u * u + v * v));
     return h;
   }
   function cliffLine(s) {
@@ -1731,10 +1726,24 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     const colors = [];
     const index = [];
     const hs = [];
+    const slopeColor = (f, s, h) => {
+      const n = hsh(f * 3.1 + s * 5.7);
+      const n2 = hsh(f * 8.4 + s * 2.3 + h * 1.7);
+      if (h < 3.6) return [0.16 + n * 0.06, 0.38 + n2 * 0.14, 0.12 + n * 0.03];
+      if (h < 7.2) {
+        const u = (h - 3.6) / 3.6;
+        const grass = [0.2, 0.4, 0.15];
+        const rock = n > 0.66 ? [0.58, 0.46, 0.32] : [0.5, 0.48, 0.42];
+        return grass.map((c, i) => c * (1 - u) + rock[i] * u);
+      }
+      const rock = n > 0.74 ? [0.64, 0.5, 0.36] : n < 0.3 ? [0.4, 0.39, 0.37] : [0.56, 0.53, 0.48];
+      const shade = 0.8 + n2 * 0.32;
+      return rock.map((c) => c * shade);
+    };
     const put = (f, s, h) => {
       const w = worldFS(f, s);
       positions.push(host.x + w.x, h * GROW + (h > 6 ? 0.05 : 0.06), host.z + w.z);
-      const c = graniteTint(f, s, h);
+      const c = slopeColor(f, s, h);
       colors.push(c[0], c[1], c[2]);
       hs.push(h);
     };
@@ -1814,7 +1823,8 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
             float g2 = fract(sin(dot(floor(wp * 14.8), vec3(269.5, 183.3, 91.7))) * 43758.5);
             float grit = 0.76 + g1 * 0.2 + g2 * 0.18;
             if (g2 > 0.93) grit *= 0.8;
-            diffuseColor.rgb *= grit;
+            float rockMix = smoothstep(0.22, 0.46, diffuseColor.r);
+            diffuseColor.rgb *= mix(1.0, grit, rockMix);
           }`);
     };
     const mesh = new K.Mesh(geo, rock);
@@ -2027,10 +2037,10 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     isleLabel.name = "v51-label";
     root.add(isleLabel);
     ribbon(K, root, [
-      [[26.4, 0.6], [23.2, -2.4], [20.6, -5.6], [18.2, -8.4], [here.map[0], here.map[1]]],
-      [[23.2, -2.4], [21.6, 1.2], [here.quiz[0], here.quiz[1]]],
-      [[21.6, 1.2], [17.4, 5.2], [here.builder[0], here.builder[1]]],
-      [[20.6, -5.6], [15.4, -2.8], [12.2, -0.6], [here.tunnel[0] + 1.6, here.tunnel[1]]]
+      [[26.2, 0.4], [21.5, -4.2], [16.5, -10.5], [13.6, -14.2], [here.map[0], here.map[1]]],
+      [[21.5, -4.2], [16.2, -1.6], [here.tunnel[0] + 1.5, here.tunnel[1]]],
+      [[26.2, 0.4], [23.4, 5.2], [here.builder[0], here.builder[1]]],
+      [[23.4, 5.2], [16.5, 10.4], [12.2, 13.6], [here.quiz[0], here.quiz[1]]]
     ], 0.78, 0xc4a06a);
     dressDock(K, root, lamb);
     dressFlag(K, root, lamb);
@@ -2051,19 +2061,51 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
   }
   function dressVisitors(K, root) {
     const pads = [LAYOUT.map, LAYOUT.tunnel, LAYOUT.builder, LAYOUT.quiz, LAYOUT.table, LAYOUT.plot, LAYOUT.flag];
-    const spots = [[22.2, -3.8], [16.4, 4.6], [14.8, -5.4], [24.2, 1.8]];
-    const skins = [0xf1c7a4, 0xc68642, 0x8d5524, 0xe0ac69];
-    const shirts = [0x1e88e5, 0x2e7d32, 0xf9a825, 0x6a1b9a];
+    const people = [
+      { f: 18.4, s: -7.2, yaw: 0.5, skin: 0xf1c7a4, hair: 0x3e2723, shirt: 0x1e88e5, pants: 0x1565c0 },
+      { f: 19.6, s: 7.4, yaw: 2.2, skin: 0xc68642, hair: 0x1a1a1a, shirt: 0x43a047, pants: 0x5d4037 },
+      { f: 13.2, s: 12.2, yaw: 1.1, skin: 0x8d5524, hair: 0x4e342e, shirt: 0xf9a825, pants: 0x37474f },
+      { f: 14.6, s: -12.4, yaw: -0.6, skin: 0xe0ac69, hair: 0x6d4c41, shirt: 0x8e24aa, pants: 0x283593 }
+    ];
     const parts = [];
-    spots.forEach((fs, i) => {
-      if (pads.some((p) => Math.hypot(fs[0] - p[0], fs[1] - p[1]) < 2.6)) return;
-      const y = heightFS(fs[0], fs[1]);
-      if (y == null || y < 0.45 || y > 2.8) return;
-      const p = spot(fs[0], fs[1]);
-      const yaw = 0.6 + i * 0.7;
-      parts.push({ geo: new K.Cyl(0.15, 0.2, 0.7, 6), color: shirts[i], x: p.wx, y: p.y + 0.52, z: p.wz, rot: yaw });
-      parts.push({ geo: new K.Sphere(0.15, 8, 6), color: skins[i], x: p.wx, y: p.y + 1.02, z: p.wz });
-      parts.push({ geo: new K.Sphere(0.11, 6, 5), color: i % 2 ? 0x3e2723 : 0x5d4037, x: p.wx, y: p.y + 1.14, z: p.wz });
+    people.forEach((who) => {
+      if (pads.some((p) => Math.hypot(who.f - p[0], who.s - p[1]) < 2.8)) return;
+      const y = heightFS(who.f, who.s);
+      if (y == null || y < 0.45 || y > 2.6) return;
+      const p = spot(who.f, who.s);
+      const c = Math.cos(who.yaw);
+      const s = Math.sin(who.yaw);
+      const at = (lx, ly, lz) => ({
+        x: p.wx + c * lx + s * lz,
+        y: p.y + ly,
+        z: p.wz - s * lx + c * lz
+      });
+      [-0.09, 0.09].forEach((side) => {
+        const leg = at(side, 0.26, 0);
+        parts.push({ geo: new K.Cyl(0.055, 0.07, 0.4, 6), color: who.pants, x: leg.x, y: leg.y, z: leg.z, rot: who.yaw });
+      });
+      const hip = at(0, 0.5, 0);
+      const torsoGeo = new K.Sphere(0.2, 8, 6);
+      torsoGeo.scale(0.95, 1.2, 0.72);
+      parts.push({ geo: torsoGeo, color: who.shirt, x: hip.x, y: hip.y + 0.22, z: hip.z, rot: who.yaw });
+      [-1, 1].forEach((side) => {
+        const arm = at(side * 0.26, 0.68, 0.02);
+        parts.push({ geo: new K.Cyl(0.04, 0.048, 0.34, 5), color: who.skin, x: arm.x, y: arm.y, z: arm.z, rot: who.yaw, rz: side * 0.4 });
+      });
+      const head = at(0, 1.12, 0.02);
+      parts.push({ geo: new K.Sphere(0.15, 8, 6), color: who.skin, x: head.x, y: head.y, z: head.z });
+      const hair = at(0, 1.24, -0.02);
+      const hairGeo = new K.Sphere(0.13, 7, 5);
+      hairGeo.scale(1.05, 0.7, 1.05);
+      parts.push({ geo: hairGeo, color: who.hair, x: hair.x, y: hair.y, z: hair.z, rot: who.yaw });
+      [-0.05, 0.05].forEach((side) => {
+        const eye = at(side, 1.14, 0.13);
+        parts.push({ geo: new K.Sphere(0.026, 5, 4), color: 0x2b2118, x: eye.x, y: eye.y, z: eye.z });
+      });
+      const smile = at(0, 1.05, 0.14);
+      const smileGeo = new K.Sphere(0.035, 5, 4);
+      smileGeo.scale(1.4, 0.55, 0.7);
+      parts.push({ geo: smileGeo, color: 0xc4786a, x: smile.x, y: smile.y, z: smile.z, rot: who.yaw });
     });
     if (parts.length) paintProps(K, root, "v51-visitors", parts);
   }
@@ -2249,7 +2291,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       if (y == null) return;
       const h = y / GROW;
       if (h < 1.3 || h > 6.6) return;
-      if (onMassifSlope(f, s)) return;
+      if (onMassifSlope(f, s) && h > 5.4) return;
       if (inMouth(f, s) || inRoomFS(f, s)) return;
       if (Math.abs(s) < 5.4 && f > cliffLine(s) - 0.4 && f < cliffLine(s) + 3.4) return;
       if (Math.abs(s) < 2.3 && f > 16) return;
@@ -2280,6 +2322,11 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
         plant(5.2, s * 1.05, 0.9, 60 + i);
       }
     });
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 2 + 0.3;
+      const rad = 8.2 + (i % 3) * 1.15;
+      plant(-1.2 + Math.cos(a) * rad, Math.sin(a) * rad * 0.72, 0.85 + (i % 2) * 0.2, 90 + i);
+    }
     if (trunks.length) paintProps(K, root, "v51-pine-trunk", trunks);
     if (tops.length) paintProps(K, root, "v51-pine", tops);
     const rubble = [];

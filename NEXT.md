@@ -2,7 +2,7 @@
 
 ## Current: `cursor/ocean-grow-7899` (draft PR #14, do not merge)
 
-Open ocean radius, water plane, fog, camera far, and the overhead map camera are 1.2×. Islands and stations stay on the previous SEA_SPREAD positions. Power boat top speed is 40 (main 32), yacht 30 (main 24), BlueFlame clamp 106.25 (main 85), with acceleration scaled by the same 1.25. The aerial white bands were short-wave aliasing; the long swell, shore tint, and foam stay. Static props are merged, but Liberty's monuments, terrain, and the Rushmore carve are left as they are on main. Outdoor views stay under 400 draws. Rebased onto main after the Golden Gate walk fix (PR #15, merged as 103e950). Do not merge.
+Open ocean radius, water plane, fog, camera far, and the overhead map camera are 1.2×. Islands and stations stay on the previous SEA_SPREAD positions. Power boat top speed is 40 (main 32), yacht 30 (main 24), BlueFlame clamp 106.25 (main 85), with acceleration scaled by the same 1.25. The aerial white bands were short-wave aliasing, so the swell is a few long waves only, with light whitecaps on the crests and the boat pitching on that same height. Harbors and lagoons stay calm. Every island beach slopes into the water with a wobble in the outline, a turquoise shallows band, and foam on the waterline. Docks, stations, and monuments stay put. Static props are merged, but Liberty's monuments, terrain, and the Rushmore carve are left as they are on main. Outdoor views stay under 400 draws. Rebased onto main after the Golden Gate walk fix (PR #15, merged as 103e950). Do not merge.
 
 ## Paused: Rushmore height map (draft PR #13, leave open, do not merge)
 

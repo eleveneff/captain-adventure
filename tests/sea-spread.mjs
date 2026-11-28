@@ -40,7 +40,7 @@ check("big mini-games still 30", sourceHas("baseball:30,tecmo:30"));
 check("other tickets still 10", sourceHas("Z_=10"));
 check("home radius formula unchanged", sourceHas("var $n=15*Ot"));
 check("activity radius formula unchanged", sourceHas("var Vc=40*Ot,Hc=11*Ot"));
-check("deep swell band unchanged", sourceHas("Lf(120,185"));
+check("open swell begins outside the harbor", sourceHas("Lf(98,155"));
 check("layout migration relocates instead of erasing", sourceHas("function relocateSave()") && sourceHas("Ne.layoutVer===4"));
 
 const browser = await puppeteer.launch({

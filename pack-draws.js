@@ -15,6 +15,7 @@
     while (p) {
       const name = p.name || "";
       if (name === "v51-monument" || name === "v51-terrain" || name === "v51-massif" || name === "v51-plot-model" || name === "v51-arch" || name === "v51-alamo-plaque" || name === "v51-us-flag") return true;
+      if (name.indexOf("lair-") === 0) return true;
       if (/^v51-(path|dock|plaque|map|cave|rally|room|lantern|bulb|label|ring)/.test(name)) return true;
       if (p.userData && (p.userData.role === "rushmore" || p.userData.role === "gate" || p.userData.role === "arch")) return true;
       p = p.parent;

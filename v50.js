@@ -1909,10 +1909,11 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
       const z = obj.position.z;
       const r = Math.hypot(x, z);
       const k = Math.max(0, Math.min(1, (r - 55) / 180));
-      const swell = Math.sin(x * 0.012 + z * 0.009 + t * 0.35) * 0.22 * Math.max(k, Math.hypot(x, z) > 18 ? 0.85 : 0.4);
+      const ripple = Math.sin(x * 0.012 + z * 0.009 + t * 0.35) * 0.22 * Math.max(k, Math.hypot(x, z) > 18 ? 0.85 : 0.4);
+      const wave = typeof CA.waveH === "function" ? CA.waveH(x, z, t) : ripple;
       if (obj.userData.v50keel == null) obj.userData.v50keel = keelDrop(obj);
       const waterY = typeof CA.waterY === "number" ? CA.waterY : -0.55;
-      obj.position.y = waterY - 0.1 - obj.userData.v50keel + swell;
+      obj.position.y = waterY - 0.1 - obj.userData.v50keel + wave;
     });
     const preview = document.querySelector("#shop-preview canvas");
     const shop = document.getElementById("shop");
@@ -2144,25 +2145,30 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
     gfx = { root, wakes: [], foam: [] };
     const waterY = typeof CA.waterY === "number" ? CA.waterY : -0.55;
     const foamMat = new K.Basic({ color: 0xf7fbff, transparent: true, opacity: 0.38, depthWrite: false });
-    function foam(cx, cz, radius) {
-      if (!(radius > 2)) return;
-      const blobs = 6;
-      for (let i = 0; i < blobs; i++) {
-        const a = (i / blobs) * Math.PI * 2 + i * 0.41 + (cx + cz) * 0.01;
-        const cluster = 2 + (i % 2);
-        for (let k = 0; k < cluster; k++) {
-          const aa = a + (k - 1) * 0.11;
-          const rr = radius * (0.9 + ((i * 3 + k) % 5) * 0.045) + (k - 1) * 0.45;
-          const s = 0.18 + ((i + k) % 4) * 0.07;
-          const blob = new K.Mesh(new K.Sphere(s, 6, 4), foamMat);
-          blob.scale.set(1.35, 0.22, 0.85);
-          blob.position.set(cx + Math.cos(aa) * rr, waterY + 0.05, cz + Math.sin(aa) * rr);
-          blob.rotation.y = aa * 1.7;
-          blob.name = "v50-foam";
-          root.add(blob);
-          gfx.foam.push(blob);
+    function foamRing(cx, cz, radiusAt) {
+      const seg = 72;
+      const pos = [];
+      const idx = [];
+      const y = waterY + 0.07;
+      for (let i = 0; i <= seg; i++) {
+        const ang = (i / seg) * Math.PI * 2;
+        const mid = radiusAt(ang);
+        for (const w of [-0.45, 0.6]) {
+          pos.push(cx + Math.cos(ang) * (mid + w), y, cz + Math.sin(ang) * (mid + w));
         }
       }
+      for (let i = 0; i < seg; i++) {
+        const a = i * 2;
+        idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      }
+      const geo = new K.Geo();
+      geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+      geo.setIndex(idx);
+      const mesh = new K.Mesh(geo, foamMat);
+      mesh.name = "v50-foam";
+      mesh.renderOrder = 3;
+      root.add(mesh);
+      gfx.foam.push(mesh);
     }
     const band = new K.Mesh(new K.Plane(26, 4.5), new K.Basic({ color: 0xffffff, transparent: true, opacity: 0.34, depthWrite: false }));
     band.rotation.x = -Math.PI / 2;
@@ -2170,9 +2176,16 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
     band.name = "v50-swell";
     root.add(band);
     gfx.swell = band;
-    foam(0, 0, 24.15);
-    [[0, -62.5], [44.2, -44.2], [62.5, 0], [44.2, 44.2], [0, 62.5], [-44.2, 44.2], [-62.5, 0], [-44.2, -44.2]].forEach(([x, z]) => foam(x, z, 17.7));
-    (CA.isl && CA.isl.L || []).forEach((isle) => foam(isle.cx, isle.cz, (isle.R || 18) + 0.45));
+    (CA.isl && CA.isl.L || []).forEach((isle) => {
+      const at = (ang) => {
+        if (typeof isle.shoreRadius === "function") {
+          return isle.shoreRadius(isle.cx + Math.cos(ang) * isle.R, isle.cz + Math.sin(ang) * isle.R);
+        }
+        return (isle.R || 18) + 0.8;
+      };
+      foamRing(isle.cx, isle.cz, at);
+      foamRing(isle.cx, isle.cz, (ang) => at(ang) + 1.35);
+    });
     const rockMat = new K.Lambert({ color: 0xb7b1a6 });
     const grassMat = new K.Lambert({ color: 0x3f9d45 });
     (CA.isl && CA.isl.L || []).forEach((isle) => {
@@ -2194,16 +2207,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
         root.add(tuft);
       }
     });
-    const wet = new K.Basic({ color: 0x8a6840, transparent: true, opacity: 0.82, depthWrite: false, side: 2 });
-    function wetBand(cx, cz, inner, outer) {
-      const band = new K.Mesh(new K.Ring(inner, outer, 48), wet);
-      band.rotation.x = -Math.PI / 2;
-      band.position.set(cx, 0.035, cz);
-      band.name = "v50-wetsand";
-      root.add(band);
-    }
-    wetBand(0, 0, 21.7, 23.5);
-    [[0, -62.5], [44.2, -44.2], [62.5, 0], [44.2, 44.2], [0, 62.5], [-44.2, 44.2], [-62.5, 0], [-44.2, -44.2]].forEach(([x, z]) => wetBand(x, z, 15.5, 17.25));
+    /* Wet sand is the sloped beach on each island, not a flat ring. */
     const flowerColors = [0xff5fa2, 0xffd24a, 0xffffff];
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2;

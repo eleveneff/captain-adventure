@@ -1,8 +1,8 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/rushmore-alamo-polish-7899` (draft, do not merge)
+## Current: `cursor/rushmore-alamo-polish-7899` (PR #12, ready, do not merge)
 
-Polish after PR #11. Reference photos stay in `docs/refs/`. Alamo scale is 2.28 (1.3× the previous 1.75), with a stepped parapet, a darker base course, two arched niches, and weathered CC0 limestone. Rushmore heads are still separate reliefs on the upper face, not one continuous carving. The old cat-ear lobes are gone. Talus is a pile of stones under the faces and still reads sharper than a real scree slope. Draw calls about 321. Do not merge until John says so.
+John approved only the Alamo polish. Rushmore in this branch matches main (the PR #11 carving). Alamo scale is 2.28 (1.3× the previous 1.75), with a darker base course, two arched niches, engaged columns, and weathered CC0 limestone. The plaque is shifted clear of the larger facade. Do not merge; John will merge.
 
 ## Previous: `cursor/rushmore-bridge-7899` (PR #11, merged 70febaf)
 

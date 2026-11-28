@@ -64,6 +64,7 @@
   let caveWalls = null;
   let builderPlot = null;
   let bridgeWalk = null;
+  let bridgeBlend = 0;
   let alamoAnchor = null;
   let rallyPad = null;
   let rushmorePhoto = null;
@@ -3187,11 +3188,11 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       }
       if (bridgeWalk) {
         const lead = bridgeWalk.lead || 0;
-        for (let t = -lead; t <= bridgeWalk.len + lead; t += 1.6) {
+        for (let t = -lead; t <= bridgeWalk.len + lead; t += 1.2) {
           CA.walkCircles.push({
             x: bridgeWalk.ax + bridgeWalk.ux * t,
             z: bridgeWalk.az + bridgeWalk.uz * t,
-            r: 2.15
+            r: 1.05
           });
         }
       }
@@ -3667,10 +3668,15 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     const deckY = 3.45;
     const yA = ends.terrainA != null && ends.terrainA > 0.2 ? ends.terrainA : 0.7;
     const yB = ends.terrainB != null && ends.terrainB > 0.2 ? ends.terrainB : 0.7;
-    const deckA = yA;
-    const deckB = yB;
-    const lead = 1.8;
-    const ramp = Math.min(12, Math.max(8, len * 0.28));
+    const lead = 2.2;
+    const toeY = (x, z, fallback) => {
+      const y = sampleGround(x - host.x, z - host.z);
+      return y != null && y > 0.2 ? y : fallback;
+    };
+    const deckA = toeY(ends.ax - ux * lead, ends.az - uz * lead, yA);
+    const deckB = toeY(ends.bx + ux * lead, ends.bz + uz * lead, yB);
+    const rise = Math.max(Math.abs(deckY - deckA), Math.abs(deckY - deckB));
+    const ramp = Math.min(len * 0.36, Math.max(9, len * 0.26, rise / 0.14));
     const ease = (u) => { const t = u < 0 ? 0 : u > 1 ? 1 : u; return t * t * (3 - 2 * t); };
     const yAt = (along) => {
       if (along < ramp) return deckA + (deckY - deckA) * ease((along + lead) / (ramp + lead));
@@ -3732,13 +3738,18 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     [-halfW + 0.02, halfW - 0.02].forEach((z) => {
       const railPos = [];
       const railIdx = [];
+      const railAlong = [];
       for (let i = 0; i <= segs; i++) {
         const along = -lead + (span * i) / segs;
+        if (along < 2.6 || along > len - 2.6) continue;
+        railAlong.push(along);
+      }
+      railAlong.forEach((along) => {
         const x = -len / 2 + along;
         const y = yAt(along) + 0.78;
         railPos.push(x, y, z - 0.05, x, y, z + 0.05, x, y + 0.12, z - 0.05, x, y + 0.12, z + 0.05);
-      }
-      for (let i = 0; i < segs; i++) {
+      });
+      for (let i = 0; i < railAlong.length - 1; i++) {
         const a = i * 4;
         const b = a + 4;
         railIdx.push(a + 2, b + 2, a + 3, b + 2, b + 3, a + 3);
@@ -3749,8 +3760,8 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       railGeo.setIndex(railIdx);
       railGeo.computeVertexNormals();
       g.add(new K.Mesh(railGeo, orange));
-      for (let i = 0; i <= segs; i += 2) {
-        const along = -lead + (span * i) / segs;
+      for (let i = 0; i < railAlong.length; i += 2) {
+        const along = railAlong[i];
         const post = new K.Mesh(new K.Box(0.09, 0.86, 0.09), orange);
         post.position.set(-len / 2 + along, yAt(along) + 0.43, z);
         g.add(post);
@@ -3761,7 +3772,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     const legBottom = -0.35;
     const legH = towerTop - legBottom;
     [-towerX, towerX].forEach((x) => {
-      [-0.62, 0.62].forEach((z) => {
+      [-1.08, 1.08].forEach((z) => {
         const leg = new K.Mesh(new K.Box(0.16, legH, 0.16), orange);
         leg.position.set(x, (towerTop + legBottom) / 2, z);
         g.add(leg);
@@ -3769,8 +3780,8 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       const pier = new K.Mesh(new K.Cyl(0.16, 0.2, 1.35, 7), dark);
       pier.position.set(x, 0.15, 0);
       g.add(pier);
-      [deckY + 1.35, deckY + 4.05, towerTop - 0.55].forEach((y, i) => {
-        const beam = new K.Mesh(new K.Box(0.2, i === 2 ? 0.28 : 0.12, 1.45), i === 2 ? dark : orange);
+      [deckY + 1.9, deckY + 4.05, towerTop - 0.55].forEach((y, i) => {
+        const beam = new K.Mesh(new K.Box(0.2, i === 2 ? 0.28 : 0.12, 2.4), i === 2 ? dark : orange);
         beam.position.set(x, y, 0);
         g.add(beam);
       });
@@ -3798,7 +3809,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     }
     const top = towerTop - 0.35;
     const mainSag = Math.max(1.6, towerX * 0.55);
-    [-0.62, 0.62].forEach((z) => {
+    [-1.08, 1.08].forEach((z) => {
       cableStrip(z, -len / 2 + 0.7, yA + 0.85, -towerX, top, 0.8);
       cableStrip(z, -towerX, top, towerX, top, mainSag);
       cableStrip(z, towerX, top, len / 2 - 0.7, yB + 0.85, 0.8);
@@ -3816,22 +3827,35 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     geo.setIndex(idx);
     geo.computeVertexNormals();
     g.add(new K.Mesh(geo, orange));
-    [[-len / 2 + 0.7, yA], [len / 2 - 0.7, yB]].forEach((end) => {
-      const block = new K.Mesh(new K.Box(1.15, 0.42, 1.35), concrete);
-      block.name = "v51-abutment";
-      block.position.set(end[0], end[1] + 0.22, 0);
-      g.add(block);
+    [[-len / 2 + 0.4, deckA], [len / 2 - 0.4, deckB]].forEach((end) => {
+      [-1, 1].forEach((side) => {
+        const block = new K.Mesh(new K.Box(1.5, 0.5, 0.38), concrete);
+        block.name = "v51-abutment";
+        block.position.set(end[0], end[1] + 0.12, side * 1.28);
+        g.add(block);
+      });
     });
     root.add(g);
     bridgeWalk = {
       ax: ends.ax, az: ends.az, bx: ends.bx, bz: ends.bz,
       ux: ux, uz: uz, px: -uz, pz: ux,
       len: len, deckY: deckY, ramp: ramp, lead: lead,
-      terrainA: yA, terrainB: yB, deckA: deckA, deckB: deckB,
+      terrainA: deckA, terrainB: deckB, deckA: deckA, deckB: deckB,
       mesh: g
     };
     g.userData.span = bridgeWalk;
     g.userData.role = "gate";
+    if (CA.obstacles) {
+      for (let t = 2.4; t <= len - 2.4; t += 0.5) {
+        [-1.22, 1.22].forEach((side) => {
+          CA.obstacles.push({
+            x: ends.ax + ux * t + (-uz) * side,
+            z: ends.az + uz * t + ux * side,
+            r: 0.34
+          });
+        });
+      }
+    }
     return g;
   }
   function dressMonuments(K, root, lamb) {
@@ -4814,6 +4838,54 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       chaseFaded.splice(i, 1);
     }
   }
+  function bridgeFrame(x, z) {
+    const b = bridgeWalk;
+    if (!b) return null;
+    const dx = x - b.ax;
+    const dz = z - b.az;
+    return { along: dx * b.ux + dz * b.uz, side: dx * b.px + dz * b.pz };
+  }
+  function pinBridge(cap) {
+    if (!cap || !bridgeWalk || !bridgeWalk.mesh || !bridgeWalk.mesh.visible) return false;
+    const f = bridgeFrame(cap.position.x, cap.position.z);
+    if (!f) return false;
+    const b = bridgeWalk;
+    const lead = b.lead || 0;
+    if (f.along < -lead - 0.3 || f.along > b.len + lead + 0.3 || Math.abs(f.side) > 1.85) return false;
+    const side = Math.max(-0.86, Math.min(0.86, f.side));
+    const x = b.ax + b.ux * f.along + b.px * side;
+    const z = b.az + b.uz * f.along + b.pz * side;
+    const y = bridgeDeckY(x, z);
+    if (y == null) return false;
+    cap.position.set(x, y, z);
+    return true;
+  }
+  function easeBridgeCam(cam, cap) {
+    const on = !!(cap && bridgeWalk && bridgeFrame(cap.position.x, cap.position.z) && pinBridge(cap));
+    bridgeBlend += ((on ? 1 : 0) - bridgeBlend) * 0.11;
+    window.__bridgeCam = +bridgeBlend.toFixed(3);
+    if (!on || bridgeBlend < 0.05 || !cap || !bridgeWalk) return;
+    const b = bridgeWalk;
+    const f = bridgeFrame(cap.position.x, cap.position.z);
+    const facing = Math.sin(cap.rotation.y) * b.ux + Math.cos(cap.rotation.y) * b.uz;
+    const dir = facing >= 0 ? 1 : -1;
+    const along = f ? f.along : 0;
+    const bx = b.ax + b.ux * (along - dir * 3.6) + b.px * dir * 0.45;
+    const bz = b.az + b.uz * (along - dir * 3.6) + b.pz * dir * 0.45;
+    const by = cap.position.y + 2.35;
+    const k = bridgeBlend;
+    cam.position.x += (bx - cam.position.x) * k;
+    cam.position.y += (by - cam.position.y) * k;
+    cam.position.z += (bz - cam.position.z) * k;
+    const lx = cap.position.x + b.ux * dir * 14;
+    const ly = cap.position.y + 1.2;
+    const lz = cap.position.z + b.uz * dir * 14;
+    cam.lookAt(
+      cap.position.x + (lx - cap.position.x) * k,
+      cap.position.y + 1.3 + (ly - cap.position.y - 1.3) * k,
+      cap.position.z + (lz - cap.position.z) * k
+    );
+  }
   function aimCamera(cam) {
     if (!cam || !host || !lay) return;
     if (cam.clearViewOffset) cam.clearViewOffset();
@@ -4862,6 +4934,10 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     const cap = CA.captain;
     if (!cap) return;
     const walking = !CA.mode || CA.mode === "walk";
+    if (walking && pinBridge(cap)) {
+      easeBridgeCam(cam, cap);
+      return;
+    }
     if (walking && session && session.id === "rally" && rallyPad) {
       const onDeck = bridgeWalk && bridgeDeckY(cap.position.x, cap.position.z) != null;
       const near = Math.hypot(cap.position.x - rallyPad.x, cap.position.z - rallyPad.z) < 26;
@@ -4904,9 +4980,11 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       cam.position.set(host.x + w.x, Math.max(gy + 3.6, cap.position.y + 5.4), host.z + w.z);
       cam.lookAt(cap.position.x, cap.position.y + 1.35, cap.position.z);
     }
+    if (!walking || !on) return;
+    const riding = pinBridge(cap);
+    if (!riding) {
     const g = sampleGround(cam.position.x - host.x, cam.position.z - host.z);
     if (g != null && cam.position.y < g + 2.4) cam.position.y = g + 2.4;
-    if (!walking || !on) return;
     for (let i = 1; i <= 5; i++) {
       const t = i / 5;
       const x = cap.position.x + (cam.position.x - cap.position.x) * t;
@@ -4918,6 +4996,8 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
         if (cam.position.y < need) cam.position.y = need;
       }
     }
+    }
+    easeBridgeCam(cam, cap);
   }
   function captainNear() {
     if (!CA.captain || !stations.length) return null;
@@ -5137,6 +5217,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
   function prepView() {
     const cam = CA.camera;
     if (!cam || !host) return;
+    if (CA.captain && (!CA.mode || CA.mode === "walk")) pinBridge(CA.captain);
     const root = CA.scene.getObjectByName("v51-root");
     if (root) root.traverse((o) => {
       if (o.name !== "v51-label") return;
@@ -5211,6 +5292,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       o.parent.worldToLocal(world);
       o.position.copy(world);
     });
+    clearBridgeMouth();
     if (!alamoAnchor) return;
     const K = kit();
     if (!K) return;
@@ -5236,6 +5318,45 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       const push = side >= 0 ? 1 : -1;
       const dist = Math.max(4.5, 8 - Math.abs(side));
       const world = new K.Vector3(e[12] + A.rx * push * dist, e[13], e[14] + A.rz * push * dist);
+      o.parent.updateWorldMatrix(true, false);
+      o.parent.worldToLocal(world);
+      o.position.copy(world);
+    });
+  }
+  function clearBridgeMouth() {
+    const b = bridgeWalk;
+    const K = kit();
+    if (!b || !K || !CA.scene) return;
+    const lead = b.lead || 0;
+    const blocked = (along, side) => {
+      const mouth = (along > -lead - 3 && along < 4.6) || (along > b.len - 4.6 && along < b.len + lead + 3);
+      return mouth && Math.abs(side) < 2.6;
+    };
+    CA.scene.traverse((o) => {
+      if (!o.parent || o === b.mesh || o.userData.v51mouth) return;
+      if (o === CA.captain) return;
+      let up = o.parent;
+      while (up) {
+        if (up === b.mesh) return;
+        up = up.parent;
+      }
+      if (!o.isMesh && !o.isSprite) return;
+      const name = o.name || "";
+      if (name === "v51-terrain" || name === "v51-massif" || name === "v51-water") return;
+      o.updateWorldMatrix(true, false);
+      const e = o.matrixWorld.elements;
+      const along = (e[12] - b.ax) * b.ux + (e[14] - b.az) * b.uz;
+      const side = (e[12] - b.ax) * b.px + (e[14] - b.az) * b.pz;
+      if (!blocked(along, side)) return;
+      if (o.geometry) {
+        if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+        const reach = (o.geometry.boundingSphere.radius || 0) * Math.max(o.scale.x || 1, o.scale.y || 1, o.scale.z || 1);
+        if (reach > 12) return;
+      }
+      o.userData.v51mouth = 1;
+      const push = side >= 0 ? 1 : -1;
+      const dist = 5.2;
+      const world = new K.Vector3(e[12] + b.px * push * dist, e[13], e[14] + b.pz * push * dist);
       o.parent.updateWorldMatrix(true, false);
       o.parent.worldToLocal(world);
       o.position.copy(world);

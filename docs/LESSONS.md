@@ -35,3 +35,4 @@
 - 2026-11-28: Match the Alamo to a Library of Congress facade photo with stepped parapet blocks, not a smooth hump. Burying Rushmore's rim to hide the stair also crops the middle heads into half-moons, so the faces have to stay proud of the cliff.
 - 2026-11-28: A second mesh wrapped around the Rushmore heads becomes a floating panel. Narrow ridge bumps become spikes. Talus spheres that intersect the cliff render as shards, so the scree has to sit in front of the slope.
 - 2026-11-28: Photo luminance on a 256-segment cliff plane reads as four heads only while the displacement stays smooth. Sharp displacement becomes shredded rock, and the chase-fade clones a material and drops its shader unless the mesh sets nofade.
+- 2026-11-28: A flat relief plane on a curved cliff shows its border unless the edges are tucked behind the surface. A talus grid built in that same plane reads as a pale card, and a deep tuck that hides the border also flattens the faces.

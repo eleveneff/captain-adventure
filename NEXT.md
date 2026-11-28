@@ -1,8 +1,8 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/rushmore-heightmap-7899` (draft, do not merge)
+## Current: `cursor/rushmore-heightmap-7899` (draft PR #13, do not merge)
 
-Rushmore is a 256×256 cliff plane in the same frame as the old carving. A grayscale map made from the NPS face crop drives `displacementMap`, with a matching normal map and the ambientCG Granite 001 A roughness. No extra meshes wrap the heads. The lesson station is unchanged. From the approach the four heads read as a relief (Washington left, Lincoln's beard on the right). From the air it is still a dark rectangular plaque on the cliff, not rock wrapping the faces. Outdoor draw calls stayed at 320. Do not merge.
+The height map stays. The plane is bowed into the cliff, the height falls off at the edges, and the color is the lightened shared granite plus a light crevice map. The dark sepia photo is no longer the albedo. From eye height the relief sits in the slope and matches the mountain's pale granite. The four heads are softer than the close-up plaque in 87e30508, and a separate talus sheet turned into a white wedge so it is not in the scene. Outdoor draw calls were 307. Do not merge.
 
 ## Previous: `cursor/rushmore-bridge-7899` (PR #11, merged 70febaf)
 

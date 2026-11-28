@@ -3873,9 +3873,9 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       if (lm.id === "needle") mesh.scale.setScalar(2.2);
       if (lm.id === "washington") mesh.scale.setScalar(1.5);
       if (lm.id === "alamo") {
-        mesh.scale.setScalar(1.75);
-        const side = lay.rx * 4.2 + lay.fx * 4.8;
-        const sideZ = lay.rz * 4.2 + lay.fz * 4.8;
+        mesh.scale.setScalar(2.28);
+        const side = lay.rx * 6.4 + lay.fx * 5.6;
+        const sideZ = lay.rz * 6.4 + lay.fz * 5.6;
         const base = new K.Mesh(new K.Box(1.5, 0.28, 0.7), lamb(0xb7aa96));
         base.position.set(mesh.position.x + side, mesh.position.y + 0.14, mesh.position.z + sideZ);
         const post = new K.Mesh(new K.Box(0.22, 0.85, 0.22), lamb(0x8d7b66));
@@ -3959,7 +3959,22 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     return tex;
   }
   function alamoStoneTex(K) {
-    if (limestonePhoto) return photoTex(K, limestonePhoto, "lime");
+    if (limestonePhoto) {
+      const c = document.createElement("canvas");
+      c.width = 1024;
+      c.height = 1024;
+      const g = c.getContext("2d");
+      g.drawImage(limestonePhoto, 0, 0, 1024, 1024);
+      for (let i = 0; i < 70; i++) {
+        g.fillStyle = i % 2 ? "rgba(92,68,40,0.2)" : "rgba(255,246,226,0.14)";
+        g.fillRect((i * 53) % 1024, (i * 31) % 1024, 36 + (i % 6) * 10, 16);
+      }
+      const tex = new K.CanvasTex(c);
+      tex.wrapS = 1000;
+      tex.wrapT = 1000;
+      tex.needsUpdate = true;
+      return tex;
+    }
     const c = document.createElement("canvas");
     c.width = 128;
     c.height = 128;
@@ -3984,6 +3999,9 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     const wall = new K.Mesh(new K.Box(5.5, 2.7, 0.72), stone);
     wall.position.y = 1.35;
     g.add(wall);
+    const course = new K.Mesh(new K.Box(5.7, 0.46, 0.84), lamb(0x7a6248));
+    course.position.set(0, 0.23, 0.02);
+    g.add(course);
     const cornice = new K.Mesh(new K.Box(5.8, 0.14, 0.95), trim);
     cornice.position.y = 2.78;
     g.add(cornice);
@@ -4005,7 +4023,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     });
     [-1.38, -0.58, 0.58, 1.38].forEach((x) => {
       const col = new K.Mesh(new K.Cyl(0.1, 0.12, 2.28, 8), trim);
-      col.position.set(x, 1.18, 0.34);
+      col.position.set(x, 1.18, 0.22);
       g.add(col);
       const cap = new K.Mesh(new K.Box(0.28, 0.08, 0.22), trim);
       cap.position.set(x, 2.34, 0.34);
@@ -4014,16 +4032,14 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       foot.position.set(x, 0.08, 0.34);
       g.add(foot);
     });
-    [-1, 1].forEach((side) => {
-      [1.02, 2.02].forEach((y) => {
-        const niche = new K.Mesh(new K.Box(0.32, 0.46, 0.08), lamb(0x5c4636));
-        niche.position.set(side * 2.18, y, 0.4);
-        g.add(niche);
-        const crown = new K.Mesh(new K.Sphere(0.16, 8, 6), lamb(0x5c4636));
-        crown.scale.set(1, 0.7, 0.35);
-        crown.position.set(side * 2.18, y + 0.26, 0.4);
-        g.add(crown);
-      });
+    [-1.55, 1.55].forEach((x) => {
+      const niche = new K.Mesh(new K.Box(0.38, 0.62, 0.1), lamb(0x4e3b2c));
+      niche.position.set(x, 2.05, 0.4);
+      g.add(niche);
+      const crown = new K.Mesh(new K.Sphere(0.2, 10, 8), lamb(0x4e3b2c));
+      crown.scale.set(1, 0.72, 0.4);
+      crown.position.set(x, 2.36, 0.4);
+      g.add(crown);
     });
     const door = new K.Mesh(new K.Box(0.72, 1.25, 0.14), lamb(0x5a3a28));
     door.position.set(0, 0.64, 0.46);

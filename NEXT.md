@@ -1,6 +1,10 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/rushmore-bridge-7899` (PR #11, do not merge)
+## Current: `cursor/rushmore-alamo-polish-7899` (PR #12, ready, do not merge)
+
+John approved only the Alamo polish. Rushmore in this branch matches main (the PR #11 carving). Alamo scale is 2.28 (1.3× the previous 1.75), with a darker base course, two arched niches, engaged columns, and weathered CC0 limestone. The plaque is shifted clear of the larger facade. Do not merge; John will merge.
+
+## Previous: `cursor/rushmore-bridge-7899` (PR #11, merged 70febaf)
 
 Liberty Isle Rushmore and Alamo, plus the Golden Gate ramps already on this branch. Shared lessons live in `docs/LESSONS.md`.
 

@@ -5947,10 +5947,12 @@ body.boat #fuel-gauge{display:block}
   #mg .mg-card .opts button .e{font-size:44px}#mg .mg-card .opts button small{font-weight:700;opacity:.9;font-size:14px}
   @media (max-width:640px){#mg .mg-card .gch,#mg .mg-card .opts{grid-template-columns:1fr}}
   #mg .mg-card .newbest{color:${t.accent};font-weight:900;font-size:20px}
-  #mg .mg-pad{display:none;gap:12px;justify-content:center;padding:8px 10px 14px;flex-wrap:wrap}
+  #mg{overflow:hidden}
+  #mg .mg-pad{display:none;gap:8px;justify-content:space-between;align-items:flex-end;padding:8px 10px 12px;flex-wrap:nowrap;box-sizing:border-box;width:100%}
   #mg .mg-pad.on{display:flex}
-  #mg .mg-pad button{min-width:84px;height:68px;border-radius:18px;border:0;font-size:22px;font-weight:900;background:rgba(255,255,255,.92);color:${t.text};box-shadow:0 5px 0 rgba(0,0,0,.35);touch-action:none;font-family:inherit}
-  #mg .mg-pad button.wide{min-width:150px;background:${t.accent};color:#fff}
+  #mg .pad-side{display:flex;gap:8px;pointer-events:none;flex:0 1 auto;min-width:0}
+  #mg .mg-pad button{min-width:64px;height:64px;border-radius:18px;border:0;font-size:18px;font-weight:900;background:rgba(255,255,255,.92);color:${t.text};box-shadow:0 5px 0 rgba(0,0,0,.35);touch-action:none;font-family:inherit;pointer-events:auto;box-sizing:border-box}
+  #mg .mg-pad button.wide{min-width:108px;background:${t.accent};color:#fff}
   #mg .mg-pad button.down{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.35)}
   #mg .mg-chip i,#mg .mg-chip u{font-style:normal;text-decoration:none}#mg .mg-chip u{display:none}
   /* v4.2.2 tidy: one-line header + even touch pads on narrow (portrait) phones */
@@ -5960,12 +5962,15 @@ body.boat #fuel-gauge{display:block}
     #mg .mg-chip{padding:5px 9px;font-size:14px;flex:none}
     #mg .mg-best i{display:none}
     #mg .mg-x{flex:none;width:36px;height:36px;font-size:16px}
-    #mg .mg-pad{gap:8px;padding:8px 8px 14px;flex-wrap:nowrap}
-    #mg .mg-pad button{min-width:0;flex:1 1 0;max-width:96px;height:64px;font-size:20px;padding:0 4px}
-    #mg .mg-pad button.wide{min-width:0;flex:1.8 1 0;max-width:180px;font-size:18px;line-height:1.1}
-    body.touch #mg .mg-pad.on.grid{display:grid;grid-auto-flow:column;grid-template-rows:60px 60px;justify-content:center;gap:10px}
-    #mg .mg-pad.grid button{width:auto;max-width:none;height:60px}
-    #mg .mg-pad.grid button.wide{grid-row:1 / span 2;height:auto}
+    #mg .mg-pad.on,#mg .mg-pad.on.grid{display:flex;flex-wrap:wrap;width:100%;box-sizing:border-box;padding:8px;gap:8px;justify-content:center}
+    #mg .mg-pad button,#mg .mg-pad button.wide{flex:1 1 30%;min-width:0;max-width:calc(33.33% - 8px);width:auto;height:64px;font-size:16px;padding:0 6px}
+    #mg .pad-side{flex:1 1 100%;justify-content:center;flex-wrap:wrap}
+  }
+  @media (max-height:520px) and (min-width:700px){
+    #mg .mg-stage{flex:1 1 auto;min-height:0}
+    #mg .mg-pad.on,#mg .mg-pad.on.grid{position:absolute;left:8px;right:8px;bottom:8px;width:auto;display:flex;flex-wrap:nowrap;justify-content:space-between;align-items:flex-end;padding:0;gap:0;background:none;pointer-events:none;z-index:4}
+    #mg .pad-side{flex:0 1 auto;flex-wrap:nowrap;gap:8px}
+    #mg .mg-pad button,#mg .mg-pad button.wide{flex:0 0 auto;width:auto;min-width:64px;max-width:132px;height:64px;font-size:16px}
   }
   @media (max-width:360px){#mg .mg-score i{display:none}#mg .mg-score u{display:inline}}
   `,document.head.appendChild(r);let c=document.createElement("div");c.id="mg",c.className="hidden",c.innerHTML=`<div class="mg-top"><span class="mg-title"></span><span class="mg-chip mg-time">\u23F1 0</span><span class="mg-chip mg-score">Score 0</span><span class="mg-chip mg-best">\u{1F3C6} Best 0</span><button class="mg-x" title="Leave game" aria-label="Leave game">\u2715</button></div>

@@ -216,33 +216,56 @@ await new Promise((r) => setTimeout(r, 200));
 await shot("r2-shot-field-goal-kick.png");
 await page.evaluate(() => document.querySelector("#mg .mg-x")?.click());
 
-async function fieldCover(width, height, name) {
+async function fieldCover(width, height, pose, file) {
   await page.setViewport({ width, height, isMobile: true, hasTouch: true });
   await startGame("tecmo");
   await page.waitForFunction(() => window.CaptainAdventure.mg.phase === "play", { timeout: 8000 });
-  await page.evaluate(() => {
+  await page.evaluate((kind) => {
     document.getElementById("intro")?.classList.add("hidden");
     document.body.classList.add("touch");
-    CAGridiron.game.debugPose(CaptainAdventure.mg.game, name === "land" ? "drive" : "defense");
-  });
-  await new Promise((r) => setTimeout(r, 250));
+    CAGridiron.game.debugPose(CaptainAdventure.mg.game, kind);
+  }, pose);
+  await new Promise((r) => setTimeout(r, 300));
   const cover = await page.evaluate(() => {
     const canvas = document.querySelector("#mg canvas");
     const r = canvas.getBoundingClientRect();
-    const buttons = [...document.querySelectorAll("#mg .mg-pad button")].map((b) => {
+    const viewW = window.innerWidth;
+    const viewH = window.innerHeight;
+    const buttons = [...document.querySelectorAll("#mg .mg-pad button")].filter((b) => b.getClientRects().length).map((b) => {
       const box = b.getBoundingClientRect();
-      return { label: b.textContent, h: Math.round(box.height), w: Math.round(box.width) };
+      return {
+        label: b.textContent.trim(),
+        h: Math.round(box.height),
+        w: Math.round(box.width),
+        left: box.left,
+        right: box.right,
+        top: box.top,
+        bottom: box.bottom
+      };
     });
-    return { width: r.width, view: window.innerWidth, ratio: r.width / window.innerWidth, buttons };
+    const inside = buttons.every((b) => b.left >= -1 && b.right <= viewW + 1 && b.top >= -1 && b.bottom <= viewH + 1);
+    return {
+      fieldW: r.width / viewW,
+      fieldH: r.height / viewH,
+      buttons,
+      inside,
+      level: buttons.some((b) => /level/i.test(b.label)),
+      canvasButtons: window.__gridironCanvasButtons === true,
+      pads: document.querySelectorAll("#mg .mg-pad").length
+    };
   });
-  check("field covers 85% of " + width + "x" + height, cover.ratio >= 0.85, cover.ratio.toFixed(2));
-  check("touch buttons are 60-130 px on " + width + "x" + height, cover.buttons.length > 0 && cover.buttons.every((b) => b.h >= 60 && b.h <= 140 && b.w >= 48), JSON.stringify(cover.buttons));
+  check("field covers 85% width on " + width + "x" + height, cover.fieldW >= 0.85, cover.fieldW.toFixed(2));
+  if (width > height) check("landscape field is 70% of the height on " + width + "x" + height, cover.fieldH >= 0.7, cover.fieldH.toFixed(2));
+  check("one touch bar and no canvas control row on " + width + "x" + height, cover.pads === 1 && cover.canvasButtons === false, JSON.stringify({ pads: cover.pads, canvas: cover.canvasButtons, labels: cover.buttons.map((b) => b.label) }));
+  check("level stays hidden and buttons stay on screen on " + width + "x" + height, !cover.level && cover.inside && cover.buttons.length > 0 && cover.buttons.every((b) => b.h >= 60 && b.h <= 140), JSON.stringify(cover.buttons));
   const mg = await page.$("#mg");
-  await mg.screenshot({ path: path.join(outDir, name === "land" ? "fb-r2-phone-land.png" : "fb-r2-phone.png") });
-  console.log("SHOT", name === "land" ? "fb-r2-phone-land.png" : "fb-r2-phone.png");
+  await mg.screenshot({ path: path.join(outDir, file) });
+  console.log("SHOT", file, "fieldH", cover.fieldH.toFixed(2));
 }
-await fieldCover(390, 844, "port");
-await fieldCover(844, 390, "land");
+await fieldCover(390, 844, "defense", "fb-r3-phone.png");
+await fieldCover(844, 390, "defense", "fb-r3-phone-land.png");
+await fieldCover(1024, 768, "drive", "fb-r3-ipad.png");
+await fieldCover(768, 1024, "defense", "fb-r3-ipad-portrait.png");
 
 const kept = await page.evaluate(() => {
   const C = window.CaptainAdventure;

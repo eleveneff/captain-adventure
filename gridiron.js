@@ -1182,7 +1182,9 @@
         ctx.fillText(on ? "CONFIRM" : "", x + 148, 544);
       });
     }
-    if (st.offense === "cpu" && st.phase === "live") {
+    var touch = root.document && root.document.body && root.document.body.classList.contains("touch");
+    root.__gridironCanvasButtons = !touch && st.offense === "cpu" && st.phase === "live";
+    if (root.__gridironCanvasButtons) {
       ["SWITCH", "SHADE", "TACKLE"].forEach(function (name, i) {
         var x = 24 + i * 312;
         round(ctx, x, 500, 296, 80, 16, "#f4efe6");
@@ -1348,6 +1350,28 @@
     }
   }
 
+  function syncTouchPad(st) {
+    var doc = root.document;
+    if (!doc || !doc.body) return;
+    var touch = doc.body.classList.contains("touch");
+    root.__gridironCanvasButtons = !touch;
+    if (!touch) return;
+    var pad = doc.querySelector("#mg .mg-pad");
+    if (!pad) return;
+    var defense = st.offense === "cpu";
+    var want = defense ? "Shade|▼|Switch|Tackle" : "▲|▼|Plays|Dash|Hike";
+    var have = Array.prototype.map.call(pad.querySelectorAll("button"), function (b) { return b.textContent; }).join("|");
+    if (have === want) return;
+    pad.classList.remove("grid");
+    pad.style.gridTemplateColumns = "";
+    function btn(key, label, wide) {
+      return '<button data-k="' + key + '"' + (wide ? ' class="wide"' : "") + ">" + label + "</button>";
+    }
+    var left = defense ? btn("up", "Shade") + btn("down", "▼") : btn("up", "▲") + btn("down", "▼");
+    var right = defense ? btn("b", "Switch") + btn("dive", "Tackle") : btn("n6", "Plays") + btn("right", "Dash") + btn("action", "Hike", true);
+    pad.innerHTML = '<div class="pad-side left">' + left + '</div><div class="pad-side right">' + right + "</div>";
+    pad.classList.add("on");
+  }
   var idleT = 0;
   var game = {
     id: "tecmo",
@@ -1408,6 +1432,7 @@
       var prevDiff = st.diffName;
       var prevOpp = st.opp;
       step(st, dt, input);
+      syncTouchPad(st);
       if (st.score !== before) n.add(st.score - before, 480, 90, st.msg, st.msg === "TOUCHDOWN" ? "#ffd23f" : "#fff");
       if (st.wantShake) { n.shake = Math.max(n.shake || 0, 0.1); st.wantShake = false; if (n.burst) n.burst(480, 200, ["#ffd23f", "#fff", "#1e5fa8"], 24); }
       if (st.msg === "TOUCHDOWN" && n.sfx) n.sfx.win();

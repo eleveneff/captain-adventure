@@ -22,7 +22,7 @@
   };
   var YARDS = 22;
   var PX = 960 / YARDS;
-  var SCALE = 1.38;
+  var SCALE = 1.17;
 
   function playList() {
     return PAGES.run.concat(PAGES.pass);
@@ -648,11 +648,16 @@
       st.nearLast = !!inRange;
       var youP = st.offense === "cpu" ? st.players[st.you] : null;
       if (youP) {
-        var shade = held.up ? -8 : held.down ? 8 : 0;
         var assist = st.diffName === "easy" ? 0.25 : st.diffName === "normal" ? 0.1 : 0;
-        if (!held.up && !held.down && assist) youP.y += (st.ball.carrier.y - youP.y) * assist * 3 * dt;
-        else youP.y += shade * dt;
-        youP.x += Math.max(-6, Math.min(6, st.ball.carrier.x - youP.x)) * dt;
+        var steerX = (held.right ? 8 : 0) - (held.left ? 8 : 0);
+        var steerY = (held.down ? 8 : 0) - (held.up ? 8 : 0);
+        if (steerX || steerY) {
+          youP.x += steerX * dt;
+          youP.y += steerY * dt;
+        } else if (assist) {
+          youP.y += (st.ball.carrier.y - youP.y) * assist * 3 * dt;
+          youP.x += Math.max(-6, Math.min(6, st.ball.carrier.x - youP.x)) * dt;
+        }
         if (hit.b) {
           var ids = [];
           st.players.forEach(function (p, i) { if (p.side === "d") ids.push(i); });
@@ -744,13 +749,22 @@
     } else endPlay(st, "inc");
   }
 
+  function frameCam(st) {
+    var minX = st.los, maxX = st.los;
+    if (st.ball) { minX = Math.min(minX, st.ball.x); maxX = Math.max(maxX, st.ball.x); }
+    (st.players || []).forEach(function (p) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+    });
+    if (st.firstAt) maxX = Math.max(maxX, st.firstAt);
+    var margin = 2.8;
+    var cam = minX - margin;
+    if (cam + YARDS < maxX + margin) cam = maxX + margin - YARDS;
+    return cam;
+  }
   function glideCam(st, dt) {
-    var want = st.ball.x - 5;
-    if (st.firstAt - st.los <= YARDS - 4 && st.ball.x < st.firstAt + 3) {
-      want = st.los - 3.5;
-      if (want + YARDS < st.firstAt + 1.2) want = st.firstAt + 1.2 - YARDS;
-    }
-    st.camX += (want - st.camX) * Math.min(1, dt * 6);
+    var want = frameCam(st);
+    st.camX += (want - st.camX) * Math.min(1, dt * 8);
   }
   function cycleDiff(st) {
     var order = ["easy"];
@@ -839,7 +853,7 @@
     ctx.fillStyle = p.trim;
     ctx.fillRect(x - 14 * s, y - 26 * s, 28 * s, 5);
     ctx.fillStyle = p.trim;
-    ctx.font = "700 16px Trebuchet MS, sans-serif";
+    ctx.font = "700 " + Math.max(14, Math.round(14 * s)) + "px Trebuchet MS, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(String(p.num), x, y - 32 * s);
@@ -1359,7 +1373,7 @@
     var pad = doc.querySelector("#mg .mg-pad");
     if (!pad) return;
     var defense = st.offense === "cpu";
-    var want = defense ? "Shade|▼|Switch|Tackle" : "▲|▼|Plays|Dash|Hike";
+    var want = defense ? "◀|▲|▼|▶|Switch|Tackle" : "▲|▼|Plays|Dash|Hike";
     var have = Array.prototype.map.call(pad.querySelectorAll("button"), function (b) { return b.textContent; }).join("|");
     if (have === want) return;
     pad.classList.remove("grid");
@@ -1367,7 +1381,9 @@
     function btn(key, label, wide) {
       return '<button data-k="' + key + '"' + (wide ? ' class="wide"' : "") + ">" + label + "</button>";
     }
-    var left = defense ? btn("up", "Shade") + btn("down", "▼") : btn("up", "▲") + btn("down", "▼");
+    var left = defense
+      ? btn("left", "◀") + btn("up", "▲") + btn("down", "▼") + btn("right", "▶")
+      : btn("up", "▲") + btn("down", "▼");
     var right = defense ? btn("b", "Switch") + btn("dive", "Tackle") : btn("n6", "Plays") + btn("right", "Dash") + btn("action", "Hike", true);
     pad.innerHTML = '<div class="pad-side left">' + left + '</div><div class="pad-side right">' + right + "</div>";
     pad.classList.add("on");
@@ -1480,6 +1496,7 @@
     DIFF: DIFF,
     PAGES: PAGES,
     playList: playList,
+    screenX: sx,
     screenY: sy,
     SCALE: SCALE,
     QUARTER: 90,

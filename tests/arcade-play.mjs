@@ -258,14 +258,30 @@ async function fieldCover(width, height, pose, file) {
   if (width > height) check("landscape field is 70% of the height on " + width + "x" + height, cover.fieldH >= 0.7, cover.fieldH.toFixed(2));
   check("one touch bar and no canvas control row on " + width + "x" + height, cover.pads === 1 && cover.canvasButtons === false, JSON.stringify({ pads: cover.pads, canvas: cover.canvasButtons, labels: cover.buttons.map((b) => b.label) }));
   check("level stays hidden and buttons stay on screen on " + width + "x" + height, !cover.level && cover.inside && cover.buttons.length > 0 && cover.buttons.every((b) => b.h >= 60 && b.h <= 140), JSON.stringify(cover.buttons));
+  if (pose === "defense") check("defense can move up, down, left, and right on " + width + "x" + height, ["▲", "▼", "◀", "▶"].every((mark) => cover.buttons.some((b) => b.label === mark)), cover.buttons.map((b) => b.label).join(" "));
   const mg = await page.$("#mg");
   await mg.screenshot({ path: path.join(outDir, file) });
   console.log("SHOT", file, "fieldH", cover.fieldH.toFixed(2));
 }
-await fieldCover(390, 844, "defense", "fb-r3-phone.png");
-await fieldCover(844, 390, "defense", "fb-r3-phone-land.png");
-await fieldCover(1024, 768, "drive", "fb-r3-ipad.png");
-await fieldCover(768, 1024, "defense", "fb-r3-ipad-portrait.png");
+await page.setViewport({ width: 1280, height: 800 });
+await startGame("tecmo");
+await page.waitForFunction(() => window.CaptainAdventure.mg.phase === "play", { timeout: 8000 });
+await page.evaluate(() => {
+  document.getElementById("intro")?.classList.add("hidden");
+  document.body.classList.remove("touch");
+  CAGridiron.game.debugPose(CaptainAdventure.mg.game, "drive");
+});
+await new Promise((r) => setTimeout(r, 250));
+await (await page.$("#mg")).screenshot({ path: path.join(outDir, "fb-r4-desktop.png") });
+console.log("SHOT fb-r4-desktop.png");
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "defense"));
+await new Promise((r) => setTimeout(r, 200));
+await (await page.$("#mg")).screenshot({ path: path.join(outDir, "fb-r4-desktop-def.png") });
+console.log("SHOT fb-r4-desktop-def.png");
+await fieldCover(390, 844, "defense", "fb-r4-phone.png");
+await fieldCover(844, 390, "defense", "fb-r4-phone-land.png");
+await fieldCover(1024, 768, "drive", "fb-r4-ipad.png");
+await fieldCover(768, 1024, "defense", "fb-r4-ipad-portrait.png");
 
 const kept = await page.evaluate(() => {
   const C = window.CaptainAdventure;

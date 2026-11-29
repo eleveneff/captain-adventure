@@ -87,7 +87,12 @@ function spriteTop(st, y, arrow) {
   const mark = arrow ? foot - 62 * s : helmet;
   return Math.min(helmet, mark);
 }
-check("sprites are a little smaller on a wider window", CAGridiron.SCALE === 1.38 && CAGridiron.screenY({ phase: "live" }, 0) > 0);
+check("sprites are about 15% smaller", Math.abs(CAGridiron.SCALE - 1.17) < 0.001);
+const framed = CAGridiron.create({ diff: "easy", seed: 1 });
+CAGridiron.pose({ sim: framed }, "drive");
+for (let i = 0; i < 30; i++) CAGridiron.step(framed, 1 / 60, { held: {}, hit: {} });
+const edges = framed.players.map((p) => CAGridiron.screenX(framed, p.x));
+check("every player stays inside the frame", edges.every((x) => x >= 28 && x <= 932), edges.map((x) => Math.round(x)).join(","));
 for (const kind of ["pick", "run", "pass"]) {
   const g = { sim: CAGridiron.create({ diff: "easy", seed: 3, noTackle: true }) };
   CAGridiron.pose(g, kind);

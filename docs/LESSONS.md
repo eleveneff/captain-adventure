@@ -23,6 +23,9 @@
 ## From the American Beginnings RPG Tutor
 - AI art drifts modern. Check period details (flags, steeples, skylines) and base historical faces on real portraits; otherwise use generic figures.
 - Label legends as tradition; keep factual order straight on cards.
+- New scattered geometry uses its own RNG stream, so adding a prop does not reshuffle the crowd or the field marks that already shipped.
+- After each live stage, re-measure the budget baseline and fail the next stage if draws or triangles pass 120% of that baseline.
+- Long tests run under nohup, one suite at a time, with the log kept. Do not start a second heavy run beside one that is still going.
 ## Visual quality loop and reference library
 - Every round: gather 2–3 real reference photos for each hero object, render at eye height and from the aerial view, compare side by side, fix the biggest gap, re-render, and repeat until it reads right. Then report.
 - Free assets (prefer CC0; vendor them into the repo, never hotlink; compress; credit them in CREDITS.md): Poly Haven (polyhaven.com) for sky images, textures and models; ambientCG (ambientcg.com) for granite, limestone, sand and water textures; Kenney (kenney.nl/assets) and Quaternius (quaternius.com) for low-poly boats, vehicles, nature and animals; Smithsonian Open Access 3D (3d.si.edu) for CC0 scans as shape references; NASA 3D Resources (science.nasa.gov/3d-resources) for rockets; three.js examples (threejs.org/examples) for water, sky and instancing techniques.

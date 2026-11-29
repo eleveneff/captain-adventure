@@ -2,7 +2,7 @@
 
 ## Current: `cursor/baseball-games-plan-6178` (draft, do not merge)
 
-Plan only. No baseball gameplay on this branch. The rules are in `docs/plan-baseball-games.md`. Layout studies are in `docs/baseball-plan/`. A game is 3 innings. The player bats, pitches, and fields the player nearest the ball. The computer runs the other fielders and the baserunners. Clubs stay the eight invented ones. Questions and the 20-coin gate stay before the game. The game itself pays 0. Derby best scores stay. Do not merge.
+The 3-inning game is in `ballgame.js` on this draft. Derby stays. Runs are not coins. `state.mg.best.baseball` stays. The rules are in `docs/plan-baseball-games.md`. Do not merge.
 
 ## Previous: Gridiron big update merged (PR #18, `40120de`)
 

@@ -1,0 +1,10 @@
+{
+  "ipadFpsMin": 55,
+  "ipadFpsMeasured": 60,
+  "worldDrawCallsMeasured": 0,
+  "worldDrawCallsWhileOpen": 0,
+  "crowdBlits": 1,
+  "triangles": 0,
+  "cap": 1.2,
+  "note": "First live baseball stage. The crowd is one pooled canvas blit, not one draw per spectator. The host world renderer stays at 0 calls while a mini-game is open. A later stage fails if crowdBlits or triangles pass 120% of this file."
+}

@@ -159,6 +159,7 @@
     var held = input.held || {};
     var hit = input.hit || {};
     if (held.d) { /* D stays unused. */ }
+    if (st.phase === "mode") return;
     if (st.over) return;
     if (st.freeze > 0) { st.freeze -= dt; return; }
     S.press(st.buf, { hit: hit }, ["action"]);
@@ -259,10 +260,13 @@
     ctx.fillRect(0, 36, 960, 90);
     ctx.fillStyle = "#20205c";
     ctx.fillRect(0, 36, 960, 78);
-    var crowd = ["#fc9838", "#fcfcfc", "#d82800", "#f8d878", "#3cbcfc"];
-    for (var i = 0; i < 180; i++) {
-      ctx.fillStyle = crowd[i % 5];
-      ctx.fillRect((i * 23) % 960, 44 + (i % 5) * 12, 8, 8);
+    if (root.CABallpark) root.CABallpark.drawCrowd(ctx, { seatRand: S.rng(0xB411) }, 36, 78);
+    else {
+      var crowd = ["#fc9838", "#fcfcfc", "#d82800", "#f8d878", "#3cbcfc"];
+      for (var i = 0; i < 180; i++) {
+        ctx.fillStyle = crowd[i % 5];
+        ctx.fillRect((i * 23) % 960, 44 + (i % 5) * 12, 8, 8);
+      }
     }
     ctx.fillStyle = "#1e5fa8";
     ctx.fillRect(0, 114, 960, 26);
@@ -273,7 +277,7 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("380 FT", 480, 128);
-    ctx.fillStyle = "#00a844";
+    ctx.fillStyle = "#1a8a40";
     ctx.beginPath();
     ctx.moveTo(80, 560);
     ctx.lineTo(880, 560);
@@ -281,6 +285,13 @@
     ctx.lineTo(260, 150);
     ctx.closePath();
     ctx.fill();
+    ctx.save();
+    ctx.clip();
+    for (var stripe = 0; stripe < 10; stripe++) {
+      ctx.fillStyle = stripe % 2 ? "rgba(255,255,255,.07)" : "rgba(0,0,0,.06)";
+      ctx.fillRect(80 + stripe * 80, 150, 40, 420);
+    }
+    ctx.restore();
     ctx.fillStyle = "#c87c3c";
     ctx.beginPath();
     ctx.moveTo(300, 545);
@@ -449,7 +460,27 @@
     ctx.textBaseline = "middle";
     ctx.fillText(st.feet + " FT", 780, 170);
   }
+  function drawMode(st, ctx) {
+    ctx.fillStyle = "#0d2748";
+    ctx.fillRect(0, 0, 960, 600);
+    ctx.fillStyle = "#ffd23f";
+    ctx.font = "800 36px Trebuchet MS, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("PICK A GAME", 480, 80);
+    [["DERBY", "Home runs only"], ["GAME", "3 innings"]].forEach(function (card, i) {
+      var x = 80 + i * 420;
+      var on = (st.cursor || 0) === i;
+      ctx.fillStyle = on ? "#ffd23f" : "#16324f";
+      ctx.fillRect(x, 160, 380, 280);
+      ctx.fillStyle = on ? "#0d2748" : "#ffd23f";
+      ctx.font = "800 40px Trebuchet MS, sans-serif";
+      ctx.fillText(card[0], x + 190, 280);
+      ctx.font = "700 22px Trebuchet MS, sans-serif";
+      ctx.fillText(card[1], x + 190, 340);
+    });
+  }
   function draw(st, ctx) {
+    if (st.phase === "mode") { drawMode(st, ctx); return; }
     ctx.fillStyle = "#20205c";
     ctx.fillRect(0, 0, 960, 600);
     if (st.view === "outfield") drawOutfield(st, ctx);
@@ -553,11 +584,33 @@
       n.sim = create({ diff: diff, seed: (Math.random() * 1e9) | 0, opp: (arc.opp && arc.opp.baseball) || 6 });
       n.sim.openNormal = !!open.normal;
       n.sim.openHard = !!open.hard;
+      n.sim.phase = "mode";
+      n.sim.cursor = 0;
       S.audio.startMusic();
     },
     update: function (n, dt, input) {
       var st = n.sim;
       if (!st) return;
+      if (st.kind === "ballgame" && root.CABallgame) { root.CABallgame.update(n, dt, input); return; }
+      if (st.phase === "mode") {
+        var hit = (input && input.hit) || {};
+        if (hit.n1 || hit.left) st.cursor = 0;
+        if (hit.n2 || hit.right) st.cursor = 1;
+        if (hit.action) {
+          if (st.cursor === 1 && root.CABallgame) {
+            var arc = S.ensureArcade(root.CaptainAdventure.state());
+            n.sim = root.CABallgame.create({
+              seed: (Math.random() * 1e9) | 0,
+              team: arc.ballclub || "gulls",
+              visitor: arc.ballopp || "gladiators",
+              diff: (arc.diff && arc.diff.ballgame) || "easy"
+            });
+            return;
+          }
+          beginWind(st);
+        }
+        return;
+      }
       var before = st.score;
       var hr = st.hr;
       var prev = st.diffName;
@@ -573,7 +626,10 @@
         try { S.ensureArcade(root.CaptainAdventure.state()).diff.baseball = st.diffName; } catch (e) {}
       }
     },
-    draw: function (n, ctx) { if (n.sim) draw(n.sim, ctx); },
+    draw: function (n, ctx) {
+      if (n.sim && n.sim.kind === "ballgame" && root.CABallgame) { root.CABallgame.draw(n.sim, ctx); return; }
+      if (n.sim) draw(n.sim, ctx);
+    },
     drawIdle: function (ctx) { draw(create({ seed: 1 }), ctx); },
     attract: function (ctx, dt) {
       idleT += dt || 0;
@@ -585,8 +641,13 @@
       }
       draw(st, ctx);
     },
-    debugPose: function (n, kind) { if (n && n.sim) pose(n, kind); }
+    debugPose: function (n, kind) {
+      if (!n || !n.sim) return;
+      var gameKinds = { teams: 1, pitch: 1, bat: 1, fly: 1, run: 1, final: 1, replay: 1, game: 1 };
+      if (gameKinds[kind] && root.CABallgame) { n.sim = root.CABallgame.pose(n, kind === "game" ? "teams" : kind); return; }
+      pose(n, kind);
+    }
   };
 
-  root.CAHomeRun = { game: game, create: create, step: step, WINDOWS: WINDOWS, KINDS: KINDS, pose: pose, beginWind: beginWind };
+  root.CAHomeRun = { game: game, create: create, step: step, WINDOWS: WINDOWS, KINDS: KINDS, DURS: DURS, pose: pose, beginWind: beginWind };
 })(typeof window !== "undefined" ? window : globalThis);

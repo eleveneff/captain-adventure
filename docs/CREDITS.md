@@ -34,6 +34,15 @@ The Alamo facade uses one albedo, tinted to the chapel's cream limestone.
 - File: `assets/textures/limestone-plaster001.jpg` (1024 px, JPEG)
 - License: CC0 1.0.
 
+## Baseball park
+
+The 3-inning game and the derby share an original painted park: mowed grass stripes, a dirt diamond, chalk, and a pooled crowd. No league mark and no downloaded stadium model. Spectator colors are painted in the game.
+
+Reference photos used to check the diamond, the stripes, and the chalk. They are not drawn in the game.
+
+- A public-domain view of a baseball park: Library of Congress, Detroit Publishing Company, about 1905, saved at `docs/refs/ballpark-1905.jpg` from [loc.gov/item/2001704304](https://www.loc.gov/item/2001704304/). No known restrictions. The dirt diamond, chalk lines, and grass outfield in the game follow that layout.
+- Grass and dirt color notes follow ambientCG's CC0 grass and ground materials ([Grass 004](https://ambientcg.com/view?id=Grass004), [Ground 037](https://ambientcg.com/view?id=Ground037)). Those files are not shipped; the field is painted so the tablet stays on one canvas blit for the crowd.
+
 ## Sports tones
 
 Gridiron Blitz, Home Run Derby, and Field Goal Kicker play short original square-wave and triangle tones from the Web Audio oscillator. No commercial soundtrack and no downloaded sample pack. They stay silent when Sound is off.

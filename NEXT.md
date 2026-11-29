@@ -1,6 +1,10 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/arcade-logo-mockups-6178` (PR #16, approved, do not merge from this branch)
+## Current: `cursor/football-big-update-plan-6178` (draft, do not merge)
+
+Gridiron big update is in progress on this draft. The rules are in `docs/plan-football-big-update.md`. Both sides, four quarters of 1:30, a quarter-break resume, Easy fourth-down confirm, halftime questions, and a 3-game cup that pays 20 once a day plus one badge. Ticket stays 30. The per-game bonus caps at 10. Saves, coins, and items stay. Do not merge.
+
+## Previous: 6.0 merged (PR #16, `331fbca`)
 
 Release name: Captain Adventure 6.0: Arcade and Outlying Islands Mega Update. Sports play is in, on top of main (ocean update and the outer shores). Gridiron Blitz has eight plays, a dive, an 18-yard camera, and Easy / Normal / Hard. Home Run Derby has four pitches, a wind-up tell, and bat aim. Field Goal Kicker has difficulty tiers and a last-second kick. Gulls are home. Tickets stay 30 / 30 / 10. Saves, coins, and items stay compatible.
 

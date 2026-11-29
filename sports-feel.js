@@ -4,16 +4,37 @@
 (function (root) {
   var bag = root.CASports || (root.CASports = {});
 
-  bag.GULLS = { id: "gulls", name: "HARBOR GULLS", short: "GULLS", jersey: "#1e5fa8", trim: "#ffd23f" };
-  bag.OPPONENTS = [
-    { id: "gladiators", name: "GOLDEN GATE GLADIATORS", short: "GLADIATORS", jersey: "#c44b32", trim: "#f0d090" },
-    { id: "rockets", name: "RUSHMORE ROCKETS", short: "ROCKETS", jersey: "#5e5a54", trim: "#e4dcc8" },
-    { id: "outlaws", name: "ALAMO OUTLAWS", short: "OUTLAWS", jersey: "#8a5a32", trim: "#f0d060" },
-    { id: "explorers", name: "GATEWAY ARCH EXPLORERS", short: "EXPLORERS", jersey: "#7f949e", trim: "#243038" },
-    { id: "minutemen", name: "MONUMENT MINUTEMEN", short: "MINUTEMEN", jersey: "#1d3557", trim: "#f4efe2" },
-    { id: "torches", name: "LIBERTY TORCHES", short: "TORCHES", jersey: "#1f6e5c", trim: "#f2b43a" },
-    { id: "coconuts", name: "COASTAL COCONUTS", short: "COCONUTS", jersey: "#8a542c", trim: "#f7f4ea" }
+  bag.CLUBS = [
+    { id: "gulls", name: "HARBOR GULLS", short: "GULLS", jersey: "#1e5fa8", trim: "#ffd23f", speed: 3, power: 3, pass: 3, def: 3, kick: 3 },
+    { id: "gladiators", name: "GOLDEN GATE GLADIATORS", short: "GLADIATORS", jersey: "#c44b32", trim: "#f0d090", speed: 2, power: 5, pass: 2, def: 4, kick: 2 },
+    { id: "rockets", name: "RUSHMORE ROCKETS", short: "ROCKETS", jersey: "#5e5a54", trim: "#e4dcc8", speed: 5, power: 2, pass: 3, def: 2, kick: 3 },
+    { id: "outlaws", name: "ALAMO OUTLAWS", short: "OUTLAWS", jersey: "#8a5a32", trim: "#f0d060", speed: 3, power: 4, pass: 2, def: 3, kick: 3 },
+    { id: "explorers", name: "GATEWAY ARCH EXPLORERS", short: "EXPLORERS", jersey: "#7f949e", trim: "#243038", speed: 3, power: 2, pass: 5, def: 2, kick: 3 },
+    { id: "minutemen", name: "MONUMENT MINUTEMEN", short: "MINUTEMEN", jersey: "#1d3557", trim: "#f4efe2", speed: 2, power: 3, pass: 3, def: 5, kick: 2 },
+    { id: "torches", name: "LIBERTY TORCHES", short: "TORCHES", jersey: "#1f6e5c", trim: "#f2b43a", speed: 4, power: 2, pass: 4, def: 2, kick: 3 },
+    { id: "coconuts", name: "COASTAL COCONUTS", short: "COCONUTS", jersey: "#8a542c", trim: "#f7f4ea", speed: 2, power: 3, pass: 2, def: 3, kick: 5 }
   ];
+  bag.GULLS = bag.CLUBS[0];
+  bag.OPPONENTS = bag.CLUBS.slice(1);
+  bag.club = function (id) {
+    for (var i = 0; i < bag.CLUBS.length; i++) if (bag.CLUBS[i].id === id) return bag.CLUBS[i];
+    return bag.CLUBS[0];
+  };
+  function stepOf(table, rating) {
+    var i = Math.max(1, Math.min(5, rating | 0)) - 1;
+    return table[i];
+  }
+  bag.skill = {
+    speed: function (r) { return stepOf([0.9, 0.95, 1, 1.06, 1.12], r); },
+    power: function (r) { return stepOf([-0.1, -0.05, 0, 0.06, 0.12], r); },
+    pass: function (r) { return stepOf([-0.25, -0.12, 0, 0.15, 0.3], r); },
+    react: function (r) { return stepOf([0.08, 0.04, 0, -0.04, -0.08], r); },
+    kick: function (r) { return stepOf([0.92, 0.96, 1, 1.06, 1.12], r); }
+  };
+  bag.dayKey = function (d) {
+    d = d || new Date();
+    return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+  };
 
   function state() {
     try {
@@ -99,12 +120,30 @@
     var a = mg.arcade;
     if (!a.diff) a.diff = {};
     if (!a.open) a.open = {};
-    if (!a.opp) a.opp = {};
+    if (!a.opp || typeof a.opp !== "object") a.opp = {};
+    if (!a.team) a.team = "gulls";
+    if (!a.opp.visitor) a.opp.visitor = "gladiators";
+    if (!a.cup) a.cup = { played: 0, wins: 0, badge: false, purseDay: "" };
+    if (!("resume" in a)) a.resume = null;
     ["tecmo", "baseball", "football"].forEach(function (id) {
       if (!a.diff[id]) a.diff[id] = "easy";
       if (!a.open[id]) a.open[id] = { normal: false, hard: false };
     });
     return a;
+  }
+
+  function awardCup(save, day) {
+    if (!save) return 0;
+    var a = ensureArcade(save);
+    if (a.cup.played < 3 || a.cup.wins < 2) return 0;
+    a.cup.badge = true;
+    if (!save.badges || typeof save.badges !== "object") save.badges = {};
+    save.badges["gridiron-cup"] = true;
+    day = day || bag.dayKey();
+    if (a.cup.purseDay === day) return 0;
+    a.cup.purseDay = day;
+    save.score = Math.max(0, Math.floor(Number(save.score) || 0)) + 20;
+    return 20;
   }
 
   function noteFinish(id, decent, great) {
@@ -132,6 +171,7 @@
   bag.audio = { blip: blip, startMusic: startMusic, stopMusic: stopMusic, soundOn: soundOn };
   bag.ensureArcade = ensureArcade;
   bag.noteFinish = noteFinish;
+  bag.awardCup = awardCup;
   bag.press = press;
   bag.decay = decay;
   bag.take = take;

@@ -121,6 +121,56 @@ await new Promise((r) => setTimeout(r, 200));
 const grid = await startGame("tecmo");
 check("gridiron ticket is still 30", grid.before - grid.after === 30, grid.before + " -> " + grid.after);
 await page.waitForFunction(() => window.CaptainAdventure.mg.phase === "play", { timeout: 8000 });
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "teams"));
+await shot("fb-r2-teams.png");
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "drive"));
+await shot("fb-r2-1st-10.png");
+await page.keyboard.press("Digit2");
+await page.keyboard.press("Space");
+await new Promise((r) => setTimeout(r, 250));
+const hiked = await page.evaluate(() => CaptainAdventure.mg.game.sim.phase);
+check("a real space bar hikes the drive", hiked === "live", hiked);
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "drive"));
+const tapped = await page.evaluate(() => {
+  const canvas = document.querySelector("#mg canvas");
+  const r = canvas.getBoundingClientRect();
+  const ye = Math.min(r.width / 960, r.height / 600);
+  const left = r.left + (r.width - 960 * ye) / 2;
+  const top = r.top + (r.height - 600 * ye) / 2;
+  const x = left + 364 * ye;
+  const y = top + 520 * ye;
+  canvas.dispatchEvent(new PointerEvent("pointerdown", { clientX: x, clientY: y, bubbles: true, pointerId: 1, pointerType: "touch" }));
+  return true;
+});
+await new Promise((r) => setTimeout(r, 200));
+const cursor = await page.evaluate(() => CaptainAdventure.mg.game.sim.cursor);
+check("a real tap selects a play card", tapped && cursor === 1, "cursor " + cursor);
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "yac"));
+await shot("fb-r2-yac.png");
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "fourth"));
+await shot("fb-r2-fourth.png");
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "defense"));
+await shot("fb-r2-defense.png");
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "half"));
+await shot("fb-r2-halftime.png");
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "cup"));
+await shot("fb-r2-cup.png");
+const budget = await page.evaluate(() => new Promise((resolve) => {
+  const C = window.CaptainAdventure;
+  let frames = 0;
+  const t0 = performance.now();
+  function tick(now) {
+    frames++;
+    if (now - t0 < 1000) requestAnimationFrame(tick);
+    else {
+      const calls = C.renderer && C.renderer.info && C.renderer.info.render ? C.renderer.info.render.calls : null;
+      resolve({ fps: Math.round(frames * 1000 / (now - t0)), calls: calls });
+    }
+  }
+  requestAnimationFrame(tick);
+}));
+check("the tablet loop is drawing", budget.fps >= 30, JSON.stringify(budget));
+console.log("BUDGET", JSON.stringify(budget));
 await shot("r3-shot-gridiron-pick.png");
 await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "run"));
 await new Promise((r) => setTimeout(r, 150));
@@ -166,12 +216,144 @@ await new Promise((r) => setTimeout(r, 200));
 await shot("r2-shot-field-goal-kick.png");
 await page.evaluate(() => document.querySelector("#mg .mg-x")?.click());
 
-await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+async function fieldCover(width, height, pose, file) {
+  await page.setViewport({ width, height, isMobile: true, hasTouch: true });
+  await startGame("tecmo");
+  await page.waitForFunction(() => window.CaptainAdventure.mg.phase === "play", { timeout: 8000 });
+  await page.evaluate((kind) => {
+    document.getElementById("intro")?.classList.add("hidden");
+    document.body.classList.add("touch");
+    CAGridiron.game.debugPose(CaptainAdventure.mg.game, kind);
+  }, pose);
+  await new Promise((r) => setTimeout(r, 300));
+  const cover = await page.evaluate(() => {
+    const canvas = document.querySelector("#mg canvas");
+    const r = canvas.getBoundingClientRect();
+    const viewW = window.innerWidth;
+    const viewH = window.innerHeight;
+    const buttons = [...document.querySelectorAll("#mg .mg-pad button")].filter((b) => b.getClientRects().length).map((b) => {
+      const box = b.getBoundingClientRect();
+      return {
+        label: b.textContent.trim(),
+        h: Math.round(box.height),
+        w: Math.round(box.width),
+        left: box.left,
+        right: box.right,
+        top: box.top,
+        bottom: box.bottom
+      };
+    });
+    const inside = buttons.every((b) => b.left >= -1 && b.right <= viewW + 1 && b.top >= -1 && b.bottom <= viewH + 1);
+    return {
+      fieldW: r.width / viewW,
+      fieldH: r.height / viewH,
+      buttons,
+      inside,
+      level: buttons.some((b) => /level/i.test(b.label)),
+      canvasButtons: window.__gridironCanvasButtons === true,
+      pads: document.querySelectorAll("#mg .mg-pad").length,
+      viewW,
+      viewH,
+      sprites: (() => {
+        const st = window.CaptainAdventure.mg.game.sim;
+        const s = window.CAGridiron.SCALE;
+        const near = st.players.filter((p) => Math.abs(p.x - st.los) < 12);
+        return near.map((p) => {
+          const x = window.CAGridiron.screenX(st, p.x);
+          const y = window.CAGridiron.screenY(st, p.y);
+          const left = r.left + (x - 16 * s) / 960 * r.width;
+          const right = r.left + (x + 16 * s) / 960 * r.width;
+          const top = r.top + (y - 64 * s) / 600 * r.height;
+          const bottom = r.top + (y + 8) / 600 * r.height;
+          return { num: p.num, left, right, top, bottom, canvasLeft: x - 16 * s };
+        });
+      })()
+    };
+  });
+  const spritesIn = cover.sprites.length > 0 && cover.sprites.every((b) => b.left >= 23 && b.right <= cover.viewW - 23 && b.top >= 23 && b.bottom <= cover.viewH - 23);
+  check("sprites keep a margin on " + width + "x" + height, spritesIn, cover.sprites.map((b) => b.num + "@" + Math.round(b.canvasLeft)).join(" "));
+  check("field covers 85% width on " + width + "x" + height, cover.fieldW >= 0.85, cover.fieldW.toFixed(2));
+  if (width > height) check("landscape field is 70% of the height on " + width + "x" + height, cover.fieldH >= 0.7, cover.fieldH.toFixed(2));
+  check("one touch bar and no canvas control row on " + width + "x" + height, cover.pads === 1 && cover.canvasButtons === false, JSON.stringify({ pads: cover.pads, canvas: cover.canvasButtons, labels: cover.buttons.map((b) => b.label) }));
+  check("level stays hidden and buttons stay on screen on " + width + "x" + height, !cover.level && cover.inside && cover.buttons.length > 0 && cover.buttons.every((b) => b.h >= 60 && b.h <= 140), JSON.stringify(cover.buttons));
+  if (pose === "defense") {
+    check("defense can move up, down, left, and right on " + width + "x" + height, ["▲", "▼", "◀", "▶"].every((mark) => cover.buttons.some((b) => b.label === mark)), cover.buttons.map((b) => b.label).join(" "));
+    if (height > width) {
+      const up = cover.buttons.find((b) => b.label === "▲");
+      const leftB = cover.buttons.find((b) => b.label === "◀");
+      const rightB = cover.buttons.find((b) => b.label === "▶");
+      const down = cover.buttons.find((b) => b.label === "▼");
+      check("portrait arrows form a cross on " + width + "x" + height, up.bottom <= leftB.top + 8 && down.top >= leftB.bottom - 8 && Math.abs(leftB.top - rightB.top) < 16 && leftB.right <= up.left + 8, JSON.stringify({ up, leftB, rightB, down }));
+    }
+  }
+  const mg = await page.$("#mg");
+  await mg.screenshot({ path: path.join(outDir, file) });
+  console.log("SHOT", file, "fieldH", cover.fieldH.toFixed(2));
+}
+await page.setViewport({ width: 1280, height: 800 });
 await startGame("tecmo");
 await page.waitForFunction(() => window.CaptainAdventure.mg.phase === "play", { timeout: 8000 });
-await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "pick"));
+await page.evaluate(() => {
+  document.getElementById("intro")?.classList.add("hidden");
+  document.body.classList.remove("touch");
+  CAGridiron.game.debugPose(CaptainAdventure.mg.game, "drive");
+});
+await new Promise((r) => setTimeout(r, 250));
+await (await page.$("#mg")).screenshot({ path: path.join(outDir, "fb-r4-desktop.png") });
+console.log("SHOT fb-r4-desktop.png");
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "defense"));
 await new Promise((r) => setTimeout(r, 200));
-await shot("r2-shot-phone-gridiron.png");
+await (await page.$("#mg")).screenshot({ path: path.join(outDir, "fb-r4-desktop-def.png") });
+console.log("SHOT fb-r4-desktop-def.png");
+await fieldCover(390, 844, "defense", "fb-r5-phone.png");
+await fieldCover(844, 390, "defense", "fb-r5-phone-land.png");
+await fieldCover(1024, 768, "drive", "fb-r5-ipad.png");
+await fieldCover(768, 1024, "defense", "fb-r5-ipad-portrait.png");
+
+async function schemeShot(width, height, kind, file, touch) {
+  await page.setViewport({ width, height, isMobile: !!touch, hasTouch: !!touch });
+  await startGame("tecmo");
+  await page.waitForFunction(() => window.CaptainAdventure.mg.phase === "play", { timeout: 8000 });
+  await page.evaluate((opts) => {
+    document.getElementById("intro")?.classList.add("hidden");
+    document.body.classList.toggle("touch", !!opts.touch);
+    CAGridiron.game.debugPose(CaptainAdventure.mg.game, opts.kind);
+  }, { kind, touch: !!touch });
+  await new Promise((r) => setTimeout(r, 350));
+  await (await page.$("#mg")).screenshot({ path: path.join(outDir, file) });
+  console.log("SHOT", file);
+}
+await schemeShot(1280, 800, "defcall", "fb-r6-def-call.png", false);
+await schemeShot(390, 844, "defcall", "fb-r6-def-call-phone.png", true);
+const callPad = await page.evaluate(() => [...document.querySelectorAll("#mg .mg-pad button")].map((b) => b.textContent.trim()));
+check("phone call pad offers the four schemes", ["Blitz", "Man", "Zone", "Prevent", "Call"].every((name) => callPad.includes(name)), callPad.join(" "));
+await page.evaluate(() => {
+  const btn = [...document.querySelectorAll("#mg .mg-pad button")].find((b) => b.textContent.trim() === "Prevent");
+  btn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+});
+await new Promise((r) => setTimeout(r, 250));
+const picked = await page.evaluate(() => {
+  const st = window.CaptainAdventure.mg.game.sim;
+  const deep = st.players.filter((p) => p.role === "s").map((p) => p.x - st.los);
+  return { cursor: st.cursor, id: st.scheme && st.scheme.id, deep };
+});
+check("tapping Prevent lines up the deep shell", picked.cursor === 3 && picked.id === "prevent" && picked.deep.every((d) => d >= 15), JSON.stringify(picked));
+await page.evaluate(() => {
+  const btn = [...document.querySelectorAll("#mg .mg-pad button")].find((b) => b.textContent.trim() === "Call");
+  btn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+});
+await new Promise((r) => setTimeout(r, 300));
+const snapped = await page.evaluate(() => {
+  const st = window.CaptainAdventure.mg.game.sim;
+  const labels = [...document.querySelectorAll("#mg .mg-pad button")].map((b) => b.textContent.trim());
+  return { phase: st.phase, labels };
+});
+check("calling the scheme snaps and brings back the d-pad", snapped.phase === "live" && ["▲", "◀", "▶", "▼", "Switch", "Tackle"].every((name) => snapped.labels.includes(name)), JSON.stringify(snapped));
+await schemeShot(1280, 800, "blitz", "fb-r6-blitz.png", false);
+await schemeShot(1280, 800, "man", "fb-r6-man.png", false);
+await schemeShot(1280, 800, "zone", "fb-r6-zone.png", false);
+await schemeShot(1280, 800, "prevent", "fb-r6-prevent.png", false);
+await schemeShot(1280, 800, "zonelive", "fb-r6-zone-live.png", false);
 
 const kept = await page.evaluate(() => {
   const C = window.CaptainAdventure;

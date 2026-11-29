@@ -113,9 +113,13 @@ check("D does not change a baseball game", withD.pitchT === noD.pitchT && withD.
 const fly = CABallgame.create({ seed: 2 });
 CABallgame.pose({ sim: fly }, "fly");
 check("the fly ball marks the nearest fielder", fly.fielders[fly.you] && fly.cam === "follow", "you " + fly.you);
+const placed = {};
+CABallgame.spriteBoxes(fly).forEach((b) => { placed[b.id] = b; });
+check("outfielders play beyond the infield", placed.cf.top + 40 < placed["2b"].top && placed.lf.top < placed["3b"].top && placed.rf.top < placed["1b"].top, "cf " + Math.round(placed.cf.top) + " 2b " + Math.round(placed["2b"].top));
 const before = fly.you;
-fly.fielders.forEach((f, i) => { if (i !== before) { f.x = fly.ball.x; f.y = fly.ball.y; } });
-fly.fielders[before].x = fly.ball.x + 80;
+fly.fielders.forEach((f, i) => { if (i !== before) { f.x = fly.land.x; f.y = fly.land.y; } });
+fly.fielders[before].x = fly.land.x + 180;
+fly.fielders[before].y = fly.land.y + 180;
 CABallgame.step(fly, 1 / 60, { held: {}, hit: { b: true } });
 check("switch hands you the fielder nearest the ball", fly.you !== before);
 

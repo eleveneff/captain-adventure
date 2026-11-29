@@ -278,36 +278,26 @@
     ctx.textBaseline = "middle";
     ctx.fillText("380 FT", 480, 128);
     ctx.fillStyle = "#1a8a40";
-    ctx.beginPath();
-    ctx.moveTo(80, 560);
-    ctx.lineTo(880, 560);
-    ctx.lineTo(700, 150);
-    ctx.lineTo(260, 150);
-    ctx.closePath();
-    ctx.fill();
-    ctx.save();
-    ctx.clip();
-    for (var stripe = 0; stripe < 10; stripe++) {
+    ctx.fillRect(0, 140, 960, 460);
+    for (var stripe = 0; stripe < 14; stripe++) {
       ctx.fillStyle = stripe % 2 ? "rgba(255,255,255,.07)" : "rgba(0,0,0,.06)";
-      ctx.fillRect(80 + stripe * 80, 150, 40, 420);
+      ctx.fillRect(stripe * 70, 140, 35, 460);
     }
-    ctx.restore();
-    ctx.fillStyle = "#c87c3c";
+    ctx.fillStyle = "#c4a574";
     ctx.beginPath();
-    ctx.moveTo(300, 545);
-    ctx.lineTo(660, 545);
-    ctx.lineTo(560, 210);
-    ctx.lineTo(400, 210);
-    ctx.closePath();
+    ctx.ellipse(480, 530, 230, 64, 0, 0, 6.3);
     ctx.fill();
-    ctx.fillStyle = "#00b84c";
     ctx.beginPath();
-    ctx.moveTo(340, 530);
-    ctx.lineTo(620, 530);
-    ctx.lineTo(540, 230);
-    ctx.lineTo(420, 230);
-    ctx.closePath();
+    ctx.ellipse(480, 248, 90, 26, 0, 0, 6.3);
     ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.9)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(430, 500);
+    ctx.lineTo(40, 150);
+    ctx.moveTo(530, 500);
+    ctx.lineTo(920, 150);
+    ctx.stroke();
     /* fielders, small in the distance, facing home */
     drawFielder(ctx, 480, 168, 0.7, opp.jersey);
     drawFielder(ctx, 300, 200, 0.75, opp.jersey);
@@ -418,30 +408,26 @@
   }
   function drawOutfield(st, ctx) {
     var opp = S.OPPONENTS[st.opp % 7];
-    ctx.fillStyle = "#7ec8ea";
+    ctx.fillStyle = "#8ecae6";
     ctx.fillRect(0, 36, 960, 200);
-    ctx.fillStyle = "#20205c";
-    ctx.fillRect(0, 36, 960, 70);
-    var crowd = ["#fc9838", "#fcfcfc", "#d82800", "#f8d878", "#3cbcfc"];
-    for (var i = 0; i < 120; i++) {
-      ctx.fillStyle = crowd[i % 5];
-      ctx.fillRect((i * 29) % 960, 48 + (i % 4) * 12, 8, 8);
-    }
+    if (root.CABallpark) root.CABallpark.drawCrowd(ctx, { seatRand: S.rng(0xB411) }, 36, 100);
     ctx.fillStyle = "#1a6b34";
-    ctx.fillRect(0, 220, 960, 380);
-    for (var y = 220; y < 600; y += 10) {
-      ctx.fillStyle = ((y / 10) | 0) % 2 ? "#178a40" : "#1a9a48";
-      ctx.fillRect(0, y, 960, 10);
+    ctx.fillRect(0, 132, 960, 468);
+    for (var y = 176; y < 600; y += 26) {
+      ctx.fillStyle = ((y / 26) | 0) % 2 ? "rgba(255,255,255,.06)" : "rgba(0,0,0,.07)";
+      ctx.fillRect(0, y, 960, 13);
     }
-    ctx.fillStyle = "#0d2748";
-    ctx.fillRect(0, 188, 960, 36);
+    ctx.strokeStyle = "#12301f";
+    ctx.lineWidth = 14;
+    ctx.beginPath();
+    ctx.moveTo(16, 196);
+    ctx.quadraticCurveTo(480, 150, 944, 196);
+    ctx.stroke();
     ctx.fillStyle = "#ffd23f";
-    ctx.fillRect(0, 188, 960, 5);
-    ctx.fillStyle = "#fff";
-    ctx.font = "800 18px Trebuchet MS, sans-serif";
+    ctx.font = "800 16px Trebuchet MS, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("380", 480, 208);
+    ctx.fillText("380", 480, 178);
     var t = Math.max(0, Math.min(1, st.fly));
     var bx = 200 + t * 520;
     var by = 500 - Math.sin(t * Math.PI) * 390;

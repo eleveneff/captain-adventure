@@ -25,14 +25,14 @@
   function roster() {
     return [
       { id: "p", x: 0, y: 60 },
-      { id: "c", x: 0, y: -8 },
-      { id: "1b", x: 68, y: 68 },
-      { id: "2b", x: 18, y: 130 },
-      { id: "ss", x: -28, y: 120 },
-      { id: "3b", x: -68, y: 68 },
-      { id: "lf", x: -90, y: 210 },
-      { id: "cf", x: 0, y: 250 },
-      { id: "rf", x: 90, y: 210 }
+      { id: "c", x: 2, y: -10 },
+      { id: "1b", x: 78, y: 68 },
+      { id: "2b", x: 32, y: 145 },
+      { id: "ss", x: -40, y: 150 },
+      { id: "3b", x: -78, y: 68 },
+      { id: "lf", x: -150, y: 280 },
+      { id: "cf", x: 0, y: 320 },
+      { id: "rf", x: 150, y: 280 }
     ];
   }
 
@@ -566,88 +566,92 @@
     ctx.drawImage(img, 0, y, 960, h);
   }
 
+  function worldToScreen(p) {
+    return { x: 480 + p.x * 1.65, y: 512 - p.y * 0.78 };
+  }
+
   function drawFieldFollow(ctx, st) {
+    var home = worldToScreen({ x: 0, y: 0 });
+    var first = worldToScreen({ x: 64, y: 64 });
+    var second = worldToScreen({ x: 0, y: 127 });
+    var third = worldToScreen({ x: -64, y: 64 });
     ctx.fillStyle = "#8ecae6";
     ctx.fillRect(0, 0, 960, 600);
+    drawCrowd(ctx, st, 62, 108);
     ctx.fillStyle = "#1c7a3a";
-    ctx.fillRect(0, 150, 960, 450);
-    for (var s = 0; s < 14; s++) {
+    ctx.fillRect(0, 168, 960, 432);
+    for (var s = 0; s < 16; s++) {
       ctx.fillStyle = s % 2 ? "rgba(255,255,255,.06)" : "rgba(0,0,0,.07)";
-      ctx.fillRect(0, 176 + s * 30, 960, 15);
+      ctx.fillRect(0, 176 + s * 26, 960, 13);
     }
     ctx.fillStyle = "#d7b07a";
     ctx.beginPath();
-    ctx.moveTo(80, 600);
-    ctx.lineTo(250, 430);
-    ctx.lineTo(0, 300);
-    ctx.lineTo(0, 600);
+    ctx.moveTo(0, 600);
+    ctx.lineTo(0, 280);
+    ctx.lineTo(third.x - 50, third.y);
+    ctx.lineTo(home.x - 40, home.y + 18);
+    ctx.closePath();
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(880, 600);
-    ctx.lineTo(710, 430);
-    ctx.lineTo(960, 300);
-    ctx.lineTo(960, 600);
+    ctx.moveTo(960, 600);
+    ctx.lineTo(960, 280);
+    ctx.lineTo(first.x + 50, first.y);
+    ctx.lineTo(home.x + 40, home.y + 18);
+    ctx.closePath();
     ctx.fill();
     ctx.fillStyle = "#c4a574";
     ctx.beginPath();
-    ctx.moveTo(480, 575);
-    ctx.quadraticCurveTo(820, 430, 760, 250);
-    ctx.quadraticCurveTo(480, 190, 200, 250);
-    ctx.quadraticCurveTo(140, 430, 480, 575);
+    ctx.moveTo(home.x, home.y + 26);
+    ctx.quadraticCurveTo(700, 500, first.x + 28, first.y);
+    ctx.quadraticCurveTo(600, second.y + 16, second.x, second.y - 22);
+    ctx.quadraticCurveTo(360, second.y + 16, third.x - 28, third.y);
+    ctx.quadraticCurveTo(260, 500, home.x, home.y + 26);
     ctx.fill();
     ctx.fillStyle = "#1f8a42";
     ctx.beginPath();
-    ctx.moveTo(480, 520);
-    ctx.lineTo(680, 360);
-    ctx.lineTo(480, 270);
-    ctx.lineTo(280, 360);
+    ctx.moveTo(home.x, home.y - 6);
+    ctx.lineTo(first.x - 16, first.y + 6);
+    ctx.lineTo(second.x, second.y + 6);
+    ctx.lineTo(third.x + 16, third.y + 6);
     ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = "#f7f7f7";
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(480, 545);
-    ctx.lineTo(120, 250);
-    ctx.moveTo(480, 545);
-    ctx.lineTo(840, 250);
+    ctx.moveTo(home.x, home.y);
+    ctx.lineTo(24, 230);
+    ctx.moveTo(home.x, home.y);
+    ctx.lineTo(936, 230);
     ctx.stroke();
-    ctx.strokeStyle = "#1a3a28";
-    ctx.lineWidth = 10;
+    ctx.strokeStyle = "#12301f";
+    ctx.lineWidth = 14;
     ctx.beginPath();
-    ctx.moveTo(40, 250);
-    ctx.quadraticCurveTo(480, 150, 920, 250);
+    ctx.moveTo(16, 214);
+    ctx.quadraticCurveTo(480, 156, 944, 214);
     ctx.stroke();
-    [[480, 530], [690, 390], [480, 300], [270, 390]].forEach(function (b) {
+    [home, first, second, third].forEach(function (b) {
       ctx.fillStyle = "#fff";
-      ctx.fillRect(b[0] - 8, b[1] - 8, 16, 16);
+      ctx.fillRect(b.x - 8, b.y - 8, 16, 16);
     });
+    var mound = worldToScreen({ x: 0, y: 60 });
     ctx.fillStyle = "#a56b3c";
     ctx.beginPath();
-    ctx.ellipse(480, 470, 26, 12, 0, 0, 6.3);
+    ctx.ellipse(mound.x, mound.y, 22, 10, 0, 0, 6.3);
     ctx.fill();
-    ctx.fillStyle = "#3a2a1c";
-    round(ctx, 18, 300, 70, 36, 6, "#3a2a1c");
-    round(ctx, 872, 300, 70, 36, 6, "#3a2a1c");
+    round(ctx, 16, 390, 78, 32, 6, "#3a2a1c");
+    round(ctx, 866, 390, 78, 32, 6, "#3a2a1c");
     ctx.fillStyle = "#6d4c2a";
-    ctx.fillRect(18, 292, 70, 8);
-    ctx.fillRect(872, 292, 70, 8);
-    drawCrowd(ctx, st, 64, 100);
+    ctx.fillRect(16, 382, 78, 8);
+    ctx.fillRect(866, 382, 78, 8);
     ctx.fillStyle = "#d5deea";
-    ctx.fillRect(40, 78, 6, 90);
-    ctx.fillRect(914, 78, 6, 90);
+    ctx.fillRect(36, 86, 6, 86);
+    ctx.fillRect(918, 86, 6, 86);
     ctx.fillStyle = "#ffd23f";
-    ctx.fillRect(28, 70, 30, 10);
-    ctx.fillRect(902, 70, 30, 10);
-    ctx.fillStyle = "#ffd23f";
+    ctx.fillRect(22, 80, 34, 10);
+    ctx.fillRect(904, 80, 34, 10);
     ctx.font = "800 16px Trebuchet MS, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("380", 480, 164);
-  }
-
-  function worldToScreen(p) {
-    var x = 480 + p.x * 1.55;
-    var y = 520 - p.y * 1.15;
-    return { x: x, y: y };
+    ctx.fillText("380", 480, 198);
   }
 
   function drawPerson(ctx, x, y, color, scale, arm, opts) {
@@ -829,20 +833,18 @@
       });
       var defColor = clubOf(st.half === "bot" ? st.oppId : st.clubId).jersey;
       var offColor = clubOf(st.half === "bot" ? st.clubId : st.oppId).jersey;
+      var youAt = null;
       st.fielders.forEach(function (f, i) {
         var s = worldToScreen(f);
         var stride = i === st.you ? Math.sin(st.anim * 8) * 0.35 : 0;
-        drawPerson(ctx, s.x, s.y, defColor, i === st.you ? 1.35 : 1.05, 0.5 + stride, { stride: stride });
+        drawPerson(ctx, s.x, s.y, defColor, i === st.you ? 1.25 : 0.95, 0.5 + stride, { stride: stride });
         if (i === st.you) {
           ctx.strokeStyle = "#ffd23f";
           ctx.lineWidth = 4;
           ctx.beginPath();
-          ctx.arc(s.x, s.y + 6, 26, 0, 6.3);
+          ctx.arc(s.x, s.y + 4, 24, 0, 6.3);
           ctx.stroke();
-          ctx.fillStyle = "#ffd23f";
-          ctx.font = "800 16px Trebuchet MS, sans-serif";
-          ctx.textAlign = "center";
-          ctx.fillText("YOU", s.x, s.y + 42);
+          youAt = s;
         }
       });
       var bags = [{ x: 63, y: 63 }, { x: 6, y: 118 }, { x: -63, y: 63 }];
@@ -874,7 +876,20 @@
         ctx.fillStyle = "#0d2748";
         ctx.font = "800 22px Trebuchet MS, sans-serif";
         ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
         ctx.fillText("NEXT", 840, 546);
+      }
+      if (youAt) {
+        var ly = youAt.y - 58;
+        round(ctx, youAt.x - 30, ly, 60, 26, 13, "#0d2748");
+        ctx.strokeStyle = "#ffd23f";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = "#fff";
+        ctx.font = "800 14px Trebuchet MS, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("YOU", youAt.x, ly + 13);
       }
     } else {
       var mound = paintOnce(pitchSlot, drawPitchPark, st);
@@ -994,7 +1009,7 @@
     else html = '<div class="pad-side right">' + btn("action", "Next", true) + "</div>";
     pad.classList.remove("grid");
     pad.innerHTML = html;
-    pad.classList.add("on");
+    pad.classList.add("on", "ball");
   }
 
   function setTitle(st) {
@@ -1044,10 +1059,10 @@
       st.phase = "replay";
       st.cam = "follow";
       st.playKind = "hr";
-      st.land = { x: 30, y: 220 };
-      st.ball = { x: 30, y: 220, t: 0.6, ft: 1, air: true };
+      st.land = { x: 20, y: 300 };
+      st.ball = { x: 20, y: 300, t: 0.6, ft: 1, air: true };
       st.trail = [];
-      for (var ti = 0; ti < 12; ti++) st.trail.push({ x: -20 + ti * 6, y: 30 + Math.sin(ti / 11 * Math.PI) * 90 });
+      for (var ti = 0; ti < 12; ti++) st.trail.push({ x: -10 + ti * 4, y: 20 + (ti / 11) * 280 });
       st.msg = "HOME RUN";
       st.msgT = 0;
       st.replayT = 0.2;

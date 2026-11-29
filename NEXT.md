@@ -2,7 +2,7 @@
 
 ## Current: `cursor/baseball-games-plan-6178` (draft, do not merge)
 
-The 3-inning game is in `ballgame.js` on this draft. Round 2 redraws the park: center-field camera, a dirt arc and paths, a fielding bowl, club colors, gloves, a dark callout pill, and a ball trail. The header says Baseball Game while a game is on. Derby stays. Runs are not coins. `state.mg.best.baseball` stays. The rules are in `docs/plan-baseball-games.md`. Do not merge.
+The 3-inning game is in `ballgame.js` on this draft. The fielding camera shows an outfield grass band, with LF, CF, and RF out there and the infielders at the bags. YOU is a dark pill above the ring. Phone landscape uses the D-pad cross. Derby paints the same park and crowd. Runs are not coins. `state.mg.best.baseball` stays. Do not merge.
 
 ## Previous: Gridiron big update merged (PR #18, `40120de`)
 

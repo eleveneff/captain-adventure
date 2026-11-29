@@ -428,7 +428,7 @@
     if (st.down === 4 && st.offense === "cpu") { beginKick(st, st.los >= 65 ? "fg" : "punt"); return; }
     roster(st);
     st.phase = "pick";
-    st.camX = st.los - 8;
+    st.camX = frameCam(st);
     st.clockOn = true;
     if (st.offense === "cpu") {
       st.page = st.rand() < 0.5 ? "run" : "pass";
@@ -584,6 +584,7 @@
       if (hit.opp) { st.opp = (st.opp + 1) % S.OPPONENTS.length; roster(st); }
       if (input.tap) pickCard(st, input.tap);
       if (S.take(st.buf, "action")) hike(st);
+      glideCam(st, dt);
       return;
     }
     if (st.phase === "dead") {
@@ -749,17 +750,42 @@
     } else endPlay(st, "inc");
   }
 
+  function edgePad() {
+    if (typeof document === "undefined") return 24;
+    var canvas = document.querySelector("#mg canvas");
+    if (!canvas || !canvas.getBoundingClientRect) return 24;
+    var w = canvas.getBoundingClientRect().width;
+    if (!w) return 24;
+    return 24 * (960 / w);
+  }
+  function portraitView() {
+    if (typeof window !== "undefined" && window.innerWidth && window.innerHeight) return window.innerHeight > window.innerWidth;
+    return !!root.__gridironPortrait;
+  }
   function frameCam(st) {
-    var minX = st.los, maxX = st.los;
+    var anchor = st.los || 30;
+    var minX = anchor;
+    var maxX = anchor;
     if (st.ball) { minX = Math.min(minX, st.ball.x); maxX = Math.max(maxX, st.ball.x); }
     (st.players || []).forEach(function (p) {
+      if (Math.abs(p.x - anchor) > 12) return;
       if (p.x < minX) minX = p.x;
       if (p.x > maxX) maxX = p.x;
     });
-    if (st.firstAt) maxX = Math.max(maxX, st.firstAt);
+    if (st.firstAt) maxX = Math.max(maxX, Math.min(st.firstAt, anchor + 12));
+    var spritePad = (edgePad() + 18 * SCALE) / PX;
+    if (portraitView()) {
+      var camP = minX - spritePad;
+      var losAt = (anchor - camP) / YARDS;
+      if (losAt < 0.26) camP = anchor - 0.26 * YARDS;
+      if (losAt > 0.32) camP = anchor - 0.32 * YARDS;
+      if (minX - camP < spritePad) camP = minX - spritePad;
+      return camP;
+    }
     var margin = 2.8;
     var cam = minX - margin;
-    if (cam + YARDS < maxX + margin) cam = maxX + margin - YARDS;
+    if (cam + YARDS < maxX + margin) cam = minX - spritePad;
+    if (minX - cam < spritePad) cam = minX - spritePad;
     return cam;
   }
   function glideCam(st, dt) {
@@ -1262,7 +1288,6 @@
     you.x = rb.x + 0.4;
     you.y = 0;
     you.reactLeft = 0;
-    st.camX = st.los - 8;
     st.down = 2;
     st.firstAt = st.los + 7;
     st.msg = "THEIR BALL";
@@ -1275,6 +1300,7 @@
     st.players.forEach(function (p) {
       if (p.side === "d" && p !== you) { p.x = st.los + 18; p.y = 9; p.reactLeft = 9; }
     });
+    st.camX = frameCam(st);
   }
   function pose(g, kind) {
     var st = g.sim;
@@ -1305,7 +1331,7 @@
       return;
     }
     if (kind === "teams") { st.phase = "teams"; st.cursor = 0; st.msg = "PICK YOUR CLUB"; return; }
-    if (kind === "drive") { st.offense = "player"; st.phase = "pick"; st.down = 1; st.los = 30; st.firstAt = 40; roster(st); st.msg = "1ST AND 10"; return; }
+    if (kind === "drive") { st.offense = "player"; st.phase = "pick"; st.down = 1; st.los = 30; st.firstAt = 40; roster(st); st.camX = frameCam(st); st.msg = "1ST AND 10"; return; }
     if (kind === "yac") {
       st.noTackle = true;
       select(st, "slant");
@@ -1373,7 +1399,7 @@
     var pad = doc.querySelector("#mg .mg-pad");
     if (!pad) return;
     var defense = st.offense === "cpu";
-    var want = defense ? "◀|▲|▼|▶|Switch|Tackle" : "▲|▼|Plays|Dash|Hike";
+    var want = defense ? "▲|◀|▶|▼|Switch|Tackle" : "▲|▼|Plays|Dash|Hike";
     var have = Array.prototype.map.call(pad.querySelectorAll("button"), function (b) { return b.textContent; }).join("|");
     if (have === want) return;
     pad.classList.remove("grid");
@@ -1382,7 +1408,7 @@
       return '<button data-k="' + key + '"' + (wide ? ' class="wide"' : "") + ">" + label + "</button>";
     }
     var left = defense
-      ? btn("left", "◀") + btn("up", "▲") + btn("down", "▼") + btn("right", "▶")
+      ? btn("up", "▲") + btn("left", "◀") + btn("right", "▶") + btn("down", "▼")
       : btn("up", "▲") + btn("down", "▼");
     var right = defense ? btn("b", "Switch") + btn("dive", "Tackle") : btn("n6", "Plays") + btn("right", "Dash") + btn("action", "Hike", true);
     pad.innerHTML = '<div class="pad-side left">' + left + '</div><div class="pad-side right">' + right + "</div>";

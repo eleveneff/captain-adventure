@@ -88,11 +88,28 @@ function spriteTop(st, y, arrow) {
   return Math.min(helmet, mark);
 }
 check("sprites are about 15% smaller", Math.abs(CAGridiron.SCALE - 1.17) < 0.001);
+context.__gridironPortrait = true;
 const framed = CAGridiron.create({ diff: "easy", seed: 1 });
 CAGridiron.pose({ sim: framed }, "drive");
 for (let i = 0; i < 30; i++) CAGridiron.step(framed, 1 / 60, { held: {}, hit: {} });
-const edges = framed.players.map((p) => CAGridiron.screenX(framed, p.x));
-check("every player stays inside the frame", edges.every((x) => x >= 28 && x <= 932), edges.map((x) => Math.round(x)).join(","));
+function spriteBox(st, p) {
+  const s = CAGridiron.SCALE;
+  const x = CAGridiron.screenX(st, p.x);
+  const y = CAGridiron.screenY(st, p.y);
+  return { left: x - 16 * s, right: x + 16 * s, top: y - 64 * s, bottom: y + 8, num: p.num };
+}
+const boxes = framed.players.map((p) => spriteBox(framed, p));
+const losX = CAGridiron.screenX(framed, framed.los);
+check("the line of scrimmage sits about a quarter of the way in", losX > 960 * 0.24 && losX < 960 * 0.34, "los x " + Math.round(losX));
+check("every sprite keeps a 24px margin", boxes.every((b) => b.left >= 24 && b.right <= 936 && b.top >= 24 && b.bottom <= 588), boxes.map((b) => b.num + ":" + Math.round(b.left)).join(" "));
+const defenseFrame = CAGridiron.create({ diff: "easy", seed: 2 });
+CAGridiron.armDefense(defenseFrame);
+for (let i = 0; i < 20; i++) CAGridiron.step(defenseFrame, 1 / 60, { held: {}, hit: {} });
+const defenseBoxes = defenseFrame.players.filter((p) => Math.abs(p.x - defenseFrame.los) < 12).map((p) => spriteBox(defenseFrame, p));
+check("defense sprites keep a 24px margin", defenseBoxes.every((b) => b.left >= 24 && b.right <= 936), defenseBoxes.map((b) => b.num + ":" + Math.round(b.left)).join(" "));
+const defenseLos = CAGridiron.screenX(defenseFrame, defenseFrame.los);
+check("defense line of scrimmage sits about a quarter of the way in", defenseLos > 960 * 0.24 && defenseLos < 960 * 0.34, "los x " + Math.round(defenseLos));
+context.__gridironPortrait = false;
 for (const kind of ["pick", "run", "pass"]) {
   const g = { sim: CAGridiron.create({ diff: "easy", seed: 3, noTackle: true }) };
   CAGridiron.pose(g, kind);

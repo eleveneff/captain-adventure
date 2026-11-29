@@ -251,14 +251,41 @@ async function fieldCover(width, height, pose, file) {
       inside,
       level: buttons.some((b) => /level/i.test(b.label)),
       canvasButtons: window.__gridironCanvasButtons === true,
-      pads: document.querySelectorAll("#mg .mg-pad").length
+      pads: document.querySelectorAll("#mg .mg-pad").length,
+      viewW,
+      viewH,
+      sprites: (() => {
+        const st = window.CaptainAdventure.mg.game.sim;
+        const s = window.CAGridiron.SCALE;
+        const near = st.players.filter((p) => Math.abs(p.x - st.los) < 12);
+        return near.map((p) => {
+          const x = window.CAGridiron.screenX(st, p.x);
+          const y = window.CAGridiron.screenY(st, p.y);
+          const left = r.left + (x - 16 * s) / 960 * r.width;
+          const right = r.left + (x + 16 * s) / 960 * r.width;
+          const top = r.top + (y - 64 * s) / 600 * r.height;
+          const bottom = r.top + (y + 8) / 600 * r.height;
+          return { num: p.num, left, right, top, bottom, canvasLeft: x - 16 * s };
+        });
+      })()
     };
   });
+  const spritesIn = cover.sprites.length > 0 && cover.sprites.every((b) => b.left >= 23 && b.right <= cover.viewW - 23 && b.top >= 23 && b.bottom <= cover.viewH - 23);
+  check("sprites keep a margin on " + width + "x" + height, spritesIn, cover.sprites.map((b) => b.num + "@" + Math.round(b.canvasLeft)).join(" "));
   check("field covers 85% width on " + width + "x" + height, cover.fieldW >= 0.85, cover.fieldW.toFixed(2));
   if (width > height) check("landscape field is 70% of the height on " + width + "x" + height, cover.fieldH >= 0.7, cover.fieldH.toFixed(2));
   check("one touch bar and no canvas control row on " + width + "x" + height, cover.pads === 1 && cover.canvasButtons === false, JSON.stringify({ pads: cover.pads, canvas: cover.canvasButtons, labels: cover.buttons.map((b) => b.label) }));
   check("level stays hidden and buttons stay on screen on " + width + "x" + height, !cover.level && cover.inside && cover.buttons.length > 0 && cover.buttons.every((b) => b.h >= 60 && b.h <= 140), JSON.stringify(cover.buttons));
-  if (pose === "defense") check("defense can move up, down, left, and right on " + width + "x" + height, ["▲", "▼", "◀", "▶"].every((mark) => cover.buttons.some((b) => b.label === mark)), cover.buttons.map((b) => b.label).join(" "));
+  if (pose === "defense") {
+    check("defense can move up, down, left, and right on " + width + "x" + height, ["▲", "▼", "◀", "▶"].every((mark) => cover.buttons.some((b) => b.label === mark)), cover.buttons.map((b) => b.label).join(" "));
+    if (height > width) {
+      const up = cover.buttons.find((b) => b.label === "▲");
+      const leftB = cover.buttons.find((b) => b.label === "◀");
+      const rightB = cover.buttons.find((b) => b.label === "▶");
+      const down = cover.buttons.find((b) => b.label === "▼");
+      check("portrait arrows form a cross on " + width + "x" + height, up.bottom <= leftB.top + 8 && down.top >= leftB.bottom - 8 && Math.abs(leftB.top - rightB.top) < 16 && leftB.right <= up.left + 8, JSON.stringify({ up, leftB, rightB, down }));
+    }
+  }
   const mg = await page.$("#mg");
   await mg.screenshot({ path: path.join(outDir, file) });
   console.log("SHOT", file, "fieldH", cover.fieldH.toFixed(2));
@@ -278,10 +305,10 @@ await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "d
 await new Promise((r) => setTimeout(r, 200));
 await (await page.$("#mg")).screenshot({ path: path.join(outDir, "fb-r4-desktop-def.png") });
 console.log("SHOT fb-r4-desktop-def.png");
-await fieldCover(390, 844, "defense", "fb-r4-phone.png");
-await fieldCover(844, 390, "defense", "fb-r4-phone-land.png");
-await fieldCover(1024, 768, "drive", "fb-r4-ipad.png");
-await fieldCover(768, 1024, "defense", "fb-r4-ipad-portrait.png");
+await fieldCover(390, 844, "defense", "fb-r5-phone.png");
+await fieldCover(844, 390, "defense", "fb-r5-phone-land.png");
+await fieldCover(1024, 768, "drive", "fb-r5-ipad.png");
+await fieldCover(768, 1024, "defense", "fb-r5-ipad-portrait.png");
 
 const kept = await page.evaluate(() => {
   const C = window.CaptainAdventure;

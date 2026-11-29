@@ -2,7 +2,7 @@
 
 ## Current: `cursor/football-big-update-plan-6178` (draft, do not merge)
 
-Plan only, in `docs/plan-football-big-update.md`. No game code. Gridiron's next update: pick one of the eight invented clubs, a slightly smaller sprite and a 22-yard window, steering after the catch, real downs and chains, and defense when the other club has the ball. Ticket stays 30. The gate stays 20 once. The end bonus caps at 10. Saves, coins, and items stay.
+Plan only, in `docs/plan-football-big-update.md`. No game code. John answered on Nov 29: both sides, four quarters of 1:30 on a running clock with a quarter-break resume, Easy fourth down highlights punt or field goal, halftime pays 20 only if the gate has not, and a 3-game cup pays 20 once a day plus one badge. Ticket stays 30. The per-game bonus caps at 10. Saves, coins, and items stay.
 
 ## Previous: 6.0 merged (PR #16, `331fbca`)
 

@@ -4,7 +4,7 @@ Draft. Do not merge. This pull request is the plan only. It does not change game
 
 Gridiron Blitz already plays: eight named plays, a dive, an 18-yard side-view camera, Easy / Normal / Hard, and the Harbor Gulls on offense against a rotating visitor. A touchdown resets the ball to the 30. After a catch the receiver runs a short scripted burst (`yac` of 0.65s in `resolveCatch`) and the player does not steer him. The player never picks a club, and never plays defense.
 
-This update turns that arcade drive into a short football game: you pick a club, you call plays, you run after the catch, you march the chains, and when the other club has the ball you play a defender.
+This update turns that arcade drive into a short football game: you pick a club, you call plays, you run after the catch, you march the chains, and when the other club has the ball you play a defender. John locked the open questions on Nov 29. The decided rules are in the next section.
 
 ## Goals
 
@@ -12,8 +12,18 @@ This update turns that arcade drive into a short football game: you pick a club,
 - Players draw a little smaller, and the window shows more of the field, with every helmet still under the top field line.
 - On a completion the player steers the receiver until the whistle.
 - Downs, distance, first downs, and a moving line to gain work like a real drive. Fourth down can be a go, a punt, or a field goal.
-- When the opponent has the ball, the player controls one defender: switch, shade, and tackle. The other defenders keep chasing.
-- Coins do not grow. The ticket stays 30. The 3-in-a-row gate still pays 20 once. A miss still teaches and then asks a different practice question for 0 coins. Saves, prizes, fuel, and badges stay.
+- When the opponent has the ball, the player controls one defender: switch, shade, and tackle. The other defenders keep chasing. The player always takes both sides.
+- A game is four quarters of 1:30 on a running clock, about 8 minutes. Between quarters the game can save and resume.
+- The ticket stays 30. The 3-in-a-row gate still pays 20 once. A miss still teaches and then asks a different practice question for 0 coins. Each game's end bonus caps at 10. A finished 3-game cup pays 20 once, plus one badge, and only one of those purses per day. No touchdown pays coins by itself. Saves, prizes, fuel, and older badges stay.
+
+## Decided on Nov 29
+
+1. The player controls both sides: offense with their club, then one defender when the other club has the ball.
+2. Four quarters. Each quarter is about 1:30 of game clock, and the clock keeps running, so a full game is about 8 minutes. A quarter-break save is in scope because it is a small blob on the existing save.
+3. A cup win pays a purse of 20 coins, once per cup won, plus the badge. One purse per day.
+4. Halftime is 3 questions. It pays 20 only when the pre-game gate has not paid yet. Otherwise it pays 0.
+5. On Easy, fourth down highlights punt, or field goal inside the opponent 35, and waits for a confirm.
+6. The update includes a 3-game cup: one badge, and the 20-coin purse from item 3.
 
 ## What stays
 
@@ -95,17 +105,21 @@ The field stays 100 yards. The ball is spotted where the whistle blows. It does 
 - Second, third, and fourth count when the play ends short of the chain.
 - Out of bounds and an incomplete pass stop the clock and keep the spot. A sack spots the ball at the quarterback.
 - Crossing the goal line is a touchdown, 6. The extra point is the existing field-goal meter from the 2-yard line, worth 1. Two-point tries wait for a later update.
-- Fourth down, on offense: three cards, Go, Punt, and Field goal. Field goal is offered inside the opponent 35. On Easy the suggested card is already highlighted and the player confirms it. Normal and Hard leave the highlight on Go until the player moves it.
+- Fourth down, on offense: three cards, Go, Punt, and Field goal. Field goal is offered inside the opponent 35. On Easy the suggested card (punt, or field goal inside the 35) is already highlighted and the play waits until the player confirms it. Normal and Hard leave the highlight on Go until the player moves it. John confirmed the Easy highlight on Nov 29.
 - A punt uses one timing meter, the same shape as the field-goal power meter. Distance comes from the kick rating and where the needle stops. A touchback spots the ball at the 20.
 - A made field goal is 3. A miss gives the other club the ball at the spot.
 - A safety is 2, and the other club receives a kickoff from the 20. Kickoff is a short automatic play, not a new mini-game: the returner takes it out to between the 20 and the 35, then the drive starts.
-- Change of possession flips the clubs. The player is now on defense until they get the ball back.
+- Change of possession flips the clubs. The player is now the one marked defender until their club gets the ball back. John confirmed both sides on Nov 29.
 
 Football points on the scoreboard are not coins. See the coin table.
 
 ### Clock
 
-Two quarters of 2:00. The clock runs during a live play and for a few seconds of the play call. It stops on an incomplete pass, a player stepping out, a score, and a change of possession. In the last 0:30 of the second quarter the play-call pause shrinks and the CPU offense hurries. The session is over at 0:00, or earlier if the player exits. Ending the session does not delete the save.
+Four quarters of 1:30 each, 6:00 of game clock. The clock runs during the live play and keeps running through the play call, an incompletion, a step out of bounds, and a change of possession. It pauses only for the halftime questions, a score replay, and the quarter-break card. That running clock is what keeps a full game near 8 minutes, questions included. In the last 0:30 of the second and fourth quarters the CPU offense hurries and the play cards stay up while the clock burns. The player can exit early. Exiting writes the resume blob and does not delete the rest of the save.
+
+### Resume between quarters
+
+At the end of a quarter the game writes `state.mg.arcade.resume`: quarter number, game clock, scoreboard, down, distance, spot, possession, the two club ids, and the seed. That is the whole snapshot. The next time Gridiron opens, if that blob is present, the card offers Resume and Start over. Resume continues the next quarter and does not charge another 30-coin ticket. Start over clears the blob. A finished game clears it too. Coins, prizes, fuel, and badges are not rewritten by the snapshot.
 
 ### After the catch
 
@@ -136,7 +150,7 @@ Today the window is 18 yards (`YARDS = 18`, about 53 px per yard) and `drawPlaye
 
 - A score stores about three seconds of positions at 10 samples a second. The replay draws those samples with the same `draw` function, then the player taps Next or waits. No video file. Skipping the replay pays nothing and costs nothing.
 - Halftime asks a set of at least 3 questions. A miss shows the teach-it and a different practice question. The practice pays 0. The set remembers the prompt, not only the id, so the practice item cannot be the same question. If the pre-game gate has not yet paid its 20, this set is that gate and pays 20 once. If the gate already paid, halftime pays 0.
-- A cup is three games against the next three clubs. Progress lives on `state.mg.arcade.cup` and is optional. Winning the cup sets one badge. It pays 0 coins. Quitting a cup game keeps the coins the player already had.
+- A cup is three games against the next three clubs. Progress lives on `state.mg.arcade.cup` and can be ignored. Winning the cup sets one badge the first time, and pays a purse of 20 coins. The purse is once per cup won and once per calendar day, using the same day key the game already uses for daily caps (`YYYY-M-D`). A second cup win on that day still records the games and keeps the badge, and pays 0. Quitting a cup game keeps the coins the player already had. The purse is not a per-touchdown payment and does not raise the per-game end bonus above 10.
 
 ## Learning and coins
 
@@ -147,17 +161,20 @@ Today the window is 18 yards (`YARDS = 18`, about 53 px per yard) and `drawPlaye
 | A miss, the teach-it, and the practice question | 0 |
 | Halftime set after the gate already paid | 0 |
 | Football scoreboard points | 0 by themselves |
-| End-of-game bonus | `min(10, floor(football points / 3))`, then the existing daily cap of 30 |
-| Cup win | 0, plus one optional badge |
-| Punt, field goal, replay, team select | 0 |
+| End-of-game bonus | `min(10, floor(football points / 3))` per game, then the existing daily bonus cap of 30 |
+| Each touchdown, field goal, safety, or extra point | 0 |
+| Cup win, first purse of the day | 20, plus one badge the first time the cup is won |
+| Cup win after a purse was already paid that day | 0, badge unchanged if it is already set |
+| Punt, field goal attempt, replay, team select, quarter resume | 0 |
 
-The per-play cap stays 10 and the daily cap stays 30. Derby and Field Goal Kicker keep their own tickets (30 and 10) and their own bonuses. This plan does not retune them.
+The per-play cap stays 10 and the daily bonus cap stays 30. The cup purse is a separate 20, once per day, and it is not folded into the 10-coin game bonus. Derby and Field Goal Kicker keep their own tickets (30 and 10) and their own bonuses. This plan does not retune them. A resume between quarters does not spend a second ticket.
 
 New save fields:
 
 - `state.mg.arcade.team` — chosen club id, default `gulls`
 - `state.mg.arcade.opp` — visitor id
-- `state.mg.arcade.cup` — `{ played, wins, badge }` or absent
+- `state.mg.arcade.cup` — `{ played, wins, badge, purseDay }` or absent. `purseDay` is the day key of the last 20-coin purse.
+- `state.mg.arcade.resume` — the quarter-break snapshot, or absent.
 
 `ensureArcade` creates missing objects and does not rewrite `score`, `badges`, `prizes`, `fuel`, or `mg.best`.
 
@@ -188,8 +205,8 @@ Remove the automatic return to the 30 after a short gain. Spot the ball. Move th
 
 - A 9-yard gain on 1st and 10 leaves 2nd and 1 at the new spot.
 - A 10-yard gain resets to 1st and 10.
-- Fourth down short of the chain offers Go, Punt, and, inside the 35, Field goal.
-- After a touchdown the other club starts a drive. The player's club is on defense.
+- Fourth down short of the chain offers Go, Punt, and, inside the 35, Field goal. On Easy the highlight starts on punt or field goal and the hike waits for a confirm.
+- After a touchdown the other club starts a drive. The player controls one defender.
 - Shots `fb-shot-1st-10.png`, `fb-shot-chains.png`, `fb-shot-fourth.png`.
 
 ### 4. Yards after the catch
@@ -209,10 +226,11 @@ Remove the automatic return to the 30 after a short gain. Spot the ball. Move th
 
 - The field-goal meter from `fieldgoal.js` is called for the extra point and the field goal. A new meter is not invented beside it.
 - A punt needle in the middle travels farther than a needle at the edge, for the same club.
-- The clock stops on an incompletion and runs during a running play.
+- Four quarters are 90 seconds of game clock each. An incompletion does not stop the clock. The clock does pause for halftime questions and the quarter-break card.
+- A resume blob written at the end of quarter 1 restores that score and the next quarter, and the ticket is not charged again.
 - Replay samples exist after a score and the skip button leaves the score unchanged.
-- Halftime: 3 questions, a wrong answer shows a teach-it, the next prompt differs, coins do not move if the gate already paid.
-- A cup win adds the badge and leaves `score` unchanged.
+- Halftime: 3 questions, a wrong answer shows a teach-it, the next prompt differs, coins do not move if the gate already paid. If the gate has not paid, the set pays 20 once.
+- A cup win adds the badge and 20 coins. A second cup win with the same `purseDay` adds 0 coins. No touchdown adds coins.
 - Shots `fb-shot-punt.png`, `fb-shot-fg.png`, `fb-shot-replay.png`, `fb-shot-halftime.png`.
 
 The full suite (`tests/arcade.mjs`, `tests/v50.mjs`, `tests/v50-qc.mjs`, `tests/v50-gfx.mjs`, `tests/v50-final.mjs`, `tests/v51.mjs`, `tests/liberty-controls.mjs`, `tests/liberty-depth.mjs`, `tests/cruisn.mjs`, `tests/smoke.mjs`, `tests/sea-spread.mjs`, `tests/lair.mjs`, `tests/lh-view.mjs`, `tests/arcade-play.mjs`) runs again before the implementation asks to merge. Derby and Field Goal Kicker tests stay green.
@@ -222,41 +240,18 @@ The full suite (`tests/arcade.mjs`, `tests/v50.mjs`, `tests/v50-qc.mjs`, `tests/
 - Smaller sprites can hide the ball carrier. The gold ring and the arrow stay, and phase 1 stops if the pick frame is hard to read.
 - A wider window can push a sideline helmet into the header again. The helmet test is the gate for phase 1.
 - Defense can feel unfair if Reynolds and the player pile onto one runner, or if the player can never catch a fast club. The Easy assist and the separation force are the first knobs, before any new move is added.
-- A long drive plus defense can run past a child's patience. Two short quarters and a skip on the replay are the bound. If a playtester cannot finish a quarter, the next change is a shorter clock, not more plays.
-- Mapping football points straight onto coins would blow the daily cap. The bonus is capped at 10 and still sits under the daily cap of 30.
+- Four quarters plus defense can run long if the clock stops for every whistle. The running clock and the 1:30 quarters are the bound, and a player can resume at the next quarter. If a playtester still cannot finish, the next change is a shorter quarter, not more plays.
+- Mapping football points straight onto coins would blow the daily cap. The per-game bonus stays capped at 10. The cup purse is 20 once a day and nowhere else.
 - The layout studies are top-down. Building that camera would throw away the side-view sprites, the end-zone labels, and the helmet lesson. The implementation stays side-view.
 - Save migration that rewrites `score` or `prizes` is a failed test, not a follow-up.
 
 ## Open questions for John
 
-Recommended answers are marked.
+Answered Nov 29. Nothing here is still open.
 
-1. Who does the player control when the ball changes hands?
-   - A. Both sides. Offense when your club has the ball, one defender when they have it. Recommended.
-   - B. Offense only. Defense is a separate ticket and a later update.
-   - C. The player picks a side at the kickoff and the other side is the CPU for the whole game.
-
-2. How long is one game?
-   - A. Two quarters of 2:00, with the clock stopping on incompletions, scores, and a change of possession. Recommended.
-   - B. Keep the current 90-second arcade timer and play drives until it ends.
-   - C. Four quarters with a full play clock.
-
-3. What is a win worth in coins?
-   - A. The ticket stays 30. The gate stays 20 once. The end bonus is football points divided by 3, capped at 10, and still under the daily cap of 30. A cup pays 0 coins. Recommended.
-   - B. Each touchdown adds coins on the spot.
-   - C. Each cup win pays a purse on top of the gate.
-
-4. What happens at halftime?
-   - A. Three questions. If the pre-game gate has not paid yet, this set is that 20-coin gate. If it already paid, halftime pays 0. A miss teaches and practices for 0. Recommended.
-   - B. Halftime replaces the pre-game gate and is the only paid set.
-   - C. Halftime pays another 20.
-
-5. What does Easy do on fourth down?
-   - A. Highlight punt, or field goal inside the 35, and wait for the player to confirm. Normal and Hard start on Go. Recommended.
-   - B. The CPU always punts. The player never sees fourth down.
-   - C. Fourth down is always a go. Punts wait.
-
-6. Is the three-game cup in this update?
-   - A. Yes. Three games, one optional badge, 0 extra coins, and the cup can be ignored. Recommended.
-   - B. Leave the cup out. Ship teams, drives, and defense first.
-   - C. An eight-game season that pays coins for each win.
+1. Who does the player control when the ball changes hands? **Answered: both sides.** Offense when your club has the ball, one defender when they have it.
+2. How long is one game? **Answered: four quarters.** Each quarter is about 1:30 of game clock on a running clock, so a game is about 8 minutes, with a save and resume between quarters.
+3. What is a win worth in coins? **Answered with question 6.** The ticket stays 30. The gate stays 20 once. The end bonus stays capped at 10 per game. No touchdown pays coins. A cup win pays a 20-coin purse once per cup, capped at one purse a day, plus the badge.
+4. What happens at halftime? **Answered: 3 questions.** They pay 20 only if the pre-game gate has not paid. Otherwise they pay 0. A miss teaches and practices for 0.
+5. What does Easy do on fourth down? **Answered: highlight punt, or field goal inside the 35, and wait for a confirm.** Normal and Hard start on Go. John skipped this one, so the recommendation stands.
+6. Is the three-game cup in this update? **Answered: yes.** Three games, one badge, and the 20-coin purse from question 3.

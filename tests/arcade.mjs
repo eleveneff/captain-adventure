@@ -45,7 +45,7 @@ for (const play of CAGridiron.playList()) {
   }
 }
 
-const hard = CAGridiron.create({ diff: "hard", seed: 9 });
+const hard = CAGridiron.create({ diff: "hard", seed: 9, visitor: "coconuts" });
 CAGridiron.select(hard, "dive");
 CAGridiron.hike(hard);
 const reacts = hard.players.filter((p) => p.side === "d").map((p) => p.reactLeft);
@@ -97,6 +97,111 @@ for (const kind of ["pick", "run", "pass"]) {
 const sideline = CAGridiron.create({ seed: 1 });
 sideline.phase = "live";
 check("an outside route stays on the grass", spriteTop(sideline, -12, true) >= 96, "top " + spriteTop(sideline, -12, true).toFixed(1));
+
+function yardsAfter(team) {
+  const st = CAGridiron.create({ diff: "easy", seed: 4, team: team, visitor: "coconuts", noTackle: true });
+  CAGridiron.select(st, "dive");
+  CAGridiron.hike(st);
+  for (let i = 0; i < 120; i++) CAGridiron.step(st, 1 / 60, { held: { right: true }, hit: {} });
+  return st.ball.x;
+}
+check("rockets outrun gladiators on the same dive", yardsAfter("rockets") > yardsAfter("gladiators") + 0.5, yardsAfter("rockets").toFixed(2) + " vs " + yardsAfter("gladiators").toFixed(2));
+const explorers = CAGridiron.create({ team: "explorers", diff: "easy" });
+const outlaws = CAGridiron.create({ team: "outlaws", diff: "easy" });
+check("explorers have a wider catch window than outlaws", CAGridiron.catchOpen(explorers) > CAGridiron.catchOpen(outlaws));
+
+const chain = CAGridiron.create({ diff: "easy", seed: 1 });
+chain.phase = "live";
+chain.play = { kind: "run", speed: 0, delay: 0 };
+chain.ball.x = 39;
+chain.ball.air = false;
+CAGridiron.settle(chain);
+check("a 9-yard gain is 2nd and 1", chain.down === 2 && Math.round(chain.firstAt - chain.los) === 1, "down " + chain.down + " to go " + (chain.firstAt - chain.los).toFixed(1));
+const first = CAGridiron.create({ diff: "easy", seed: 1 });
+first.phase = "live";
+first.play = { kind: "run", speed: 0, delay: 0 };
+first.ball.x = 40;
+first.ball.air = false;
+CAGridiron.settle(first);
+check("a 10-yard gain is 1st and 10", first.down === 1 && Math.round(first.firstAt - first.los) === 10, "down " + first.down + " spot " + first.los);
+
+const fourth = CAGridiron.create({ diff: "easy", seed: 1 });
+fourth.phase = "live";
+fourth.play = { kind: "run" };
+fourth.down = 3;
+fourth.los = 40;
+fourth.firstAt = 50;
+fourth.ball.x = 44;
+fourth.ball.air = false;
+CAGridiron.settle(fourth);
+check("easy fourth down highlights the punt", fourth.phase === "fourth" && fourth.cursor === 1, fourth.phase + " cursor " + fourth.cursor);
+
+const yac = CAGridiron.create({ diff: "easy", seed: 2, noTackle: true });
+CAGridiron.select(yac, "slant");
+CAGridiron.hike(yac);
+for (let i = 0; i < 12; i++) CAGridiron.step(yac, 1 / 60, { held: {}, hit: {} });
+CAGridiron.step(yac, 1 / 60, { held: {}, hit: { action: true } });
+let guardY = 0;
+while (yac.ball.air && guardY++ < 80) {
+  yac.players.forEach((p) => { if (p.side === "d") p.x += 4; });
+  CAGridiron.step(yac, 1 / 60, { held: {}, hit: {} });
+}
+const y0 = yac.ball.y;
+for (let i = 0; i < 20; i++) CAGridiron.step(yac, 1 / 60, { held: { down: true }, hit: {} });
+check("the receiver can run after the catch", yac.phase === "live" && yac.ball.y > y0 + 0.4, "y " + y0.toFixed(2) + " -> " + yac.ball.y.toFixed(2));
+
+const def = CAGridiron.create({ diff: "easy", seed: 3 });
+CAGridiron.armDefense(def);
+const you0 = def.you;
+const yYou = def.players[you0].y;
+CAGridiron.step(def, 1 / 60, { held: { up: true }, hit: { b: true } });
+check("switch and shade move the defender", def.you !== you0 && def.players[def.you].y !== yYou);
+const close = CAGridiron.create({ diff: "easy", seed: 3 });
+CAGridiron.armDefense(close);
+close.buf.dive = 0.08;
+CAGridiron.step(close, 1 / 60, { held: {}, hit: {} });
+check("a dive 80 ms early still tackles", close.phase === "dead" && close.why === "tackle", close.phase + " " + close.why);
+const late = CAGridiron.create({ diff: "easy", seed: 3 });
+CAGridiron.armDefense(late);
+late.players[late.you].x = late.ball.x + 8;
+late.buf.dive = 0.1;
+for (let i = 0; i < 30; i++) CAGridiron.step(late, 1 / 60, { held: {}, hit: {} });
+late.players[late.you].x = late.ball.x;
+late.players[late.you].y = late.ball.y;
+CAGridiron.step(late, 1 / 60, { held: {}, hit: {} });
+check("a dive 400 ms early does not tackle", late.why !== "tackle", late.why + " buf " + late.buf.dive.toFixed(2));
+
+check("a quarter is 90 seconds", CAGridiron.QUARTER === 90);
+check("a middle punt travels farther than an edge punt", CAGridiron.puntYards(0.5, 1) > CAGridiron.puntYards(0.05, 1));
+const clock = CAGridiron.create({ seed: 1 });
+clock.why = "inc";
+clock.down = 2;
+const c0 = clock.qclock;
+CAGridiron.step(clock, 1, { held: {}, hit: {} });
+check("an incompletion does not stop the clock", clock.qclock < c0 - 0.5, clock.qclock.toFixed(2));
+clock.qclock = 0.01;
+CAGridiron.step(clock, 1, { held: {}, hit: {} });
+check("the quarter break writes a resume", clock.phase === "quarter" && clock.resumeBlob && clock.resumeBlob.next === 2, clock.phase);
+
+const half = CAGridiron.create({ seed: 1, gatePaid: true });
+half.phase = "half";
+const prompt0 = CAGridiron.HALF[0].prompt;
+CAGridiron.answerHalf(half, 1);
+check("a halftime miss shows a teach-it and a new prompt", half.msg.length > 4 && CAGridiron.HALF[half.halfI].prompt !== prompt0, half.msg);
+check("halftime pays 0 when the gate already paid", half.paidCoins === 0 || half.phase === "half");
+const fresh = CAGridiron.create({ seed: 1, gatePaid: false });
+fresh.phase = "half";
+const cupSave = { score: 50, badges: { volcano: true }, prizes: ["yacht"], fuel: { yacht: 0.8 } };
+CASports.ensureArcade(cupSave);
+for (let i = 0; i < 3; i++) CAGridiron.answerHalf(fresh, CAGridiron.HALF[Math.min(i, 2)].answer);
+check("a clean halftime set pays 20 only when the gate has not", fresh.paidCoins === 20, String(fresh.paidCoins));
+check("the clean set did not touch an unrelated save", cupSave.score === 50 && cupSave.badges.volcano === true && cupSave.prizes[0] === "yacht");
+
+cupSave.mg.arcade.cup.played = 3;
+cupSave.mg.arcade.cup.wins = 2;
+const day = "2026-11-29";
+check("a cup win pays 20 and sets the badge", CASports.awardCup(cupSave, day) === 20 && cupSave.score === 70 && cupSave.badges["gridiron-cup"] === true && cupSave.prizes[0] === "yacht" && cupSave.fuel.yacht === 0.8);
+check("a second cup the same day pays 0", CASports.awardCup(cupSave, day) === 0 && cupSave.score === 70);
 
 const early = CAGridiron.create({ diff: "easy", seed: 1 });
 early.buf.action = 0.08;

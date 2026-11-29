@@ -1,6 +1,6 @@
 # Gridiron Blitz — big update plan
 
-Draft. Do not merge. This pull request is the plan only. It does not change game code.
+Draft. Do not merge. The build on this branch follows this plan.
 
 Gridiron Blitz already plays: eight named plays, a dive, an 18-yard side-view camera, Easy / Normal / Hard, and the Harbor Gulls on offense against a rotating visitor. A touchdown resets the ball to the 30. After a catch the receiver runs a short scripted burst (`yac` of 0.65s in `resolveCatch`) and the player does not steer him. The player never picks a club, and never plays defense.
 

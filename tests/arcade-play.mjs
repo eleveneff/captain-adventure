@@ -121,6 +121,56 @@ await new Promise((r) => setTimeout(r, 200));
 const grid = await startGame("tecmo");
 check("gridiron ticket is still 30", grid.before - grid.after === 30, grid.before + " -> " + grid.after);
 await page.waitForFunction(() => window.CaptainAdventure.mg.phase === "play", { timeout: 8000 });
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "teams"));
+await shot("fb-shot-teams.png");
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "drive"));
+await shot("fb-shot-1st-10.png");
+await page.keyboard.press("Digit2");
+await page.keyboard.press("Space");
+await new Promise((r) => setTimeout(r, 250));
+const hiked = await page.evaluate(() => CaptainAdventure.mg.game.sim.phase);
+check("a real space bar hikes the drive", hiked === "live", hiked);
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "drive"));
+const tapped = await page.evaluate(() => {
+  const canvas = document.querySelector("#mg canvas");
+  const r = canvas.getBoundingClientRect();
+  const ye = Math.min(r.width / 960, r.height / 600);
+  const left = r.left + (r.width - 960 * ye) / 2;
+  const top = r.top + (r.height - 600 * ye) / 2;
+  const x = left + 364 * ye;
+  const y = top + 520 * ye;
+  canvas.dispatchEvent(new PointerEvent("pointerdown", { clientX: x, clientY: y, bubbles: true, pointerId: 1, pointerType: "touch" }));
+  return true;
+});
+await new Promise((r) => setTimeout(r, 200));
+const cursor = await page.evaluate(() => CaptainAdventure.mg.game.sim.cursor);
+check("a real tap selects a play card", tapped && cursor === 1, "cursor " + cursor);
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "yac"));
+await shot("fb-shot-yac.png");
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "kick"));
+await shot("fb-shot-fourth.png");
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "defense"));
+await shot("fb-shot-defense.png");
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "half"));
+await shot("fb-shot-halftime.png");
+await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "cup"));
+await shot("fb-shot-cup.png");
+const budget = await page.evaluate(() => new Promise((resolve) => {
+  const C = window.CaptainAdventure;
+  let frames = 0;
+  const t0 = performance.now();
+  function tick(now) {
+    frames++;
+    if (now - t0 < 1000) requestAnimationFrame(tick);
+    else {
+      const calls = C.renderer && C.renderer.info && C.renderer.info.render ? C.renderer.info.render.calls : null;
+      resolve({ fps: Math.round(frames * 1000 / (now - t0)), calls: calls });
+    }
+  }
+  requestAnimationFrame(tick);
+}));
+check("the tablet loop is drawing", budget.fps >= 30, JSON.stringify(budget));
+console.log("BUDGET", JSON.stringify(budget));
 await shot("r3-shot-gridiron-pick.png");
 await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "run"));
 await new Promise((r) => setTimeout(r, 150));
@@ -169,9 +219,20 @@ await page.evaluate(() => document.querySelector("#mg .mg-x")?.click());
 await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
 await startGame("tecmo");
 await page.waitForFunction(() => window.CaptainAdventure.mg.phase === "play", { timeout: 8000 });
-await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "pick"));
+await page.evaluate(() => {
+  document.getElementById("intro")?.classList.add("hidden");
+  document.body.classList.add("touch");
+  CAGridiron.game.debugPose(CaptainAdventure.mg.game, "defense");
+});
 await new Promise((r) => setTimeout(r, 200));
-await shot("r2-shot-phone-gridiron.png");
+await shot("fb-shot-phone.png");
+const buttons = await page.evaluate(() => {
+  return [...document.querySelectorAll("#mg .mg-pad button")].map((b) => {
+    const r = b.getBoundingClientRect();
+    return { label: b.textContent, h: Math.round(r.height), w: Math.round(r.width) };
+  });
+});
+check("phone buttons are at least 48 px", buttons.length > 0 && buttons.every((b) => b.h >= 48 && b.w >= 48), JSON.stringify(buttons));
 
 const kept = await page.evaluate(() => {
   const C = window.CaptainAdventure;

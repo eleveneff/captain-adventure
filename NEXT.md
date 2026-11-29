@@ -2,7 +2,7 @@
 
 ## Current: `cursor/football-big-update-plan-6178` (draft, do not merge)
 
-Plan only, in `docs/plan-football-big-update.md`. No game code. John answered on Nov 29: both sides, four quarters of 1:30 on a running clock with a quarter-break resume, Easy fourth down highlights punt or field goal, halftime pays 20 only if the gate has not, and a 3-game cup pays 20 once a day plus one badge. Ticket stays 30. The per-game bonus caps at 10. Saves, coins, and items stay.
+Gridiron big update is in progress on this draft. The rules are in `docs/plan-football-big-update.md`. Both sides, four quarters of 1:30, a quarter-break resume, Easy fourth-down confirm, halftime questions, and a 3-game cup that pays 20 once a day plus one badge. Ticket stays 30. The per-game bonus caps at 10. Saves, coins, and items stay. Do not merge.
 
 ## Previous: 6.0 merged (PR #16, `331fbca`)
 

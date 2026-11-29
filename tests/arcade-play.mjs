@@ -310,6 +310,51 @@ await fieldCover(844, 390, "defense", "fb-r5-phone-land.png");
 await fieldCover(1024, 768, "drive", "fb-r5-ipad.png");
 await fieldCover(768, 1024, "defense", "fb-r5-ipad-portrait.png");
 
+async function schemeShot(width, height, kind, file, touch) {
+  await page.setViewport({ width, height, isMobile: !!touch, hasTouch: !!touch });
+  await startGame("tecmo");
+  await page.waitForFunction(() => window.CaptainAdventure.mg.phase === "play", { timeout: 8000 });
+  await page.evaluate((opts) => {
+    document.getElementById("intro")?.classList.add("hidden");
+    document.body.classList.toggle("touch", !!opts.touch);
+    CAGridiron.game.debugPose(CaptainAdventure.mg.game, opts.kind);
+  }, { kind, touch: !!touch });
+  await new Promise((r) => setTimeout(r, 350));
+  await (await page.$("#mg")).screenshot({ path: path.join(outDir, file) });
+  console.log("SHOT", file);
+}
+await schemeShot(1280, 800, "defcall", "fb-r6-def-call.png", false);
+await schemeShot(390, 844, "defcall", "fb-r6-def-call-phone.png", true);
+const callPad = await page.evaluate(() => [...document.querySelectorAll("#mg .mg-pad button")].map((b) => b.textContent.trim()));
+check("phone call pad offers the four schemes", ["Blitz", "Man", "Zone", "Prevent", "Call"].every((name) => callPad.includes(name)), callPad.join(" "));
+await page.evaluate(() => {
+  const btn = [...document.querySelectorAll("#mg .mg-pad button")].find((b) => b.textContent.trim() === "Prevent");
+  btn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+});
+await new Promise((r) => setTimeout(r, 250));
+const picked = await page.evaluate(() => {
+  const st = window.CaptainAdventure.mg.game.sim;
+  const deep = st.players.filter((p) => p.role === "s").map((p) => p.x - st.los);
+  return { cursor: st.cursor, id: st.scheme && st.scheme.id, deep };
+});
+check("tapping Prevent lines up the deep shell", picked.cursor === 3 && picked.id === "prevent" && picked.deep.every((d) => d >= 15), JSON.stringify(picked));
+await page.evaluate(() => {
+  const btn = [...document.querySelectorAll("#mg .mg-pad button")].find((b) => b.textContent.trim() === "Call");
+  btn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+});
+await new Promise((r) => setTimeout(r, 300));
+const snapped = await page.evaluate(() => {
+  const st = window.CaptainAdventure.mg.game.sim;
+  const labels = [...document.querySelectorAll("#mg .mg-pad button")].map((b) => b.textContent.trim());
+  return { phase: st.phase, labels };
+});
+check("calling the scheme snaps and brings back the d-pad", snapped.phase === "live" && ["▲", "◀", "▶", "▼", "Switch", "Tackle"].every((name) => snapped.labels.includes(name)), JSON.stringify(snapped));
+await schemeShot(1280, 800, "blitz", "fb-r6-blitz.png", false);
+await schemeShot(1280, 800, "man", "fb-r6-man.png", false);
+await schemeShot(1280, 800, "zone", "fb-r6-zone.png", false);
+await schemeShot(1280, 800, "prevent", "fb-r6-prevent.png", false);
+await schemeShot(1280, 800, "zonelive", "fb-r6-zone-live.png", false);
+
 const kept = await page.evaluate(() => {
   const C = window.CaptainAdventure;
   const s = C.state();

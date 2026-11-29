@@ -176,8 +176,93 @@ const def = CAGridiron.create({ diff: "easy", seed: 3 });
 CAGridiron.armDefense(def);
 const you0 = def.you;
 const yYou = def.players[you0].y;
-CAGridiron.step(def, 1 / 60, { held: { up: true }, hit: { b: true } });
-check("switch and shade move the defender", def.you !== you0 && def.players[def.you].y !== yYou);
+CAGridiron.step(def, 1 / 60, { held: { up: true }, hit: {} });
+check("shade moves the defender", def.players[you0].y !== yYou);
+const sw = CAGridiron.create({ diff: "easy", seed: 3 });
+CAGridiron.armDefense(sw);
+sw.players[sw.you].x = sw.ball.x + 8;
+sw.players[sw.you].y = sw.ball.y + 6;
+sw.players.forEach((p, i) => { if (p.side === "d" && i !== sw.you) { p.x = sw.ball.x + 6; p.y = sw.ball.y; } });
+const keeper = sw.players.find((p, i) => p.side === "d" && i !== sw.you);
+keeper.x = sw.ball.x;
+keeper.y = sw.ball.y;
+CAGridiron.step(sw, 1 / 60, { held: {}, hit: { b: true } });
+check("switch hands you the defender nearest the ball", sw.players[sw.you] === keeper);
+
+check("four defensive schemes", CAGridiron.SCHEMES.map((s) => s.id).join(",") === "blitz,man,zone,prevent");
+check("prevent says stop the long pass", CAGridiron.SCHEMES[3].line === "Stop the long pass.");
+function lined(id) {
+  const st = CAGridiron.create({ diff: "easy", seed: 9 });
+  CAGridiron.applyScheme(st, id);
+  return st;
+}
+for (const id of ["blitz", "man", "zone", "prevent"]) {
+  const count = lined(id).players.filter((p) => p.side === "d").length;
+  check(id + " lines up 11 defenders", count === 11, String(count));
+}
+const blitz = lined("blitz");
+const bdefs = blitz.players.filter((p) => p.side === "d");
+const bman = bdefs.filter((p) => p.job === "man");
+check("blitz sends extra rushers", bdefs.filter((p) => p.job === "rush").length >= 6, String(bdefs.filter((p) => p.job === "rush").length));
+check("blitz keeps a corner and a safety in tight man", bman.filter((p) => p.role === "cb").length === 1 && bman.filter((p) => p.role === "s").length === 1);
+check("blitz man is tight and nobody plays deep", bman.every((p) => {
+  const mark = blitz.players.find((q) => q.num === p.man);
+  return mark && Math.abs(p.y - mark.y) < 1.2 && p.x < blitz.los + 2.5;
+}) && bdefs.every((p) => p.x < blitz.los + 4));
+const manSt = lined("man");
+const mcov = manSt.players.filter((p) => p.side === "d" && p.job === "man");
+check("man assigns every coverage defender", mcov.length >= 6 && mcov.every((p) => {
+  const mark = manSt.players.find((q) => q.num === p.man);
+  return mark && Math.abs(p.y - mark.y) < 2.2;
+}), String(mcov.length));
+check("man rushers are the linemen", manSt.players.filter((p) => p.side === "d" && p.job === "rush").every((p) => p.role === "dl"));
+const zoneSt = lined("zone");
+const zsafe = zoneSt.players.filter((p) => p.role === "s");
+check("zone safeties take the deep halves", zsafe.length === 2 && zsafe.every((p) => p.job === "zone" && p.x >= zoneSt.los + 9) && zsafe[0].y * zsafe[1].y < 0);
+check("zone linebackers drop underneath", zoneSt.players.filter((p) => p.role === "lb").every((p) => p.job === "zone" && p.x >= zoneSt.los + 3 && p.x <= zoneSt.los + 7));
+const prev = lined("prevent");
+check("prevent rushes only three", prev.players.filter((p) => p.side === "d" && p.job === "rush").length === 3);
+check("prevent corners and safeties sit 15 yards deep", prev.players.filter((p) => p.role === "cb" || p.role === "s").every((p) => p.x >= prev.los + 15));
+check("prevent linebackers drop into short zones", prev.players.filter((p) => p.role === "lb").every((p) => p.job === "zone" && p.x >= prev.los + 3 && p.x <= prev.los + 8));
+
+const zoneAi = CAGridiron.create({ diff: "easy", seed: 4, noTackle: true });
+zoneAi.offense = "cpu";
+CAGridiron.applyScheme(zoneAi, "zone");
+CAGridiron.select(zoneAi, "slant");
+CAGridiron.hike(zoneAi);
+zoneAi.players.forEach((p) => { if (p.side === "d") p.reactLeft = 0; });
+const safety = zoneAi.players.find((p) => p.role === "s");
+const rusher = zoneAi.players.find((p) => p.job === "rush");
+const rushStart = rusher.x;
+for (let i = 0; i < 20; i++) CAGridiron.step(zoneAi, 1 / 60, { held: {}, hit: {} });
+check("zone defenders hold a deep area before the throw", safety.x > zoneAi.los + 8, safety.x.toFixed(1));
+check("rushers attack the quarterback", rusher.x < rushStart - 0.15, rushStart.toFixed(2) + " -> " + rusher.x.toFixed(2));
+
+const mirror = CAGridiron.create({ diff: "normal", seed: 5, noTackle: true });
+CAGridiron.applyScheme(mirror, "man");
+CAGridiron.select(mirror, "out");
+CAGridiron.hike(mirror);
+mirror.players.forEach((p) => { if (p.side === "d") p.reactLeft = 0; });
+const cb = mirror.players.find((p) => p.role === "cb" && p.man === 84);
+const wr = mirror.players.find((p) => p.num === 84);
+for (let i = 0; i < 45; i++) CAGridiron.step(mirror, 1 / 60, { held: {}, hit: {} });
+check("a man defender mirrors his receiver", Math.abs(cb.y - wr.y) < 2.4, "gap " + Math.abs(cb.y - wr.y).toFixed(2));
+
+const rally = CAGridiron.create({ diff: "easy", seed: 6, noTackle: true });
+rally.offense = "cpu";
+CAGridiron.applyScheme(rally, "prevent");
+CAGridiron.select(rally, "dive");
+CAGridiron.hike(rally);
+rally.players.forEach((p) => { if (p.side === "d") p.reactLeft = 0; });
+const deep = rally.players.find((p) => p.role === "s");
+const deepStart = deep.x;
+for (let i = 0; i < 45; i++) CAGridiron.step(rally, 1 / 60, { held: {}, hit: {} });
+check("the defense rallies after the handoff", deep.x < deepStart - 0.8, deepStart.toFixed(1) + " -> " + deep.x.toFixed(1));
+
+const variety = CAGridiron.create({ diff: "easy", seed: 1 });
+const playSeen = [];
+for (let i = 0; i < 8; i++) playSeen.push(CAGridiron.nextCpuPlay(variety));
+check("cpu offense varies runs and passes", new Set(playSeen).size === 8 && playSeen.includes("dive") && playSeen.includes("bomb"), playSeen.join(","));
 const close = CAGridiron.create({ diff: "easy", seed: 3 });
 CAGridiron.armDefense(close);
 close.buf.dive = 0.08;

@@ -4,7 +4,7 @@
   const CA = window.CaptainAdventure;
   const BANK = window.LIBERTY_BANK;
   if (!CA || !BANK) return;
-  const VER = "Captain Adventure 5.1: Liberty Isle";
+  const VER = "Captain Adventure 6.0: Arcade and Outlying Islands Mega Update";
   const REGIONS = BANK.regions;
   let PACK = null;
   let ERAS = [];
@@ -5254,7 +5254,13 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     const h1 = document.querySelector("#intro h1");
     if (h1) h1.textContent = "🗽 " + VER;
     const flag = document.getElementById("ver-flag");
-    if (flag) flag.textContent = VER;
+    if (flag) {
+      flag.textContent = VER;
+      flag.style.whiteSpace = "normal";
+      flag.style.overflow = "visible";
+      flag.style.textOverflow = "clip";
+      flag.style.lineHeight = "1.25";
+    }
   }
 
   function prepView() {

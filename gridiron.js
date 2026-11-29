@@ -229,6 +229,7 @@
     st.firstAt = Math.min(100, st.los + 10);
     st.msg = "FIRST DOWN";
     st.msgT = 0.9;
+    st.chainFlash = 0.85;
     S.audio.blip(740, 0.1, "triangle");
   }
   function scoreTD(st) {
@@ -237,7 +238,7 @@
     st.why = "td";
     st.phase = "dead";
     st.deadT = 1.1;
-    st.freeze = 5 / 60;
+    st.freeze = 0.22;
     st.wantShake = true;
     st.ball.x = 100;
     st.pending = "xp";
@@ -260,7 +261,7 @@
     st.why = why;
     st.deadT = 0.7;
     if (why === "tackle" || why === "sack") {
-      st.freeze = 4 / 60;
+      st.freeze = 0.12;
       st.wantShake = true;
       S.audio.blip(180, 0.12, "sawtooth");
     }
@@ -551,6 +552,7 @@
     S.press(st.buf, { hit: hit }, ["action", "dive"]);
     S.decay(st.buf, dt);
     st.msgT = Math.max(0, st.msgT - dt);
+    if (st.chainFlash > 0) st.chainFlash -= dt;
     if (st.freeze > 0) { st.freeze -= dt; return; }
     if (st.coyote > 0) st.coyote -= dt;
     tickClock(st, dt);
@@ -679,7 +681,7 @@
         st.ball.x = st.ball.carrier.x;
         var wrap = closestDef(st, st.ball.carrier.x, st.ball.carrier.y);
         if (wrap.p && wrap.d < 1.7 && !st.noTackle) {
-          st.freeze = 4 / 60;
+          st.freeze = 0.12;
           st.ball.carrier.diving = 0;
           if (st.rand() < brokenChance(st)) { wrap.p.stun = 0.4; st.msg = "BROKEN"; st.msgT = 0.5; }
           else endPlay(st, "tackle");
@@ -876,7 +878,7 @@
       ctx.fillStyle = on ? "#0d2748" : "#ffd23f";
       ctx.font = "700 10px Trebuchet MS, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(labels[i], cx, y + 16);
+      ctx.fillText(labels[i] + " " + n, cx, y + 16);
     });
   }
   function drawTeams(st, ctx) {
@@ -891,16 +893,18 @@
     ctx.fillText("PICK YOUR CLUB", 480, 78);
     S.CLUBS.forEach(function (c, i) {
       var col = i % 4, row = (i / 4) | 0;
-      var x = 24 + col * 234, y = 110 + row * 200;
+      var x = 24 + col * 234, y = 96 + row * 246;
       var on = i === (st.cursor % 8);
-      round(ctx, x, y, 220, 180, 16, on ? "#ffd23f" : "#16324f");
-      ctx.fillStyle = c.jersey;
-      ctx.fillRect(x + 70, y + 18, 80, 48);
+      round(ctx, x, y, 220, 210, 16, on ? "#ffd23f" : "#16324f");
+      emblem(ctx, c, x + 110, y + 42);
       ctx.fillStyle = on ? "#0d2748" : "#fff";
       ctx.font = "800 16px Trebuchet MS, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(c.short, x + 110, y + 92);
-      pipRow(ctx, x + 24, y + 150, c, on);
+      ctx.fillText(c.short, x + 110, y + 86);
+      ctx.font = "800 14px Trebuchet MS, sans-serif";
+      ctx.fillStyle = on ? "#1e5fa8" : "#ffd23f";
+      ctx.fillText(strengthWord(c), x + 110, y + 108);
+      pipRow(ctx, x + 20, y + 168, c, on);
     });
   }
   function drawHalf(st, ctx) {
@@ -935,9 +939,100 @@
     });
     ctx.fillText(line, x, y);
   }
+  function strengthWord(c) {
+    if (c.id === "gulls") return "Balanced";
+    var pairs = [["Speed", c.speed], ["Power", c.power], ["Passing", c.pass], ["Defense", c.def], ["Kicking", c.kick]];
+    var best = pairs[0];
+    for (var i = 1; i < pairs.length; i++) if (pairs[i][1] > best[1]) best = pairs[i];
+    return best[0];
+  }
+  function emblem(ctx, c, x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = c.trim;
+    ctx.beginPath();
+    ctx.arc(0, 0, 28, 0, 6.3);
+    ctx.fill();
+    ctx.strokeStyle = c.jersey;
+    ctx.fillStyle = c.jersey;
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    if (c.id === "gulls") {
+      ctx.beginPath();
+      ctx.moveTo(-16, 6);
+      ctx.quadraticCurveTo(-4, -14, 2, 0);
+      ctx.quadraticCurveTo(8, -14, 18, 4);
+      ctx.stroke();
+    } else if (c.id === "gladiators") {
+      ctx.beginPath();
+      ctx.moveTo(-16, 8);
+      ctx.quadraticCurveTo(0, -16, 16, 8);
+      ctx.stroke();
+      ctx.fillRect(-3, -6, 6, 14);
+    } else if (c.id === "rockets") {
+      ctx.beginPath();
+      ctx.moveTo(0, -16);
+      ctx.lineTo(8, 8);
+      ctx.lineTo(-8, 8);
+      ctx.closePath();
+      ctx.fill();
+    } else if (c.id === "outlaws") {
+      ctx.strokeRect(-12, -8, 24, 22);
+      ctx.beginPath();
+      ctx.arc(0, 2, 5, Math.PI, 0);
+      ctx.stroke();
+    } else if (c.id === "explorers") {
+      ctx.beginPath();
+      ctx.arc(0, 6, 14, Math.PI, 0);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-14, 6);
+      ctx.lineTo(14, 6);
+      ctx.stroke();
+    } else if (c.id === "minutemen") {
+      ctx.beginPath();
+      ctx.moveTo(0, -16);
+      ctx.lineTo(8, 10);
+      ctx.lineTo(-8, 10);
+      ctx.closePath();
+      ctx.stroke();
+    } else if (c.id === "torches") {
+      ctx.beginPath();
+      ctx.moveTo(0, -16);
+      ctx.quadraticCurveTo(12, -2, 0, 10);
+      ctx.quadraticCurveTo(-12, -2, 0, -16);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(-8, 4, 7, 0, 6.3);
+      ctx.arc(8, 2, 6, 0, 6.3);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  function drawFinal(st, ctx) {
+    ctx.fillStyle = "#0d2748";
+    ctx.fillRect(0, 0, 960, 600);
+    ctx.fillStyle = "#ffd23f";
+    ctx.font = "800 48px Trebuchet MS, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("FINAL", 480, 150);
+    ctx.fillStyle = "#fff";
+    ctx.font = "700 28px Trebuchet MS, sans-serif";
+    ctx.fillText((st.playerClub ? st.playerClub.short : "GULLS") + "  " + (st.playerPts || 0) + "   ·   " + (st.cpuClub ? st.cpuClub.short : "VISITOR") + "  " + (st.cpuPts || 0), 480, 220);
+    ctx.font = "800 26px Trebuchet MS, sans-serif";
+    ctx.fillStyle = "#ffd23f";
+    ctx.fillText("GAME " + (st.cupGame || 3) + " OF 3", 480, 290);
+    ctx.fillStyle = "#fff";
+    ctx.font = "700 24px Trebuchet MS, sans-serif";
+    ctx.fillText("+20 ONCE TODAY", 480, 350);
+    ctx.font = "700 20px Trebuchet MS, sans-serif";
+    ctx.fillText("One badge. A second cup today pays 0.", 480, 400);
+  }
   function draw(st, ctx) {
     if (st.phase === "teams") { drawTeams(st, ctx); return; }
     if (st.phase === "half") { drawHalf(st, ctx); return; }
+    if (st.phase === "final") { drawFinal(st, ctx); return; }
     var fieldTop = 96;
     var fieldBot = st.phase === "pick" ? 452 : 588;
     ctx.fillStyle = "#16324f";
@@ -980,7 +1075,10 @@
     ctx.fillStyle = "#5ad1ff";
     ctx.fillRect(losX - 3, fieldTop + 3, 6, fieldBot - fieldTop - 6);
     ctx.fillStyle = "#ffd23f";
-    ctx.fillRect(fdX - 3, fieldTop + 3, 6, fieldBot - fieldTop - 6);
+    var chainW = st.chainFlash > 0 ? 14 : 6;
+    ctx.globalAlpha = st.chainFlash > 0 ? 0.55 + 0.45 * Math.min(1, st.chainFlash) : 1;
+    ctx.fillRect(fdX - chainW / 2, fieldTop + 3, chainW, fieldBot - fieldTop - 6);
+    ctx.globalAlpha = 1;
     ctx.font = "700 14px Trebuchet MS, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -1003,7 +1101,7 @@
     ctx.fillText("GRIDIRON BLITZ", 16, 28);
     ctx.font = "700 18px Trebuchet MS, sans-serif";
     ctx.fillStyle = "#fff";
-    var sub = st.phase === "pick" ? "PICK A PLAY, THEN HIKE." : (st.play ? st.play.name.toUpperCase() : "HIKE");
+    var sub = st.offense === "cpu" ? "THEIR BALL" : st.phase === "pick" ? "PICK A PLAY, THEN HIKE." : st.phase === "fourth" ? "TAP HIKE TO CONFIRM" : (st.play ? st.play.name.toUpperCase() : "HIKE");
     ctx.fillText(sub, 16, 56);
     ctx.textAlign = "right";
     ctx.fillStyle = "#ffd23f";
@@ -1077,21 +1175,33 @@
         var on = i === st.cursor;
         round(ctx, x, 468, 296, 100, 16, on ? "#ffd23f" : "#0d2748");
         ctx.fillStyle = on ? "#0d2748" : "#ffd23f";
-        ctx.font = "800 28px Trebuchet MS, sans-serif";
+        ctx.font = "800 26px Trebuchet MS, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText((i + 1) + "  " + name, x + 148, 522);
+        ctx.fillText((i + 1) + "  " + name, x + 148, 512);
+        ctx.font = "700 14px Trebuchet MS, sans-serif";
+        ctx.fillText(on ? "CONFIRM" : "", x + 148, 544);
       });
     }
-    if (st.phase === "quarter" || st.phase === "final") {
+    if (st.offense === "cpu" && st.phase === "live") {
+      ["SWITCH", "SHADE", "TACKLE"].forEach(function (name, i) {
+        var x = 24 + i * 312;
+        round(ctx, x, 500, 296, 80, 16, "#f4efe6");
+        ctx.fillStyle = "#0d2748";
+        ctx.font = "800 28px Trebuchet MS, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(name, x + 148, 550);
+      });
+    }
+    if (st.phase === "quarter") {
       round(ctx, 180, 180, 600, 220, 18, "#0d2748");
       ctx.fillStyle = "#ffd23f";
       ctx.font = "800 36px Trebuchet MS, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(st.phase === "final" ? "FINAL" : "QUARTER BREAK", 480, 250);
+      ctx.fillText("QUARTER BREAK", 480, 250);
       ctx.fillStyle = "#fff";
       ctx.font = "700 22px Trebuchet MS, sans-serif";
       ctx.fillText((st.playerClub ? st.playerClub.short : "GULLS") + " " + (st.playerPts || 0) + "  ·  " + (st.cpuClub ? st.cpuClub.short : "VISITOR") + " " + (st.cpuPts || 0), 480, 300);
-      ctx.fillText(st.phase === "final" && st.cupNote ? st.cupNote : "Press hike to continue", 480, 350);
+      ctx.fillText("Press hike to continue", 480, 350);
     }
     if (st.phase === "pick") {
       var cards = cardRects();
@@ -1137,7 +1247,11 @@
     you.y = 0;
     you.reactLeft = 0;
     st.camX = st.los - 8;
+    st.down = 2;
+    st.firstAt = st.los + 7;
+    st.msg = "THEIR BALL";
     st.msgT = 0;
+    st.play = { kind: "run", speed: 0, delay: 0, lane: 0, name: "Their ball" };
     st.ball.carrier = rb;
     st.ball.air = false;
     st.ball.x = rb.x;
@@ -1175,7 +1289,7 @@
       return;
     }
     if (kind === "teams") { st.phase = "teams"; st.cursor = 0; st.msg = "PICK YOUR CLUB"; return; }
-    if (kind === "drive") { st.phase = "pick"; st.down = 1; st.los = 30; st.firstAt = 40; roster(st); st.msg = "1ST AND 10"; return; }
+    if (kind === "drive") { st.offense = "player"; st.phase = "pick"; st.down = 1; st.los = 30; st.firstAt = 40; roster(st); st.msg = "1ST AND 10"; return; }
     if (kind === "yac") {
       st.noTackle = true;
       select(st, "slant");
@@ -1215,7 +1329,8 @@
       st.phase = "final";
       st.playerPts = 14;
       st.cpuPts = 7;
-      st.cupNote = "CUP WON  +20  BADGE";
+      st.cupGame = 3;
+      st.cupNote = "+20 ONCE TODAY";
       return;
     }
     if (kind === "td") {

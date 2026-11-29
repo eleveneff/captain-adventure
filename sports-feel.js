@@ -125,10 +125,12 @@
     if (!a.opp.visitor) a.opp.visitor = "gladiators";
     if (!a.cup) a.cup = { played: 0, wins: 0, badge: false, purseDay: "" };
     if (!("resume" in a)) a.resume = null;
-    ["tecmo", "baseball", "football"].forEach(function (id) {
+    ["tecmo", "baseball", "football", "ballgame"].forEach(function (id) {
       if (!a.diff[id]) a.diff[id] = "easy";
       if (!a.open[id]) a.open[id] = { normal: false, hard: false };
     });
+    if (!a.ballclub) a.ballclub = "gulls";
+    if (!a.ballopp) a.ballopp = "gladiators";
     return a;
   }
 

@@ -1,8 +1,12 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/football-big-update-plan-6178` (draft, do not merge)
+## Current: `cursor/baseball-games-plan-6178` (draft, do not merge)
 
-Gridiron big update is in progress on this draft. The rules are in `docs/plan-football-big-update.md`. Both sides, four quarters of 1:30, a quarter-break resume, Easy fourth-down confirm, halftime questions, and a 3-game cup that pays 20 once a day plus one badge. Ticket stays 30. The per-game bonus caps at 10. Saves, coins, and items stay. Do not merge.
+The 3-inning game is in `ballgame.js` on this draft. The fielding camera shows an outfield grass band, with LF, CF, and RF out there and the infielders at the bags. YOU is a dark pill above the ring. Phone landscape uses the D-pad cross. Derby paints the same park and crowd. Runs are not coins. `state.mg.best.baseball` stays. Do not merge.
+
+## Previous: Gridiron big update merged (PR #18, `40120de`)
+
+Both sides, four quarters of 1:30, a quarter-break resume, Easy fourth-down confirm, halftime questions, and a 3-game cup that pays 20 once a day plus one badge. Ticket stays 30. The per-game bonus caps at 10. On defense the coach calls Blitz, Man, Zone, or Prevent. Saves, coins, and items stay.
 
 ## Previous: 6.0 merged (PR #16, `331fbca`)
 

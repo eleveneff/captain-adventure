@@ -159,6 +159,7 @@
     var held = input.held || {};
     var hit = input.hit || {};
     if (held.d) { /* D stays unused. */ }
+    if (st.phase === "mode") return;
     if (st.over) return;
     if (st.freeze > 0) { st.freeze -= dt; return; }
     S.press(st.buf, { hit: hit }, ["action"]);
@@ -259,10 +260,13 @@
     ctx.fillRect(0, 36, 960, 90);
     ctx.fillStyle = "#20205c";
     ctx.fillRect(0, 36, 960, 78);
-    var crowd = ["#fc9838", "#fcfcfc", "#d82800", "#f8d878", "#3cbcfc"];
-    for (var i = 0; i < 180; i++) {
-      ctx.fillStyle = crowd[i % 5];
-      ctx.fillRect((i * 23) % 960, 44 + (i % 5) * 12, 8, 8);
+    if (root.CABallpark) root.CABallpark.drawCrowd(ctx, { seatRand: S.rng(0xB411) }, 36, 78);
+    else {
+      var crowd = ["#fc9838", "#fcfcfc", "#d82800", "#f8d878", "#3cbcfc"];
+      for (var i = 0; i < 180; i++) {
+        ctx.fillStyle = crowd[i % 5];
+        ctx.fillRect((i * 23) % 960, 44 + (i % 5) * 12, 8, 8);
+      }
     }
     ctx.fillStyle = "#1e5fa8";
     ctx.fillRect(0, 114, 960, 26);
@@ -273,30 +277,27 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("380 FT", 480, 128);
-    ctx.fillStyle = "#00a844";
+    ctx.fillStyle = "#1a8a40";
+    ctx.fillRect(0, 140, 960, 460);
+    for (var stripe = 0; stripe < 14; stripe++) {
+      ctx.fillStyle = stripe % 2 ? "rgba(255,255,255,.07)" : "rgba(0,0,0,.06)";
+      ctx.fillRect(stripe * 70, 140, 35, 460);
+    }
+    ctx.fillStyle = "#c4a574";
     ctx.beginPath();
-    ctx.moveTo(80, 560);
-    ctx.lineTo(880, 560);
-    ctx.lineTo(700, 150);
-    ctx.lineTo(260, 150);
-    ctx.closePath();
+    ctx.ellipse(480, 530, 230, 64, 0, 0, 6.3);
     ctx.fill();
-    ctx.fillStyle = "#c87c3c";
     ctx.beginPath();
-    ctx.moveTo(300, 545);
-    ctx.lineTo(660, 545);
-    ctx.lineTo(560, 210);
-    ctx.lineTo(400, 210);
-    ctx.closePath();
+    ctx.ellipse(480, 248, 90, 26, 0, 0, 6.3);
     ctx.fill();
-    ctx.fillStyle = "#00b84c";
+    ctx.strokeStyle = "rgba(255,255,255,.9)";
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(340, 530);
-    ctx.lineTo(620, 530);
-    ctx.lineTo(540, 230);
-    ctx.lineTo(420, 230);
-    ctx.closePath();
-    ctx.fill();
+    ctx.moveTo(430, 500);
+    ctx.lineTo(40, 150);
+    ctx.moveTo(530, 500);
+    ctx.lineTo(920, 150);
+    ctx.stroke();
     /* fielders, small in the distance, facing home */
     drawFielder(ctx, 480, 168, 0.7, opp.jersey);
     drawFielder(ctx, 300, 200, 0.75, opp.jersey);
@@ -407,30 +408,26 @@
   }
   function drawOutfield(st, ctx) {
     var opp = S.OPPONENTS[st.opp % 7];
-    ctx.fillStyle = "#7ec8ea";
+    ctx.fillStyle = "#8ecae6";
     ctx.fillRect(0, 36, 960, 200);
-    ctx.fillStyle = "#20205c";
-    ctx.fillRect(0, 36, 960, 70);
-    var crowd = ["#fc9838", "#fcfcfc", "#d82800", "#f8d878", "#3cbcfc"];
-    for (var i = 0; i < 120; i++) {
-      ctx.fillStyle = crowd[i % 5];
-      ctx.fillRect((i * 29) % 960, 48 + (i % 4) * 12, 8, 8);
-    }
+    if (root.CABallpark) root.CABallpark.drawCrowd(ctx, { seatRand: S.rng(0xB411) }, 36, 100);
     ctx.fillStyle = "#1a6b34";
-    ctx.fillRect(0, 220, 960, 380);
-    for (var y = 220; y < 600; y += 10) {
-      ctx.fillStyle = ((y / 10) | 0) % 2 ? "#178a40" : "#1a9a48";
-      ctx.fillRect(0, y, 960, 10);
+    ctx.fillRect(0, 132, 960, 468);
+    for (var y = 176; y < 600; y += 26) {
+      ctx.fillStyle = ((y / 26) | 0) % 2 ? "rgba(255,255,255,.06)" : "rgba(0,0,0,.07)";
+      ctx.fillRect(0, y, 960, 13);
     }
-    ctx.fillStyle = "#0d2748";
-    ctx.fillRect(0, 188, 960, 36);
+    ctx.strokeStyle = "#12301f";
+    ctx.lineWidth = 14;
+    ctx.beginPath();
+    ctx.moveTo(16, 196);
+    ctx.quadraticCurveTo(480, 150, 944, 196);
+    ctx.stroke();
     ctx.fillStyle = "#ffd23f";
-    ctx.fillRect(0, 188, 960, 5);
-    ctx.fillStyle = "#fff";
-    ctx.font = "800 18px Trebuchet MS, sans-serif";
+    ctx.font = "800 16px Trebuchet MS, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("380", 480, 208);
+    ctx.fillText("380", 480, 178);
     var t = Math.max(0, Math.min(1, st.fly));
     var bx = 200 + t * 520;
     var by = 500 - Math.sin(t * Math.PI) * 390;
@@ -449,7 +446,27 @@
     ctx.textBaseline = "middle";
     ctx.fillText(st.feet + " FT", 780, 170);
   }
+  function drawMode(st, ctx) {
+    ctx.fillStyle = "#0d2748";
+    ctx.fillRect(0, 0, 960, 600);
+    ctx.fillStyle = "#ffd23f";
+    ctx.font = "800 36px Trebuchet MS, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("PICK A GAME", 480, 80);
+    [["DERBY", "Home runs only"], ["GAME", "3 innings"]].forEach(function (card, i) {
+      var x = 80 + i * 420;
+      var on = (st.cursor || 0) === i;
+      ctx.fillStyle = on ? "#ffd23f" : "#16324f";
+      ctx.fillRect(x, 160, 380, 280);
+      ctx.fillStyle = on ? "#0d2748" : "#ffd23f";
+      ctx.font = "800 40px Trebuchet MS, sans-serif";
+      ctx.fillText(card[0], x + 190, 280);
+      ctx.font = "700 22px Trebuchet MS, sans-serif";
+      ctx.fillText(card[1], x + 190, 340);
+    });
+  }
   function draw(st, ctx) {
+    if (st.phase === "mode") { drawMode(st, ctx); return; }
     ctx.fillStyle = "#20205c";
     ctx.fillRect(0, 0, 960, 600);
     if (st.view === "outfield") drawOutfield(st, ctx);
@@ -553,11 +570,35 @@
       n.sim = create({ diff: diff, seed: (Math.random() * 1e9) | 0, opp: (arc.opp && arc.opp.baseball) || 6 });
       n.sim.openNormal = !!open.normal;
       n.sim.openHard = !!open.hard;
+      n.sim.phase = "mode";
+      n.sim.cursor = 0;
       S.audio.startMusic();
     },
     update: function (n, dt, input) {
       var st = n.sim;
       if (!st) return;
+      if (st.kind === "ballgame" && root.CABallgame) { root.CABallgame.update(n, dt, input); return; }
+      if (st.phase === "mode") {
+        var hit = (input && input.hit) || {};
+        if (hit.n1 || hit.left) st.cursor = 0;
+        if (hit.n2 || hit.right) st.cursor = 1;
+        if (hit.action) {
+          if (st.cursor === 1 && root.CABallgame) {
+            var arc = S.ensureArcade(root.CaptainAdventure.state());
+            n.sim = root.CABallgame.create({
+              seed: (Math.random() * 1e9) | 0,
+              team: arc.ballclub || "gulls",
+              visitor: arc.ballopp || "gladiators",
+              diff: (arc.diff && arc.diff.ballgame) || "easy"
+            });
+            return;
+          }
+          beginWind(st);
+          var derbyTitle = root.document && root.document.querySelector("#mg .mg-title");
+          if (derbyTitle) derbyTitle.textContent = "\u26BE Home Run Derby";
+        }
+        return;
+      }
       var before = st.score;
       var hr = st.hr;
       var prev = st.diffName;
@@ -573,7 +614,10 @@
         try { S.ensureArcade(root.CaptainAdventure.state()).diff.baseball = st.diffName; } catch (e) {}
       }
     },
-    draw: function (n, ctx) { if (n.sim) draw(n.sim, ctx); },
+    draw: function (n, ctx) {
+      if (n.sim && n.sim.kind === "ballgame" && root.CABallgame) { root.CABallgame.draw(n.sim, ctx); return; }
+      if (n.sim) draw(n.sim, ctx);
+    },
     drawIdle: function (ctx) { draw(create({ seed: 1 }), ctx); },
     attract: function (ctx, dt) {
       idleT += dt || 0;
@@ -585,8 +629,15 @@
       }
       draw(st, ctx);
     },
-    debugPose: function (n, kind) { if (n && n.sim) pose(n, kind); }
+    debugPose: function (n, kind) {
+      if (!n || !n.sim) return;
+      var gameKinds = { teams: 1, pitch: 1, bat: 1, fly: 1, run: 1, final: 1, replay: 1, game: 1 };
+      if (gameKinds[kind] && root.CABallgame) { n.sim = root.CABallgame.pose(n, kind === "game" ? "teams" : kind); return; }
+      pose(n, kind);
+      var derbyTitle = root.document && root.document.querySelector("#mg .mg-title");
+      if (derbyTitle) derbyTitle.textContent = "\u26BE Home Run Derby";
+    }
   };
 
-  root.CAHomeRun = { game: game, create: create, step: step, WINDOWS: WINDOWS, KINDS: KINDS, pose: pose, beginWind: beginWind };
+  root.CAHomeRun = { game: game, create: create, step: step, WINDOWS: WINDOWS, KINDS: KINDS, DURS: DURS, pose: pose, beginWind: beginWind };
 })(typeof window !== "undefined" ? window : globalThis);

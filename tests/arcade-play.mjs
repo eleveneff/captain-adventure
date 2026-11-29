@@ -355,6 +355,121 @@ await schemeShot(1280, 800, "zone", "fb-r6-zone.png", false);
 await schemeShot(1280, 800, "prevent", "fb-r6-prevent.png", false);
 await schemeShot(1280, 800, "zonelive", "fb-r6-zone-live.png", false);
 
+async function bbShot(width, height, kind, file, touch) {
+  await page.setViewport({ width, height, isMobile: !!touch, hasTouch: !!touch });
+  await startGame("baseball");
+  await page.waitForFunction(() => window.CaptainAdventure.mg.phase === "play", { timeout: 8000 });
+  await page.evaluate((opts) => {
+    document.getElementById("intro")?.classList.add("hidden");
+    document.body.classList.toggle("touch", !!opts.touch);
+    CAHomeRun.game.debugPose(CaptainAdventure.mg.game, opts.kind);
+  }, { kind, touch: !!touch });
+  await new Promise((r) => setTimeout(r, 300));
+  await (await page.$("#mg")).screenshot({ path: path.join(outDir, file) });
+  console.log("SHOT", file);
+}
+await page.setViewport({ width: 1280, height: 720 });
+await page.evaluate(() => {
+  const C = window.CaptainAdventure;
+  C.state().gatePlays = Object.assign({}, C.state().gatePlays, { baseball: 0 });
+  C.setScore(400);
+  C.save();
+  C.openMG("baseball");
+});
+await page.waitForSelector("#mg .mg-start", { timeout: 8000 });
+await page.evaluate(() => document.querySelector("#mg .mg-start").click());
+await page.waitForSelector("#mg .gch button", { timeout: 8000 });
+await (await page.$("#mg")).screenshot({ path: path.join(outDir, "bb-shot-gate.png") });
+console.log("SHOT bb-shot-gate.png");
+await page.evaluate(() => document.querySelector("#mg .mg-back")?.click());
+
+await bbShot(1280, 720, "teams", "bb-shot-teams.png", false);
+await bbShot(1280, 720, "pitch", "bb-shot-pitch.png", false);
+await bbShot(1280, 720, "bat", "bb-shot-bat.png", false);
+await bbShot(1280, 720, "fly", "bb-shot-fly.png", false);
+await bbShot(1280, 720, "run", "bb-shot-run.png", false);
+await bbShot(1280, 720, "final", "bb-shot-final.png", false);
+await bbShot(1280, 720, "replay", "bb-shot-replay.png", false);
+await bbShot(1280, 720, "tell", "bb-shot-derby.png", false);
+await bbShot(390, 844, "pitch", "bb-shot-phone.png", true);
+await bbShot(844, 390, "fly", "bb-shot-phone-land.png", true);
+
+for (const size of [[390, 844], [844, 390], [768, 1024], [1024, 768]]) {
+  await page.setViewport({ width: size[0], height: size[1], isMobile: true, hasTouch: true });
+  await startGame("baseball");
+  await page.evaluate(() => {
+    document.body.classList.add("touch");
+    CAHomeRun.game.debugPose(CaptainAdventure.mg.game, "fly");
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  const cover = await page.evaluate((tall) => {
+    const canvas = document.querySelector("#mg canvas");
+    const rect = canvas.getBoundingClientRect();
+    const viewW = window.innerWidth;
+    const viewH = window.innerHeight;
+    const buttons = [...document.querySelectorAll("#mg .mg-pad button")].filter((b) => b.getClientRects().length).map((b) => {
+      const box = b.getBoundingClientRect();
+      return { label: b.textContent.trim(), left: box.left, right: box.right, top: box.top, bottom: box.bottom, h: box.height };
+    });
+    const st = window.CaptainAdventure.mg.game.sim;
+    const boxes = window.CABallgame.spriteBoxes(st);
+    const scaleX = rect.width / 960;
+    const scaleY = rect.height / 600;
+    const sprites = boxes.map((b) => ({
+      id: b.id,
+      left: rect.left + b.left * scaleX,
+      right: rect.left + b.right * scaleX,
+      top: rect.top + b.top * scaleY,
+      bottom: rect.top + b.bottom * scaleY
+    }));
+    const spritesIn = sprites.every((b) => b.left >= 23 && b.right <= viewW - 23 && b.top >= 23 && b.bottom <= viewH - 23);
+    const hud = 62 * scaleY;
+    const hudClear = sprites.every((b) => b.top >= rect.top + hud - 1);
+    const up = buttons.find((b) => b.label === "▲");
+    const leftB = buttons.find((b) => b.label === "◀");
+    const rightB = buttons.find((b) => b.label === "▶");
+    const down = buttons.find((b) => b.label === "▼");
+    const crossGeom = !!(up && leftB && rightB && down && up.bottom <= leftB.top + 10 && down.top >= leftB.bottom - 10 && Math.abs(leftB.top - rightB.top) < 16 && leftB.right <= up.left + 12);
+    const cross = tall ? crossGeom : true;
+    const sample = canvas.getContext("2d").getImageData(0, 520, 960, 1).data;
+    let fieldPx = 0;
+    let n = 0;
+    for (let i = 0; i < sample.length; i += 16) {
+      n++;
+      const r = sample[i];
+      const g = sample[i + 1];
+      const b = sample[i + 2];
+      const white = r > 225 && g > 225 && b > 225;
+      if (!white && g > 60) fieldPx++;
+    }
+    const thr = buttons.find((b) => b.label === "Throw");
+    const sw = buttons.find((b) => b.label === "Switch");
+    return {
+      fieldH: rect.height / viewH,
+      fieldW: rect.width / viewW,
+      paint: fieldPx / n,
+      inside: buttons.every((b) => b.left >= -1 && b.right <= viewW + 1 && b.top >= -1 && b.bottom <= viewH + 1),
+      spritesIn,
+      hudClear,
+      cross,
+      crossGeom,
+      labels: buttons.map((b) => b.label),
+      calls: window.CaptainAdventure.renderer.info.render.calls,
+      overlay: !!(leftB && thr && leftB.left < viewW * 0.45 && thr.right > viewW * 0.55 && leftB.bottom > viewH * 0.62 && thr.bottom > viewH * 0.62 && leftB.top < rect.bottom - 4 && thr.top < rect.bottom - 4),
+      pad: { left: leftB && leftB.left, thr: thr && thr.right, sw: sw && sw.left }
+    };
+  }, size[1] > size[0]);
+  check("sprites keep 24px and clear the scoreboard on " + size[0] + "x" + size[1], cover.spritesIn && cover.hudClear, JSON.stringify({ sprites: cover.spritesIn, hud: cover.hudClear }));
+  check("one touch set stays on screen on " + size[0] + "x" + size[1], cover.inside && cover.cross && cover.labels.includes("Throw"), cover.labels.join(" "));
+  if (size[0] > size[1]) {
+    check("landscape field is 70% of the height on " + size[0] + "x" + size[1], cover.fieldH >= 0.7 && cover.paint >= 0.7, JSON.stringify({ fieldH: cover.fieldH, paint: cover.paint }));
+    if (size[1] <= 520) {
+      check("landscape controls sit on the field corners on " + size[0] + "x" + size[1], cover.overlay, JSON.stringify(cover.pad));
+      check("landscape arrows form a cross on " + size[0] + "x" + size[1], cover.crossGeom, cover.labels.join(" "));
+    }
+  }
+  check("the world stays paused on " + size[0] + "x" + size[1], cover.calls === 0, String(cover.calls));
+}
 const kept = await page.evaluate(() => {
   const C = window.CaptainAdventure;
   const s = C.state();

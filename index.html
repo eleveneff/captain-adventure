@@ -5981,6 +5981,13 @@ body.boat #fuel-gauge{display:block}
     #mg .mg-pad.on,#mg .mg-pad.on.grid{position:absolute;left:8px;right:8px;bottom:8px;width:auto;display:flex;flex-wrap:nowrap;justify-content:space-between;align-items:flex-end;padding:0;gap:0;background:none;pointer-events:none;z-index:4}
     #mg .pad-side{flex:0 1 auto;flex-wrap:nowrap;gap:8px}
     #mg .mg-pad button,#mg .mg-pad button.wide{flex:0 0 auto;width:auto;min-width:64px;max-width:132px;height:64px;font-size:16px}
+    #mg .mg-pad.on.ball .pad-side.left{display:grid;grid-template-columns:64px 64px 64px;grid-template-rows:64px 64px 64px;gap:6px;width:204px;flex:0 0 auto}
+    #mg .mg-pad.on.ball .pad-side.left button[data-k="up"]{grid-column:2;grid-row:1}
+    #mg .mg-pad.on.ball .pad-side.left button[data-k="left"]{grid-column:1;grid-row:2}
+    #mg .mg-pad.on.ball .pad-side.left button[data-k="right"]{grid-column:3;grid-row:2}
+    #mg .mg-pad.on.ball .pad-side.left button[data-k="down"]{grid-column:2;grid-row:3}
+    #mg .mg-pad.on.ball .pad-side.right{flex-direction:column;align-items:flex-end;justify-content:flex-end;gap:8px}
+    #mg .mg-pad.on.ball button,#mg .mg-pad.on.ball button.wide{width:64px;min-width:64px;max-width:none;height:64px}
   }
   #mg .mg-pad.on.call{flex-wrap:wrap;justify-content:center;align-items:center;gap:8px}
   #mg .mg-pad.on.call .pad-side{display:flex;flex:1 1 100%;flex-wrap:wrap;justify-content:center;gap:8px;width:100%}
@@ -6220,6 +6227,7 @@ attribute float iAlpha; varying float vA;
 <script src="sports-feel.js"></script>
 <script src="gridiron.js"></script>
 <script src="homerun.js"></script>
+<script src="ballgame.js"></script>
 <script src="fieldgoal.js"></script>
 <script>
 if (window.CASports && window.CaptainAdventure && CaptainAdventure.mg && CaptainAdventure.mg.defs) {

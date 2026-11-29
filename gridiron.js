@@ -1,4 +1,4 @@
-/* Gridiron Blitz — original arcade football. Side view, about 18 yards wide. */
+/* Gridiron Blitz — original arcade football. Side view, about 22 yards wide. */
 (function (root) {
   var S = root.CASports;
   var PAGES = {
@@ -20,8 +20,9 @@
     normal: { reactMin: 0.2, reactMax: 0.2, openAt: 1.25, read: 0.24, speed: 1, intercept: 0.02, broken: 0.25 },
     hard: { reactMin: 0.1, reactMax: 0.2, openAt: 1.65, read: 0.36, speed: 1.05, intercept: 0.07, broken: 0.12 }
   };
-  var YARDS = 18;
+  var YARDS = 22;
   var PX = 960 / YARDS;
+  var SCALE = 1.38;
 
   function playList() {
     return PAGES.run.concat(PAGES.pass);
@@ -494,9 +495,9 @@
 
   function sx(st, x) { return (x - st.camX) * PX; }
   function sy(st, y) {
-    // Feet sit low enough that the helmet and the carrier arrow stay under the header.
-    if (st.phase === "pick") return 318 + y * 11;
-    return 390 + y * 13;
+    // Feet sit low enough that the helmet and the carrier arrow stay under the top field line.
+    if (st.phase === "pick" || st.phase === "teams" || st.phase === "fourth" || st.phase === "half" || st.phase === "quarter") return 292 + y * 8;
+    return 340 + y * 9;
   }
   function fitLabel(ctx, text, x0, x1, y) {
     var left = Math.max(10, x0), right = Math.min(950, x1);
@@ -525,7 +526,7 @@
     ctx.fill();
   }
   function drawPlayer(ctx, x, y, p, hasBall) {
-    var s = 1.65;
+    var s = SCALE;
     if (hasBall) {
       ctx.fillStyle = "rgba(255,210,63,.35)";
       ctx.beginPath();
@@ -839,6 +840,7 @@
     DIFF: DIFF,
     PAGES: PAGES,
     playList: playList,
-    screenY: sy
+    screenY: sy,
+    SCALE: SCALE
   };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -81,11 +81,13 @@ for (let a = 0; a < defs.length; a++) {
 check("defenders do not stack", minD > 0.5, "min " + minD.toFixed(2));
 
 function spriteTop(st, y, arrow) {
+  const s = CAGridiron.SCALE;
   const foot = CAGridiron.screenY(st, y);
-  const helmet = foot - (52 + 11) * 1.65;
-  const mark = arrow ? foot - 62 * 1.65 : helmet;
+  const helmet = foot - (52 + 11) * s;
+  const mark = arrow ? foot - 62 * s : helmet;
   return Math.min(helmet, mark);
 }
+check("sprites are a little smaller on a wider window", CAGridiron.SCALE === 1.38 && CAGridiron.screenY({ phase: "live" }, 0) > 0);
 for (const kind of ["pick", "run", "pass"]) {
   const g = { sim: CAGridiron.create({ diff: "easy", seed: 3, noTackle: true }) };
   CAGridiron.pose(g, kind);

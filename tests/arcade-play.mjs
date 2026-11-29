@@ -430,20 +430,39 @@ for (const size of [[390, 844], [844, 390], [768, 1024], [1024, 768]]) {
     const rightB = buttons.find((b) => b.label === "▶");
     const down = buttons.find((b) => b.label === "▼");
     const cross = !tall || (up && leftB && rightB && down && up.bottom <= leftB.top + 10 && down.top >= leftB.bottom - 10 && Math.abs(leftB.top - rightB.top) < 16);
+    const sample = canvas.getContext("2d").getImageData(0, 520, 960, 1).data;
+    let fieldPx = 0;
+    let n = 0;
+    for (let i = 0; i < sample.length; i += 16) {
+      n++;
+      const r = sample[i];
+      const g = sample[i + 1];
+      const b = sample[i + 2];
+      const white = r > 225 && g > 225 && b > 225;
+      if (!white && g > 60) fieldPx++;
+    }
+    const thr = buttons.find((b) => b.label === "Throw");
+    const sw = buttons.find((b) => b.label === "Switch");
     return {
       fieldH: rect.height / viewH,
       fieldW: rect.width / viewW,
+      paint: fieldPx / n,
       inside: buttons.every((b) => b.left >= -1 && b.right <= viewW + 1 && b.top >= -1 && b.bottom <= viewH + 1),
       spritesIn,
       hudClear,
       cross,
       labels: buttons.map((b) => b.label),
-      calls: window.CaptainAdventure.renderer.info.render.calls
+      calls: window.CaptainAdventure.renderer.info.render.calls,
+      overlay: !!(leftB && thr && leftB.left < viewW * 0.45 && thr.right > viewW * 0.55 && leftB.bottom > viewH * 0.62 && thr.bottom > viewH * 0.62 && leftB.top < rect.bottom - 4 && thr.top < rect.bottom - 4),
+      pad: { left: leftB && leftB.left, thr: thr && thr.right, sw: sw && sw.left }
     };
   }, size[1] > size[0]);
   check("sprites keep 24px and clear the scoreboard on " + size[0] + "x" + size[1], cover.spritesIn && cover.hudClear, JSON.stringify({ sprites: cover.spritesIn, hud: cover.hudClear }));
   check("one touch set stays on screen on " + size[0] + "x" + size[1], cover.inside && cover.cross && cover.labels.includes("Throw"), cover.labels.join(" "));
-  if (size[0] > size[1]) check("landscape field is 70% of the height on " + size[0] + "x" + size[1], cover.fieldH >= 0.7, cover.fieldH.toFixed(2));
+  if (size[0] > size[1]) {
+    check("landscape field is 70% of the height on " + size[0] + "x" + size[1], cover.fieldH >= 0.7 && cover.paint >= 0.7, JSON.stringify({ fieldH: cover.fieldH, paint: cover.paint }));
+    if (size[1] <= 520) check("landscape controls sit on the field corners on " + size[0] + "x" + size[1], cover.overlay, JSON.stringify(cover.pad));
+  }
   check("the world stays paused on " + size[0] + "x" + size[1], cover.calls === 0, String(cover.calls));
 }
 const kept = await page.evaluate(() => {

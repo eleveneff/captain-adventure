@@ -63,11 +63,9 @@ Round 1 dresses the archive with CC0 maps. The light and the dark corners are pa
 
 ## Statue of Liberty interior
 
-The pedestal uses the repo's granite and limestone plaster, the Washington wood floor, and the same KayKit Adventurers rig. Bartholdi is that baked Idle clip, recolored to a dark frock coat, a cream cravat, and brown hair, with a separate beard on the jaw. The hall reuses the Washington chandelier bake.
+The pedestal uses the repo's granite and limestone plaster, the Washington wood floor, and the same KayKit Adventurers rig. Bartholdi is that baked Idle clip, recolored to a dark 1880s coat, a cream cravat, and brown hair, with a beard on the jaw. The hall reuses the Washington chandelier bake as room lighting, not as an exhibit. The Ellis steamer and the two steamer trunks are built for this visit. The Poly Haven pinnace and vintage suitcase stay in `assets/monuments/` and are not shown here: a pinnace is a sailing ship's boat, and that suitcase is a later hard case. The date check is `docs/accuracy-statue-of-liberty.md`.
 
-- Ship: Poly Haven, [Ship Pinnace](https://polyhaven.com/a/ship_pinnace), CC0, baked and simplified to `assets/monuments/ship.bin`.
-- Suitcases: Poly Haven, [Vintage Suitcase](https://polyhaven.com/a/vintage_suitcase) by Maximilian Schuster, CC0, baked to `assets/monuments/suitcase.bin`.
-- Bench: Poly Haven, [painted wooden bench](https://polyhaven.com/a/painted_wooden_bench), CC0, the same bake as the Washington hall.
+- Bench: Poly Haven, [painted wooden bench](https://polyhaven.com/a/painted_wooden_bench), CC0, the same bake as the Washington hall. It is museum seating, not luggage.
 
 ## Reference photos
 

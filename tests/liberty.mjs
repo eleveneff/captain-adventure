@@ -150,6 +150,25 @@ for (const [label, poseName, go] of [
   stops.push(row);
   console.log(`STOP ${row.stop} — ${row.fps} fps, ${row.draws} draws, ${row.ms} ms`);
 }
+const sight = [];
+for (const [label, poseName, go] of [
+  ["torch hall", "torch", "goTorch"],
+  ["iron gallery", "iron", "goIron"],
+  ["copper table", "copper", "goCopper"],
+  ["Ellis gallery", "ellis", "goEllis"],
+  ["Bartholdi", "guide", "goGuide"],
+  ["crown", "crown", "goCrown"]
+]) {
+  const row = await page.evaluate((poseName, go) => {
+    window.LibertyInterior[go]();
+    return window.LibertyInterior.cover(poseName);
+  }, poseName, go);
+  sight.push(row);
+  console.log(`SEE ${label} — ${row.seen} rays, ${row.blocked} blocked, ${(row.fraction * 100).toFixed(1)}%`);
+}
+check("each approach camera sees at least 90 percent of its hero", sight.every((s) => s.seen > 0 && s.fraction <= 0.1), JSON.stringify(sight));
+const folks = await page.evaluate(() => window.LibertyInterior.peopleClear());
+check("Bartholdi keeps clearance from every approach camera", folks.every((p) => p.clear && p.x === -4.35 && p.z === 9.55), JSON.stringify(folks));
 check("each museum stop stays within 200 draws", stops.filter((s) => s.stop !== "crown").every((s) => s.draws <= 200), JSON.stringify(stops));
 check("the crown stop stays within 400 draws", stops.find((s) => s.stop === "crown").draws <= 400, JSON.stringify(stops));
 check("each stop clears 50 fps", stops.every((s) => s.fps >= 50), JSON.stringify(stops));

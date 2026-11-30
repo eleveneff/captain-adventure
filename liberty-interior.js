@@ -10,6 +10,9 @@
   const CROWN_Y = 58;
   const PAY_PERFECT = 20;
   const PAY_RETRY = 10;
+  const PEOPLE = [
+    { id: "bartholdi", x: -4.35, z: 9.55, yaw: 0.55 }
+  ];
 
   const PASSAGE = [
     "The Statue of Liberty stands on an island in New York Harbor. France gave her to the United States as a gift of friendship. Frédéric Auguste Bartholdi designed the figure. Workers in Paris shaped her from thin sheets of copper and shipped the pieces across the ocean. Gustave Eiffel's company designed the iron frame inside. The frame holds the copper skin up, the way a skeleton holds a body. The statue was dedicated on October 28, 1886.",
@@ -330,6 +333,8 @@
         out[i * 3] = 0.1; out[i * 3 + 1] = 0.07; out[i * 3 + 2] = 0.06;
       } else if (cravat) {
         out[i * 3] = 0.95; out[i * 3 + 1] = 0.93; out[i * 3 + 2] = 0.88;
+      } else if (y > 0.85 && y < 1.45 && r > 0.4 && g > 0.3 && b < 0.4) {
+        out[i * 3] = 0.16; out[i * 3 + 1] = 0.1; out[i * 3 + 2] = 0.08;
       } else if (r > 0.4 && g > 0.25 && b < 0.45 && y < 1.7) {
         out[i * 3] = 0.12; out[i * 3 + 1] = 0.08; out[i * 3 + 2] = 0.06;
       }
@@ -501,6 +506,149 @@
     return geo;
   }
 
+  function flame1886() {
+    const shell = lathe([[0.05, 0.02], [0.2, 0.18], [0.22, 0.42], [0.1, 0.78], [0.02, 1.05]], 16);
+    const pos = Array.from(shell.attributes.position.array);
+    const col = [];
+    for (let i = 0; i < pos.length; i += 3) col.push(0.55, 0.28, 0.12);
+    const idx = Array.from(shell.index.array);
+    function disc(y, rad) {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const cx = Math.cos(a) * rad;
+        const cz = Math.sin(a) * rad;
+        const base = pos.length / 3;
+        const hole = ell(0.055, 0.055, 0.025, 8, 6);
+        const arr = hole.attributes.position.array;
+        for (let k = 0; k < arr.length; k += 3) {
+          pos.push(arr[k] + cx, arr[k + 1] + y, arr[k + 2] + cz);
+          col.push(0.08, 0.05, 0.03);
+        }
+        const id = hole.index.array;
+        for (let k = 0; k < id.length; k++) idx.push(id[k] + base);
+      }
+    }
+    disc(0.62, 0.11);
+    disc(0.8, 0.07);
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function pushTri(pos, col, idx, verts, rgb) {
+    const base = pos.length / 3;
+    verts.forEach((v) => {
+      pos.push(v[0], v[1], v[2]);
+      col.push(rgb[0], rgb[1], rgb[2]);
+    });
+    idx.push(base, base + 1, base + 2);
+  }
+
+  function steamerGeo() {
+    const pos = [];
+    const col = [];
+    const idx = [];
+    const slices = 8;
+    const rings = [];
+    const black = [0.16, 0.15, 0.14];
+    const boot = [0.4, 0.14, 0.1];
+    const cream = [0.78, 0.72, 0.62];
+    for (let i = 0; i <= slices; i++) {
+      const t = i / slices;
+      const z = -0.8 + t * 1.6;
+      const beam = Math.sin(Math.PI * t) * 0.22 + 0.05;
+      const base = pos.length / 3;
+      [[0, -0.1, boot], [-beam, 0.02, boot], [beam, 0.02, boot], [-beam * 0.9, 0.16, black], [beam * 0.9, 0.16, black]].forEach((p) => {
+        pos.push(p[0], p[1], z);
+        col.push(p[2][0], p[2][1], p[2][2]);
+      });
+      rings.push(base);
+    }
+    function quad(a, b, c, d) { idx.push(a, b, c, a, c, d); }
+    for (let i = 0; i < slices; i++) {
+      const a = rings[i];
+      const b = rings[i + 1];
+      quad(a, b, b + 1, a + 1);
+      quad(a, a + 2, b + 2, b);
+      quad(a + 1, b + 1, b + 3, a + 3);
+      quad(a + 2, a + 4, b + 4, b + 2);
+      quad(a + 3, b + 3, b + 4, a + 4);
+    }
+    function box(x, y, z, w, h, d, rgb) {
+      const x0 = x - w / 2;
+      const x1 = x + w / 2;
+      const y0 = y - h / 2;
+      const y1 = y + h / 2;
+      const z0 = z - d / 2;
+      const z1 = z + d / 2;
+      const faces = [
+        [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]],
+        [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]],
+        [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]],
+        [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]],
+        [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]],
+        [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]]
+      ];
+      faces.forEach((f) => {
+        pushTri(pos, col, idx, [f[0], f[1], f[2]], rgb);
+        pushTri(pos, col, idx, [f[0], f[2], f[3]], rgb);
+      });
+    }
+    box(0, 0.28, 0.15, 0.28, 0.16, 0.42, cream);
+    box(0, 0.48, -0.05, 0.1, 0.28, 0.1, [0.62, 0.48, 0.28]);
+    box(0, 0.64, -0.05, 0.11, 0.06, 0.11, black);
+    box(0, 0.42, -0.45, 0.02, 0.5, 0.02, black);
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function trunkGeo() {
+    const pos = [];
+    const col = [];
+    const idx = [];
+    const wood = [0.45, 0.28, 0.14];
+    const iron = [0.2, 0.18, 0.16];
+    function box(x, y, z, w, h, d, rgb) {
+      const x0 = x - w / 2;
+      const x1 = x + w / 2;
+      const y0 = y;
+      const y1 = y + h;
+      const z0 = z - d / 2;
+      const z1 = z + d / 2;
+      const faces = [
+        [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]],
+        [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]],
+        [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]],
+        [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]],
+        [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]],
+        [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]]
+      ];
+      faces.forEach((f) => {
+        pushTri(pos, col, idx, [f[0], f[1], f[2]], rgb);
+        pushTri(pos, col, idx, [f[0], f[2], f[3]], rgb);
+      });
+    }
+    [[-0.28, 0], [0.32, 0.12]].forEach((p) => {
+      box(p[0], 0, p[1], 0.62, 0.32, 0.38, wood);
+      box(p[0], 0.32, p[1], 0.64, 0.08, 0.4, wood);
+      box(p[0] - 0.16, 0, p[1], 0.04, 0.4, 0.4, iron);
+      box(p[0] + 0.16, 0, p[1], 0.04, 0.4, 0.4, iron);
+    });
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
   function paintFlag(parent, x, y, z) {
     const c = document.createElement("canvas");
     c.width = 256;
@@ -610,7 +758,6 @@
 
     const copperBody = std({ color: 0xe8a15a, roughness: 0.28, metalness: 0.82, emissive: 0xc46a28, emissiveIntensity: 0.22 });
     const gilt = std({ color: 0xf2d27a, roughness: 0.22, metalness: 0.86, emissive: 0xb8860b, emissiveIntensity: 0.28 });
-    const amber = new K.Standard({ color: 0xffb04a, transparent: true, opacity: 0.55, roughness: 0.08, metalness: 0.05, depthWrite: false, emissive: 0xff9a2e, emissiveIntensity: 0.45 });
     const torch = new K.Group();
     torch.position.set(0.35, -0.1, 6.1);
     torch.name = "lib-torch";
@@ -619,7 +766,7 @@
     add(lathe([
       [0.2, 0.12], [0.22, 0.5], [0.2, 1.15], [0.28, 1.55], [0.58, 1.82], [0.62, 1.94]
     ], 24), copperBody, 0, 0, 0, torch, "lib-torch");
-    add(lathe([[0.06, 0.02], [0.16, 0.2], [0.18, 0.48], [0.07, 0.82], [0.012, 1.02]], 12), amber, 0, 1.92, 0, torch, "lib-glass");
+    add(flame1886(), new K.Lambert({ vertexColors: true, side: 2 }), 0, 1.9, 0, torch, "lib-flame");
     const rails = instances(new K.Cyl(0.02, 0.02, 0.42, 8), gilt, 12, torch, "lib-rail");
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
@@ -627,14 +774,13 @@
     }
     rails.instanceMatrix.needsUpdate = true;
     const hoop = instances(new K.Torus(0.6, 0.025, 8, 20), gilt, 2, torch, "lib-hoop");
-    hoop.rotation.x = Math.PI / 2;
-    placeInstance(hoop, 0, 0, 1.96, 0, 1, 1, 1);
-    placeInstance(hoop, 1, 0, 2.28, 0, 1, 1, 1);
+    placeInstance(hoop, 0, 0, 1.96, 0, 1, 1, 1, Math.PI / 2);
+    placeInstance(hoop, 1, 0, 2.28, 0, 1, 1, 1, Math.PI / 2);
     hoop.instanceMatrix.needsUpdate = true;
 
     if (bins.guide) {
       guide = new K.Group();
-      guide.position.set(-3.15, 0, 6.4);
+      guide.position.set(PEOPLE[0].x, 0, PEOPLE[0].z);
       guide.scale.setScalar(1.18);
       guide.name = "lib-guide";
       hall.add(guide);
@@ -647,6 +793,15 @@
       geo.computeVertexNormals();
       guideMesh = add(geo, new K.Lambert({ vertexColors: true }), 0, 0, 0, guide, "lib-guide");
       guideBake = rig;
+      for (let f = 0; f < rig.nf; f++) {
+        const base = f * rig.nv * 3;
+        for (let i = 0; i < rig.nv; i++) {
+          const x = rig.positions[base + i * 3];
+          const y = rig.positions[base + i * 3 + 1];
+          const z = rig.positions[base + i * 3 + 2];
+          if (y > 0.95 && y < 1.32 && z > 0.16 && Math.abs(x) < 0.18) rig.positions[base + i * 3 + 2] = 0.13;
+        }
+      }
       const beardGeo = new K.Geo();
       const bp = [];
       const bi = [];
@@ -722,25 +877,18 @@
     ellis.name = "lib-ellis";
     hall.add(ellis);
     solid(hall, granite, 2.4, 0.16, 1.15, -0.2, 0.2, -25.4);
-    if (bins.ship) {
-      const ship = add(geoFromBake(bins.ship), new K.Lambert({ vertexColors: true }), -0.1, 0.3, 0, ellis, "lib-ship");
-      ship.scale.setScalar(0.046);
-      ship.position.y = 0.4;
-      ship.rotation.y = 1.35;
-    }
-    solid(hall, brass, 0.05, 0.62, 0.05, -1.05, 0.55, -26.0);
-    solid(hall, brass, 0.05, 0.62, 0.05, 0.75, 0.55, -26.0);
-    solid(hall, brass, 0.05, 0.62, 0.05, -1.05, 0.55, -24.8);
-    solid(hall, brass, 0.05, 0.62, 0.05, 0.75, 0.55, -24.8);
-    solid(hall, brass, 1.9, 0.045, 0.045, -0.15, 0.86, -26.0);
-    solid(hall, brass, 1.9, 0.045, 0.045, -0.15, 0.86, -24.8);
-    solid(hall, brass, 0.045, 0.045, 1.3, -1.05, 0.86, -25.4);
-    solid(hall, brass, 0.045, 0.045, 1.3, 0.75, 0.86, -25.4);
-    if (bins.suitcase) {
-      const bags = add(geoFromBake(bins.suitcase), new K.Lambert({ vertexColors: true }), 1.85, 0.02, 0.15, ellis, "lib-bags");
-      bags.scale.setScalar(0.85);
-      bags.rotation.y = -0.6;
-    }
+    const steamer = add(steamerGeo(), new K.Lambert({ vertexColors: true }), -0.15, 0.32, 0.05, ellis, "lib-steamer");
+    steamer.rotation.y = 0.5;
+    const trunks = add(trunkGeo(), new K.Lambert({ vertexColors: true }), 1.25, 0.02, 0.2, ellis, "lib-trunks");
+    trunks.rotation.y = -0.4;
+    solid(hall, brass, 0.045, 0.36, 0.045, -0.95, 0.4, -25.95);
+    solid(hall, brass, 0.045, 0.36, 0.045, 0.55, 0.4, -25.95);
+    solid(hall, brass, 0.045, 0.36, 0.045, -0.95, 0.4, -24.9);
+    solid(hall, brass, 0.045, 0.36, 0.045, 0.55, 0.4, -24.9);
+    solid(hall, brass, 1.6, 0.04, 0.04, -0.2, 0.56, -25.95);
+    solid(hall, brass, 1.6, 0.04, 0.04, -0.2, 0.56, -24.9);
+    solid(hall, brass, 0.04, 0.04, 1.15, -0.95, 0.56, -25.4);
+    solid(hall, brass, 0.04, 0.04, 1.15, 0.55, 0.56, -25.4);
     if (bins.bench) {
       const bench = add(geoFromBake(bins.bench), new K.Lambert({ vertexColors: true }), -2.3, 0, 0.7, ellis, "lib-bench");
       bench.scale.setScalar(1.15);
@@ -829,9 +977,9 @@
       placeInstance(shafts, i, p[0], 2.4, p[1], 1, 1, 1);
     });
     shafts.instanceMatrix.needsUpdate = true;
-    const shade = instances(new K.Circle(0.5, 16), new K.Basic({ color: 0x1a120c, transparent: true, opacity: 0.35, depthWrite: false }), 4, hall, "lib-shade");
+    const shade = instances(new K.Circle(0.5, 16), new K.Basic({ color: 0x1a120c, transparent: true, opacity: 0.35, depthWrite: false }), 6, hall, "lib-shade");
     shade.rotation.x = -Math.PI / 2;
-    [[0.35, 6.1, 1.15], [-3.15, 6.4, 0.7], [0, -16.2, 1.35], [-0.15, -25.4, 1.15]].forEach((p, i) => {
+    [[0.35, 6.1, 0.95], [PEOPLE[0].x, PEOPLE[0].z, 0.55], [0, -16.2, 1.25], [-0.2, -25.35, 0.85], [1.25, -25.2, 0.6], [0.15, -8.1, 1.35]].forEach((p, i) => {
       placeInstance(shade, i, p[0], 0.25, p[1], p[2], p[2], 1);
     });
     shade.instanceMatrix.needsUpdate = true;
@@ -1543,7 +1691,7 @@
       iron: { x: LX - 0.35, y: 1.55, z: LZ - 1.6, lx: LX + 0.35, ly: 2.15, lz: LZ - 8.9, hideCaptain: true },
       copper: { x: LX - 1.35, y: 1.4, z: LZ - 13.55, lx: LX + 0.05, ly: 1.45, lz: LZ - 15.55, hideCaptain: true },
       ellis: { x: LX + 2.4, y: 1.05, z: LZ - 24.15, lx: LX - 0.15, ly: 0.7, lz: LZ - 25.5, hideCaptain: true },
-      guide: { x: LX - 1.15, y: 1.5, z: LZ + 8.85, lx: LX - 3.15, ly: 1.58, lz: LZ + 6.35, hideCaptain: true },
+      guide: { x: LX - 1.25, y: 1.5, z: LZ + 8.55, lx: LX + PEOPLE[0].x, ly: 1.52, lz: LZ + PEOPLE[0].z, hideCaptain: true },
       crown: { x: LX, y: CROWN_Y + 1.55, z: LZ - 0.15, lx: LX, ly: CROWN_Y - 8, lz: LZ - 28, hideCaptain: true }
     };
     const shot = shots[name];
@@ -1555,14 +1703,12 @@
     texFrom("assets/textures/limestone-plaster001.jpg", 3, 3),
     texFrom("assets/textures/wood-floor-worn-diff.jpg", 2, 2),
     texFrom("assets/textures/wood-floor-worn-rough.jpg", 2, 2),
-    Promise.all(["washington", "bench", "ship", "suitcase", "chandelier"].map((name) => fetch("assets/monuments/" + name + ".bin").then((r) => r.arrayBuffer()).catch(() => null)))
+    Promise.all(["washington", "bench", "chandelier"].map((name) => fetch("assets/monuments/" + name + ".bin").then((r) => r.arrayBuffer()).catch(() => null)))
   ])).then(([granite, plaster, wood, woodRough, files]) => {
     const bins = {
       guide: files[0] ? parseRig(files[0]) : null,
       bench: files[1] ? parseProp(files[1]) : null,
-      ship: files[2] ? parseProp(files[2]) : null,
-      suitcase: files[3] ? parseProp(files[3]) : null,
-      chandelier: files[4] ? parseProp(files[4]) : null
+      chandelier: files[2] ? parseProp(files[2]) : null
     };
     buildInterior({ granite: granite, plaster: plaster, stone: plaster, wood: wood, woodRough: woodRough }, bins);
     findDoor();
@@ -1573,6 +1719,180 @@
   }).catch((err) => {
     window.__libErr = String(err && err.message || err);
   });
+
+  function findAll(names) {
+    const found = [];
+    CA.scene.traverse((o) => {
+      if (names.indexOf(o.name) >= 0) found.push(o);
+    });
+    return found;
+  }
+
+  function mulMat(a, b, o) {
+    const e = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        e[c * 4 + r] = a[r] * b[o + c * 4] + a[4 + r] * b[o + c * 4 + 1] + a[8 + r] * b[o + c * 4 + 2] + a[12 + r] * b[o + c * 4 + 3];
+      }
+    }
+    return e;
+  }
+
+  function rayTri(ox, oy, oz, dx, dy, dz, ax, ay, az, bx, by, bz, cx, cy, cz) {
+    const e1x = bx - ax;
+    const e1y = by - ay;
+    const e1z = bz - az;
+    const e2x = cx - ax;
+    const e2y = cy - ay;
+    const e2z = cz - az;
+    const px = dy * e2z - dz * e2y;
+    const py = dz * e2x - dx * e2z;
+    const pz = dx * e2y - dy * e2x;
+    const det = e1x * px + e1y * py + e1z * pz;
+    if (det > -1e-7 && det < 1e-7) return null;
+    const inv = 1 / det;
+    const tx = ox - ax;
+    const ty = oy - ay;
+    const tz = oz - az;
+    const u = (tx * px + ty * py + tz * pz) * inv;
+    if (u < 0 || u > 1) return null;
+    const qx = ty * e1z - tz * e1y;
+    const qy = tz * e1x - tx * e1z;
+    const qz = tx * e1y - ty * e1x;
+    const v = (dx * qx + dy * qy + dz * qz) * inv;
+    if (v < 0 || u + v > 1) return null;
+    const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+    return t > 0.03 ? t : null;
+  }
+
+  function collectTris(mesh, skip, out) {
+    if (!mesh.visible || skip.has(mesh) || !mesh.geometry || !mesh.geometry.attributes || !mesh.geometry.attributes.position) return;
+    if (mesh.name === "lib-shade" || mesh.name === "lib-shaft") return;
+    const mat = mesh.material;
+    if (mat && mat.transparent && mat.opacity < 0.85) return;
+    const pos = mesh.geometry.attributes.position.array;
+    const index = mesh.geometry.index ? mesh.geometry.index.array : null;
+    const count = mesh.isInstancedMesh ? mesh.count : 1;
+    mesh.updateWorldMatrix(true, false);
+    const world = mesh.matrixWorld.elements;
+    for (let n = 0; n < count; n++) {
+      const e = mesh.isInstancedMesh ? mulMat(world, mesh.instanceMatrix.array, n * 16) : world;
+      const grab = (i) => {
+        const x = pos[i * 3];
+        const y = pos[i * 3 + 1];
+        const z = pos[i * 3 + 2];
+        return [
+          e[0] * x + e[4] * y + e[8] * z + e[12],
+          e[1] * x + e[5] * y + e[9] * z + e[13],
+          e[2] * x + e[6] * y + e[10] * z + e[14]
+        ];
+      };
+      const nTri = index ? index.length / 3 : pos.length / 9;
+      for (let t = 0; t < nTri; t++) {
+        const ia = index ? index[t * 3] : t * 3;
+        const ib = index ? index[t * 3 + 1] : t * 3 + 1;
+        const ic = index ? index[t * 3 + 2] : t * 3 + 2;
+        const a = grab(ia);
+        const b = grab(ib);
+        const c = grab(ic);
+        out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      }
+    }
+  }
+
+  function closest(tris, ox, oy, oz, dx, dy, dz, limit) {
+    let best = limit;
+    for (let i = 0; i < tris.length; i += 9) {
+      const t = rayTri(ox, oy, oz, dx, dy, dz, tris[i], tris[i + 1], tris[i + 2], tris[i + 3], tris[i + 4], tris[i + 5], tris[i + 6], tris[i + 7], tris[i + 8]);
+      if (t != null && t < best) best = t;
+    }
+    return best;
+  }
+
+  function cover(stop) {
+    const shot = pose(stop);
+    const ox = shot.x;
+    const oy = shot.y;
+    const oz = shot.z;
+    const names = {
+      torch: ["lib-torch"],
+      iron: ["lib-iron"],
+      copper: ["lib-penny", "lib-patina"],
+      ellis: ["lib-steamer", "lib-trunks"],
+      guide: ["lib-guide"],
+      crown: ["lib-sea"]
+    }[stop] || [];
+    const roots = findAll(names);
+    const skip = new Set();
+    roots.forEach((r) => r.traverse((o) => skip.add(o)));
+    if (CA.captain) skip.add(CA.captain);
+    const hero = [];
+    const other = [];
+    roots.forEach((r) => r.traverse((o) => collectTris(o, new Set(), hero)));
+    if (stop === "crown") {
+      if (crown) crown.traverse((o) => collectTris(o, skip, other));
+      CA.scene.traverse((o) => {
+        if (o.visible && o.name && /arch|needle|washington|rushmore|massif|v51-label/.test(o.name)) collectTris(o, skip, other);
+      });
+    } else if (interior) interior.traverse((o) => collectTris(o, skip, other));
+    const samples = [];
+    const fdx = shot.lx - ox;
+    const fdy = shot.ly - oy;
+    const fdz = shot.lz - oz;
+    const flen = Math.hypot(fdx, fdy, fdz) || 1;
+    const fx = fdx / flen;
+    const fy = fdy / flen;
+    const fz = fdz / flen;
+    const rightx = -fz;
+    const rightz = fx;
+    const rightL = Math.hypot(rightx, rightz) || 1;
+    const span = stop === "crown" ? 0.34 : 0.16;
+    const rise = stop === "crown" ? 0.2 : 0.12;
+    const dist = stop === "crown" ? 8 : flen;
+    for (let iy = 0; iy < 4; iy++) {
+      for (let ix = 0; ix < 5; ix++) {
+        const u = (ix - 2) * span;
+        const v = (iy - 1.5) * rise;
+        samples.push(ox + fx * dist + (rightx / rightL) * u, oy + fy * dist + v, oz + fz * dist + (rightz / rightL) * u);
+      }
+    }
+    let seen = 0;
+    let blocked = 0;
+    for (let i = 0; i < samples.length; i += 3) {
+      const dx = samples[i] - ox;
+      const dy = samples[i + 1] - oy;
+      const dz = samples[i + 2] - oz;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      const tHero = closest(hero, ox, oy, oz, dx / len, dy / len, dz / len, 80);
+      if (tHero >= 79) continue;
+      seen++;
+      const tOther = closest(other, ox, oy, oz, dx / len, dy / len, dz / len, tHero);
+      if (tOther < tHero - 0.05) blocked++;
+    }
+    return {
+      stop: stop,
+      seen: seen,
+      blocked: blocked,
+      fraction: seen ? blocked / seen : 1
+    };
+  }
+
+  function peopleClear() {
+    const names = ["torch", "iron", "copper", "ellis", "guide", "crown"];
+    return PEOPLE.map((p) => {
+      let min = 1e9;
+      let camera = "";
+      names.forEach((n) => {
+        const s = pose(n);
+        const d = Math.hypot(s.x - (LX + p.x), s.z - (LZ + p.z));
+        if (d < min) {
+          min = d;
+          camera = n;
+        }
+      });
+      return { id: p.id, x: p.x, z: p.z, yaw: p.yaw, min: Math.round(min * 100) / 100, camera: camera, clear: min >= 1.35 };
+    });
+  }
 
   window.LibertyInterior = {
     ready: boot,
@@ -1597,6 +1917,9 @@
     words: () => PASSAGE.split(/\s+/).filter(Boolean).length,
     ownsPrompt: ownsPrompt,
     pose: pose,
-    spots: spots
+    spots: spots,
+    people: () => PEOPLE.map((p) => ({ id: p.id, x: p.x, z: p.z, yaw: p.yaw })),
+    peopleClear: peopleClear,
+    cover: cover
   };
 })();

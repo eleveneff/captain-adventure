@@ -2,7 +2,7 @@
 
 ## Current: `cursor/statue-of-liberty` (draft PR #25, do not merge)
 
-The Statue of Liberty interior is in `liberty-interior.js`. One visit: the 1886 torch, Eiffel's iron frame, the copper patina, the Ellis gallery, and a crown that looks down on Liberty Isle. The hall now follows the castle-room kit: granite and plaster, a brass coffer grid, a rug, a cloth hanging, the chandelier, and ACES at exposure 1.05. A perfect set pays 20 once, a set after practice pays 10 once, practice and replay pay 0. Stamp is `state.v53.stamps.liberty`. Do not merge until John says so.
+The Statue of Liberty interior is in `liberty-interior.js`. One visit: the 1886 torch, Eiffel's iron frame, the copper patina, the Ellis gallery, and a crown that looks down on Liberty Isle. The hall follows the castle-room kit, and the prop dates are in `docs/accuracy-statue-of-liberty.md`: an 1886 copper torch with portholes, 1880s dress for Bartholdi, and an 1892–1924 steamer and trunks. A ray test fails if an approach camera loses more than 10 percent of its hero. A perfect set pays 20 once, a set after practice pays 10 once, practice and replay pay 0. Stamp is `state.v53.stamps.liberty`. Do not merge until John says so.
 
 ## Previous: `cursor/baseball-3d-park-6178` (draft, do not merge)
 

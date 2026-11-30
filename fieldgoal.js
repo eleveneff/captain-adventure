@@ -280,6 +280,7 @@
     update: function (n, dt, input) {
       var st = n.sim;
       if (!st) return;
+      if (root.document && root.document.getElementById("mg")) root.document.getElementById("mg").classList.remove("uniform");
       var before = st.score;
       var prev = st.diffName;
       step(st, dt, input, n.left);

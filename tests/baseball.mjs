@@ -129,16 +129,34 @@ check("the home run replay does not say press B", replay.phase === "replay" && r
 
 const pitchView = CABallgame.pose({ sim: CABallgame.create({ seed: 4, team: "gulls", visitor: "gladiators" }) }, "pitch");
 const frame = CABallpark3D.plateFrame(pitchView);
+const chrome = CABallgame.chrome("pitch");
 function onScreen(box) {
   return box && box.left > 0 && box.right < frame.w && box.top > 0 && box.bottom < frame.h;
 }
 function overlaps(a, b) {
+  if (!a || !b) return false;
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 }
+function midThird(box) {
+  const cy = (box.top + box.bottom) / 2;
+  return cy > frame.h / 3 && cy < (frame.h * 2) / 3;
+}
 check(
-  "the pitcher stays under 30% of the frame and clear of the batter",
-  frame.pitcher.h <= frame.h * 0.3 && !overlaps(frame.pitcher, frame.batter) && onScreen(frame.pitcher) && onScreen(frame.batter) && onScreen(frame.catcher) && onScreen(frame.umpire),
+  "the pitcher stays about 30% of the frame and clear of the batter",
+  frame.pitcher.h >= frame.h * 0.27 && frame.pitcher.h <= frame.h * 0.34 && !overlaps(frame.pitcher, frame.batter) && onScreen(frame.pitcher) && onScreen(frame.batter) && onScreen(frame.catcher) && onScreen(frame.umpire),
   "pitcher " + Math.round(frame.pitcher.h) + " batter " + Math.round(frame.batter.left) + "," + Math.round(frame.batter.top)
+);
+check(
+  "the pitcher and the batter stay off the scoreboard and the pitch cards",
+  !overlaps(frame.pitcher, chrome.hud) && !overlaps(frame.batter, chrome.hud) && !overlaps(frame.pitcher, chrome.cards) && !overlaps(frame.batter, chrome.cards) && frame.pitcher.bottom < chrome.cards.top && midThird(frame.batter) && midThird(frame.catcher) && midThird(frame.umpire),
+  "pitcher bottom " + Math.round(frame.pitcher.bottom) + " cards " + chrome.cards.top
+);
+const batFrame = CABallpark3D.plateFrame(CABallgame.pose({ sim: CABallgame.create({ seed: 4 }) }, "bat"));
+const replayFrame = CABallpark3D.plateFrame(CABallgame.pose({ sim: CABallgame.create({ seed: 4 }) }, "replay"));
+check(
+  "the batter fills about a quarter of the bat and replay views",
+  batFrame.batter.h >= batFrame.h * 0.25 && batFrame.batter.h <= batFrame.h * 0.31 && replayFrame.batter.h >= replayFrame.h * 0.25 && replayFrame.batter.h <= replayFrame.h * 0.31,
+  "bat " + Math.round(batFrame.batter.h) + " replay " + Math.round(replayFrame.batter.h)
 );
 
 const failed = failures.filter((f) => !f.ok);

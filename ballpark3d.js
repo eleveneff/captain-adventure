@@ -8,6 +8,7 @@
   var HOME = [0, 0], FIRST = [63.64, 63.64], SECOND = [0, 127.28], THIRD = [-63.64, 63.64];
   var MOUND = [0, 60.5];
   var WALL_R = 328;
+  var BODY = 1.72;
 
   function hex(c) {
     var n = parseInt(String(c).replace("#", ""), 16);
@@ -397,15 +398,15 @@
     var stride = pose === "run" ? Math.sin(anim * 8) * 1.15 : 0;
     var drop = pose === "crouch" ? 1.25 : 0;
     var yLift = bob - drop + (pose === "wind" ? 1.35 : 0);
-    add("sph", x, 0.12, z, marked ? 2.4 : 1.7, 0.05, marked ? 1.45 : 1.2, [0.03, 0.1, 0.04], 0, 0);
+    add("sph", x, 0.12 * BODY, z, (marked ? 2.4 : 1.7) * BODY, 0.05 * BODY, (marked ? 1.45 : 1.2) * BODY, [0.03, 0.1, 0.04], 0, 0);
     if (marked) {
       for (var k = 0; k < 16; k++) {
         var a = k / 16 * Math.PI * 2;
-        add("box", x + Math.cos(a) * 2.6, 0.2, z + Math.sin(a) * 2.6, 0.42, 0.08, 0.16, [1, 0.84, 0.2], a, 0);
+        add("box", x + Math.cos(a) * 2.6 * BODY, 0.2 * BODY, z + Math.sin(a) * 2.6 * BODY, 0.42 * BODY, 0.08 * BODY, 0.16 * BODY, [1, 0.84, 0.2], a, 0);
       }
     }
     function part(kind, lx, ly, lz, sx, sy, sz, c, ey, ep) {
-      put(kind, x, z, yaw, lx, ly + yLift, lz, sx, sy, sz, c, ey, ep);
+      put(kind, x, z, yaw, lx * BODY, (ly + yLift) * BODY, lz * BODY, sx * BODY, sy * BODY, sz * BODY, c, ey, ep);
     }
     part("sph", -0.42, 0.22, stride * 0.25, 0.28, 0.18, 0.46, shoe);
     part("sph", 0.42, 0.22, -stride * 0.25, 0.28, 0.18, 0.46, shoe);
@@ -488,12 +489,12 @@
     return n;
   }
   function cameraFor(st) {
-    if (st.phase === "replay" || st.cam === "replay") return { eye: [-8, 12, -36], at: [2, 4, 70], fov: 0.8 };
+    if (st.phase === "replay" || st.cam === "replay") return { eye: [-20, 15, -38], at: [20, 6, 150], fov: 0.84 };
     if (st.cam === "follow" || st.phase === "live") {
-      return { eye: [-32, 15, 34], at: [14, 6, 128], fov: 0.7 };
+      return { eye: [-46, 24, 8], at: [12, 8, 150], fov: 0.66 };
     }
-    if (st.phase === "bat") return { eye: [18, 16, -42], at: [0, 4.6, 58], fov: 0.7 };
-    return { eye: [26, 20, 148], at: [10, 1.2, -6], fov: 0.28 };
+    if (st.phase === "bat") return { eye: [2, 16, -40], at: [1, 6, 58], fov: 0.84 };
+    return { eye: [0.5, 42, 180], at: [1.5, 4, 20], fov: 0.28 };
   }
   function actorBox(vp, x, z, y0, y1, hx) {
     var minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9, n = 0;
@@ -520,10 +521,10 @@
     var cam = cameraFor(st);
     var vp = mul(perspective(cam.fov || 0.7, 960 / 600, 0.4, 980), lookAt(cam.eye, cam.at));
     return {
-      pitcher: actorBox(vp, 0, 60.5, 1.2, 7.15, 1.45),
-      batter: actorBox(vp, 4.6, 1.5, 0, 5.9, 1.35),
-      catcher: actorBox(vp, -0.2, -3.4, 0, 4.4, 1.15),
-      umpire: actorBox(vp, 0.6, -7.4, 0, 5.9, 1.05),
+      pitcher: actorBox(vp, 0, 60.5, 1.2 * BODY, 7.15 * BODY, 1.45 * BODY),
+      batter: actorBox(vp, 4.6, 1.5, 0, 5.9 * BODY, 1.35 * BODY),
+      catcher: actorBox(vp, -0.2, -3.4, 0, 4.4 * BODY, 1.15 * BODY),
+      umpire: actorBox(vp, 0.6, -7.4, 0, 5.9 * BODY, 1.05 * BODY),
       ball: actorBox(vp, 12, 180, 42, 50, 2.2),
       w: 960,
       h: 600
@@ -556,7 +557,7 @@
       st.fielders.forEach(function (f, i) {
         var yaw = Math.atan2(ball.x - f.x, ball.y - f.y);
         player(f.x, f.y, def, white, (st.anim || 0) + i, i === st.you ? "run" : "ready", i === st.you, yaw, i !== st.you);
-        if (i === st.you) youScreen = project(vp, f.x, 6.2, f.y);
+        if (i === st.you) youScreen = project(vp, f.x, 6.2 * BODY, f.y);
       });
       if (st.bases) {
         var bags = [FIRST, SECOND, THIRD];

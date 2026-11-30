@@ -479,7 +479,7 @@
         st.fielders.forEach(function (o) {
           if (o === f) return;
           var ox = f.x - o.x, oy = f.y - o.y, od = Math.hypot(ox, oy);
-          if (od > 0.01 && od < 16) { f.x += ox / od * (16 - od) * 0.15; f.y += oy / od * (16 - od) * 0.15; }
+          if (od > 0.01 && od < 22) { f.x += ox / od * (22 - od) * 0.15; f.y += oy / od * (22 - od) * 0.15; }
         });
       });
       if (hit.n1) st.throwTo = 0;
@@ -489,7 +489,7 @@
       var landed = ball.t >= ball.ft;
       var nearest = 1e9;
       st.fielders.forEach(function (f) { nearest = Math.min(nearest, Math.hypot(f.x - ball.x, f.y - ball.y)); });
-      if (ball.air && landed && nearest < 22 && st.playKind === "fly") { finishLive(st, true); return; }
+      if (ball.air && landed && nearest < 28 && st.playKind === "fly") { finishLive(st, true); return; }
       if (landed && (hit.action || hit.n1 || hit.n2 || hit.n3 || hit.n4 || st.liveT > ball.ft + 0.85)) {
         var runnerSpeed = 27 * mul(batting(st).speed);
         var baseDist = [90, 180, 270, 360][st.throwTo] || 90;
@@ -715,12 +715,12 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     var w = Math.min(560, ctx.measureText(text).width + 72);
-    round(ctx, 480 - w / 2, 76, w, 46, 23, "#0d2748");
+    round(ctx, 480 - w / 2, 66, w, 36, 18, "#0d2748");
     ctx.strokeStyle = "#ffd23f";
     ctx.lineWidth = 3;
     ctx.stroke();
     ctx.fillStyle = "#fff";
-    ctx.fillText(text, 480, 99);
+    ctx.fillText(text, 480, 84);
   }
 
   function drawPitchPark(ctx, st) {
@@ -788,31 +788,45 @@
     ctx.fillRect(694, 470, 16, 12);
   }
 
+  function chrome(phase) {
+    var hud = { left: 200, top: 8, right: 760, bottom: 58 };
+    var cards = phase === "pitch" ? { left: 16, top: 516, right: 944, bottom: 584 } : null;
+    return { hud: hud, cards: cards };
+  }
   function drawPitchCards(st, ctx) {
     var names = ["FASTBALL", "CHANGE", "CURVE", "SLIDER"];
     var ids = ["fastball", "changeup", "curve", "slider"];
+    var row = chrome("pitch").cards;
+    var gap = 12;
+    var w = (row.right - row.left - gap * 3) / 4;
+    var h = row.bottom - row.top;
     names.forEach(function (name, i) {
-      var x = 24 + i * 234;
+      var x = row.left + i * (w + gap);
       var on = st.kindPitch === ids[i];
-      round(ctx, x, 488, 220, 96, 16, on ? "#fff6d2" : "#f6f1e6");
+      round(ctx, x, row.top, w, h, 14, on ? "#fff6d2" : "#f6f1e6");
       ctx.strokeStyle = on ? "#1e5fa8" : "#d5cbb8";
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 3;
       ctx.stroke();
       ctx.fillStyle = "#0d2748";
-      ctx.font = "800 20px Trebuchet MS, sans-serif";
+      ctx.font = "800 18px Trebuchet MS, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(name, x + 110, 542);
+      ctx.textBaseline = "middle";
+      ctx.fillText(name, x + w / 2, row.top + h / 2);
     });
   }
   function drawHud(st, ctx) {
-    round(ctx, 250, 118, 460, 72, 12, "#0d2748");
+    var hud = chrome(st.phase).hud;
+    round(ctx, hud.left, hud.top, hud.right - hud.left, hud.bottom - hud.top, 10, "#0d2748");
     ctx.fillStyle = "#f4efe2";
-    ctx.fillRect(262, 142, 436, 38);
+    ctx.fillRect(hud.left + 8, hud.top + 14, hud.right - hud.left - 16, hud.bottom - hud.top - 22);
     var cells = ["INN " + st.inning, clubOf(st.clubId).short + " " + st.home, clubOf(st.oppId).short + " " + st.away, "B" + st.balls + " S" + st.strikes, "OUT " + st.outs];
-    ctx.font = "800 14px Trebuchet MS, sans-serif";
+    ctx.font = "800 13px Trebuchet MS, sans-serif";
     ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
     ctx.fillStyle = "#0d2748";
-    cells.forEach(function (t, i) { ctx.fillText(t, 284 + i * 86, 166); });
+    var innerLeft = hud.left + 8;
+    var innerW = hud.right - hud.left - 16;
+    cells.forEach(function (t, i) { ctx.fillText(t, innerLeft + (i + 0.5) * innerW / cells.length, hud.top + 14 + (hud.bottom - hud.top - 22) / 2); });
     if (st.phase === "pitch") drawPitchCards(st, ctx);
     if (st.msg && st.msgT > 0 && st.phase !== "final" && st.phase !== "replay") pill(ctx, st.msg);
     var you = root.CABallpark3D && root.CABallpark3D.you && root.CABallpark3D.you();
@@ -1145,6 +1159,7 @@
     syncTouchPad: syncTouchPad,
     RATINGS: RATINGS,
     INNINGS: INNINGS,
+    chrome: chrome,
     spriteBoxes: function (st) {
       if (!st || !st.fielders) return [];
       return st.fielders.map(function (f) {

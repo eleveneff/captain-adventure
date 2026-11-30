@@ -627,7 +627,7 @@
     }
     if (S.take(st.buf, "action")) {
       st.playerClub = S.CLUBS[st.cursor % 8];
-      st.cpuClub = S.CLUBS[(st.cursor + 1) % 8];
+      st.cpuClub = S.nearestClub(st.playerClub.id);
       try {
         var a = S.ensureArcade(root.CaptainAdventure.state());
         a.team = st.playerClub.id;
@@ -1253,7 +1253,13 @@
       ctx.font = "800 14px Trebuchet MS, sans-serif";
       ctx.fillStyle = on ? "#1e5fa8" : "#ffd23f";
       ctx.fillText(strengthWord(c), x + 110, y + 108);
-      pipRow(ctx, x + 20, y + 168, c, on);
+      var ovr = "OVR " + S.overall(c);
+      round(ctx, x + 62, y + 122, 96, 26, 13, on ? "#0d2748" : "#ffd23f");
+      ctx.fillStyle = on ? "#ffd23f" : "#0d2748";
+      ctx.font = "800 14px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(ovr, x + 110, y + 140);
+      pipRow(ctx, x + 20, y + 178, c, on);
     });
   }
   function drawHalf(st, ctx) {

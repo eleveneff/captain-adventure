@@ -4,13 +4,13 @@
   var HR = function () { return root.CAHomeRun; };
   var RATINGS = {
     gulls: { power: 3, contact: 3, speed: 3, pitch: 3, def: 3 },
-    gladiators: { power: 5, contact: 2, speed: 2, pitch: 2, def: 4 },
-    rockets: { power: 2, contact: 3, speed: 5, pitch: 3, def: 2 },
-    outlaws: { power: 4, contact: 3, speed: 3, pitch: 2, def: 3 },
-    explorers: { power: 2, contact: 5, speed: 3, pitch: 3, def: 2 },
-    minutemen: { power: 3, contact: 2, speed: 2, pitch: 3, def: 5 },
-    torches: { power: 2, contact: 4, speed: 4, pitch: 3, def: 2 },
-    coconuts: { power: 3, contact: 2, speed: 2, pitch: 5, def: 3 }
+    gladiators: { power: 5, contact: 3, speed: 2, pitch: 4, def: 5 },
+    rockets: { power: 3, contact: 3, speed: 5, pitch: 3, def: 3 },
+    outlaws: { power: 4, contact: 3, speed: 2, pitch: 2, def: 3 },
+    explorers: { power: 2, contact: 5, speed: 4, pitch: 2, def: 2 },
+    minutemen: { power: 3, contact: 3, speed: 3, pitch: 4, def: 5 },
+    torches: { power: 3, contact: 4, speed: 4, pitch: 3, def: 2 },
+    coconuts: { power: 2, contact: 4, speed: 2, pitch: 4, def: 2 }
   };
   var STEPS = [0.9, 0.95, 1, 1.06, 1.12];
   var CONTACT_MS = [-0.02, -0.01, 0, 0.012, 0.024];
@@ -19,6 +19,23 @@
   var CROWD = null;
 
   function rate(id) { return RATINGS[id] || RATINGS.gulls; }
+  function overall(id) {
+    var r = rate(id);
+    return Math.round((r.power + r.contact + r.speed + r.pitch + r.def) / 25 * 100);
+  }
+  function nearestOpp(id) {
+    var mine = overall(id);
+    var start = 0;
+    for (var i = 0; i < S.CLUBS.length; i++) if (S.CLUBS[i].id === id) start = i;
+    var best = S.CLUBS[(start + 1) % S.CLUBS.length];
+    var bestGap = Math.abs(overall(best.id) - mine);
+    for (var s = 2; s < S.CLUBS.length; s++) {
+      var c = S.CLUBS[(start + s) % S.CLUBS.length];
+      var gap = Math.abs(overall(c.id) - mine);
+      if (gap < bestGap) { best = c; bestGap = gap; }
+    }
+    return best.id;
+  }
   function idx(n) { return Math.max(0, Math.min(4, (n | 0) - 1)); }
   function mul(n) { return STEPS[idx(n)]; }
 
@@ -352,7 +369,7 @@
       for (var ni = 1; ni <= 8; ni++) if (hit["c" + ni]) st.cursor = ni - 1;
       if (S.take(st.buf, "action")) {
         st.clubId = S.CLUBS[st.cursor].id;
-        st.oppId = S.CLUBS[(st.cursor + 1) % 8].id;
+        st.oppId = nearestOpp(st.clubId);
         try {
           var arc = S.ensureArcade(root.CaptainAdventure.state());
           arc.ballclub = st.clubId;
@@ -882,6 +899,15 @@
         ctx.font = "800 18px Trebuchet MS, sans-serif";
         ctx.textAlign = "left";
         ctx.fillText(c.short, x + 14, y + 36);
+        var ovr = "OVR " + overall(c.id);
+        round(ctx, x + 128, y + 16, 78, 26, 13, on ? "#0d2748" : "#ffd23f");
+        ctx.fillStyle = on ? "#ffd23f" : "#0d2748";
+        ctx.font = "800 13px Trebuchet MS, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(ovr, x + 167, y + 29);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
         var r = rate(c.id);
         ctx.font = "700 13px Trebuchet MS, sans-serif";
         ["power", "contact", "speed", "pitch", "def"].forEach(function (k, n) {
@@ -1177,6 +1203,8 @@
     dispose: dispose,
     syncTouchPad: syncTouchPad,
     RATINGS: RATINGS,
+    overall: overall,
+    nearestOpp: nearestOpp,
     INNINGS: INNINGS,
     chrome: chrome,
     spriteBoxes: function (st) {

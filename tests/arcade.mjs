@@ -45,7 +45,7 @@ for (const play of CAGridiron.playList()) {
   }
 }
 
-const hard = CAGridiron.create({ diff: "hard", seed: 9, visitor: "coconuts" });
+const hard = CAGridiron.create({ diff: "hard", seed: 9, visitor: "gulls" });
 CAGridiron.select(hard, "dive");
 CAGridiron.hike(hard);
 const reacts = hard.players.filter((p) => p.side === "d").map((p) => p.reactLeft);
@@ -53,6 +53,15 @@ check(
   "hard reaction is 100-200 ms",
   reacts.every((r) => r >= 0.1 - 1e-6 && r <= 0.2 + 1e-6),
   reacts.map((r) => r.toFixed(3)).join(",")
+);
+const softD = CAGridiron.create({ diff: "hard", seed: 9, visitor: "coconuts" });
+CAGridiron.select(softD, "dive");
+CAGridiron.hike(softD);
+const softReacts = softD.players.filter((p) => p.side === "d").map((p) => p.reactLeft);
+check(
+  "a low defense rating reacts a little slower",
+  softReacts.every((r, i) => r > reacts[i] + 0.02),
+  softReacts.map((r) => r.toFixed(3)).join(",")
 );
 
 let ints = 0;
@@ -131,6 +140,17 @@ check("rockets outrun gladiators on the same dive", yardsAfter("rockets") > yard
 const explorers = CAGridiron.create({ team: "explorers", diff: "easy" });
 const outlaws = CAGridiron.create({ team: "outlaws", diff: "easy" });
 check("explorers have a wider catch window than outlaws", CAGridiron.catchOpen(explorers) > CAGridiron.catchOpen(outlaws));
+check(
+  "football overall is the rounded share of 25",
+  CASports.overall("gladiators") === 76 && CASports.overall("minutemen") === 72 && CASports.overall("rockets") === 68 && CASports.overall("torches") === 64 && CASports.overall("explorers") === 64 && CASports.overall("gulls") === 60 && CASports.overall("coconuts") === 60 && CASports.overall("outlaws") === 56
+);
+check(
+  "the cpu club stays within four overall points",
+  CASports.CLUBS.every((c) => {
+    const opp = CASports.nearestClub(c.id);
+    return opp.id !== c.id && Math.abs(CASports.overall(opp) - CASports.overall(c)) <= 4;
+  })
+);
 
 const chain = CAGridiron.create({ diff: "easy", seed: 1 });
 chain.phase = "live";

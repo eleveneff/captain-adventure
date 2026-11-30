@@ -61,6 +61,10 @@ Round 1 dresses the archive with CC0 maps. The light and the dark corners are pa
 - Plants: Poly Haven, [potted plant 04](https://polyhaven.com/a/potted_plant_04), 1K, baked to `assets/monuments/plant.bin`. License: CC0.
 - Chandelier: Poly Haven, [Chandelier 01](https://polyhaven.com/a/Chandelier_01), 1K, baked to `assets/monuments/chandelier.bin`. License: CC0.
 
+## Statue of Liberty interior
+
+The pedestal reuses the Washington stone, wood, and chair, and the same KayKit Adventurers rig. Bartholdi is that baked Idle clip, recolored to a dark frock coat and brown hair. The 1886 torch, the iron ribs, the copper sheets, and the ship model are original geometry in `liberty-interior.js`.
+
 ## Reference photos
 
 Saved under `docs/refs/` for silhouette checks. They are not drawn in the game.

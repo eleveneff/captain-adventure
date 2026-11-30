@@ -1,0 +1,1342 @@
+/* Statue of Liberty interior. One visit: pedestal museum, iron frame,
+   copper patina, Ellis gallery, and a crown that looks down on Liberty Isle.
+   Progress shares state.v53. Coins, fuel, and older saves stay as they are. */
+(function () {
+  const CA = window.CaptainAdventure;
+  if (!CA || !CA.scene || !CA.gfxKit) return;
+  const K = CA.gfxKit;
+  const LX = 14000;
+  const LZ = 14000;
+  const CROWN_Y = 58;
+  const PAY_PERFECT = 20;
+  const PAY_RETRY = 10;
+
+  const PASSAGE = [
+    "The Statue of Liberty stands on an island in New York Harbor. France gave her to the United States as a gift of friendship. Frédéric Auguste Bartholdi designed the figure. Workers in Paris shaped her from thin sheets of copper and shipped the pieces across the ocean. Gustave Eiffel's company designed the iron frame inside. The frame holds the copper skin up, the way a skeleton holds a body. The statue was dedicated on October 28, 1886.",
+    "New copper is brown, like a penny. Wind, rain, and salt air slowly turn copper green. That green layer is called a patina. It is not paint. It protects the metal under it. The color took years to grow.",
+    "Her raised hand holds a torch. The first torch was finished with the statue in 1886. Its flame had windows so a light could shine through. For the statue's one hundredth birthday, in 1986, workers lifted a new torch into place. Gold leaf covers the new flame. The old torch came down and now stands in the museum inside the stone pedestal, where visitors can walk around it. The tablet in her other arm is dated July 4, 1776. That is the day Congress approved the Declaration of Independence.",
+    "Ships carrying immigrants passed the statue on their way to Ellis Island. Some families were welcomed and began new lives. Some people were turned away and sent back across the ocean. The statue did not choose who could enter. Officers followed the law. A poem kept inside the pedestal imagines the statue as a welcome. The poem is a hope. It is not the rule those officers used.",
+    "From the pedestal, a stair climbs inside the iron frame to the crown. The windows there look out and down over the harbor. The water is wide, and the island below looks small."
+  ].join(" ");
+
+  const QUESTIONS = [
+    {
+      fact: "The passage is about the statue France gave the United States, how it was built, and the people who passed it on the way to Ellis Island.",
+      question: "What is this passage mostly about?",
+      choices: [
+        "The statue France gave the United States, how it was built, and the people who passed it on the way to Ellis Island",
+        "How to sail a tall ship across the ocean",
+        "The rules of a baseball game",
+        "A gold mine in California"
+      ],
+      answer: 0,
+      explanation: "The passage tells how the statue was built and what it meant to people arriving in the harbor."
+    },
+    {
+      fact: "The tablet is dated July 4, 1776, the day Congress approved the Declaration of Independence.",
+      question: "What date is on the tablet, and what happened that day?",
+      choices: [
+        "July 4, 1776, the day Congress approved the Declaration of Independence",
+        "July 4, 1886, the day the new torch was lifted",
+        "October 28, 1886, the day the statue was dedicated",
+        "A birthday celebrated only in France"
+      ],
+      answer: 0,
+      explanation: "The tablet reads July 4, 1776, the day Congress approved the Declaration of Independence."
+    },
+    {
+      fact: "In this passage, a patina is the green layer that grows on copper. It is not paint.",
+      question: "In this passage, what is a patina?",
+      choices: [
+        "The green layer that grows on copper. It is not paint.",
+        "A kind of coin",
+        "The iron frame inside the statue",
+        "A ship that carried immigrants"
+      ],
+      answer: 0,
+      explanation: "A patina is the green layer that grows on copper and protects the metal. It is not paint."
+    }
+  ];
+
+  let interior = null;
+  let hall = null;
+  let crown = null;
+  let guide = null;
+  let guideMesh = null;
+  let guideBake = null;
+  let beard = null;
+  let faceIds = [];
+  let doorWorld = null;
+  let inside = false;
+  let onCrown = false;
+  let vault = null;
+  let savedExposure = null;
+  let savedLights = [];
+  let savedFog = null;
+  let walkDisk = null;
+  let deckPivot = null;
+  let isleMount = null;
+  let seaMesh = null;
+  let session = null;
+  let card = null;
+  let promptEl = null;
+  let fillLight = null;
+  let warmLight = null;
+  let crownLight = null;
+  const spots = [];
+
+  function state() { return CA.state(); }
+  function coins() { return Math.max(0, Math.floor(Number(state().score) || 0)); }
+  function addCoins(n) {
+    const next = coins() + n;
+    if (CA.setScore) CA.setScore(next);
+    else state().score = next;
+    return coins();
+  }
+  function persist() { if (CA.save) CA.save(); }
+  function bag() {
+    const s = state();
+    if (!s.v53 || typeof s.v53 !== "object" || Array.isArray(s.v53)) s.v53 = {};
+    const v = s.v53;
+    v.ver = 1;
+    if (!v.stamps || typeof v.stamps !== "object") v.stamps = {};
+    if (!v.cleared || typeof v.cleared !== "object") v.cleared = {};
+    if (!v.boat) v.boat = "";
+    return v;
+  }
+
+  function readyWait() {
+    const lib = window.CaptainLiberty;
+    const mon = window.Monuments && window.Monuments.ready;
+    const a = lib && lib.ready && lib.ready.then ? lib.ready : Promise.resolve();
+    const b = mon && mon.then ? mon : Promise.resolve();
+    return Promise.all([a, b]);
+  }
+
+  function texFrom(url, repeatX, repeatY) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas");
+        c.width = img.width;
+        c.height = img.height;
+        const g = c.getContext("2d");
+        g.drawImage(img, 0, 0);
+        const tex = new K.CanvasTex(c);
+        tex.colorSpace = "srgb";
+        tex.wrapS = 1000;
+        tex.wrapT = 1000;
+        if (repeatX) tex.repeat.set(repeatX, repeatY || repeatX);
+        tex.needsUpdate = true;
+        tex.userData = { source: img };
+        resolve(tex);
+      };
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
+  }
+
+  function lightenStone(base) {
+    const img = base && base.userData && base.userData.source;
+    const c = document.createElement("canvas");
+    c.width = img ? img.width : 512;
+    c.height = img ? img.height : 512;
+    const g = c.getContext("2d");
+    if (img) g.drawImage(img, 0, 0);
+    else { g.fillStyle = "#d9d0c4"; g.fillRect(0, 0, c.width, c.height); }
+    g.fillStyle = "rgba(255, 246, 232, 0.42)";
+    g.fillRect(0, 0, c.width, c.height);
+    const tex = new K.CanvasTex(c);
+    tex.colorSpace = "srgb";
+    tex.wrapS = 1000;
+    tex.wrapT = 1000;
+    tex.repeat.set(4, 4);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function std(opts) { return new K.Standard(opts); }
+
+  function add(geo, mat, x, y, z, parent, name) {
+    const mesh = new K.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.name = name || "lib-prop";
+    mesh.userData.packKeep = 1;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  function instances(geo, mat, count, parent, name) {
+    const mesh = new K.Instanced(geo, mat, count);
+    mesh.name = name || "lib-instance";
+    mesh.userData.packKeep = 1;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  function placeInstance(mesh, i, x, y, z, sx, sy, sz, rx, rz) {
+    const a = mesh.instanceMatrix.array;
+    const o = i * 16;
+    if (rz) {
+      const c = Math.cos(rz);
+      const s = Math.sin(rz);
+      a[o] = sx * c; a[o + 1] = sx * s; a[o + 2] = 0; a[o + 3] = 0;
+      a[o + 4] = -sy * s; a[o + 5] = sy * c; a[o + 6] = 0; a[o + 7] = 0;
+      a[o + 8] = 0; a[o + 9] = 0; a[o + 10] = sz; a[o + 11] = 0;
+    } else {
+      const cos = rx ? Math.cos(rx) : 1;
+      const sin = rx ? Math.sin(rx) : 0;
+      a[o] = sx; a[o + 1] = 0; a[o + 2] = 0; a[o + 3] = 0;
+      a[o + 4] = 0; a[o + 5] = sy * cos; a[o + 6] = sy * sin; a[o + 7] = 0;
+      a[o + 8] = 0; a[o + 9] = -sz * sin; a[o + 10] = sz * cos; a[o + 11] = 0;
+    }
+    a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1;
+  }
+
+  function lathe(profile, seg) {
+    const pos = [];
+    const idx = [];
+    for (let i = 0; i <= seg; i++) {
+      const a = (i / seg) * Math.PI * 2;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      profile.forEach((p) => pos.push(c * p[0], p[1], s * p[0]));
+    }
+    const rows = profile.length;
+    for (let i = 0; i < seg; i++) {
+      for (let j = 0; j < rows - 1; j++) {
+        const a = i * rows + j;
+        const b = (i + 1) * rows + j;
+        idx.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    }
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function ell(rx, ry, rz, ws, hs) {
+    const geo = new K.Sphere(1, ws || 12, hs || 10);
+    geo.scale(rx, ry, rz);
+    return geo;
+  }
+
+  function plaque(text, parent, x, y, z, w, rotY) {
+    const lines = String(text).split("\n");
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = Math.max(128, lines.length * 64 + 36);
+    const g = c.getContext("2d");
+    g.fillStyle = "#f6efe2";
+    g.fillRect(0, 0, c.width, c.height);
+    g.strokeStyle = "#6a4a2a";
+    g.lineWidth = 12;
+    g.strokeRect(10, 10, c.width - 20, c.height - 20);
+    g.fillStyle = "#2c2118";
+    g.font = "bold 36px Georgia, serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    lines.forEach((line, i) => {
+      g.fillText(line, 256, c.height / 2 + (i - (lines.length - 1) / 2) * 46);
+    });
+    const tex = new K.CanvasTex(c);
+    tex.colorSpace = "srgb";
+    tex.needsUpdate = true;
+    const mesh = add(new K.Plane(w || 1.7, (w || 1.7) * (c.height / c.width)), new K.Lambert({ map: tex }), x, y, z, parent, "lib-plaque");
+    if (rotY) mesh.rotation.y = rotY;
+    return mesh;
+  }
+
+  function parseProp(buf) {
+    const v = new DataView(buf);
+    const nv = v.getUint32(4, true);
+    const ni = v.getUint32(8, true);
+    const use32 = v.getUint32(12, true);
+    let o = 16;
+    const pos = new Float32Array(nv * 3);
+    for (let i = 0; i < pos.length; i++) { pos[i] = v.getFloat32(o, true); o += 4; }
+    const colors = new Float32Array(nv * 3);
+    for (let i = 0; i < colors.length; i++) { colors[i] = v.getUint8(o) / 255; o += 1; }
+    const indices = new Uint32Array(ni);
+    for (let i = 0; i < ni; i++) {
+      indices[i] = use32 ? v.getUint32(o, true) : v.getUint16(o, true);
+      o += use32 ? 4 : 2;
+    }
+    return { pos, colors, indices };
+  }
+
+  function parseRig(buf) {
+    const v = new DataView(buf);
+    const nv = v.getUint32(4, true);
+    const ni = v.getUint32(8, true);
+    const nf = v.getUint32(12, true);
+    let o = 16;
+    const positions = new Float32Array(nf * nv * 3);
+    for (let i = 0; i < positions.length; i++) { positions[i] = v.getFloat32(o, true); o += 4; }
+    const colors = new Float32Array(nv * 3);
+    for (let i = 0; i < colors.length; i++) { colors[i] = v.getUint8(o) / 255; o += 1; }
+    const indices = new Uint32Array(ni);
+    for (let i = 0; i < ni; i++) { indices[i] = v.getUint16(o, true); o += 2; }
+    return { nv, nf, positions, colors, indices };
+  }
+
+  function recolorBartholdi(src, positions, nv) {
+    const out = src.slice();
+    faceIds = [];
+    for (let i = 0; i < nv; i++) {
+      const r = src[i * 3];
+      const g = src[i * 3 + 1];
+      const b = src[i * 3 + 2];
+      const y = positions[i * 3 + 1];
+      const z = positions[i * 3 + 2];
+      if (r > 0.55 && r < 0.85 && g > 0.35 && g < 0.62 && b < 0.5 && y > 1.55 && z > 0.08) faceIds.push(i);
+      if ((r > 0.82 && g > 0.82 && b > 0.7) || (y > 1.9 && r > 0.55 && g > 0.45 && b > 0.25)) {
+        out[i * 3] = 0.22; out[i * 3 + 1] = 0.13; out[i * 3 + 2] = 0.08;
+      } else if (b > r + 0.05 && b > 0.28) {
+        out[i * 3] = 0.18; out[i * 3 + 1] = 0.13; out[i * 3 + 2] = 0.11;
+      } else if (r > 0.55 && g > 0.35 && b < 0.45 && y < 1.45) {
+        out[i * 3] = 0.93; out[i * 3 + 1] = 0.88; out[i * 3 + 2] = 0.76;
+      }
+    }
+    return out;
+  }
+
+  function geoFromBake(bake) {
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(bake.pos.slice(), 3));
+    geo.setAttribute("color", new K.Attr(bake.colors, 3));
+    geo.setIndex(Array.from(bake.indices));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function coloredMesh(builder, parent, name) {
+    const built = builder();
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(built.pos), 3));
+    geo.setAttribute("color", new K.Attr(new Float32Array(built.col), 3));
+    geo.setIndex(built.idx);
+    geo.computeVertexNormals();
+    return add(geo, new K.Lambert({ vertexColors: true, side: 2 }), 0, 0, 0, parent, name);
+  }
+
+  function boatGeo() {
+    const pos = [];
+    const col = [];
+    const idx = [];
+    const slices = 10;
+    for (let i = 0; i <= slices; i++) {
+      const t = i / slices;
+      const z = (t - 0.5) * 3.1;
+      const beam = Math.sin(Math.PI * t) * 0.62 + 0.05;
+      const keel = 0.02 + Math.sin(Math.PI * t) * 0.06;
+      pos.push(0, keel, z, -beam, 0.58, z, beam, 0.58, z);
+      const shade = 0.75 + 0.25 * Math.sin(Math.PI * t);
+      for (let k = 0; k < 3; k++) col.push(0.45 * shade, 0.26 * shade, 0.12 * shade);
+    }
+    for (let i = 0; i < slices; i++) {
+      const a = i * 3;
+      idx.push(a, a + 3, a + 1, a + 1, a + 3, a + 4);
+      idx.push(a, a + 2, a + 3, a + 2, a + 5, a + 3);
+      idx.push(a + 1, a + 4, a + 2, a + 2, a + 4, a + 5);
+    }
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function copperBow(w, h, bow, green) {
+    const segX = 10;
+    const segY = 8;
+    const pos = [];
+    const col = [];
+    const idx = [];
+    for (let y = 0; y <= segY; y++) {
+      for (let x = 0; x <= segX; x++) {
+        const u = x / segX - 0.5;
+        const v = y / segY;
+        pos.push(u * w, v * h, Math.cos(u * Math.PI) * bow);
+        const shade = 0.72 + 0.28 * Math.cos(u * Math.PI);
+        if (green) col.push(0.16 * shade, 0.52 * shade, 0.34 * shade);
+        else col.push(0.62 * shade, 0.36 * shade, 0.16 * shade);
+      }
+    }
+    const stride = segX + 1;
+    for (let y = 0; y < segY; y++) {
+      for (let x = 0; x < segX; x++) {
+        const a = y * stride + x;
+        idx.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);
+      }
+    }
+    return { pos, col, idx };
+  }
+
+  function torchFlame() {
+    const pos = [];
+    const col = [];
+    const idx = [];
+    const ribs = 8;
+    const inner = [];
+    for (let i = 0; i < ribs; i++) {
+      const a = (i / ribs) * Math.PI * 2;
+      for (let j = 0; j <= 6; j++) {
+        const t = j / 6;
+        const rad = 0.34 * (1 - t * 0.72) + 0.045;
+        const y = t * 1.15;
+        pos.push(Math.cos(a) * rad, y, Math.sin(a) * rad);
+        col.push(0.72, 0.42, 0.16);
+      }
+    }
+    const rows = 7;
+    for (let i = 0; i < ribs; i++) {
+      const base = i * rows;
+      for (let j = 0; j < 6; j++) idx.push(base + j, base + j, base + j + 1);
+    }
+    for (let j = 1; j <= 5; j += 2) {
+      for (let i = 0; i < ribs; i++) {
+        const a = i * rows + j;
+        const b = ((i + 1) % ribs) * rows + j;
+        idx.push(a, a, b);
+      }
+    }
+    const core = lathe([[0.22, 0.08], [0.2, 0.35], [0.12, 0.7], [0.04, 0.95], [0.01, 1.05]], 10);
+    return { cage: { pos, col, idx }, core: core };
+  }
+
+  function buildInterior(maps, bins) {
+    interior = new K.Group();
+    interior.name = "lib-interior";
+    interior.position.set(LX, 0, LZ);
+    interior.visible = false;
+    interior.userData.packKeep = 1;
+    interior.userData.libertyKeep = 1;
+    CA.scene.add(interior);
+
+    hall = new K.Group();
+    hall.name = "lib-hall";
+    interior.add(hall);
+    crown = new K.Group();
+    crown.name = "lib-crown";
+    crown.visible = false;
+    interior.add(crown);
+
+    const stoneMap = lightenStone(maps.stone);
+    const stone = std({ map: stoneMap, color: 0xfff8f0, roughness: 0.55, metalness: 0.02 });
+    const stoneDark = std({ map: stoneMap, color: 0xe4d8c8, roughness: 0.62, metalness: 0.02 });
+    const brass = std({ color: 0xe0b15a, roughness: 0.32, metalness: 0.72, emissive: 0x8a5a12, emissiveIntensity: 0.18 });
+    const iron = std({ color: 0x3c4148, roughness: 0.46, metalness: 0.62 });
+    const wood = std({ map: maps.wood, roughnessMap: maps.woodRough, color: 0xffe6c4, roughness: 0.48, metalness: 0.04 });
+    const trunk = std({ color: 0x6a4324, roughness: 0.62, metalness: 0.04 });
+
+    const solids = [];
+    function solid(parent, mat, w, h, d, x, y, z) {
+      solids.push({ parent, mat, w, h, d, x, y, z });
+    }
+    function flushSolids() {
+      const groups = new Map();
+      solids.forEach((s) => {
+        const key = s.parent.name + "|" + s.mat.uuid;
+        const list = groups.get(key) || [];
+        list.push(s);
+        groups.set(key, list);
+      });
+      groups.forEach((list) => {
+        const mesh = instances(new K.Box(1, 1, 1), list[0].mat, list.length, list[0].parent, "lib-solid");
+        list.forEach((s, i) => placeInstance(mesh, i, s.x, s.y, s.z, s.w, s.h, s.d));
+        mesh.instanceMatrix.needsUpdate = true;
+      });
+    }
+
+    const CEIL = 9.4;
+    solid(hall, stone, 22, 0.28, 52, 0, 0.1, -6);
+    solid(hall, stone, 22, 0.34, 52, 0, CEIL, -6);
+    solid(hall, stone, 22, CEIL, 0.46, 0, CEIL / 2, 18.2);
+    solid(hall, stone, 22, CEIL, 0.46, 0, CEIL / 2, -32.2);
+    solid(hall, stone, 0.46, CEIL, 52, -11, CEIL / 2, -6);
+    solid(hall, stone, 0.46, CEIL, 52, 11, CEIL / 2, -6);
+    solid(hall, stoneDark, 20.6, 0.42, 0.42, 0, 0.42, 17.6);
+    solid(hall, stoneDark, 20.6, 0.42, 0.42, 0, 0.42, -31.6);
+    solid(hall, brass, 20.2, 0.08, 0.08, 0, 8.85, 17.7);
+    solid(hall, brass, 20.2, 0.08, 0.08, 0, 8.85, -31.7);
+
+    const columns = instances(new K.Cyl(0.34, 0.4, 8.4, 12), stone, 8, hall, "lib-columns");
+    [[-8.2, 12], [8.2, 12], [-8.2, 0], [8.2, 0], [-8.2, -12], [8.2, -12], [-8.2, -24], [8.2, -24]].forEach((p, i) => {
+      placeInstance(columns, i, p[0], 4.4, p[1], 1, 1, 1);
+    });
+    columns.instanceMatrix.needsUpdate = true;
+
+    const torch = new K.Group();
+    torch.position.set(0.4, 0, 6.2);
+    torch.name = "lib-torch";
+    hall.add(torch);
+    const cup = lathe([
+      [0.001, 0.02], [0.3, 0.08], [0.24, 0.32], [0.2, 0.55], [0.2, 1.85],
+      [0.32, 2.05], [0.78, 2.18], [0.8, 2.32], [0.5, 2.42]
+    ], 20);
+    add(cup, std({ color: 0xc4843c, roughness: 0.38, metalness: 0.62, emissive: 0x6a3810, emissiveIntensity: 0.12 }), 0, 0, 0, torch, "lib-torch");
+    const flameRibs = instances(new K.Cyl(0.035, 0.018, 1.15, 6), std({ color: 0xd4924a, roughness: 0.34, metalness: 0.5, emissive: 0x8a3c10, emissiveIntensity: 0.25 }), 8, torch, "lib-flame");
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      placeInstance(flameRibs, i, Math.cos(a) * 0.16, 3.15, Math.sin(a) * 0.16, 1, 1, 1);
+    }
+    flameRibs.instanceMatrix.needsUpdate = true;
+    const rings = instances(new K.Torus(0.18, 0.03, 8, 18), std({ color: 0xe0a45a, roughness: 0.3, metalness: 0.55 }), 2, torch, "lib-flame-ring");
+    rings.rotation.x = Math.PI / 2;
+    [2.7, 3.35].forEach((y, i) => {
+      const s = 1.05 - i * 0.35;
+      placeInstance(rings, i, 0, y, 0, s, s, s);
+    });
+    rings.instanceMatrix.needsUpdate = true;
+    add(lathe([[0.12, 0.02], [0.14, 0.3], [0.08, 0.7], [0.02, 1.05]], 12), new K.Basic({ color: 0xffd27a }), 0, 2.5, 0, torch, "lib-flame-core");
+    const rails = instances(new K.Cyl(0.035, 0.035, 0.48, 8), brass, 10, torch, "lib-rail");
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      placeInstance(rails, i, Math.cos(a) * 0.68, 2.52, Math.sin(a) * 0.68, 1, 1, 1);
+    }
+    const hoop = add(new K.Torus(0.68, 0.028, 8, 24), brass, 0, 2.76, 0, torch, "lib-hoop");
+    hoop.rotation.x = Math.PI / 2;
+    rails.instanceMatrix.needsUpdate = true;
+    plaque("1886 torch\nWindows in the flame", torch, -1.45, 1.25, 0.55, 1.4, 0.7);
+
+    if (bins.guide) {
+      guide = new K.Group();
+      guide.position.set(-3.15, 0, 6.4);
+      guide.scale.setScalar(1.18);
+      guide.name = "lib-guide";
+      hall.add(guide);
+      const rig = bins.guide;
+      const colors = recolorBartholdi(rig.colors, rig.positions, rig.nv);
+      const geo = new K.Geo();
+      geo.setAttribute("position", new K.Attr(new Float32Array(rig.positions.subarray(0, rig.nv * 3)), 3));
+      geo.setAttribute("color", new K.Attr(colors, 3));
+      geo.setIndex(Array.from(rig.indices));
+      geo.computeVertexNormals();
+      guideMesh = add(geo, new K.Lambert({ vertexColors: true }), 0, 0, 0, guide, "lib-guide");
+      guideBake = rig;
+      const beardGeo = new K.Geo();
+      const bp = [];
+      const bi = [];
+      [[0, -0.02, 0.02, 0.1, 0.12, 0.06], [-0.07, 0.02, 0, 0.05, 0.07, 0.04], [0.07, 0.02, 0, 0.05, 0.07, 0.04]].forEach((p) => {
+        const base = bp.length / 3;
+        const part = ell(p[3], p[4], p[5], 10, 8);
+        const arr = part.attributes.position.array;
+        for (let i = 0; i < arr.length; i += 3) bp.push(arr[i] + p[0], arr[i + 1] + p[1], arr[i + 2] + p[2]);
+        const id = part.index ? part.index.array : null;
+        if (id) for (let i = 0; i < id.length; i++) bi.push(id[i] + base);
+      });
+      beardGeo.setAttribute("position", new K.Attr(new Float32Array(bp), 3));
+      beardGeo.setIndex(bi);
+      beardGeo.computeVertexNormals();
+      beard = add(beardGeo, std({ color: 0x2a1c14, roughness: 0.7, metalness: 0 }), 0, 1.42, 0.46, guide, "lib-beard");
+      beard.scale.set(0.72, 0.55, 0.55);
+      plaque("Bartholdi", hall, -4.35, 1.72, 6.9, 1.2, 0);
+    }
+
+    const ironShow = new K.Group();
+    ironShow.position.set(0, 0, -4.5);
+    ironShow.name = "lib-iron";
+    hall.add(ironShow);
+    coloredMesh(() => copperBow(5.2, 4.6, 0.55, true), ironShow, "lib-skin");
+    const skin = ironShow.children[ironShow.children.length - 1];
+    skin.position.set(0, 0.15, -0.85);
+    const bars = instances(new K.Cyl(0.055, 0.055, 1, 8), iron, 28, ironShow, "lib-ribs");
+    let bi = 0;
+    [-1.35, -0.45, 0.45, 1.35].forEach((x) => {
+      placeInstance(bars, bi++, x, 2.2, 0.12, 1, 4.1, 1);
+    });
+    [1.2, 2.25, 3.3].forEach((y) => {
+      placeInstance(bars, bi++, 0, y, 0.16, 1, 2.9, 1, 0, Math.PI / 2);
+    });
+    for (let s = 0; s < 3; s++) {
+      const x = -1.35 + s * 0.9;
+      placeInstance(bars, bi++, x + 0.45, 1.7, 0.18, 1, 1.55, 1, 0, 0.85);
+      placeInstance(bars, bi++, x + 0.45, 2.8, 0.18, 1, 1.55, 1, 0, -0.85);
+    }
+    bars.count = bi;
+    bars.instanceMatrix.needsUpdate = true;
+    plaque("Eiffel's iron frame\nholds the copper skin", ironShow, 3.15, 1.8, 1.1, 1.8, -0.4);
+
+    const table = new K.Group();
+    table.position.set(0, 0, -15.5);
+    table.name = "lib-copper";
+    hall.add(table);
+    solid(hall, wood, 3.4, 0.12, 1.3, 0, 0.95, -15.5);
+    solid(hall, wood, 0.16, 0.9, 0.16, -1.4, 0.5, -16);
+    solid(hall, wood, 0.16, 0.9, 0.16, 1.4, 0.5, -16);
+    solid(hall, wood, 0.16, 0.9, 0.16, -1.4, 0.5, -15);
+    solid(hall, wood, 0.16, 0.9, 0.16, 1.4, 0.5, -15);
+    const brown = coloredMesh(() => copperBow(0.85, 1.15, 0.1, false), table, "lib-penny");
+    brown.position.set(-0.55, 1.05, 0);
+    const green = coloredMesh(() => copperBow(0.85, 1.15, 0.1, true), table, "lib-patina");
+    green.position.set(0.55, 1.05, 0);
+    plaque("New copper    Patina\nThe green is not paint", table, 0, 0.62, 0.85, 2.05);
+
+    const ellis = new K.Group();
+    ellis.position.set(0, 0, -25.2);
+    ellis.name = "lib-ellis";
+    hall.add(ellis);
+    const ship = add(boatGeo(), new K.Lambert({ vertexColors: true, side: 2 }), 0, 0.02, 0, ellis, "lib-ship");
+    ship.rotation.y = 0.35;
+    ship.scale.setScalar(1.4);
+    add(new K.Cyl(0.04, 0.04, 1.7, 8), std({ color: 0x5c3a22, roughness: 0.5, metalness: 0.05 }), 0.1, 1.35, 0.15, ellis, "lib-mast");
+    const sails = instances(new K.Plane(1, 1), new K.Lambert({ color: 0xf7f1e4, side: 2 }), 2, ellis, "lib-sail");
+    placeInstance(sails, 0, 0.15, 1.45, 0.2, 0.9, 1.05, 1);
+    placeInstance(sails, 1, -0.2, 1.15, -0.55, 0.55, 0.75, 1);
+    sails.instanceMatrix.needsUpdate = true;
+    const chests = instances(new K.Box(0.62, 0.32, 0.4), trunk, 4, ellis, "lib-trunk");
+    const lids = instances(new K.Box(0.66, 0.08, 0.44), std({ color: 0x8a5a32, roughness: 0.55, metalness: 0.04 }), 4, ellis, "lib-lid");
+    [[-1.55, 1.35], [1.7, 1.05], [-1.4, -1.25], [1.65, -1.15]].forEach((p, i) => {
+      placeInstance(chests, i, p[0], 0.18, p[1], 1, 1, 1);
+      placeInstance(lids, i, p[0], 0.38, p[1], 1, 1, 1);
+    });
+    chests.instanceMatrix.needsUpdate = true;
+    lids.instanceMatrix.needsUpdate = true;
+    plaque("Some were welcomed\nSome were turned away\nThe statue did not choose", ellis, -2.7, 1.35, 1.6, 1.9, 0.55);
+
+    if (bins.chair) {
+      const chairs = instances(geoFromBake(bins.chair), new K.Lambert({ vertexColors: true }), 2, hall, "lib-chair");
+      placeInstance(chairs, 0, -2.4, 0, 12.4, 1.15, 1.15, 1.15);
+      placeInstance(chairs, 1, 2.6, 0, 12.2, 1.15, 1.15, 1.15, 0, Math.PI);
+      chairs.instanceMatrix.needsUpdate = true;
+    }
+    const steps = instances(new K.Box(1.4, 0.16, 0.42), stoneDark, 6, hall, "lib-steps");
+    for (let i = 0; i < 6; i++) placeInstance(steps, i, 8.4, 0.28 + i * 0.16, -28.5 + i * 0.38, 1, 1, 1);
+    steps.instanceMatrix.needsUpdate = true;
+    plaque("Climb to the crown", hall, 8.4, 1.7, -26.2, 1.5, -Math.PI / 2);
+
+    const floorY = CROWN_Y;
+    solid(crown, stone, 16, 0.24, 10, 0, floorY + 0.08, 2.2);
+    solid(crown, stone, 16, 0.28, 10, 0, floorY + 5.6, 2.2);
+    solid(crown, stone, 0.4, 5.4, 10, -8, floorY + 2.8, 2.2);
+    solid(crown, stone, 0.4, 5.4, 10, 8, floorY + 2.8, 2.2);
+    solid(crown, stone, 16, 5.4, 0.4, 0, floorY + 2.8, 7.2);
+    solid(crown, stoneDark, 16, 0.22, 0.36, 0, floorY + 0.22, -2.35);
+    [-6.2, 6.2].forEach((x) => {
+      solid(crown, stone, 0.22, 3.4, 0.28, x, floorY + 2.2, -2.4);
+    });
+    solid(crown, stone, 16, 1.3, 0.36, 0, floorY + 4.7, -2.45);
+    plaque("Crown windows\nLiberty Isle and the sea", crown, 0, floorY + 0.7, 1.2, 2.2);
+
+    flushSolids();
+
+    fillLight = new K.PointLight(0xfff1dc, 0, 18);
+    fillLight.position.set(0, 4.2, 2);
+    fillLight.name = "lib-fill";
+    interior.add(fillLight);
+    warmLight = new K.PointLight(0xffc27a, 0, 12);
+    warmLight.position.set(0.4, 3.2, 6.2);
+    warmLight.name = "lib-warm";
+    interior.add(warmLight);
+    crownLight = new K.PointLight(0xfff6ea, 0, 14);
+    crownLight.position.set(0, CROWN_Y + 3.2, 1);
+    crownLight.name = "lib-crown-light";
+    interior.add(crownLight);
+
+    spots.push({ id: "read", x: LX, z: LZ + 12.2, y: 0, label: "E · Read the passage" });
+    spots.push({ id: "iron", x: LX, z: LZ - 2.2, y: 0, label: "The iron frame" });
+    spots.push({ id: "copper", x: LX, z: LZ - 13.2, y: 0, label: "Copper and patina" });
+    spots.push({ id: "ellis", x: LX, z: LZ - 22.4, y: 0, label: "Ellis Island" });
+    spots.push({ id: "up", x: LX + 8.4, z: LZ - 26.4, y: 0, label: "E · Climb to the crown" });
+    spots.push({ id: "down", x: LX, z: LZ + 2.4, y: CROWN_Y, label: "E · Climb down" });
+    spots.push({ id: "out", x: LX, z: LZ + 15.2, y: 0, label: "E · Leave the pedestal" });
+  }
+
+  function findDoor() {
+    let mesh = null;
+    const hunt = (root) => {
+      if (!root) return;
+      root.traverse((o) => {
+        if (o.userData && o.userData.monumentId === "liberty") mesh = o;
+      });
+    };
+    hunt(CA.scene);
+    if (!mesh) return null;
+    const group = new K.Group();
+    group.name = "lib-door";
+    group.position.set(0, 0.2, 1.85);
+    group.userData.packKeep = 1;
+    mesh.add(group);
+    const woodMat = new K.Lambert({ color: 0x6d4c2f });
+    const postL = new K.Mesh(new K.Box(0.12, 1.35, 0.12), woodMat);
+    postL.position.set(-0.48, 0.68, 0);
+    const postR = new K.Mesh(new K.Box(0.12, 1.35, 0.12), woodMat);
+    postR.position.set(0.48, 0.68, 0);
+    const lintel = new K.Mesh(new K.Box(1.15, 0.12, 0.12), woodMat);
+    lintel.position.set(0, 1.38, 0);
+    [postL, postR, lintel].forEach((m) => { m.userData.packKeep = 1; group.add(m); });
+    const sign = plaque("Statue of Liberty", group, 0.95, 0.85, 0, 0.9, -Math.PI / 2);
+    sign.userData.packKeep = 1;
+    mesh.updateWorldMatrix(true, true);
+    const p = new K.Vector3();
+    group.getWorldPosition(p);
+    doorWorld = { x: p.x, y: p.y, z: p.z, mesh: mesh };
+    return doorWorld;
+  }
+
+  function findNamed(name) {
+    let found = null;
+    const hunt = (o) => {
+      if (found || !o) return;
+      if (o.name === name) { found = o; return; }
+      const kids = o.children || [];
+      for (let i = 0; i < kids.length; i++) hunt(kids[i]);
+    };
+    hunt(CA.scene);
+    if (vault) hunt(vault);
+    return found;
+  }
+
+  function exteriorHidden() {
+    if (!inside || !interior || !interior.visible) return false;
+    let shown = 0;
+    CA.scene.children.forEach((ch) => {
+      if (ch === interior || ch === CA.captain || ch.isLight || ch === deckPivot || ch === seaMesh) return;
+      if (ch.visible) shown++;
+    });
+    return shown === 0;
+  }
+
+  function sealOutdoor() {
+    const kids = CA.scene.children.slice();
+    for (let i = 0; i < kids.length; i++) {
+      const ch = kids[i];
+      if (ch === interior || ch === CA.captain || ch.isLight || ch === vault || ch === deckPivot || ch === seaMesh) continue;
+      if (ch.userData && (ch.userData.libertyKeep || ch.userData.packKeep && ch.name === "mon-interior")) continue;
+      if (ch.name === "mon-interior") continue;
+      if (!vault) {
+        vault = new K.Group();
+        vault.name = "lib-vault";
+      }
+      vault.add(ch);
+    }
+  }
+
+  function hideWorld() {
+    savedFog = CA.scene.fog;
+    CA.scene.fog = null;
+    sealOutdoor();
+    interior.visible = true;
+    hall.visible = true;
+    crown.visible = false;
+    savedLights = [];
+    CA.scene.children.forEach((o) => {
+      if (!o.isLight) return;
+      savedLights.push({ o: o, i: o.intensity });
+      o.intensity = o.intensity * 0.9;
+    });
+    if (CA.renderer) {
+      savedExposure = CA.renderer.toneMappingExposure;
+      CA.renderer.toneMappingExposure = 1.08;
+    }
+    if (fillLight) fillLight.intensity = 1.7;
+    if (warmLight) warmLight.intensity = 2.3;
+    if (crownLight) crownLight.intensity = 0;
+  }
+
+  function showWorld() {
+    setCrown(false);
+    if (vault) {
+      const kids = vault.children.slice();
+      kids.forEach((ch) => CA.scene.add(ch));
+      vault = null;
+    }
+    CA.scene.fog = savedFog;
+    interior.visible = false;
+    savedLights.forEach((s) => { s.o.intensity = s.i; });
+    savedLights = [];
+    if (savedExposure != null && CA.renderer) CA.renderer.toneMappingExposure = savedExposure;
+    savedExposure = null;
+    if (fillLight) fillLight.intensity = 0;
+    if (warmLight) warmLight.intensity = 0;
+    if (crownLight) crownLight.intensity = 0;
+  }
+
+  function ensureDisk() {
+    if (walkDisk) return;
+    walkDisk = { x: LX, z: LZ, r: 46 };
+    if (CA.walkCircles) CA.walkCircles.push(walkDisk);
+  }
+  function dropDisk() {
+    if (!walkDisk || !CA.walkCircles) return;
+    const i = CA.walkCircles.indexOf(walkDisk);
+    if (i >= 0) CA.walkCircles.splice(i, 1);
+    walkDisk = null;
+  }
+
+  function stand(x, y, z, yaw) {
+    if (CA.mode !== "walk" && CA.exitVehicle) CA.exitVehicle();
+    CA.mode = "walk";
+    if (CA.captain) {
+      CA.captain.visible = true;
+      CA.captain.position.set(x, y, z);
+      if (yaw != null) CA.captain.rotation.y = yaw;
+    }
+    if (CA.snapCamera) CA.snapCamera();
+  }
+
+  function seaDisc(waterY) {
+    const rings = 7;
+    const seg = 48;
+    const pos = [];
+    const col = [];
+    const idx = [];
+    for (let j = 0; j <= rings; j++) {
+      const t = j / rings;
+      const rad = 6 + t * 4200;
+      const fog = t > 0.86 ? (t - 0.86) / 0.14 : 0;
+      let r = 0.02 * (1 - fog) + 0.45 * fog;
+      let g = 0.28 * (1 - fog) + 0.62 * fog;
+      let b = 0.62 * (1 - fog) + 0.78 * fog;
+      for (let i = 0; i <= seg; i++) {
+        const a = (i / seg) * Math.PI * 2;
+        const toward = -Math.sin(a);
+        const glint = toward > 0.82 && t > 0.04 && t < 0.28 ? (toward - 0.82) * 2.2 * (1 - fog) : 0;
+        pos.push(Math.cos(a) * rad, waterY + Math.sin(a * 2 + rad * 0.01) * 0.12 * (1 - fog), Math.sin(a) * rad);
+        col.push(Math.min(1, r + glint), Math.min(1, g + glint * 0.85), Math.min(1, b + glint * 0.35));
+      }
+    }
+    const stride = seg + 1;
+    for (let j = 0; j < rings; j++) {
+      for (let i = 0; i < seg; i++) {
+        const a = j * stride + i;
+        idx.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);
+      }
+    }
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setIndex(idx);
+    geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
+    const mesh = new K.Mesh(geo, new K.Basic({ vertexColors: true, side: 2 }));
+    mesh.name = "lib-sea";
+    mesh.userData.packKeep = 1;
+    mesh.userData.libertyKeep = 1;
+    mesh.userData.rest = Float32Array.from(pos.filter((_, i) => i % 3 === 1));
+    return mesh;
+  }
+
+  function mountIsle() {
+    if (isleMount || !interior) return;
+    const root = findNamed("v51-root");
+    if (!root) return;
+    let statue = null;
+    const monuments = [];
+    const labels = [];
+    const culled = [];
+    root.traverse((o) => {
+      if (o.userData && o.userData.monumentId === "liberty") statue = o;
+      if (o.userData && o.userData.monumentId) monuments.push({ o: o, v: o.visible });
+      if (o.name === "v51-label") labels.push({ o: o, v: o.visible });
+      if (o.name === "v51-massif" || (o.userData && (o.userData.role === "rushmore" || o.userData.monumentId === "rushmore"))) {
+        culled.push({ o: o, v: o.visible });
+      }
+    });
+    if (!statue) return;
+    root.updateMatrixWorld(true);
+    let dock = null;
+    root.traverse((o) => { if (!dock && o.name === "v51-dock") dock = o; });
+    const center = new K.Vector3();
+    if (dock) dock.getWorldPosition(center);
+    else center.copy(statue.position);
+    const dx = center.x - statue.position.x;
+    const dz = center.z - statue.position.z;
+    deckPivot = new K.Group();
+    deckPivot.name = "lib-deck-pivot";
+    deckPivot.userData.packKeep = 1;
+    deckPivot.userData.libertyKeep = 1;
+    deckPivot.position.set(LX, CROWN_Y - 12, LZ - 18);
+    deckPivot.rotation.y = Math.atan2(dx, -dz) + 1.35;
+    deckPivot.scale.setScalar(0.7);
+    CA.scene.add(deckPivot);
+    isleMount = {
+      root: root,
+      parent: root.parent,
+      pos: root.position.clone(),
+      quat: root.quaternion.clone(),
+      scale: root.scale.clone(),
+      statue: statue,
+      statueVis: statue.visible,
+      shade: statue.userData.shade || null,
+      shadeVis: statue.userData.shade ? statue.userData.shade.visible : false,
+      monuments: monuments,
+      labels: labels,
+      culled: culled,
+      background: CA.scene.background || null
+    };
+    deckPivot.add(root);
+    root.position.set(-statue.position.x, -statue.position.y, -statue.position.z);
+    root.rotation.set(0, 0, 0);
+    root.scale.set(1, 1, 1);
+    root.visible = true;
+    statue.visible = false;
+    if (isleMount.shade) isleMount.shade.visible = false;
+    monuments.forEach((m) => { if (m.o !== statue) m.o.visible = true; });
+    labels.forEach((m) => { m.o.visible = false; });
+    culled.forEach((m) => { m.o.visible = false; });
+    const waterY = -0.55 - statue.position.y;
+    const sea = seaDisc(0);
+    const seaY = deckPivot.position.y + deckPivot.scale.y * waterY;
+    sea.position.set(deckPivot.position.x, seaY, deckPivot.position.z);
+    sea.rotation.y = deckPivot.rotation.y;
+    CA.scene.add(sea);
+    seaMesh = sea;
+    isleMount.sea = sea;
+    CA.scene.background = new K.Color(0x9fd4f2);
+    CA.scene.fog = null;
+    if (CA.camera) {
+      isleMount.far = CA.camera.far;
+      CA.camera.far = 8000;
+      if (CA.camera.updateProjectionMatrix) CA.camera.updateProjectionMatrix();
+    }
+  }
+
+  function unmountIsle() {
+    if (!isleMount) return;
+    const home = isleMount;
+    if (home.parent) home.parent.add(home.root);
+    home.root.position.copy(home.pos);
+    home.root.quaternion.copy(home.quat);
+    home.root.scale.copy(home.scale);
+    if (home.statue) home.statue.visible = home.statueVis;
+    if (home.shade) home.shade.visible = home.shadeVis;
+    home.monuments.forEach((m) => { m.o.visible = m.v; });
+    home.labels.forEach((m) => { m.o.visible = m.v; });
+    (home.culled || []).forEach((m) => { m.o.visible = m.v; });
+    if (home.sea && home.sea.parent) home.sea.parent.remove(home.sea);
+    if (deckPivot && deckPivot.parent) deckPivot.parent.remove(deckPivot);
+    deckPivot = null;
+    seaMesh = null;
+    CA.scene.background = home.background;
+    CA.scene.fog = null;
+    if (CA.camera && home.far != null) {
+      CA.camera.far = home.far;
+      if (CA.camera.updateProjectionMatrix) CA.camera.updateProjectionMatrix();
+    }
+    isleMount = null;
+  }
+
+  function setCrown(v) {
+    onCrown = !!v;
+    if (!interior) return;
+    if (v) {
+      hall.visible = false;
+      crown.visible = true;
+      if (crownLight) crownLight.intensity = 1.5;
+      if (warmLight) warmLight.intensity = 0.2;
+      mountIsle();
+    } else {
+      unmountIsle();
+      if (hall) hall.visible = true;
+      if (crown) crown.visible = false;
+      if (crownLight) crownLight.intensity = inside ? 0 : 0;
+      if (warmLight && inside) warmLight.intensity = 2.3;
+    }
+  }
+
+  function enter() {
+    if (inside || !doorWorld || !doorWorld.mesh.visible) return false;
+    hideWorld();
+    ensureDisk();
+    inside = true;
+    setCrown(false);
+    stand(LX, 0, LZ + 12.2, Math.PI);
+    return true;
+  }
+
+  function exit() {
+    if (!inside || !doorWorld) return false;
+    const back = doorWorld;
+    inside = false;
+    dropDisk();
+    showWorld();
+    closeCard();
+    stand(back.x, back.y, back.z + 1.4, 0);
+    return true;
+  }
+
+  function goCrown() {
+    if (!inside) return false;
+    setCrown(true);
+    stand(LX, CROWN_Y, LZ + 2.2, Math.PI);
+    return true;
+  }
+  function goDown() {
+    if (!inside) return false;
+    setCrown(false);
+    stand(LX + 8.4, 0, LZ - 26.4, Math.PI);
+    return true;
+  }
+  function goTorch() {
+    if (!inside) return false;
+    setCrown(false);
+    stand(LX, 0, LZ + 11.2, Math.PI);
+    return true;
+  }
+  function goIron() {
+    if (!inside) return false;
+    setCrown(false);
+    stand(LX, 0, LZ - 1.6, Math.PI);
+    return true;
+  }
+  function goCopper() {
+    if (!inside) return false;
+    setCrown(false);
+    stand(LX, 0, LZ - 12.6, Math.PI);
+    return true;
+  }
+  function goEllis() {
+    if (!inside) return false;
+    setCrown(false);
+    stand(LX + 0.4, 0, LZ - 21.6, Math.PI);
+    return true;
+  }
+  function goGuide() {
+    if (!inside) return false;
+    setCrown(false);
+    stand(LX - 3.15, 0, LZ + 8.3, Math.PI);
+    return true;
+  }
+
+  window.__monumentGround = (function (prev) {
+    return function (x, z) {
+      if (inside && Math.hypot(x - LX, z - LZ) < 48) return onCrown ? CROWN_Y : 0;
+      return prev ? prev(x, z) : null;
+    };
+  })(window.__monumentGround);
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  }
+
+  function ensureCard() {
+    if (card) return;
+    card = document.createElement("div");
+    card.id = "lib-card";
+    card.style.cssText = "display:none;position:fixed;left:50%;top:6vh;transform:translateX(-50%);width:min(560px,94vw);max-height:86vh;overflow:auto;background:#f7f1e6;color:#2b2118;border:4px solid #8d6e63;border-radius:16px;padding:14px 14px 12px;z-index:40;font:16px/1.4 Georgia,serif;box-shadow:0 12px 28px rgba(0,0,0,.28)";
+    const css = document.createElement("style");
+    css.textContent = "#lib-pass{max-height:46vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#lib-card button{display:block;width:100%;margin:6px 0;padding:8px 10px;border-radius:10px;border:2px solid #6d4c2f;background:#fff;text-align:left;font:16px/1.35 Georgia,serif}#lib-card .lib-next{width:auto;background:#6d4c2f;color:#fff}#lib-prompt{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);background:rgba(62,39,35,.9);color:#fff;padding:6px 12px;border-radius:14px;z-index:6;font:600 14px Georgia,serif;display:none}@media (max-aspect-ratio:1/1){#lib-card{top:4vh;max-height:78vh;font-size:15px}#lib-pass{max-height:38vh}}";
+    document.head.appendChild(css);
+    document.body.appendChild(card);
+    promptEl = document.createElement("div");
+    promptEl.id = "lib-prompt";
+    document.body.appendChild(promptEl);
+  }
+
+  function showPrompt(text) {
+    ensureCard();
+    const act = document.getElementById("act");
+    if (!text || session) {
+      promptEl.style.display = "none";
+      if (act && act.dataset.lib) {
+        act.style.removeProperty("display");
+        delete act.dataset.lib;
+      }
+      return;
+    }
+    promptEl.style.display = "block";
+    promptEl.textContent = text;
+    if (act) {
+      act.dataset.lib = "1";
+      act.style.setProperty("display", "block", "important");
+      act.textContent = "E";
+    }
+  }
+
+  function openReading() {
+    ensureCard();
+    session = { phase: "read", i: 0, first: [], second: false };
+    card.style.display = "block";
+    card.innerHTML = `<div style="font-weight:800">Frédéric Auguste Bartholdi, guide</div><div id="lib-pass">${esc(PASSAGE)}</div><button type="button" class="lib-next" id="lib-go">Questions</button><button type="button" id="lib-close">Close</button>`;
+    document.getElementById("lib-go").onclick = () => { session.phase = "ask"; renderQ(); };
+    document.getElementById("lib-close").onclick = closeCard;
+  }
+
+  function renderQ() {
+    const item = QUESTIONS[session.i];
+    const shown = session.phase === "practice" ? item.practice : item;
+    const title = session.phase === "practice" ? "Practice · 0 coins" : (session.phase === "teach" ? "Let's learn it" : "Statue of Liberty");
+    if (session.phase === "teach") {
+      card.innerHTML = `<div style="font-weight:800">${title}</div><p>A miss is a lesson. Coins do not change on this step.</p><p><b>Fact.</b> ${esc(item.fact)}</p><p>${esc(item.explanation)}</p><button type="button" class="lib-next" id="lib-prac">Practice</button>`;
+      document.getElementById("lib-prac").onclick = () => { session.phase = "practice"; renderQ(); };
+      return;
+    }
+    const buttons = shown.choices.map((choice, i) => `<button type="button" data-i="${i}">${esc(choice)}</button>`).join("");
+    const lead = session.phase === "practice" ? `<p>This practice does not change your coins.</p>` : `<p id="lib-pass">${esc(PASSAGE)}</p>`;
+    card.innerHTML = `<div style="font-weight:800">${title}</div>${lead}<p style="font-weight:700">${esc(shown.question)}</p>${buttons}<button type="button" id="lib-close">Close</button>`;
+    card.querySelectorAll("button[data-i]").forEach((btn) => {
+      btn.onclick = () => choose(Number(btn.getAttribute("data-i")));
+    });
+    document.getElementById("lib-close").onclick = closeCard;
+  }
+
+  function practiceFor(item) {
+    return {
+      question: "Practice, for 0 coins. Which choice matches the fact?",
+      choices: [item.explanation, "The opposite is true", "Skip the count", "The sea writes the answer"],
+      answer: 0
+    };
+  }
+
+  function choose(pick) {
+    const item = QUESTIONS[session.i];
+    if (session.phase === "practice") {
+      session.phase = "ask";
+      session.second = true;
+      renderQ();
+      return;
+    }
+    if (pick !== item.answer) {
+      session.first[session.i] = false;
+      session.phase = "teach";
+      item.practice = practiceFor(item);
+      renderQ();
+      return;
+    }
+    const firstTry = session.first[session.i] !== false && !session.second;
+    session.first[session.i] = firstTry;
+    session.second = false;
+    session.i += 1;
+    if (session.i >= QUESTIONS.length) return finish();
+    session.phase = "ask";
+    renderQ();
+  }
+
+  function finish() {
+    const perfect = session.first.length === QUESTIONS.length && session.first.every(Boolean);
+    const v = bag();
+    const firstRound = !v.cleared.liberty;
+    let gain = 0;
+    if (firstRound) {
+      gain = perfect ? PAY_PERFECT : PAY_RETRY;
+      addCoins(gain);
+      v.cleared.liberty = 1;
+      v.stamps.liberty = 1;
+      const n = Object.keys(v.stamps).filter((k) => v.stamps[k]).length;
+      if (n >= 4) v.boat = "constitution";
+      persist();
+    }
+    const paid = firstRound ? " +" + gain + " coins. Your passport has a stamp." : " You already finished this lesson, so this round did not pay again.";
+    card.innerHTML = `<div style="font-weight:800">Lesson complete</div><p>${perfect ? "A perfect first try." : "Round complete."}${paid}</p><button type="button" id="lib-done">Back to the hall</button>`;
+    document.getElementById("lib-done").onclick = closeCard;
+    session = null;
+  }
+
+  function closeCard() {
+    session = null;
+    if (card) card.style.display = "none";
+  }
+
+  function nearestSpot() {
+    if (!inside || !CA.captain) return null;
+    const p = CA.captain.position;
+    let best = null;
+    spots.forEach((st) => {
+      if (onCrown && st.id !== "down") return;
+      if (!onCrown && st.id === "down") return;
+      const d = Math.hypot(p.x - st.x, p.z - st.z);
+      if (d > 3.2) return;
+      if (!best || d < best.d) best = { st: st, d: d };
+    });
+    return best;
+  }
+
+  function nearDoor() {
+    if (inside || !doorWorld || !doorWorld.mesh.visible || !CA.captain || CA.mode !== "walk") return false;
+    const p = CA.captain.position;
+    return Math.hypot(p.x - doorWorld.x, p.z - doorWorld.z) < 3.2;
+  }
+
+  function ownsPrompt() {
+    return inside || nearDoor();
+  }
+
+  function act() {
+    if (session) return;
+    if (!inside && nearDoor()) return enter();
+    const hit = nearestSpot();
+    if (!hit) return;
+    if (hit.st.id === "read") return openReading();
+    if (hit.st.id === "up") return goCrown();
+    if (hit.st.id === "down") return goDown();
+    if (hit.st.id === "out") return exit();
+  }
+
+  function onKey(e) {
+    if (e.code !== "KeyE" && e.key !== "e" && e.key !== "E") return;
+    if (!ownsPrompt()) return;
+    if (session) return;
+    e.preventDefault();
+    e.stopPropagation();
+    act();
+  }
+
+  function frame() {
+    if (guideBake && guideMesh) {
+      const t = performance.now() * 0.001;
+      const nf = guideBake.nf;
+      const f = (t / 1.07) * nf;
+      const i0 = Math.floor(f) % nf;
+      const i1 = (i0 + 1) % nf;
+      const a = f - Math.floor(f);
+      const nv3 = guideBake.nv * 3;
+      const src = guideBake.positions;
+      const dst = guideMesh.geometry.attributes.position.array;
+      const A = i0 * nv3;
+      const B = i1 * nv3;
+      for (let i = 0; i < dst.length; i++) dst[i] = src[A + i] * (1 - a) + src[B + i] * a;
+      guideMesh.geometry.attributes.position.needsUpdate = true;
+      if (beard && faceIds.length) {
+        let sx = 0;
+        let sy = 0;
+        let sz = 0;
+        faceIds.forEach((id) => {
+          sx += dst[id * 3];
+          sy += dst[id * 3 + 1];
+          sz += dst[id * 3 + 2];
+        });
+        const n = faceIds.length;
+        beard.position.set(sx / n, sy / n - 0.28, sz / n + 0.08);
+      }
+      if (guide && CA.captain && inside && !onCrown) {
+        const gx = LX + guide.position.x;
+        const gz = LZ + guide.position.z;
+        guide.rotation.y = Math.atan2(CA.captain.position.x - gx, CA.captain.position.z - gz);
+      } else if (guide) guide.rotation.y = 0.15;
+    }
+    if (seaMesh && onCrown && seaMesh.userData.rest) {
+      const t = performance.now() * 0.001;
+      const arr = seaMesh.geometry.attributes.position.array;
+      const rest = seaMesh.userData.rest;
+      for (let i = 0; i < rest.length; i++) {
+        const x = arr[i * 3];
+        const z = arr[i * 3 + 2];
+        const far = Math.hypot(x, z) > 68;
+        arr[i * 3 + 1] = rest[i] + (far ? 0 : Math.sin(x * 0.18 + t * 1.1) * 0.05 + Math.cos(z * 0.14 + t * 0.7) * 0.035);
+      }
+      seaMesh.geometry.attributes.position.needsUpdate = true;
+    }
+    if (inside && onCrown && isleMount) {
+      isleMount.labels.forEach((m) => { m.o.visible = false; });
+      if (isleMount.statue) isleMount.statue.visible = false;
+      (isleMount.culled || []).forEach((m) => { m.o.visible = false; });
+      const shot = window.__libertyShot;
+      window.__libertyCam = shot || {
+        crown: 1,
+        x: LX,
+        y: CROWN_Y + 1.55,
+        z: LZ + 0.4,
+        lx: LX,
+        ly: CROWN_Y - 20,
+        lz: LZ - 42
+      };
+    }
+    if (inside) {
+      CA.scene.children.forEach((ch) => {
+        if (ch === interior || ch === CA.captain || ch.isLight || ch === deckPivot || ch === seaMesh) return;
+        if (ch.visible) ch.visible = false;
+      });
+    }
+    if (window.__shotMute) { showPrompt(""); return; }
+    if (!ownsPrompt()) return;
+    if (session) { showPrompt(""); return; }
+    if (nearDoor()) { showPrompt("E · Enter the Statue of Liberty"); return; }
+    const hit = nearestSpot();
+    showPrompt(hit ? hit.st.label : "");
+  }
+
+  const actBtn = document.getElementById("act");
+  if (actBtn) {
+    actBtn.addEventListener("click", (e) => {
+      if (!ownsPrompt()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      act();
+    }, true);
+  }
+  document.addEventListener("keydown", onKey, true);
+
+  const renderScene = CA.renderer.render.bind(CA.renderer);
+  CA.renderer.render = function (scene, camera) {
+    if (inside && scene === CA.scene) {
+      sealOutdoor();
+      if (onCrown && isleMount) isleMount.labels.forEach((m) => { m.o.visible = false; });
+    }
+    return renderScene(scene, camera);
+  };
+  const prevBefore = CA.scene.onBeforeRender;
+  CA.scene.onBeforeRender = function (renderer, scene, camera, target) {
+    if (inside && scene === CA.scene) {
+      sealOutdoor();
+      if (onCrown && isleMount) isleMount.labels.forEach((m) => { m.o.visible = false; });
+    }
+    if (typeof prevBefore === "function") prevBefore.call(scene, renderer, scene, camera, target);
+  };
+
+  function pose(name) {
+    const shots = {
+      torch: { x: LX - 0.2, y: 1.8, z: LZ + 10.2, lx: LX + 0.15, ly: 2.1, lz: LZ + 6.2, hideCaptain: true },
+      iron: { x: LX - 1.6, y: 1.7, z: LZ - 0.2, lx: LX + 0.2, ly: 2.05, lz: LZ - 4.6, hideCaptain: true },
+      copper: { x: LX, y: 1.85, z: LZ - 12.55, lx: LX, ly: 1.35, lz: LZ - 15.5, hideCaptain: true },
+      ellis: { x: LX + 3.8, y: 1.25, z: LZ - 23.1, lx: LX, ly: 0.62, lz: LZ - 25.5, hideCaptain: true },
+      guide: { x: LX - 3.15, y: 1.52, z: LZ + 9.1, lx: LX - 3.15, ly: 1.62, lz: LZ + 6.2, hideCaptain: true },
+      crown: { x: LX - 0.2, y: CROWN_Y + 2.05, z: LZ - 2.2, lx: LX + 2, ly: CROWN_Y - 14, lz: LZ - 28, hideCaptain: true }
+    };
+    return shots[name] || null;
+  }
+
+  const boot = readyWait().then(() => Promise.all([
+    texFrom("assets/textures/stone-tiles-diff.jpg", 4, 4),
+    texFrom("assets/textures/wood-floor-worn-diff.jpg", 2, 2),
+    texFrom("assets/textures/wood-floor-worn-rough.jpg", 2, 2),
+    Promise.all(["washington", "chair", "plant", "chandelier"].map((name) => fetch("assets/monuments/" + name + ".bin").then((r) => r.arrayBuffer()).catch(() => null)))
+  ])).then(([stone, wood, woodRough, files]) => {
+    const bins = {
+      guide: files[0] ? parseRig(files[0]) : null,
+      chair: files[1] ? parseProp(files[1]) : null,
+      plant: files[2] ? parseProp(files[2]) : null,
+      chandelier: files[3] ? parseProp(files[3]) : null
+    };
+    buildInterior({ stone: stone, wood: wood, woodRough: woodRough }, bins);
+    findDoor();
+    requestAnimationFrame(function loop() {
+      try { frame(); } catch (err) { window.__libErr = String(err && err.message || err); }
+      requestAnimationFrame(loop);
+    });
+  }).catch((err) => {
+    window.__libErr = String(err && err.message || err);
+  });
+
+  window.LibertyInterior = {
+    ready: boot,
+    PASSAGE: PASSAGE,
+    QUESTIONS: QUESTIONS,
+    bag: bag,
+    enter: enter,
+    exit: exit,
+    goCrown: goCrown,
+    goDown: goDown,
+    goTorch: goTorch,
+    goIron: goIron,
+    goCopper: goCopper,
+    goEllis: goEllis,
+    goGuide: goGuide,
+    openReading: openReading,
+    answer: (i) => { if (session) choose(i); },
+    inside: () => inside,
+    onCrown: () => onCrown,
+    door: () => doorWorld,
+    exteriorHidden: exteriorHidden,
+    words: () => PASSAGE.split(/\s+/).filter(Boolean).length,
+    ownsPrompt: ownsPrompt,
+    pose: pose,
+    spots: spots
+  };
+})();

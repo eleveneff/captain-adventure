@@ -1295,6 +1295,7 @@
     for (let i = 0; i < kids.length; i++) {
       const ch = kids[i];
       if (ch === interior || ch === CA.captain || ch.isLight || ch === vault || ch === deckPivot || (isleMount && ch === isleMount.sea)) continue;
+      if (ch.userData && ch.userData.libertyKeep) continue;
       if (!vault) {
         vault = new K.Group();
         vault.name = "mon-vault";
@@ -1916,9 +1917,11 @@
     if (inside) {
       CA.scene.children.forEach((ch) => {
         if (ch === interior || ch === CA.captain || ch.isLight || ch === deckPivot || (isleMount && ch === isleMount.sea)) return;
+        if (ch.userData && ch.userData.libertyKeep) return;
         if (ch.visible) ch.visible = false;
       });
     }
+    if (window.LibertyInterior && window.LibertyInterior.ownsPrompt && window.LibertyInterior.ownsPrompt()) return;
     if (session) { showPrompt(""); return; }
     if (nearDoor()) { showPrompt("E · Enter the Washington Monument"); return; }
     const hit = nearestSpot();

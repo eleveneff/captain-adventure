@@ -1,6 +1,6 @@
 # Plan: Statue of Liberty interior
 
-Draft. Plan only. Do not build this monument in this branch, and do not merge.
+John answered on Nov 30. All four questions are A: the live island and sea, one interior with five stops, the Ellis draft as written, and a KayKit Bartholdi with the 1886 torch on the floor. The visit is built on this branch. Draft. Do not merge.
 
 Washington shipped on main at `790bdcb` (PR #20). This visit reuses that interior: one doorway, one reading set, bright tone mapping, CC0 guides and props, and a high window that looks out and down over Liberty Isle and the sea. The parent plan is `docs/plan-interactive-monuments.md`. Read `docs/LESSONS.md` before the build.
 

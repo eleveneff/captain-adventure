@@ -1,6 +1,10 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/baseball-3d-park-6178` (draft, do not merge)
+## Current: `cursor/statue-of-liberty` (draft PR #25, do not merge)
+
+The Statue of Liberty interior is in `liberty-interior.js`. One visit: the 1886 torch, Eiffel's iron frame, the copper patina, the Ellis gallery, and a crown that looks down on Liberty Isle. A perfect set pays 20 once, a set after practice pays 10 once, practice and replay pay 0. Stamp is `state.v53.stamps.liberty`. Do not merge until John says so.
+
+## Previous: `cursor/baseball-3d-park-6178` (draft, do not merge)
 
 The live game draws a shaded park in its own WebGL scene: low cameras, rounded players, an instanced crowd, and pitch cards. Gameplay, the 20-coin gate, and saves stay. The world renderer stays paused. Do not merge.
 

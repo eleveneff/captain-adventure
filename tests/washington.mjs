@@ -227,8 +227,10 @@ await page.evaluate(() => window.Monuments.goMap());
 await shot("map");
 await page.evaluate(() => window.Monuments.goDeck());
 await shot("deck");
+await shot("deck-down", { x: 9202.4, y: 21.2, z: 9203.2, lx: 9200, ly: 14.2, lz: 9182, hideCaptain: true });
 
 const again = await page.evaluate(() => {
+  window.__libertyCam = null;
   const M = window.Monuments;
   M.goDown();
   const before = window.CaptainAdventure.state().score;

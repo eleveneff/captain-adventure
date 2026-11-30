@@ -93,6 +93,8 @@
   let guideSea = null;
   let propBakes = null;
   let deckView = null;
+  let deckPivot = null;
+  let isleMount = null;
   let bellUntil = 0;
   let panorama = null;
   let inside = false;
@@ -1213,68 +1215,6 @@
     deckView.name = "mon-deckview";
     deckView.visible = false;
     interior.add(deckView);
-    const sky = add(new K.Plane(70, 28), new K.Lambert({ color: 0x9fd0ee, side: 2 }), 0, 20, -48, deckView, "mon-sky");
-    const n = 42;
-    const shorePos = new Float32Array((n + 1) * (n + 1) * 3);
-    const shoreCol = new Float32Array((n + 1) * (n + 1) * 3);
-    const shoreBase = new Float32Array((n + 1) * (n + 1));
-    const shoreIdx = [];
-    for (let j = 0; j <= n; j++) {
-      for (let i = 0; i <= n; i++) {
-        const u = i / n;
-        const v = j / n;
-        const x = (u - 0.5) * 90;
-        const z = -5 - v * 60;
-        const dx = x / 20;
-        const dz = (z + 40) / 16;
-        const hill = Math.exp(-(dx * dx + dz * dz)) * 6.5;
-        const ridge = Math.exp(-((x - 12) * (x - 12)) / 90 - ((z + 34) * (z + 34)) / 160) * 3.2;
-        const h = hill + ridge;
-        const water = h < 0.9;
-        const y = water ? 0.08 : (h - 0.9) * 1.15;
-        const k = j * (n + 1) + i;
-        shorePos[k * 3] = x;
-        shorePos[k * 3 + 1] = y;
-        shorePos[k * 3 + 2] = z;
-        shoreBase[k] = water ? 1 : 0;
-        const fog = Math.min(1, Math.max(0, v - 0.55) * 2.2);
-        let r = 0.76, g = 0.68, b = 0.42;
-        if (water) { r = 0.05; g = 0.28; b = 0.62; }
-        else if (h < 1.1) { r = 0.82; g = 0.74; b = 0.48; }
-        else if (h < 2.2) { r = 0.28; g = 0.52; b = 0.24; }
-        else { r = 0.45; g = 0.48; b = 0.36; }
-        shoreCol[k * 3] = r * (1 - fog) + 0.62 * fog;
-        shoreCol[k * 3 + 1] = g * (1 - fog) + 0.78 * fog;
-        shoreCol[k * 3 + 2] = b * (1 - fog) + 0.88 * fog;
-      }
-    }
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
-        const a = j * (n + 1) + i;
-        shoreIdx.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2);
-      }
-    }
-    const shoreGeo = new K.Geo();
-    shoreGeo.setAttribute("position", new K.Attr(shorePos, 3));
-    shoreGeo.setAttribute("color", new K.Attr(shoreCol, 3));
-    shoreGeo.setIndex(shoreIdx);
-    shoreGeo.computeVertexNormals();
-    const shore = add(shoreGeo, new K.Basic({ vertexColors: true }), 0, 13.55, 0, deckView, "mon-shore");
-    shore.userData.base = shoreBase;
-    guideSea = shore;
-    const shaft = lathe([[0.55, 0], [0.5, 0.3], [0.28, 3.4], [0.08, 4.6], [0.02, 5.1]], 10);
-    add(shaft, std({ color: 0xf7f1e4, roughness: 0.45, metalness: 0.04 }), -2, 14.2, -24, deckView, "mon-obelisk").scale.set(2.2, 1.4, 2.2);
-    add(new K.Cone(4.2, 5.4, 4), std({ color: 0x2f7a3a, roughness: 0.7, metalness: 0 }), 10, 15.1, -22, deckView, "mon-pyramid");
-    function hullGeo() {
-      return lathe([[0.02, 0], [0.22, 0.06], [0.32, 0.18], [0.18, 0.3], [0.04, 0.36]], 10);
-    }
-    const hullMat = std({ color: 0x6a4328, roughness: 0.55, metalness: 0.04 });
-    const boatA = add(hullGeo(), hullMat, -6, 13.7, -12, deckView, "mon-boat");
-    boatA.scale.set(1.5, 0.9, 3.2);
-    add(new K.Cyl(0.05, 0.05, 1.6, 6), hullMat, -6, 14.55, -12, deckView, "mon-boat");
-    const boatB = add(hullGeo(), hullMat, 4, 13.68, -16, deckView, "mon-boat");
-    boatB.scale.set(1.1, 0.75, 2.4);
-
     const deckY = 16;
     solid(floorMat, 16, 0.3, 14, 0, deckY, 7);
     solid(marble, 18, 0.28, 18, 0, deckY + 8, 4);
@@ -1288,8 +1228,9 @@
     solid(marble, 10.6, 0.55, 0.4, 0, 22.4, -4.7);
     solid(marble, 10.6, 0.7, 0.4, 0, 12.35, -4.7);
     plaque("Harbor lookout\nIsland, sea, and boats", interior, 0, 12.15, -4.15, 2.6);
-    for (let x = -6; x <= 6; x += 1.5) solid(wood, 0.08, 0.72, 0.08, x, 16.9, -3.15);
-    solid(wood, 12.4, 0.08, 0.08, 0, 17.22, -3.15);
+    for (let x = -6; x <= 6; x += 1.5) solid(marble, 0.16, 0.85, 0.16, x, 16.95, -3.05);
+    solid(marble, 12.6, 0.14, 0.18, 0, 17.32, -3.05);
+    solid(marble, 12.6, 0.1, 0.14, 0, 16.62, -3.05);
 
     solid(marbleDark, 1.6, 2.4, 0.2, -14.8, 1.3, 12);
 
@@ -1347,7 +1288,7 @@
     if (!inside || !interior || !interior.visible) return false;
     let shown = 0;
     CA.scene.children.forEach((ch) => {
-      if (ch === interior || ch === CA.captain || ch.isLight) return;
+      if (ch === interior || ch === CA.captain || ch.isLight || ch === deckPivot) return;
       if (ch.visible) shown++;
     });
     return shown === 0;
@@ -1357,7 +1298,7 @@
     const kids = CA.scene.children.slice();
     for (let i = 0; i < kids.length; i++) {
       const ch = kids[i];
-      if (ch === interior || ch === CA.captain || ch.isLight || ch === vault) continue;
+      if (ch === interior || ch === CA.captain || ch.isLight || ch === vault || ch === deckPivot) continue;
       if (!vault) {
         vault = new K.Group();
         vault.name = "mon-vault";
@@ -1497,9 +1438,149 @@
     if (CA.snapCamera) CA.snapCamera();
   }
 
+  function findNamed(name) {
+    let found = null;
+    const hunt = (o) => {
+      if (found || !o) return;
+      if (o.name === name) { found = o; return; }
+      const kids = o.children || [];
+      for (let i = 0; i < kids.length; i++) hunt(kids[i]);
+    };
+    hunt(CA.scene);
+    if (vault) hunt(vault);
+    return found;
+  }
+
+  function seaDisc(waterY) {
+    const rings = 7;
+    const seg = 48;
+    const pos = [];
+    const col = [];
+    const idx = [];
+    for (let j = 0; j <= rings; j++) {
+      const t = j / rings;
+      const rad = 8 + t * 78;
+      const fog = t > 0.72 ? (t - 0.72) / 0.28 : 0;
+      const r = 0.05 * (1 - fog) + 0.73 * fog;
+      const g = 0.34 * (1 - fog) + 0.84 * fog;
+      const b = 0.62 * (1 - fog) + 0.9 * fog;
+      for (let i = 0; i <= seg; i++) {
+        const a = (i / seg) * Math.PI * 2;
+        pos.push(Math.cos(a) * rad, waterY + Math.sin(a * 3) * 0.04 * (1 - fog), Math.sin(a) * rad);
+        col.push(r, g, b);
+      }
+    }
+    const stride = seg + 1;
+    for (let j = 0; j < rings; j++) {
+      for (let i = 0; i < seg; i++) {
+        const a = j * stride + i;
+        idx.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);
+      }
+    }
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
+    geo.setIndex(idx);
+    const mesh = new K.Mesh(geo, new K.Basic({ vertexColors: true }));
+    mesh.name = "mon-deck-sea";
+    mesh.userData.packKeep = 1;
+    mesh.userData.rest = Float32Array.from(pos.filter((_, i) => i % 3 === 1));
+    return mesh;
+  }
+
+  function mountIsle() {
+    if (isleMount || !interior) return;
+    const root = findNamed("v51-root");
+    if (!root) return;
+    let wash = null;
+    const monuments = [];
+    const labels = [];
+    root.traverse((o) => {
+      if (o.userData && o.userData.monumentId === "washington") wash = o;
+      if (o.userData && o.userData.monumentId) monuments.push({ o: o, v: o.visible });
+      if (o.name === "v51-label") labels.push({ o: o, v: o.visible });
+    });
+    if (!wash) return;
+    root.updateMatrixWorld(true);
+    let dock = null;
+    root.traverse((o) => { if (!dock && o.name === "v51-dock") dock = o; });
+    const center = new K.Vector3();
+    if (dock) dock.getWorldPosition(center);
+    else {
+      const terrain = root.getObjectByName("v51-terrain");
+      if (terrain && terrain.geometry) {
+        if (!terrain.geometry.boundingBox && terrain.geometry.computeBoundingBox) terrain.geometry.computeBoundingBox();
+        if (terrain.geometry.boundingBox) terrain.geometry.boundingBox.getCenter(center);
+        terrain.localToWorld(center);
+      }
+    }
+    const dx = center.x - wash.position.x;
+    const dz = center.z - wash.position.z;
+    deckPivot = new K.Group();
+    deckPivot.name = "mon-deck-pivot";
+    deckPivot.userData.packKeep = 1;
+    deckPivot.position.set(IX, 13.6, IZ - 4.8);
+    deckPivot.rotation.y = Math.atan2(dx, -dz);
+    deckPivot.scale.setScalar(0.42);
+    CA.scene.add(deckPivot);
+    isleMount = {
+      root: root,
+      parent: root.parent,
+      pos: root.position.clone(),
+      quat: root.quaternion.clone(),
+      scale: root.scale.clone(),
+      wash: wash,
+      washVis: wash.visible,
+      monuments: monuments,
+      labels: labels,
+      background: CA.scene.background || null
+    };
+    deckPivot.add(root);
+    root.position.set(-wash.position.x, -wash.position.y, -wash.position.z);
+    root.rotation.set(0, 0, 0);
+    root.scale.set(1, 1, 1);
+    root.visible = true;
+    wash.visible = false;
+    monuments.forEach((m) => { if (m.o !== wash) m.o.visible = true; });
+    labels.forEach((m) => { m.o.visible = false; });
+    const waterY = -0.55 - wash.position.y;
+    const sea = seaDisc(waterY);
+    deckPivot.add(sea);
+    guideSea = sea;
+    const hull = lathe([[0.02, 0], [0.2, 0.05], [0.3, 0.16], [0.16, 0.28], [0.03, 0.34]], 8);
+    const hullMat = new K.Lambert({ color: 0x6d4c2f });
+    [[-12, -14], [9, -22], [-3, -32]].forEach((p) => {
+      const boat = new K.Mesh(hull, hullMat);
+      boat.position.set(p[0], waterY + 0.2, p[1]);
+      boat.scale.set(1.6, 0.85, 3.1);
+      boat.userData.packKeep = 1;
+      deckPivot.add(boat);
+    });
+    if (CA.scene.background && CA.scene.background.set) CA.scene.background = null;
+    CA.scene.background = new K.Color(0x9fd4f2);
+  }
+
+  function unmountIsle() {
+    if (!isleMount) return;
+    const home = isleMount;
+    if (home.parent) home.parent.add(home.root);
+    home.root.position.copy(home.pos);
+    home.root.quaternion.copy(home.quat);
+    home.root.scale.copy(home.scale);
+    if (home.wash) home.wash.visible = home.washVis;
+    home.monuments.forEach((m) => { m.o.visible = m.v; });
+    home.labels.forEach((m) => { m.o.visible = m.v; });
+    if (deckPivot && deckPivot.parent) deckPivot.parent.remove(deckPivot);
+    deckPivot = null;
+    guideSea = null;
+    CA.scene.background = home.background;
+    isleMount = null;
+  }
+
   function setDeck(v) {
     onDeck = v;
-    if (deckView) deckView.visible = !!v;
+    if (v) mountIsle();
+    else unmountIsle();
   }
 
   function enter() {
@@ -1784,21 +1865,24 @@
         washingtonGuide.rotation.y = Math.atan2(CA.captain.position.x - gx, CA.captain.position.z - gz);
       } else if (washingtonGuide) washingtonGuide.rotation.y = 0;
     }
-    if (guideSea && onDeck) {
+    if (guideSea && onDeck && guideSea.userData.rest) {
       const t = performance.now() * 0.001;
       const arr = guideSea.geometry.attributes.position.array;
-      const base = guideSea.userData.base;
-      for (let i = 0; i < base.length; i++) {
-        if (!base[i]) continue;
+      const rest = guideSea.userData.rest;
+      for (let i = 0; i < rest.length; i++) {
         const x = arr[i * 3];
         const z = arr[i * 3 + 2];
-        arr[i * 3 + 1] = 0.08 + Math.sin(x * 0.45 + t * 1.6) * 0.22 + Math.cos(z * 0.33 + t * 1.1) * 0.16;
+        const far = Math.hypot(x, z) > 68;
+        arr[i * 3 + 1] = rest[i] + (far ? 0 : Math.sin(x * 0.18 + t * 1.1) * 0.05 + Math.cos(z * 0.14 + t * 0.7) * 0.035);
       }
       guideSea.geometry.attributes.position.needsUpdate = true;
     }
+    if (inside && onDeck && isleMount) {
+      isleMount.labels.forEach((m) => { m.o.visible = false; });
+    }
     if (inside) {
       CA.scene.children.forEach((ch) => {
-        if (ch === interior || ch === CA.captain || ch.isLight) return;
+        if (ch === interior || ch === CA.captain || ch.isLight || ch === deckPivot) return;
         if (ch.visible) ch.visible = false;
       });
     }

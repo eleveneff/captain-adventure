@@ -68,25 +68,27 @@
     var def = defClub(st);
     var o = { side: "o", color: off.jersey, trim: off.trim };
     var d = { side: "d", color: def.jersey, trim: def.trim };
+    /* Tecmo-style 9 on 9. Four linemen, a tight end, two receivers, a back, and a quarterback.
+       Defense is three linemen, two linebackers, two corners, and two safeties. */
     var list = [
-      Object.assign({ role: "ol", num: 70, x: los - 1, y: -3.2 }, o),
-      Object.assign({ role: "ol", num: 61, x: los - 1, y: 0 }, o),
-      Object.assign({ role: "ol", num: 74, x: los - 1, y: 3.2 }, o),
-      Object.assign({ role: "qb", num: 7, x: los - 4.2, y: 0 }, o),
-      Object.assign({ role: "wr", num: 84, x: los + 0.2, y: -9, wi: 0 }, o),
-      Object.assign({ role: "wr", num: 88, x: los + 0.2, y: 9, wi: 1 }, o),
-      Object.assign({ role: "rb", num: 22, x: los - 6, y: 1.4 }, o),
-      Object.assign({ role: "dl", num: 90, x: los + 1.3, y: -4.6 }, d),
-      Object.assign({ role: "dl", num: 95, x: los + 1.3, y: -1.5 }, d),
-      Object.assign({ role: "dl", num: 99, x: los + 1.3, y: 1.5 }, d),
-      Object.assign({ role: "dl", num: 92, x: los + 1.3, y: 4.6 }, d),
-      Object.assign({ role: "lb", num: 55, x: los + 4.2, y: -3.4 }, d),
-      Object.assign({ role: "lb", num: 52, x: los + 4.4, y: 0 }, d),
-      Object.assign({ role: "lb", num: 54, x: los + 4.2, y: 3.4 }, d),
-      Object.assign({ role: "cb", num: 24, x: los + 6.5, y: -9, man: 84 }, d),
-      Object.assign({ role: "cb", num: 21, x: los + 6.5, y: 9, man: 88 }, d),
-      Object.assign({ role: "s", num: 31, x: los + 9.5, y: -5 }, d),
-      Object.assign({ role: "s", num: 26, x: los + 9.5, y: 5 }, d)
+      Object.assign({ role: "ol", num: 77, x: los - 1.15, y: -5.4 }, o),
+      Object.assign({ role: "ol", num: 70, x: los - 1.05, y: -2.6 }, o),
+      Object.assign({ role: "ol", num: 61, x: los - 1.15, y: 0.2 }, o),
+      Object.assign({ role: "ol", num: 74, x: los - 1.05, y: 3.0 }, o),
+      Object.assign({ role: "te", num: 86, x: los - 0.7, y: 5.8 }, o),
+      Object.assign({ role: "qb", num: 7, x: los - 4.6, y: -0.8 }, o),
+      Object.assign({ role: "rb", num: 22, x: los - 5.8, y: 2.0 }, o),
+      Object.assign({ role: "wr", num: 84, x: los + 0.35, y: -9.0, wi: 0 }, o),
+      Object.assign({ role: "wr", num: 88, x: los + 0.35, y: 9.0, wi: 1 }, o),
+      Object.assign({ role: "dl", num: 90, x: los + 1.4, y: -3.8 }, d),
+      Object.assign({ role: "dl", num: 95, x: los + 1.4, y: -0.2 }, d),
+      Object.assign({ role: "dl", num: 99, x: los + 1.4, y: 3.6 }, d),
+      Object.assign({ role: "lb", num: 55, x: los + 4.5, y: -3.0 }, d),
+      Object.assign({ role: "lb", num: 52, x: los + 4.7, y: 2.4 }, d),
+      Object.assign({ role: "cb", num: 24, x: los + 2.4, y: -9.0, man: 84 }, d),
+      Object.assign({ role: "cb", num: 21, x: los + 2.4, y: 9.0, man: 88 }, d),
+      Object.assign({ role: "s", num: 31, x: los + 8.8, y: -4.8 }, d),
+      Object.assign({ role: "s", num: 26, x: los + 8.8, y: 5.0 }, d)
     ];
     list.forEach(function (p) {
       p.vx = 0; p.vy = 0; p.route = null; p.wp = 0; p.delay = 0;
@@ -98,7 +100,8 @@
     st.ownName = off.short;
     var lbs = list.filter(function (p) { return p.role === "lb"; });
     st.you = lbs.length ? list.indexOf(lbs[0]) : 0;
-    var qb = list[3];
+    var qb = null;
+    list.forEach(function (p) { if (p.role === "qb") qb = p; });
     st.ball.x = qb.x; st.ball.y = qb.y; st.ball.air = false; st.ball.carrier = qb; st.ball.h = 0; st.ball.fu = 0;
   }
 
@@ -120,53 +123,45 @@
     var los = st.los;
     var z = function (dx, dy) { return { x: los + dx, y: dy }; };
     if (scheme.id === "blitz") {
-      placeDef(st, 90, los + 0.8, -4.4, "rush");
-      placeDef(st, 95, los + 0.8, -1.5, "rush");
-      placeDef(st, 99, los + 0.8, 1.5, "rush");
-      placeDef(st, 92, los + 0.8, 4.4, "rush");
-      placeDef(st, 55, los + 1.5, -2.6, "rush");
-      placeDef(st, 52, los + 1.5, 0.4, "rush");
-      placeDef(st, 54, los + 1.5, 2.8, "rush");
-      placeDef(st, 21, los + 1.1, -6.6, "rush");
-      placeDef(st, 26, los + 2.0, 6.4, "rush");
-      placeDef(st, 24, los + 1.0, -9, "man", 84);
-      placeDef(st, 31, los + 1.1, 9, "man", 88);
+      placeDef(st, 90, los + 0.8, -3.4, "rush");
+      placeDef(st, 95, los + 0.8, 0, "rush");
+      placeDef(st, 99, los + 0.8, 3.4, "rush");
+      placeDef(st, 55, los + 1.7, -2.4, "rush");
+      placeDef(st, 52, los + 1.7, 2.4, "rush");
+      placeDef(st, 21, los + 1.3, 7.2, "rush");
+      placeDef(st, 26, los + 2.2, -6.0, "rush");
+      placeDef(st, 24, los + 1.0, -9.0, "man", 84);
+      placeDef(st, 31, los + 1.2, 9.0, "man", 88);
     } else if (scheme.id === "man") {
-      placeDef(st, 90, los + 1.2, -4.6, "rush");
-      placeDef(st, 95, los + 1.2, -1.5, "rush");
-      placeDef(st, 99, los + 1.2, 1.5, "rush");
-      placeDef(st, 92, los + 1.2, 4.6, "rush");
-      placeDef(st, 55, los + 3.2, 1.4, "man", 22);
-      placeDef(st, 52, los + 4.6, 0, "man", 7);
-      placeDef(st, 54, los + 3.6, -8, "man", 84);
-      placeDef(st, 24, los + 1.0, -9, "man", 84);
-      placeDef(st, 21, los + 1.0, 9, "man", 88);
-      placeDef(st, 31, los + 5.2, -7.2, "man", 84);
-      placeDef(st, 26, los + 5.2, 7.2, "man", 88);
+      placeDef(st, 90, los + 1.2, -3.4, "rush");
+      placeDef(st, 95, los + 1.2, 0, "rush");
+      placeDef(st, 99, los + 1.2, 3.2, "rush");
+      placeDef(st, 55, los + 3.4, 2.0, "man", 22);
+      placeDef(st, 52, los + 4.6, -0.8, "man", 7);
+      placeDef(st, 24, los + 1.0, -9.0, "man", 84);
+      placeDef(st, 21, los + 1.0, 9.0, "man", 88);
+      placeDef(st, 31, los + 5.2, -7.6, "man", 84);
+      placeDef(st, 26, los + 4.6, 5.8, "man", 86);
     } else if (scheme.id === "zone") {
-      placeDef(st, 90, los + 1.1, -4.2, "rush");
-      placeDef(st, 95, los + 1.1, -1.4, "rush");
-      placeDef(st, 99, los + 1.1, 1.4, "rush");
-      placeDef(st, 92, los + 1.1, 4.2, "rush");
-      placeDef(st, 55, los + 5, -4, "zone", 0, z(5, -4));
-      placeDef(st, 52, los + 4.4, 0, "zone", 0, z(4.4, 0));
-      placeDef(st, 54, los + 5, 4, "zone", 0, z(5, 4));
-      placeDef(st, 24, los + 3.2, -9, "zone", 0, z(3.2, -9));
-      placeDef(st, 21, los + 3.2, 9, "zone", 0, z(3.2, 9));
-      placeDef(st, 31, los + 11, -6, "zone", 0, z(11, -6));
-      placeDef(st, 26, los + 11, 6, "zone", 0, z(11, 6));
+      placeDef(st, 90, los + 1.1, -3.2, "rush");
+      placeDef(st, 95, los + 1.1, 0, "rush");
+      placeDef(st, 99, los + 1.1, 3.2, "rush");
+      placeDef(st, 55, los + 5, -3.2, "zone", 0, z(5, -3.2));
+      placeDef(st, 52, los + 4.6, 2.4, "zone", 0, z(4.6, 2.4));
+      placeDef(st, 24, los + 3.4, -8.4, "zone", 0, z(3.4, -8.4));
+      placeDef(st, 21, los + 3.4, 8.4, "zone", 0, z(3.4, 8.4));
+      placeDef(st, 31, los + 11, -5.2, "zone", 0, z(11, -5.2));
+      placeDef(st, 26, los + 11, 5.2, "zone", 0, z(11, 5.2));
     } else {
-      placeDef(st, 90, los + 1.0, -2.4, "rush");
+      placeDef(st, 90, los + 1.0, -2.6, "rush");
       placeDef(st, 95, los + 1.0, 0, "rush");
-      placeDef(st, 99, los + 1.0, 2.4, "rush");
-      placeDef(st, 92, los + 4.2, -3.2, "zone", 0, z(4.2, -3.2));
-      placeDef(st, 55, los + 5.2, -6, "zone", 0, z(5.2, -6));
-      placeDef(st, 52, los + 4.6, 0, "zone", 0, z(4.6, 0));
-      placeDef(st, 54, los + 5.2, 6, "zone", 0, z(5.2, 6));
-      placeDef(st, 24, los + 15.4, -8, "zone", 0, z(15.4, -8));
-      placeDef(st, 21, los + 15.4, 8, "zone", 0, z(15.4, 8));
-      placeDef(st, 31, los + 16.6, -3.2, "zone", 0, z(16.6, -3.2));
-      placeDef(st, 26, los + 16.6, 3.2, "zone", 0, z(16.6, 3.2));
+      placeDef(st, 99, los + 1.0, 2.6, "rush");
+      placeDef(st, 55, los + 5.0, -4.0, "zone", 0, z(5.0, -4.0));
+      placeDef(st, 52, los + 4.8, 3.4, "zone", 0, z(4.8, 3.4));
+      placeDef(st, 24, los + 15.4, -8.0, "zone", 0, z(15.4, -8.0));
+      placeDef(st, 21, los + 15.4, 8.0, "zone", 0, z(15.4, 8.0));
+      placeDef(st, 31, los + 16.2, -3.2, "zone", 0, z(16.2, -3.2));
+      placeDef(st, 26, los + 16.2, 3.2, "zone", 0, z(16.2, 3.2));
     }
     var mike = defByNum(st, 52) || defByNum(st, 55);
     if (mike) st.you = st.players.indexOf(mike);
@@ -265,16 +260,19 @@
     var play = st.play;
     var wrs = st.players.filter(function (p) { return p.role === "wr"; });
     var rb = st.players.filter(function (p) { return p.role === "rb"; })[0];
+    var te = st.players.filter(function (p) { return p.role === "te"; })[0];
     var los = st.los;
     if (play.kind === "run") {
       rb.route = [[los + 3, play.lane], [los + 22, play.lane]];
       rb.delay = play.delay || 0;
       wrs.forEach(function (w, i) { w.route = [[w.x + 9, w.y + (i ? 1.5 : -1.5)]]; w.delay = 0; });
+      if (te) { te.route = [[los + 3, te.y]]; te.delay = 0; }
       st.receivers = [];
     } else if (play.id === "screen") {
       rb.route = play.wps.map(function (w) { return [los + w[0], w[1]]; });
       rb.delay = play.delay || 0.4;
       wrs.forEach(function (w) { w.route = [[w.x + 5, w.y]]; w.delay = 0; });
+      if (te) { te.route = [[los + 2, te.y + 1]]; te.delay = 0.15; }
       st.receivers = [st.players.indexOf(rb), st.players.indexOf(wrs[0])];
       st.target = 0;
     } else {
@@ -284,6 +282,7 @@
       wrs[1].delay = 0;
       rb.route = [[los - 1, 4]];
       rb.delay = 0;
+      if (te) { te.route = [[los + 5, te.y + 1.4]]; te.delay = 0.12; }
       st.receivers = [st.players.indexOf(wrs[0]), st.players.indexOf(wrs[1])];
       st.target = 0;
     }
@@ -293,6 +292,7 @@
       p.reactLeft = Math.max(0.04, st.diff.reactMin + st.rand() * span + S.skill.react(defClub(st).def));
       var base = p.role === "dl" ? 6.1 : p.role === "lb" ? 6.5 : 7.1;
       p.speed = base * st.diff.speed;
+      if (st.offense === "cpu" && st.diffName === "easy") p.speed *= 1.12;
       if (st.rand() < st.diff.read) p.speed *= 1.12;
     });
   }
@@ -550,6 +550,7 @@
     return blob;
   }
   function beginKick(st, kind) {
+    roster(st);
     st.phase = "kick";
     st.kickKind = kind;
     st.kickDone = false;
@@ -626,7 +627,7 @@
     }
     if (S.take(st.buf, "action")) {
       st.playerClub = S.CLUBS[st.cursor % 8];
-      st.cpuClub = S.CLUBS[(st.cursor + 1) % 8];
+      st.cpuClub = S.nearestClub(st.playerClub.id);
       try {
         var a = S.ensureArcade(root.CaptainAdventure.state());
         a.team = st.playerClub.id;
@@ -1021,14 +1022,14 @@
   function sx(st, x) { return (x - st.camX) * (960 / viewSpan(st)); }
   function sy(st, y) {
     // Feet sit low enough that the helmet and the carrier arrow stay under the top field line.
-    if (st.phase === "pick" || st.phase === "teams" || st.phase === "fourth" || st.phase === "half" || st.phase === "quarter") return 292 + y * 8;
-    return 340 + y * 9;
+    if (st.phase === "pick" || st.phase === "teams" || st.phase === "fourth" || st.phase === "half" || st.phase === "quarter") return 300 + y * 12;
+    return 348 + y * 13;
   }
   function fitLabel(ctx, text, x0, x1, y) {
     var left = Math.max(10, x0), right = Math.min(950, x1);
     var w = right - left;
     if (w < 36) return;
-    var size = Math.min(32, Math.max(14, Math.floor(w / Math.max(6, text.length) * 1.7)));
+    var size = Math.min(64, Math.max(18, Math.floor(w / Math.max(6, text.length) * 1.8)));
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = "700 " + size + "px Trebuchet MS, sans-serif";
@@ -1050,60 +1051,165 @@
     ctx.fillStyle = fill;
     ctx.fill();
   }
-  function drawPlayer(ctx, x, y, p, hasBall) {
+  var INK = "#14110e";
+  var SKIN = "#f3c7a0";
+  var PANTS = "#f7f8fa";
+  function limb(ctx, x1, y1, x2, y2, color, width) {
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = width + 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+  function helmetSide(ctx, hx, hy, color) {
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.ellipse(hx, hy, 13, 11, 0, 0, 6.3);
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(hx, hy, 10.2, 8.6, 0, 0, 6.3);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.4)";
+    ctx.beginPath();
+    ctx.ellipse(hx - 2, hy - 3, 5, 2.6, 0, 0, 6.3);
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(hx + 6, hy - 3);
+    ctx.lineTo(hx + 16, hy - 1);
+    ctx.lineTo(hx + 16, hy + 6);
+    ctx.lineTo(hx + 5, hy + 4);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(hx + 11, hy - 2);
+    ctx.lineTo(hx + 11, hy + 5);
+    ctx.stroke();
+  }
+  function stripe(ctx, x1, y1, x2, y2) {
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+  function ball(ctx, x, y) {
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 7, 4, -0.4, 0, 6.3);
+    ctx.fill();
+    ctx.fillStyle = "#8b4513";
+    ctx.beginPath();
+    ctx.ellipse(x, y, 5.2, 2.8, -0.4, 0, 6.3);
+    ctx.fill();
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x - 4, y);
+    ctx.lineTo(x + 4, y);
+    ctx.stroke();
+  }
+  function drawRunBody(ctx, p, frame, hasBall) {
+    var swing = [11, 4, -11, -4][frame % 4];
+    var bob = [0, -2, 0, -2][frame % 4];
+    limb(ctx, -1, -15 + bob, -7 - swing, -1, PANTS, 7);
+    limb(ctx, 3, -15 + bob, 9 + swing, -1, PANTS, 7);
+    ctx.fillStyle = INK;
+    ctx.fillRect(-10 - swing, -4, 7, 3);
+    ctx.fillRect(6 + swing, -4, 7, 3);
+    limb(ctx, 2, -28 + bob, -8, -18 - swing * 0.25, SKIN, 5);
+    limb(ctx, 6, -26 + bob, 14, -16 + swing * 0.2, SKIN, 5);
+    limb(ctx, -1, -15 + bob, 8, -32 + bob, p.color, 12);
+    stripe(ctx, 0, -22 + bob, 7, -26 + bob);
+    helmetSide(ctx, 12, -42 + bob, p.color);
+    if (hasBall) ball(ctx, 16, -22 + bob);
+  }
+  function drawReadyBody(ctx, p, hasBall) {
+    limb(ctx, -1, -16, -3, -1, PANTS, 7);
+    limb(ctx, 4, -16, 8, -1, PANTS, 7);
+    ctx.fillStyle = INK;
+    ctx.fillRect(-6, -4, 7, 3);
+    ctx.fillRect(5, -4, 7, 3);
+    limb(ctx, 0, -28, -8, -16, SKIN, 5);
+    limb(ctx, 4, -28, 12, -16, SKIN, 5);
+    limb(ctx, 0, -16, 4, -34, p.color, 12);
+    stripe(ctx, 0, -24, 4, -28);
+    helmetSide(ctx, 8, -46, p.color);
+    if (hasBall) ball(ctx, 14, -24);
+  }
+  function drawStanceBody(ctx, p) {
+    limb(ctx, -6, -11, -16, -1, PANTS, 7);
+    limb(ctx, -1, -11, 5, -1, PANTS, 7);
+    ctx.fillStyle = INK;
+    ctx.fillRect(-18, -4, 7, 3);
+    ctx.fillRect(3, -4, 7, 3);
+    limb(ctx, 4, -14, 16, -1, SKIN, 5);
+    limb(ctx, -2, -14, -10, -8, SKIN, 5);
+    limb(ctx, -6, -11, 8, -16, p.color, 12);
+    stripe(ctx, -4, -13, 6, -15);
+    helmetSide(ctx, 14, -20, p.color);
+  }
+  var SPRITES = {};
+  function spriteImage(p, frame, hasBall) {
+    if (!root.document || !root.document.createElement) return null;
+    var key = p.color + p.trim + frame + (hasBall ? "b" : "");
+    if (SPRITES[key]) return SPRITES[key];
+    var c = root.document.createElement("canvas");
+    c.width = 110;
+    c.height = 110;
+    var g = c.getContext("2d");
+    g.translate(48, 96);
+    g.scale(SCALE, SCALE);
+    g.lineJoin = "round";
+    if (frame < -1) drawReadyBody(g, p, hasBall);
+    else if (frame < 0) drawStanceBody(g, p);
+    else drawRunBody(g, p, frame, hasBall);
+    SPRITES[key] = c;
+    return c;
+  }
+  function drawPlayer(ctx, x, y, p, hasBall, frame, marked) {
     var s = SCALE;
-    if (hasBall) {
-      ctx.fillStyle = "rgba(255,210,63,.35)";
-      ctx.beginPath();
-      ctx.arc(x, y - 22 * s, 28 * s, 0, 6.3);
-      ctx.fill();
+    ctx.fillStyle = "rgba(0,0,0,.28)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + 2, 16 * s, 5 * s, 0, 0, 6.3);
+    ctx.fill();
+    if (marked) {
       ctx.strokeStyle = "#ffd23f";
       ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(x, y - 28 * s, 30 * s, 0, 6.3);
       ctx.stroke();
       ctx.fillStyle = "#ffd23f";
       ctx.beginPath();
       ctx.moveTo(x, y - 62 * s);
-      ctx.lineTo(x - 12, y - 46 * s);
-      ctx.lineTo(x + 12, y - 46 * s);
+      ctx.lineTo(x - 11, y - 48 * s);
+      ctx.lineTo(x + 11, y - 48 * s);
       ctx.closePath();
       ctx.fill();
     }
-    ctx.fillStyle = "rgba(0,0,0,.28)";
-    ctx.beginPath();
-    ctx.ellipse(x, y + 2, 14 * s, 5, 0, 0, 6.3);
-    ctx.fill();
-    ctx.fillStyle = "#f2f2f2";
-    ctx.fillRect(x - 8 * s, y - 16 * s, 6 * s, 14 * s);
-    ctx.fillRect(x + 2 * s, y - 16 * s, 6 * s, 14 * s);
-    ctx.fillStyle = "#222";
-    ctx.fillRect(x - 9 * s, y - 6 * s, 8 * s, 4 * s);
-    ctx.fillRect(x + 1 * s, y - 6 * s, 8 * s, 4 * s);
-    round(ctx, x - 14 * s, y - 40 * s, 28 * s, 26 * s, 8, p.color);
-    ctx.fillStyle = p.trim;
-    ctx.fillRect(x - 14 * s, y - 26 * s, 28 * s, 5);
-    ctx.fillStyle = p.trim;
-    ctx.font = "700 " + Math.max(14, Math.round(14 * s)) + "px Trebuchet MS, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(String(p.num), x, y - 32 * s);
-    ctx.beginPath();
-    ctx.arc(x, y - 52 * s, 11 * s, 0, 6.3);
-    ctx.fillStyle = p.side === "o" ? p.trim : "#f4efe6";
-    ctx.fill();
-    ctx.fillStyle = p.color;
-    ctx.fillRect(x - 11 * s, y - 54 * s, 22 * s, 4);
-    if (hasBall) {
-      ctx.beginPath();
-      ctx.ellipse(x + 18 * s, y - 24 * s, 9, 5, -0.4, 0, 6.3);
-      ctx.fillStyle = "#8b4513";
-      ctx.fill();
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(x + 12 * s, y - 24 * s);
-      ctx.lineTo(x + 24 * s, y - 24 * s);
-      ctx.stroke();
+    var face = (p.vx || 0) > 0.4 ? 1 : (p.vx || 0) < -0.4 ? -1 : (p.side === "d" ? -1 : 1);
+    var img = spriteImage(p, frame, hasBall);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(face, 1);
+    if (img) ctx.drawImage(img, -48, -96);
+    else {
+      ctx.scale(s, s);
+      ctx.lineJoin = "round";
+      if (frame < -1) drawReadyBody(ctx, p, hasBall);
+      else if (frame < 0) drawStanceBody(ctx, p);
+      else drawRunBody(ctx, p, frame, hasBall);
     }
+    ctx.restore();
   }
 
   function pipRow(ctx, x, y, ratings, on) {
@@ -1146,8 +1252,16 @@
       ctx.fillText(c.short, x + 110, y + 86);
       ctx.font = "800 14px Trebuchet MS, sans-serif";
       ctx.fillStyle = on ? "#1e5fa8" : "#ffd23f";
-      ctx.fillText(strengthWord(c), x + 110, y + 108);
-      pipRow(ctx, x + 20, y + 168, c, on);
+      ctx.fillText(strengthWord(c), x + 110, y + 106);
+      var ovr = "OVR " + S.overall(c);
+      round(ctx, x + 62, y + 114, 96, 24, 12, on ? "#0d2748" : "#ffd23f");
+      ctx.fillStyle = on ? "#ffd23f" : "#0d2748";
+      ctx.font = "800 14px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(ovr, x + 110, y + 126);
+      ctx.textBaseline = "alphabetic";
+      pipRow(ctx, x + 20, y + 190, c, on);
     });
   }
   function drawHalf(st, ctx) {
@@ -1272,6 +1386,15 @@
     ctx.font = "700 20px Trebuchet MS, sans-serif";
     ctx.fillText("One badge. A second cup today pays 0.", 480, 400);
   }
+  function chainTag(ctx, text, x, y, fill, ink) {
+    ctx.font = "800 18px Trebuchet MS, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    var w = Math.max(46, ctx.measureText(text).width + 18);
+    round(ctx, x - w / 2, y - 13, w, 26, 8, fill);
+    ctx.fillStyle = ink;
+    ctx.fillText(text, x, y);
+  }
   function draw(st, ctx) {
     if (st.phase === "teams") { drawTeams(st, ctx); return; }
     if (st.phase === "half") { drawHalf(st, ctx); return; }
@@ -1280,8 +1403,10 @@
     var fieldBot = st.phase === "pick" ? 452 : 588;
     ctx.fillStyle = "#16324f";
     ctx.fillRect(0, 0, 960, 600);
-    for (var y = fieldTop; y < fieldBot; y += 8) {
-      ctx.fillStyle = ((y / 8) | 0) % 2 ? "#2fa84f" : "#36b85a";
+    ctx.fillStyle = "#2fbf4a";
+    ctx.fillRect(0, fieldTop, 960, fieldBot - fieldTop);
+    for (var y = fieldTop; y < fieldBot; y += 16) {
+      ctx.fillStyle = ((y / 16) | 0) % 2 ? "rgba(255,255,255,.05)" : "rgba(0,0,0,.05)";
       ctx.fillRect(0, y, 960, 8);
     }
     ctx.fillStyle = "rgba(255,255,255,.9)";
@@ -1301,16 +1426,34 @@
       ctx.fillStyle = "rgba(255,255,255,.95)";
       fitLabel(ctx, st.oppName || "VISITOR", oppL, oppR, (fieldTop + fieldBot) / 2);
     }
+    ctx.strokeStyle = "rgba(255,255,255,.9)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 16]);
+    [0.34, 0.66].forEach(function (t) {
+      var hy = fieldTop + (fieldBot - fieldTop) * t;
+      ctx.beginPath();
+      ctx.moveTo(0, hy);
+      ctx.lineTo(960, hy);
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
     for (var yard = Math.floor(st.camX / 5) * 5; yard < st.camX + YARDS + 5; yard += 5) {
       var x = sx(st, yard);
       if (yard > 0 && yard < 100) {
         ctx.fillStyle = "#fff";
-        ctx.fillRect(x, fieldTop + 3, 2, fieldBot - fieldTop - 6);
+        ctx.fillRect(x, fieldTop + 3, yard % 10 === 0 ? 4 : 2, fieldBot - fieldTop - 6);
         if (yard % 10 === 0) {
-          ctx.font = "700 20px Trebuchet MS, sans-serif";
+          var label = String(yard <= 50 ? yard : 100 - yard);
+          ctx.font = "800 48px Trebuchet MS, sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText(String(yard <= 50 ? yard : 100 - yard), x, fieldTop + 22);
+          ctx.lineWidth = 6;
+          ctx.strokeStyle = "#145c28";
+          ctx.strokeText(label, x, fieldTop + 64);
+          ctx.strokeText(label, x, fieldBot - 48);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(label, x, fieldTop + 64);
+          ctx.fillText(label, x, fieldBot - 48);
         }
       }
     }
@@ -1322,17 +1465,9 @@
     ctx.globalAlpha = st.chainFlash > 0 ? 0.55 + 0.45 * Math.min(1, st.chainFlash) : 1;
     ctx.fillRect(fdX - chainW / 2, fieldTop + 3, chainW, fieldBot - fieldTop - 6);
     ctx.globalAlpha = 1;
-    ctx.font = "700 14px Trebuchet MS, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    if (losX > 20 && losX < 940) { ctx.fillStyle = "#042033"; ctx.fillText("LINE", losX, fieldTop + 44); }
-    if (fdX > 20 && fdX < 940) { ctx.fillStyle = "#3a2a00"; ctx.fillText("1ST", fdX, fieldTop + 44); }
-
-    var crowd = ["#ffd23f", "#fff", "#ff6b6b", "#7dd3fc", "#1e5fa8"];
-    for (var i = 0; i < 70; i++) {
-      ctx.fillStyle = crowd[i % 5];
-      ctx.fillRect((i * 37) % 960, 80 + (i % 2) * 7, 8, 6);
-    }
+    var labelY = fieldTop + 12;
+    if (losX > 28 && losX < 932) chainTag(ctx, "LINE", losX, labelY, "#0d2748", "#fff");
+    if (fdX > 28 && fdX < 932) chainTag(ctx, "1ST", Math.abs(fdX - losX) < 54 ? Math.min(932, losX + 62) : fdX, labelY, "#ffd23f", "#0d2748");
 
     ctx.fillStyle = "#0d2748";
     ctx.fillRect(0, 0, 960, 78);
@@ -1354,11 +1489,15 @@
     ctx.fillText("DOWN " + st.down + "  ·  " + Math.max(0, Math.ceil(st.firstAt - st.los)) + " TO GO", 944, 54);
 
     var order = st.players.slice().sort(function (a, b) { return a.y - b.y; });
+    var moving = st.phase === "live" || st.phase === "kick";
+    var stride = moving ? ((st.liveT * 8) | 0) % 4 : -1;
     order.forEach(function (p) {
       var px = sx(st, p.x), py = sy(st, p.y);
       if (px < -40 || px > 1000) return;
       var isYou = st.offense === "cpu" && p === st.players[st.you];
-      drawPlayer(ctx, px, py, p, !st.ball.air && (st.ball.carrier === p || isYou));
+      var carries = !st.ball.air && st.ball.carrier === p;
+      var lined = p.role === "ol" || p.role === "dl";
+      drawPlayer(ctx, px, py, p, carries, moving ? stride : (lined ? -1 : -2), carries || isYou);
       if (isYou) {
         ctx.fillStyle = "#ffd23f";
         ctx.font = "800 16px Trebuchet MS, sans-serif";
@@ -1400,15 +1539,19 @@
       ctx.beginPath();
       ctx.ellipse(sx(st, st.ball.x), sy(st, st.ball.y) + 6, 10, 4, 0, 0, 6.3);
       ctx.fill();
+      ctx.fillStyle = "#5c2e12";
+      ctx.beginPath();
+      ctx.ellipse(bx, by, 30, 16, -0.5, 0, 6.3);
+      ctx.fill();
       ctx.fillStyle = "#8b4513";
       ctx.beginPath();
-      ctx.ellipse(bx, by, 16, 10, -0.4, 0, 6.3);
+      ctx.ellipse(bx, by, 24, 12, -0.5, 0, 6.3);
       ctx.fill();
       ctx.strokeStyle = "#fff";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(bx - 8, by);
-      ctx.lineTo(bx + 8, by);
+      ctx.moveTo(bx - 10, by);
+      ctx.lineTo(bx + 10, by);
       ctx.stroke();
     }
     if (st.phase === "fourth") {
@@ -1648,7 +1791,7 @@
     if (!pad) return;
     var calling = st.offense === "cpu" && st.phase === "pick";
     var defense = st.offense === "cpu" && !calling;
-    var want = calling ? "Blitz|Man|Zone|Prevent|Call" : defense ? "▲|◀|▶|▼|Switch|Tackle" : "▲|▼|Plays|Dash|Hike";
+    var want = calling ? "Blitz|Man|Zone|Prevent|Call" : defense ? "▲|◀|▶|▼|Switch|Tackle" : "▲|◀|▶|▼|Plays|Hike";
     var have = Array.prototype.map.call(pad.querySelectorAll("button"), function (b) { return b.textContent; }).join("|");
     if (have === want && pad.classList.contains("call") === calling) return;
     pad.classList.remove("grid");
@@ -1662,10 +1805,11 @@
     } else {
       var left = defense
         ? btn("up", "▲") + btn("left", "◀") + btn("right", "▶") + btn("down", "▼")
-        : btn("up", "▲") + btn("down", "▼");
-      var right = defense ? btn("b", "Switch") + btn("dive", "Tackle") : btn("n6", "Plays") + btn("right", "Dash") + btn("action", "Hike", true);
+        : btn("up", "▲") + btn("left", "◀") + btn("right", "▶") + btn("down", "▼");
+      var right = defense ? btn("b", "Switch") + btn("dive", "Tackle") : btn("n6", "Plays") + btn("action", "Hike", true);
       pad.innerHTML = '<div class="pad-side left">' + left + '</div><div class="pad-side right">' + right + "</div>";
     }
+    pad.classList.toggle("ball", !calling);
     pad.classList.add("on");
   }
   var idleT = 0;
@@ -1724,6 +1868,7 @@
     update: function (n, dt, input) {
       var st = n.sim;
       if (!st) return;
+      if (root.document && root.document.getElementById("mg")) root.document.getElementById("mg").classList.add("uniform");
       var before = st.score;
       var prevDiff = st.diffName;
       var prevOpp = st.opp;
@@ -1781,6 +1926,11 @@
     playList: playList,
     screenX: sx,
     screenY: sy,
+    markLayout: function (st) {
+      var fieldTop = 96;
+      var fieldBot = st && st.phase === "pick" ? 452 : 588;
+      return { labelY: fieldTop + 12, numTop: fieldTop + 64, numBot: fieldBot - 48, numHalf: 26, labelHalf: 13 };
+    },
     SCALE: SCALE,
     QUARTER: 90,
     settle: function (st) {

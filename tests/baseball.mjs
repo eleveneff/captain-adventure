@@ -17,16 +17,27 @@ const context = { Math, console, Date, setTimeout, clearTimeout, performance };
 context.globalThis = context;
 context.window = context;
 vm.createContext(context);
-for (const file of ["sports-feel.js", "homerun.js", "ballgame.js"]) {
+for (const file of ["sports-feel.js", "homerun.js", "ballgame.js", "ballpark3d.js"]) {
   vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
 }
-const { CASports, CAHomeRun, CABallgame } = context;
+const { CASports, CAHomeRun, CABallgame, CABallpark3D } = context;
 
 check("a game is three innings", CABallgame.INNINGS === 3);
 check("eight clubs have baseball ratings", Object.keys(CABallgame.RATINGS).length === 8);
 check("explorers make more contact than outlaws", CABallgame.RATINGS.explorers.contact > CABallgame.RATINGS.outlaws.contact);
 check("rockets are faster than gladiators", CABallgame.RATINGS.rockets.speed > CABallgame.RATINGS.gladiators.speed);
-check("coconuts pitch better than gladiators", CABallgame.RATINGS.coconuts.pitch > CABallgame.RATINGS.gladiators.pitch);
+check("gladiators hit harder than coconuts", CABallgame.RATINGS.gladiators.power > CABallgame.RATINGS.coconuts.power);
+check(
+  "overall is the rounded share of 25",
+  CABallgame.overall("gladiators") === 76 && CABallgame.overall("minutemen") === 72 && CABallgame.overall("rockets") === 68 && CABallgame.overall("torches") === 64 && CABallgame.overall("gulls") === 60 && CABallgame.overall("explorers") === 60 && CABallgame.overall("outlaws") === 56 && CABallgame.overall("coconuts") === 56
+);
+check(
+  "the cpu club is within four overall points",
+  Object.keys(CABallgame.RATINGS).every(function (id) {
+    var opp = CABallgame.nearestOpp(id);
+    return opp !== id && Math.abs(CABallgame.overall(opp) - CABallgame.overall(id)) <= 4;
+  })
+);
 check("minutemen field better than rockets", CABallgame.RATINGS.minutemen.def > CABallgame.RATINGS.rockets.def);
 check("derby still exports the pitch book", CAHomeRun.KINDS.length === 4 && CAHomeRun.DURS.fastball > 0);
 
@@ -126,6 +137,43 @@ check("switch hands you the fielder nearest the ball", fly.you !== before);
 const replay = CABallgame.create({ seed: 1 });
 CABallgame.pose({ sim: replay }, "replay");
 check("the home run replay does not say press B", replay.phase === "replay" && replay.msg === "HOME RUN");
+
+const pitchView = CABallgame.pose({ sim: CABallgame.create({ seed: 4, team: "gulls", visitor: "gladiators" }) }, "pitch");
+const frame = CABallpark3D.plateFrame(pitchView);
+const chrome = CABallgame.chrome("pitch");
+function onScreen(box) {
+  return box && box.left > 0 && box.right < frame.w && box.top > 0 && box.bottom < frame.h;
+}
+function overlaps(a, b) {
+  if (!a || !b) return false;
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+function midThird(box) {
+  const cy = (box.top + box.bottom) / 2;
+  return cy > frame.h / 3 && cy < (frame.h * 2) / 3;
+}
+check(
+  "the pitcher stays about 30% of the frame and clear of the batter",
+  frame.pitcher.h >= frame.h * 0.27 && frame.pitcher.h <= frame.h * 0.34 && !overlaps(frame.pitcher, frame.batter) && onScreen(frame.pitcher) && onScreen(frame.batter) && onScreen(frame.catcher) && onScreen(frame.umpire),
+  "pitcher " + Math.round(frame.pitcher.h) + " batter " + Math.round(frame.batter.left) + "," + Math.round(frame.batter.top)
+);
+check(
+  "the pitcher and the batter stay off the scoreboard and the pitch cards",
+  !overlaps(frame.pitcher, chrome.hud) && !overlaps(frame.batter, chrome.hud) && !overlaps(frame.pitcher, chrome.cards) && !overlaps(frame.batter, chrome.cards) && frame.pitcher.bottom < chrome.cards.top && midThird(frame.batter) && midThird(frame.catcher) && midThird(frame.umpire),
+  "pitcher bottom " + Math.round(frame.pitcher.bottom) + " cards " + chrome.cards.top
+);
+const batFrame = CABallpark3D.plateFrame(CABallgame.pose({ sim: CABallgame.create({ seed: 4 }) }, "bat"));
+const replayFrame = CABallpark3D.plateFrame(CABallgame.pose({ sim: CABallgame.create({ seed: 4 }) }, "replay"));
+check(
+  "the stands hold a few thousand fans",
+  CABallpark3D.fans() >= 2000 && CABallpark3D.fans() <= 4500,
+  String(CABallpark3D.fans())
+);
+check(
+  "the batter fills about a quarter of the bat and replay views",
+  batFrame.batter.h >= batFrame.h * 0.25 && batFrame.batter.h <= batFrame.h * 0.31 && replayFrame.batter.h >= replayFrame.h * 0.25 && replayFrame.batter.h <= replayFrame.h * 0.31,
+  "bat " + Math.round(batFrame.batter.h) + " replay " + Math.round(replayFrame.batter.h)
+);
 
 const failed = failures.filter((f) => !f.ok);
 console.log(`\n${failures.length - failed.length} passed, ${failed.length} failed`);

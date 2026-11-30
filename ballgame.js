@@ -4,13 +4,13 @@
   var HR = function () { return root.CAHomeRun; };
   var RATINGS = {
     gulls: { power: 3, contact: 3, speed: 3, pitch: 3, def: 3 },
-    gladiators: { power: 5, contact: 2, speed: 2, pitch: 2, def: 4 },
-    rockets: { power: 2, contact: 3, speed: 5, pitch: 3, def: 2 },
-    outlaws: { power: 4, contact: 3, speed: 3, pitch: 2, def: 3 },
-    explorers: { power: 2, contact: 5, speed: 3, pitch: 3, def: 2 },
-    minutemen: { power: 3, contact: 2, speed: 2, pitch: 3, def: 5 },
-    torches: { power: 2, contact: 4, speed: 4, pitch: 3, def: 2 },
-    coconuts: { power: 3, contact: 2, speed: 2, pitch: 5, def: 3 }
+    gladiators: { power: 5, contact: 3, speed: 2, pitch: 4, def: 5 },
+    rockets: { power: 3, contact: 3, speed: 5, pitch: 3, def: 3 },
+    outlaws: { power: 4, contact: 3, speed: 2, pitch: 2, def: 3 },
+    explorers: { power: 2, contact: 5, speed: 4, pitch: 2, def: 2 },
+    minutemen: { power: 3, contact: 3, speed: 3, pitch: 4, def: 5 },
+    torches: { power: 3, contact: 4, speed: 4, pitch: 3, def: 2 },
+    coconuts: { power: 2, contact: 4, speed: 2, pitch: 4, def: 2 }
   };
   var STEPS = [0.9, 0.95, 1, 1.06, 1.12];
   var CONTACT_MS = [-0.02, -0.01, 0, 0.012, 0.024];
@@ -19,6 +19,23 @@
   var CROWD = null;
 
   function rate(id) { return RATINGS[id] || RATINGS.gulls; }
+  function overall(id) {
+    var r = rate(id);
+    return Math.round((r.power + r.contact + r.speed + r.pitch + r.def) / 25 * 100);
+  }
+  function nearestOpp(id) {
+    var mine = overall(id);
+    var start = 0;
+    for (var i = 0; i < S.CLUBS.length; i++) if (S.CLUBS[i].id === id) start = i;
+    var best = S.CLUBS[(start + 1) % S.CLUBS.length];
+    var bestGap = Math.abs(overall(best.id) - mine);
+    for (var s = 2; s < S.CLUBS.length; s++) {
+      var c = S.CLUBS[(start + s) % S.CLUBS.length];
+      var gap = Math.abs(overall(c.id) - mine);
+      if (gap < bestGap) { best = c; bestGap = gap; }
+    }
+    return best.id;
+  }
   function idx(n) { return Math.max(0, Math.min(4, (n | 0) - 1)); }
   function mul(n) { return STEPS[idx(n)]; }
 
@@ -352,7 +369,7 @@
       for (var ni = 1; ni <= 8; ni++) if (hit["c" + ni]) st.cursor = ni - 1;
       if (S.take(st.buf, "action")) {
         st.clubId = S.CLUBS[st.cursor].id;
-        st.oppId = S.CLUBS[(st.cursor + 1) % 8].id;
+        st.oppId = nearestOpp(st.clubId);
         try {
           var arc = S.ensureArcade(root.CaptainAdventure.state());
           arc.ballclub = st.clubId;
@@ -479,7 +496,7 @@
         st.fielders.forEach(function (o) {
           if (o === f) return;
           var ox = f.x - o.x, oy = f.y - o.y, od = Math.hypot(ox, oy);
-          if (od > 0.01 && od < 16) { f.x += ox / od * (16 - od) * 0.15; f.y += oy / od * (16 - od) * 0.15; }
+          if (od > 0.01 && od < 22) { f.x += ox / od * (22 - od) * 0.15; f.y += oy / od * (22 - od) * 0.15; }
         });
       });
       if (hit.n1) st.throwTo = 0;
@@ -489,7 +506,7 @@
       var landed = ball.t >= ball.ft;
       var nearest = 1e9;
       st.fielders.forEach(function (f) { nearest = Math.min(nearest, Math.hypot(f.x - ball.x, f.y - ball.y)); });
-      if (ball.air && landed && nearest < 22 && st.playKind === "fly") { finishLive(st, true); return; }
+      if (ball.air && landed && nearest < 28 && st.playKind === "fly") { finishLive(st, true); return; }
       if (landed && (hit.action || hit.n1 || hit.n2 || hit.n3 || hit.n4 || st.liveT > ball.ft + 0.85)) {
         var runnerSpeed = 27 * mul(batting(st).speed);
         var baseDist = [90, 180, 270, 360][st.throwTo] || 90;
@@ -715,12 +732,12 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     var w = Math.min(560, ctx.measureText(text).width + 72);
-    round(ctx, 480 - w / 2, 76, w, 46, 23, "#0d2748");
+    round(ctx, 480 - w / 2, 66, w, 36, 18, "#0d2748");
     ctx.strokeStyle = "#ffd23f";
     ctx.lineWidth = 3;
     ctx.stroke();
     ctx.fillStyle = "#fff";
-    ctx.fillText(text, 480, 99);
+    ctx.fillText(text, 480, 84);
   }
 
   function drawPitchPark(ctx, st) {
@@ -788,7 +805,85 @@
     ctx.fillRect(694, 470, 16, 12);
   }
 
+  function chrome(phase) {
+    var hud = { left: 200, top: 8, right: 760, bottom: 58 };
+    var cards = phase === "pitch" ? { left: 16, top: 516, right: 944, bottom: 584 } : null;
+    return { hud: hud, cards: cards };
+  }
+  function drawPitchCards(st, ctx) {
+    var names = ["FASTBALL", "CHANGE", "CURVE", "SLIDER"];
+    var ids = ["fastball", "changeup", "curve", "slider"];
+    var row = chrome("pitch").cards;
+    var gap = 12;
+    var w = (row.right - row.left - gap * 3) / 4;
+    var h = row.bottom - row.top;
+    names.forEach(function (name, i) {
+      var x = row.left + i * (w + gap);
+      var on = st.kindPitch === ids[i];
+      round(ctx, x, row.top, w, h, 14, on ? "#fff6d2" : "#f6f1e6");
+      ctx.strokeStyle = on ? "#1e5fa8" : "#d5cbb8";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = "#0d2748";
+      ctx.font = "800 18px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(name, x + w / 2, row.top + h / 2);
+    });
+  }
+  function drawHud(st, ctx) {
+    var hud = chrome(st.phase).hud;
+    round(ctx, hud.left, hud.top, hud.right - hud.left, hud.bottom - hud.top, 10, "#0d2748");
+    ctx.fillStyle = "#f4efe2";
+    ctx.fillRect(hud.left + 8, hud.top + 14, hud.right - hud.left - 16, hud.bottom - hud.top - 22);
+    var cells = ["INN " + st.inning, clubOf(st.clubId).short + " " + st.home, clubOf(st.oppId).short + " " + st.away, "B" + st.balls + " S" + st.strikes, "OUT " + st.outs];
+    ctx.font = "800 13px Trebuchet MS, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#0d2748";
+    var innerLeft = hud.left + 8;
+    var innerW = hud.right - hud.left - 16;
+    cells.forEach(function (t, i) { ctx.fillText(t, innerLeft + (i + 0.5) * innerW / cells.length, hud.top + 14 + (hud.bottom - hud.top - 22) / 2); });
+    if (st.phase === "pitch") drawPitchCards(st, ctx);
+    if (st.msg && st.msgT > 0 && st.phase !== "final" && st.phase !== "replay") pill(ctx, st.msg);
+    var you = root.CABallpark3D && root.CABallpark3D.you && root.CABallpark3D.you();
+    if (you && st.phase === "live") {
+      round(ctx, you.x - 28, you.y - 46, 56, 24, 12, "#0d2748");
+      ctx.fillStyle = "#ffd23f";
+      ctx.font = "800 14px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("YOU", you.x, you.y - 29);
+    }
+    if (st.phase === "final") {
+      round(ctx, 180, 220, 600, 220, 18, "#0d2748");
+      ctx.fillStyle = "#ffd23f";
+      ctx.font = "800 36px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("FINAL  ·  0 COINS", 480, 280);
+      ctx.fillStyle = "#fff";
+      ctx.font = "700 24px Trebuchet MS, sans-serif";
+      ctx.fillText(clubOf(st.clubId).short + " " + st.home + "    " + clubOf(st.oppId).short + " " + st.away, 480, 330);
+      ctx.font = "700 18px Trebuchet MS, sans-serif";
+      ctx.fillText("NEXT", 480, 390);
+    }
+    if (st.phase === "replay") {
+      pill(ctx, "REPLAY  ·  HOME RUN");
+      round(ctx, 760, 520, 160, 52, 14, "#ffd23f");
+      ctx.fillStyle = "#0d2748";
+      ctx.font = "800 22px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("NEXT", 840, 546);
+    }
+  }
   function draw(st, ctx) {
+    if (st.phase !== "teams" && root.CABallpark3D) {
+      st.clubColor = clubOf(st.clubId).jersey;
+      st.oppColor = clubOf(st.oppId).jersey;
+      if (root.CABallpark3D.render(st, ctx)) {
+        drawHud(st, ctx);
+        return;
+      }
+    }
     ctx.fillStyle = "#16324f";
     ctx.fillRect(0, 0, 960, 600);
     if (st.phase === "teams") {
@@ -800,21 +895,31 @@
         var x = 24 + col * 234, y = 170 + row * 180;
         var on = i === st.cursor;
         round(ctx, x, y, 220, 160, 16, on ? "#ffd23f" : "#0d2748");
-        ctx.fillStyle = on ? "#0d2748" : "#ffd23f";
-        ctx.font = "800 18px Trebuchet MS, sans-serif";
         ctx.textAlign = "left";
-        ctx.fillText(c.short, x + 14, y + 36);
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = on ? "#0d2748" : "#fff";
+        ctx.font = "800 14px Trebuchet MS, sans-serif";
+        ctx.fillText(c.short, x + 14, y + 20);
+        round(ctx, x + 14, y + 34, 70, 22, 11, on ? "#0d2748" : "#ffd23f");
+        ctx.fillStyle = on ? "#ffd23f" : "#0d2748";
+        ctx.font = "800 12px Trebuchet MS, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("OVR " + overall(c.id), x + 49, y + 45);
         var r = rate(c.id);
-        ctx.font = "700 13px Trebuchet MS, sans-serif";
+        ctx.font = "700 12px Trebuchet MS, sans-serif";
+        ctx.textAlign = "left";
         ["power", "contact", "speed", "pitch", "def"].forEach(function (k, n) {
-          ctx.fillText(k.toUpperCase(), x + 14, y + 62 + n * 18);
+          var cy = y + 72 + n * 16;
+          ctx.fillStyle = on ? "#1e5fa8" : "#f4efe2";
+          ctx.fillText(k.toUpperCase(), x + 12, cy);
           for (var p = 0; p < 5; p++) {
             ctx.beginPath();
-            ctx.arc(x + 110 + p * 16, y + 58 + n * 18, 5, 0, 6.3);
-            ctx.fillStyle = p < r[k] ? (on ? "#1e5fa8" : "#ffd23f") : "rgba(255,255,255,.25)";
+            ctx.arc(x + 112 + p * 16, cy, 4.6, 0, 6.3);
+            ctx.fillStyle = p < r[k] ? (on ? "#1e5fa8" : "#ffd23f") : (on ? "rgba(13,39,72,.28)" : "rgba(255,255,255,.35)");
             ctx.fill();
           }
         });
+        ctx.textBaseline = "alphabetic";
       });
     } else if (st.cam === "follow" || st.phase === "live" || st.phase === "replay") {
       var park = paintOnce(fieldSlot, drawFieldFollow, st);
@@ -995,14 +1100,14 @@
     var pad = doc.querySelector("#mg .mg-pad");
     if (!pad) return;
     var mode = st.phase === "pitch" ? "pitch" : st.phase === "bat" ? "bat" : st.phase === "live" ? "live" : st.phase === "teams" ? "teams" : "next";
-    var want = mode === "pitch" ? "▲|◀|▶|▼|Type|Pitch" : mode === "bat" ? "▲|◀|▶|▼|Power|Swing" : mode === "live" ? "▲|◀|▶|▼|Switch|Throw" : mode === "teams" ? "◀|▶|Play" : "Next";
+    var want = mode === "pitch" ? "▲|◀|▶|▼|Pitch" : mode === "bat" ? "▲|◀|▶|▼|Power|Swing" : mode === "live" ? "▲|◀|▶|▼|Switch|Throw" : mode === "teams" ? "◀|▶|Play" : "Next";
     var have = Array.prototype.map.call(pad.querySelectorAll("button"), function (b) { return b.textContent; }).join("|");
     if (have === want) return;
     function btn(key, label, wide) {
       return '<button data-k="' + key + '"' + (wide ? ' class="wide"' : "") + ">" + label + "</button>";
     }
     var html;
-    if (mode === "pitch") html = '<div class="pad-side left">' + btn("up", "▲") + btn("left", "◀") + btn("right", "▶") + btn("down", "▼") + '</div><div class="pad-side right">' + btn("n6", "Type") + btn("action", "Pitch", true) + "</div>";
+    if (mode === "pitch") html = '<div class="pad-side left">' + btn("up", "▲") + btn("left", "◀") + btn("right", "▶") + btn("down", "▼") + '</div><div class="pad-side right">' + btn("action", "Pitch", true) + "</div>";
     else if (mode === "bat") html = '<div class="pad-side left">' + btn("up", "▲") + btn("left", "◀") + btn("right", "▶") + btn("down", "▼") + '</div><div class="pad-side right">' + btn("n6", "Power") + btn("action", "Swing", true) + "</div>";
     else if (mode === "live") html = '<div class="pad-side left">' + btn("up", "▲") + btn("left", "◀") + btn("right", "▶") + btn("down", "▼") + '</div><div class="pad-side right">' + btn("b", "Switch") + btn("action", "Throw", true) + "</div>";
     else if (mode === "teams") html = '<div class="pad-side left">' + btn("left", "◀") + btn("right", "▶") + '</div><div class="pad-side right">' + btn("action", "Play", true) + "</div>";
@@ -1055,6 +1160,25 @@
       syncTouchPad(st);
       return st;
     }
+    if (kind === "park") {
+      st.half = "top";
+      st.phase = "park";
+      st.cam = "park";
+      st.msgT = 0;
+      st.poseFreeze = true;
+      syncTouchPad(st);
+      return st;
+    }
+    if (kind === "crowd") {
+      st.half = "top";
+      st.phase = "crowd";
+      st.cam = "crowd";
+      st.msgT = 0;
+      st.windT = 0.2;
+      st.poseFreeze = true;
+      syncTouchPad(st);
+      return st;
+    }
     if (kind === "replay") {
       st.phase = "replay";
       st.cam = "follow";
@@ -1080,7 +1204,10 @@
     dispose: dispose,
     syncTouchPad: syncTouchPad,
     RATINGS: RATINGS,
+    overall: overall,
+    nearestOpp: nearestOpp,
     INNINGS: INNINGS,
+    chrome: chrome,
     spriteBoxes: function (st) {
       if (!st || !st.fielders) return [];
       return st.fielders.map(function (f) {

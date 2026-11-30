@@ -68,25 +68,27 @@
     var def = defClub(st);
     var o = { side: "o", color: off.jersey, trim: off.trim };
     var d = { side: "d", color: def.jersey, trim: def.trim };
+    /* Tecmo-style 9 on 9. Four linemen, a tight end, two receivers, a back, and a quarterback.
+       Defense is three linemen, two linebackers, two corners, and two safeties. */
     var list = [
-      Object.assign({ role: "ol", num: 70, x: los - 1, y: -3.2 }, o),
-      Object.assign({ role: "ol", num: 61, x: los - 1, y: 0 }, o),
-      Object.assign({ role: "ol", num: 74, x: los - 1, y: 3.2 }, o),
-      Object.assign({ role: "qb", num: 7, x: los - 4.2, y: 0 }, o),
-      Object.assign({ role: "wr", num: 84, x: los + 0.2, y: -9, wi: 0 }, o),
-      Object.assign({ role: "wr", num: 88, x: los + 0.2, y: 9, wi: 1 }, o),
-      Object.assign({ role: "rb", num: 22, x: los - 6, y: 1.4 }, o),
-      Object.assign({ role: "dl", num: 90, x: los + 1.3, y: -4.6 }, d),
-      Object.assign({ role: "dl", num: 95, x: los + 1.3, y: -1.5 }, d),
-      Object.assign({ role: "dl", num: 99, x: los + 1.3, y: 1.5 }, d),
-      Object.assign({ role: "dl", num: 92, x: los + 1.3, y: 4.6 }, d),
-      Object.assign({ role: "lb", num: 55, x: los + 4.2, y: -3.4 }, d),
-      Object.assign({ role: "lb", num: 52, x: los + 4.4, y: 0 }, d),
-      Object.assign({ role: "lb", num: 54, x: los + 4.2, y: 3.4 }, d),
-      Object.assign({ role: "cb", num: 24, x: los + 6.5, y: -9, man: 84 }, d),
-      Object.assign({ role: "cb", num: 21, x: los + 6.5, y: 9, man: 88 }, d),
-      Object.assign({ role: "s", num: 31, x: los + 9.5, y: -5 }, d),
-      Object.assign({ role: "s", num: 26, x: los + 9.5, y: 5 }, d)
+      Object.assign({ role: "ol", num: 77, x: los - 1.15, y: -5.4 }, o),
+      Object.assign({ role: "ol", num: 70, x: los - 1.05, y: -2.6 }, o),
+      Object.assign({ role: "ol", num: 61, x: los - 1.15, y: 0.2 }, o),
+      Object.assign({ role: "ol", num: 74, x: los - 1.05, y: 3.0 }, o),
+      Object.assign({ role: "te", num: 86, x: los - 0.7, y: 5.8 }, o),
+      Object.assign({ role: "qb", num: 7, x: los - 4.6, y: -0.8 }, o),
+      Object.assign({ role: "rb", num: 22, x: los - 5.8, y: 2.0 }, o),
+      Object.assign({ role: "wr", num: 84, x: los + 0.35, y: -9.0, wi: 0 }, o),
+      Object.assign({ role: "wr", num: 88, x: los + 0.35, y: 9.0, wi: 1 }, o),
+      Object.assign({ role: "dl", num: 90, x: los + 1.4, y: -3.8 }, d),
+      Object.assign({ role: "dl", num: 95, x: los + 1.4, y: -0.2 }, d),
+      Object.assign({ role: "dl", num: 99, x: los + 1.4, y: 3.6 }, d),
+      Object.assign({ role: "lb", num: 55, x: los + 4.5, y: -3.0 }, d),
+      Object.assign({ role: "lb", num: 52, x: los + 4.7, y: 2.4 }, d),
+      Object.assign({ role: "cb", num: 24, x: los + 2.4, y: -9.0, man: 84 }, d),
+      Object.assign({ role: "cb", num: 21, x: los + 2.4, y: 9.0, man: 88 }, d),
+      Object.assign({ role: "s", num: 31, x: los + 8.8, y: -4.8 }, d),
+      Object.assign({ role: "s", num: 26, x: los + 8.8, y: 5.0 }, d)
     ];
     list.forEach(function (p) {
       p.vx = 0; p.vy = 0; p.route = null; p.wp = 0; p.delay = 0;
@@ -98,7 +100,8 @@
     st.ownName = off.short;
     var lbs = list.filter(function (p) { return p.role === "lb"; });
     st.you = lbs.length ? list.indexOf(lbs[0]) : 0;
-    var qb = list[3];
+    var qb = null;
+    list.forEach(function (p) { if (p.role === "qb") qb = p; });
     st.ball.x = qb.x; st.ball.y = qb.y; st.ball.air = false; st.ball.carrier = qb; st.ball.h = 0; st.ball.fu = 0;
   }
 
@@ -120,53 +123,45 @@
     var los = st.los;
     var z = function (dx, dy) { return { x: los + dx, y: dy }; };
     if (scheme.id === "blitz") {
-      placeDef(st, 90, los + 0.8, -4.4, "rush");
-      placeDef(st, 95, los + 0.8, -1.5, "rush");
-      placeDef(st, 99, los + 0.8, 1.5, "rush");
-      placeDef(st, 92, los + 0.8, 4.4, "rush");
-      placeDef(st, 55, los + 1.5, -2.6, "rush");
-      placeDef(st, 52, los + 1.5, 0.4, "rush");
-      placeDef(st, 54, los + 1.5, 2.8, "rush");
-      placeDef(st, 21, los + 1.1, -6.6, "rush");
-      placeDef(st, 26, los + 2.0, 6.4, "rush");
-      placeDef(st, 24, los + 1.0, -9, "man", 84);
-      placeDef(st, 31, los + 1.1, 9, "man", 88);
+      placeDef(st, 90, los + 0.8, -3.4, "rush");
+      placeDef(st, 95, los + 0.8, 0, "rush");
+      placeDef(st, 99, los + 0.8, 3.4, "rush");
+      placeDef(st, 55, los + 1.7, -2.4, "rush");
+      placeDef(st, 52, los + 1.7, 2.4, "rush");
+      placeDef(st, 21, los + 1.3, 7.2, "rush");
+      placeDef(st, 26, los + 2.2, -6.0, "rush");
+      placeDef(st, 24, los + 1.0, -9.0, "man", 84);
+      placeDef(st, 31, los + 1.2, 9.0, "man", 88);
     } else if (scheme.id === "man") {
-      placeDef(st, 90, los + 1.2, -4.6, "rush");
-      placeDef(st, 95, los + 1.2, -1.5, "rush");
-      placeDef(st, 99, los + 1.2, 1.5, "rush");
-      placeDef(st, 92, los + 1.2, 4.6, "rush");
-      placeDef(st, 55, los + 3.2, 1.4, "man", 22);
-      placeDef(st, 52, los + 4.6, 0, "man", 7);
-      placeDef(st, 54, los + 3.6, -8, "man", 84);
-      placeDef(st, 24, los + 1.0, -9, "man", 84);
-      placeDef(st, 21, los + 1.0, 9, "man", 88);
-      placeDef(st, 31, los + 5.2, -7.2, "man", 84);
-      placeDef(st, 26, los + 5.2, 7.2, "man", 88);
+      placeDef(st, 90, los + 1.2, -3.4, "rush");
+      placeDef(st, 95, los + 1.2, 0, "rush");
+      placeDef(st, 99, los + 1.2, 3.2, "rush");
+      placeDef(st, 55, los + 3.4, 2.0, "man", 22);
+      placeDef(st, 52, los + 4.6, -0.8, "man", 7);
+      placeDef(st, 24, los + 1.0, -9.0, "man", 84);
+      placeDef(st, 21, los + 1.0, 9.0, "man", 88);
+      placeDef(st, 31, los + 5.2, -7.6, "man", 84);
+      placeDef(st, 26, los + 4.6, 5.8, "man", 86);
     } else if (scheme.id === "zone") {
-      placeDef(st, 90, los + 1.1, -4.2, "rush");
-      placeDef(st, 95, los + 1.1, -1.4, "rush");
-      placeDef(st, 99, los + 1.1, 1.4, "rush");
-      placeDef(st, 92, los + 1.1, 4.2, "rush");
-      placeDef(st, 55, los + 5, -4, "zone", 0, z(5, -4));
-      placeDef(st, 52, los + 4.4, 0, "zone", 0, z(4.4, 0));
-      placeDef(st, 54, los + 5, 4, "zone", 0, z(5, 4));
-      placeDef(st, 24, los + 3.2, -9, "zone", 0, z(3.2, -9));
-      placeDef(st, 21, los + 3.2, 9, "zone", 0, z(3.2, 9));
-      placeDef(st, 31, los + 11, -6, "zone", 0, z(11, -6));
-      placeDef(st, 26, los + 11, 6, "zone", 0, z(11, 6));
+      placeDef(st, 90, los + 1.1, -3.2, "rush");
+      placeDef(st, 95, los + 1.1, 0, "rush");
+      placeDef(st, 99, los + 1.1, 3.2, "rush");
+      placeDef(st, 55, los + 5, -3.2, "zone", 0, z(5, -3.2));
+      placeDef(st, 52, los + 4.6, 2.4, "zone", 0, z(4.6, 2.4));
+      placeDef(st, 24, los + 3.4, -8.4, "zone", 0, z(3.4, -8.4));
+      placeDef(st, 21, los + 3.4, 8.4, "zone", 0, z(3.4, 8.4));
+      placeDef(st, 31, los + 11, -5.2, "zone", 0, z(11, -5.2));
+      placeDef(st, 26, los + 11, 5.2, "zone", 0, z(11, 5.2));
     } else {
-      placeDef(st, 90, los + 1.0, -2.4, "rush");
+      placeDef(st, 90, los + 1.0, -2.6, "rush");
       placeDef(st, 95, los + 1.0, 0, "rush");
-      placeDef(st, 99, los + 1.0, 2.4, "rush");
-      placeDef(st, 92, los + 4.2, -3.2, "zone", 0, z(4.2, -3.2));
-      placeDef(st, 55, los + 5.2, -6, "zone", 0, z(5.2, -6));
-      placeDef(st, 52, los + 4.6, 0, "zone", 0, z(4.6, 0));
-      placeDef(st, 54, los + 5.2, 6, "zone", 0, z(5.2, 6));
-      placeDef(st, 24, los + 15.4, -8, "zone", 0, z(15.4, -8));
-      placeDef(st, 21, los + 15.4, 8, "zone", 0, z(15.4, 8));
-      placeDef(st, 31, los + 16.6, -3.2, "zone", 0, z(16.6, -3.2));
-      placeDef(st, 26, los + 16.6, 3.2, "zone", 0, z(16.6, 3.2));
+      placeDef(st, 99, los + 1.0, 2.6, "rush");
+      placeDef(st, 55, los + 5.0, -4.0, "zone", 0, z(5.0, -4.0));
+      placeDef(st, 52, los + 4.8, 3.4, "zone", 0, z(4.8, 3.4));
+      placeDef(st, 24, los + 15.4, -8.0, "zone", 0, z(15.4, -8.0));
+      placeDef(st, 21, los + 15.4, 8.0, "zone", 0, z(15.4, 8.0));
+      placeDef(st, 31, los + 16.2, -3.2, "zone", 0, z(16.2, -3.2));
+      placeDef(st, 26, los + 16.2, 3.2, "zone", 0, z(16.2, 3.2));
     }
     var mike = defByNum(st, 52) || defByNum(st, 55);
     if (mike) st.you = st.players.indexOf(mike);
@@ -265,16 +260,19 @@
     var play = st.play;
     var wrs = st.players.filter(function (p) { return p.role === "wr"; });
     var rb = st.players.filter(function (p) { return p.role === "rb"; })[0];
+    var te = st.players.filter(function (p) { return p.role === "te"; })[0];
     var los = st.los;
     if (play.kind === "run") {
       rb.route = [[los + 3, play.lane], [los + 22, play.lane]];
       rb.delay = play.delay || 0;
       wrs.forEach(function (w, i) { w.route = [[w.x + 9, w.y + (i ? 1.5 : -1.5)]]; w.delay = 0; });
+      if (te) { te.route = [[los + 3, te.y]]; te.delay = 0; }
       st.receivers = [];
     } else if (play.id === "screen") {
       rb.route = play.wps.map(function (w) { return [los + w[0], w[1]]; });
       rb.delay = play.delay || 0.4;
       wrs.forEach(function (w) { w.route = [[w.x + 5, w.y]]; w.delay = 0; });
+      if (te) { te.route = [[los + 2, te.y + 1]]; te.delay = 0.15; }
       st.receivers = [st.players.indexOf(rb), st.players.indexOf(wrs[0])];
       st.target = 0;
     } else {
@@ -284,6 +282,7 @@
       wrs[1].delay = 0;
       rb.route = [[los - 1, 4]];
       rb.delay = 0;
+      if (te) { te.route = [[los + 5, te.y + 1.4]]; te.delay = 0.12; }
       st.receivers = [st.players.indexOf(wrs[0]), st.players.indexOf(wrs[1])];
       st.target = 0;
     }
@@ -293,6 +292,7 @@
       p.reactLeft = Math.max(0.04, st.diff.reactMin + st.rand() * span + S.skill.react(defClub(st).def));
       var base = p.role === "dl" ? 6.1 : p.role === "lb" ? 6.5 : 7.1;
       p.speed = base * st.diff.speed;
+      if (st.offense === "cpu" && st.diffName === "easy") p.speed *= 1.12;
       if (st.rand() < st.diff.read) p.speed *= 1.12;
     });
   }
@@ -550,6 +550,7 @@
     return blob;
   }
   function beginKick(st, kind) {
+    roster(st);
     st.phase = "kick";
     st.kickKind = kind;
     st.kickDone = false;
@@ -1021,8 +1022,8 @@
   function sx(st, x) { return (x - st.camX) * (960 / viewSpan(st)); }
   function sy(st, y) {
     // Feet sit low enough that the helmet and the carrier arrow stay under the top field line.
-    if (st.phase === "pick" || st.phase === "teams" || st.phase === "fourth" || st.phase === "half" || st.phase === "quarter") return 292 + y * 8;
-    return 340 + y * 9;
+    if (st.phase === "pick" || st.phase === "teams" || st.phase === "fourth" || st.phase === "half" || st.phase === "quarter") return 300 + y * 12;
+    return 348 + y * 13;
   }
   function fitLabel(ctx, text, x0, x1, y) {
     var left = Math.max(10, x0), right = Math.min(950, x1);
@@ -1377,7 +1378,42 @@
     ctx.font = "700 20px Trebuchet MS, sans-serif";
     ctx.fillText("One badge. A second cup today pays 0.", 480, 400);
   }
+  function prepareCanvas(ctx, st, zoom) {
+    var canvas = ctx && ctx.canvas;
+    if (!canvas) return;
+    var bw = 960, bh = 600, s = 1;
+    if (zoom && portraitView() && canvas.parentElement && canvas.parentElement.getBoundingClientRect) {
+      var stage = canvas.parentElement.getBoundingClientRect();
+      if (stage.width > 40 && stage.height > stage.width * 0.92) {
+        s = Math.min(1.42, Math.max(1, (stage.height / stage.width) / (600 / 960)));
+        bw = Math.round(960 * s);
+        bh = Math.round(bw * stage.height / stage.width);
+        bh = Math.max(Math.round(600 * s), Math.min(1700, bh));
+      }
+    }
+    if (canvas.width !== bw || canvas.height !== bh) {
+      canvas.width = bw;
+      canvas.height = bh;
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (s <= 1.01) return;
+    ctx.fillStyle = "#1f8f3a";
+    ctx.fillRect(0, 0, bw, bh);
+    var ty = Math.max(0, (bh - 600 * s) / 2);
+    ctx.setTransform(s, 0, 0, s, 0, ty);
+  }
+  function chainTag(ctx, text, x, y, fill, ink) {
+    ctx.font = "800 18px Trebuchet MS, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    var w = Math.max(46, ctx.measureText(text).width + 18);
+    round(ctx, x - w / 2, y - 13, w, 26, 8, fill);
+    ctx.fillStyle = ink;
+    ctx.fillText(text, x, y);
+  }
   function draw(st, ctx) {
+    var fieldPhase = st.phase !== "teams" && st.phase !== "half" && st.phase !== "final";
+    prepareCanvas(ctx, st, fieldPhase);
     if (st.phase === "teams") { drawTeams(st, ctx); return; }
     if (st.phase === "half") { drawHalf(st, ctx); return; }
     if (st.phase === "final") { drawFinal(st, ctx); return; }
@@ -1447,12 +1483,9 @@
     ctx.globalAlpha = st.chainFlash > 0 ? 0.55 + 0.45 * Math.min(1, st.chainFlash) : 1;
     ctx.fillRect(fdX - chainW / 2, fieldTop + 3, chainW, fieldBot - fieldTop - 6);
     ctx.globalAlpha = 1;
-    ctx.font = "700 14px Trebuchet MS, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    var labelY = fieldTop + (fieldBot - fieldTop) * 0.5;
-    if (losX > 20 && losX < 940) { ctx.fillStyle = "#042033"; ctx.fillText("LINE", losX, labelY); }
-    if (fdX > 20 && fdX < 940) { ctx.fillStyle = "#3a2a00"; ctx.fillText("1ST", fdX, labelY); }
+    var labelY = fieldTop + 12;
+    if (losX > 28 && losX < 932) chainTag(ctx, "LINE", losX, labelY, "#0d2748", "#fff");
+    if (fdX > 28 && fdX < 932) chainTag(ctx, "1ST", Math.abs(fdX - losX) < 54 ? Math.min(932, losX + 62) : fdX, labelY, "#ffd23f", "#0d2748");
 
     ctx.fillStyle = "#0d2748";
     ctx.fillRect(0, 0, 960, 78);
@@ -1914,7 +1947,7 @@
     markLayout: function (st) {
       var fieldTop = 96;
       var fieldBot = st && st.phase === "pick" ? 452 : 588;
-      return { labelY: fieldTop + (fieldBot - fieldTop) * 0.5, numTop: fieldTop + 64, numBot: fieldBot - 48, numHalf: 26, labelHalf: 8 };
+      return { labelY: fieldTop + 12, numTop: fieldTop + 64, numBot: fieldBot - 48, numHalf: 26, labelHalf: 13 };
     },
     SCALE: SCALE,
     QUARTER: 90,

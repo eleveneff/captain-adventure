@@ -219,6 +219,8 @@ await page.evaluate(() => {
 await shot("signing");
 await page.evaluate(() => window.Monuments.goBell());
 await shot("bell");
+await page.evaluate(() => window.Monuments.goGuide());
+await shot("washington");
 await page.evaluate(() => window.Monuments.goMap());
 await shot("map");
 await page.evaluate(() => window.Monuments.goDeck());

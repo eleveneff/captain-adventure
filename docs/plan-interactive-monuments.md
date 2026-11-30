@@ -1,6 +1,23 @@
 # Plan: enterable Liberty monuments
 
-Draft. Do not merge. This branch is the plan and five concept studies only. It does not add a playable room, a doorway, or a question.
+Draft. Do not merge. The decisions below are locked. Round 1, the Washington Monument interior, is built on this branch. Later monuments are still only a plan.
+
+## Decisions locked
+
+John answered on Nov 30.
+
+1. **Order.** Washington Monument, then the Statue of Liberty, then the Gateway Arch. One interior per draft PR.
+2. **Mini-games.** Two full games only: the Arch canoe, and the Rushmore measuring bench. The Alamo desk and the Gold Rush pan stay question sets with a short animation. No battle mini-game.
+3. **Wars and battles.** It is fine to name wars and battles. The Washington visit covers the Revolutionary War. The Alamo visit includes an age-appropriate account of the 1836 battle. Keep it factual. No gore. Still say that Native nations already lived on those lands, and still show more than one side. John reviews the Alamo, Corps of Discovery, Ellis Island, and Black Hills cards before they are coded. The Revolutionary War set in round 1 is the one he already approved by asking for it.
+4. **Alamo, when that round comes.** Chapel, supply math, a line that Native nations already lived there, and a short factual account of the 1836 battle. No shooter and no wanted poster that prices a person.
+5. **Passport boat.** A new boat, 0 coins: a tall ship in the spirit of USS Constitution. It unlocks when four stamps are in `state.v53.stamps`. It is not a stripe on the old motorboat, and it does not replace the Liberty Pennant.
+6. **Lookouts.** One baked panorama. The island is unloaded inside. The Arch tram window looks over the river and the city, not back at the Arch.
+7. **Guides.** Each monument has one historical-figure guide, N64-rounded, drawn respectfully. Washington Monument: George Washington. Statue: Frédéric Auguste Bartholdi. Arch: Sacagawea. Rushmore: Gutzon Borglum, with four busts that read as Washington, Jefferson, Theodore Roosevelt, and Lincoln. Golden Gate: Joseph Strauss. Gold Rush: a prospector. The Space Needle, if it is ever opened, uses a 1962 fair guide, not a president.
+8. **Passages.** About 300 words, ISEE Lower Level length. Three questions: main idea, detail, and inference or vocabulary. The passage scrolls on a phone. No read-aloud. Text only.
+9. **Art.** Interiors should be as close to `docs/monuments-plan/` as the engine allows: warm window light, PBR wood, stone, and brass from vendored CC0 maps, baked light and AO in the textures, and instanced books, lanterns, and repeated props. Spend detail on textures, not on extra draw calls. Characters stay rounded like the Captain in the studies.
+10. **Still in force.** One paying set per monument: 20 once if every answer is right the first time, 10 once if practice was needed, 0 on a replay. Old station payouts and builder prices stay. Saves gain optional `state.v53` only.
+
+Golden Gate and Gold Rush concept studies are drawn before those rounds are built. They are not in this PR.
 
 Read first: `docs/LESSONS.md`, `docs/plan-cruisn-liberty.md`, and the live Liberty build in `v51.js` (`dressMonuments`, `landmarkGates`, `finishGate`, `payout`). Main at the time of this plan is `c1599ca` (baseball, PR #19, merged). The outer shores and the Landmark Builder are already on that main.
 
@@ -133,13 +150,13 @@ Each round is one draft PR after this plan is approved. Do not start round 1 in 
 
 Door fade, unload, dispose, return the captain to the outdoor point, `state.v53` created only when the first stamp or visit is written. One graybox room using the shell. Automated walkthrough. No coins, no new questions, no fireworks.
 
-### Round 1 — Washington Monument
+### Round 1 — Washington Monument (this branch)
 
-Door at the base of the obelisk on the south lawn. Archive, then the signing room, one set of three between them (not three per room). Subjects a 4th grader can use on the ISEE Lower Level: a reading detail from the monument's own story (finished 1884, about 555 feet, National Mall), a sequence (Declaration 1776, monument finished 1884, Arch finished 1965 — this order item already exists on the builder's tier-3 card and can move here), and one measurement item (555 feet compared with a 5-foot captain, or half of 555).
+Door at the base of the obelisk on the south lawn. The hall is a tall archive, larger than the stone shell. George Washington stands in it as the guide. One scrolling passage of about 300 words opens the visit. The three questions are main idea, a map-scale detail (1 inch = 100 miles), and the word obelisk. A miss opens a teach-it and a 0-coin practice question. The set pays 20 once if every answer is right the first time, 10 once if practice was needed, and 0 on a replay.
 
-On a cleared set the interior bell rings once. The elevator is the reward, 0 coins. The observation windows show the baked panorama.
+The same visit includes the Declaration signing room and a battle-map table. The map marks Lexington and Concord, Bunker Hill, Trenton, Saratoga, and Yorktown. It names the fighting and does not show it. On a first clear, the Liberty Bell in the hall rings once and the passport stamp is written. The elevator rises to a deck whose window is a picture baked from the island before the island is hidden.
 
-Study: [the archive](monuments-plan/washington-archive.jpg). The live room should be less ornate than the study. Instanced book spines, one table, one bell, one elevator door.
+Study: [the archive](monuments-plan/washington-archive.jpg). The live room uses that study's warm wood, brass bell, globe, and window light. Books and columns are instanced. The Captain in the studies is rounder than the live mesh; the guide is a rounded figure in a blue coat with white hair, not a photographed face.
 
 ### Round 2 — Statue of Liberty
 
@@ -153,7 +170,7 @@ Study: [the crown hall](monuments-plan/liberty-crown.jpg). The study's harbor is
 
 ### Round 3 — Gateway Arch
 
-Door at a leg. The tram is the capsule shell moving on a short interior track, then the top lookout uses the baked panorama. One set of three before the canoe: 630 feet tall and 630 feet wide, St. Louis, Lewis and Clark left in 1804. The canoe is a mini-game on the shared kit, 0 coins. It pauses the world.
+Door at a leg. The tram is the capsule shell moving on a short interior track. Its windows look out over the river and the city, not back at the Arch. The top lookout uses the baked panorama. One set of three before the canoe: 630 feet tall and 630 feet wide, St. Louis, Lewis and Clark left in 1804. The canoe is a mini-game on the shared kit, 0 coins. It pauses the world.
 
 The canoe asks, inside the run, at least three checks: a journal animal or landmark the Corps wrote about (reading), a map scale (1 inch = 10 miles, how far is 4 inches), and one sentence from Sacagawea as guide and interpreter. She is a Shoshone woman who already knew the country. The land was home to many nations before the Corps arrived. "Discovery" is the Corps' word. The game does not award points for claiming land.
 
@@ -179,7 +196,7 @@ The outdoor walk on the deck stays on the outdoor camera. Entering the tower unl
 
 Only after John answers the tone question below. Door in the existing facade, plaque staying off the door where it is now.
 
-The room is the chapel and a side desk, not a battlefield. One set of three: Spanish mission before 1836, San Antonio, and Texas joined the United States in 1845. The 1836 fight can be one sober sentence: people on more than one side died, including Tejanos, Mexican soldiers, and the defenders whose names are often the only ones told. No shooter, no wave of enemies, no wanted poster that puts a person up as a prize.
+The room is the chapel and a side desk. One set of three. The passage tells, in plain words, that the Alamo had been a Spanish mission, that a battle was fought there in 1836, and that people on more than one side were killed, including Tejanos, Mexican soldiers, and the defenders. Native nations already lived in that country. No gore, no shooter, and no wanted poster that prices a person.
 
 If a mini-game is included, it is a stagecoach elapsed-time ride or a cattle-drive water-and-miles problem, not both, and it pays 0. Posters on the desk are about barrels, miles, and a lost mule.
 
@@ -193,7 +210,7 @@ A small tent and creek on the west beach, new geometry, not a replacement for an
 
 After the rooms that are actually built:
 
-- Stamps on `state.v53.stamps`. Four stamps unlock a stripe or a small pennant on the motorboat the player already has. 0 coins. Not a new boat in the shop.
+- Stamps on `state.v53.stamps`. Four stamps unlock a new tall ship in the spirit of USS Constitution. 0 coins. It is not a stripe on the motorboat, and it is not for sale.
 - Owned monuments pick up a warm window emissive from the island clock. Unbuilt meshes stay hidden and do not glow.
 - The statue torch lights at night when the statue is owned.
 - July 4, or a plaque at the Arch once four stamps are in, plays one `Points` firework over the Arch for a few seconds. It does not loop all day, and it does not run during `__MG_OPEN`.
@@ -250,7 +267,7 @@ These are the cuts and changes I would make before building. They are recommenda
 
 ## Questions for John
 
-Each one changes the build. The recommendation is marked.
+Answered Nov 30. The locked list at the top is the source of truth. The choices below are the ones that were on the table.
 
 1. **Which monuments are built first?**
    - A. Washington, then the Statue, then the Arch. Recommended. Best reading and math per week of work, and all three meshes already exist.
@@ -300,7 +317,8 @@ These are concept studies for this plan. They are not in-game textures and not a
 
 ## Out of scope
 
-- No game code, no question bank edits, and no save migration in this branch.
+- Round 1 is the Washington interior only. The Statue, the Arch, Rushmore, the Gate, the Alamo, the camp, and the tall ship wait for their own rounds.
+- No question-bank edits to the old Liberty stations, and no rewrite of an old save. `state.v53` is optional.
 - No merge.
 - Sports mini-games, the derby, and Gridiron stay on their own files.
 - Cruis'n Liberty stays the separate plan in `docs/plan-cruisn-liberty.md`.

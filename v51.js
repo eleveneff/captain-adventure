@@ -3958,6 +3958,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
         };
       }
       mesh.name = "v51-monument";
+      mesh.userData.monumentId = lm.id;
       mesh.visible = lm.id === "gate" || lm.id === "rushmore" ? true : !!bag().landmarks[lm.id];
       monuments[lm.id] = mesh;
       const shade = new K.Mesh(new K.Circle(1.3, 12), new K.Basic({ color: 0x14301c, transparent: true, opacity: 0.22, depthWrite: false }));

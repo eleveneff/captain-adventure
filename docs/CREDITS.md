@@ -48,6 +48,19 @@ Reference photos used to check the diamond, the stripes, and the chalk. They are
 
 Gridiron Blitz, Home Run Derby, and Field Goal Kicker play short original square-wave and triangle tones from the Web Audio oscillator. No commercial soundtrack and no downloaded sample pack. They stay silent when Sound is off.
 
+## Washington Monument interior
+
+Round 1 dresses the archive with CC0 maps. The light and the dark corners are painted into a copy of the wood color at runtime, so the hall does not need a second lightmap mesh.
+
+- Wood floor: Poly Haven, [wood floor worn](https://polyhaven.com/a/wood_floor_worn), 1K JPEG color and roughness. Files: `assets/textures/wood-floor-worn-diff.jpg`, `assets/textures/wood-floor-worn-rough.jpg`. License: CC0.
+- Stone tiles: Poly Haven, [stone tiles](https://polyhaven.com/a/stone_tiles), 1K JPEG color. File: `assets/textures/stone-tiles-diff.jpg`. License: CC0. Tinted warm in the material.
+- Brushed metal, used as brass with a gold tint: ambientCG, [Metal 009](https://ambientcg.com/view?id=Metal009), 1K JPEG color and roughness. Files: `assets/textures/metal-009-color.jpg`, `assets/textures/metal-009-rough.jpg`. License: CC0.
+- George Washington's guide starts from KayKit Adventurers, the Knight, by Kay Lousberg, [kaylousberg.com](https://www.kaylousberg.com/). License: CC0. The Idle clip is baked into `assets/monuments/washington.bin`. The coat, buff facings, wig, boots, and shoulder gold are a recolor of that mesh. The tricorn is an original lathe held in the baked left hand.
+- Chair: Poly Haven, [painted wooden chair 01](https://polyhaven.com/a/painted_wooden_chair_01), 1K, baked to `assets/monuments/chair.bin`. License: CC0.
+- Bench: Poly Haven, [painted wooden bench](https://polyhaven.com/a/painted_wooden_bench), 1K, baked to `assets/monuments/bench.bin`. License: CC0.
+- Plants: Poly Haven, [potted plant 04](https://polyhaven.com/a/potted_plant_04), 1K, baked to `assets/monuments/plant.bin`. License: CC0.
+- Chandelier: Poly Haven, [Chandelier 01](https://polyhaven.com/a/Chandelier_01), 1K, baked to `assets/monuments/chandelier.bin`. License: CC0.
+
 ## Reference photos
 
 Saved under `docs/refs/` for silhouette checks. They are not drawn in the game.

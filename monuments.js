@@ -1,0 +1,2005 @@
+/* Enterable monuments. Round 1 is the Washington Monument.
+   The interior is its own place: the island is hidden while you are inside.
+   Progress is state.v53. Coins, fuel, and older saves stay as they are. */
+(function () {
+  const CA = window.CaptainAdventure;
+  if (!CA || !CA.scene || !CA.gfxKit) return;
+
+  const K = CA.gfxKit;
+  const IX = 9200;
+  const IZ = 9200;
+  const DECK_Y = 58;
+  const PAY_PERFECT = 20;
+  const PAY_RETRY = 10;
+  const STAMPS_FOR_BOAT = 4;
+  const BOAT_ID = "constitution";
+
+  const PASSAGE = [
+    "The Washington Monument is a tall stone tower on the National Mall in Washington, D.C. It honors George Washington. He led the Continental Army in the Revolutionary War, and he was the first president. Workers finished the tower in 1884. It stands about 555 feet tall. From the outside it is an obelisk: a four-sided pillar that narrows to a point.",
+    "The Revolutionary War was the fight that separated the thirteen colonies from Great Britain. In April 1775, the first shots were fired at Lexington and Concord, two towns in Massachusetts. In June 1775, the armies fought at Bunker Hill, near Boston. The colonists left the hill, but they showed they would stand their ground. On July 4, 1776, Congress approved the Declaration of Independence. The document said the colonies were free states. The war did not end on that day.",
+    "Washington kept the army together through hard winters. In December 1776 he led a surprise crossing of the icy Delaware River, and his soldiers won a battle at Trenton. In 1777 the Americans won at Saratoga, in New York. That victory helped persuade France to join the war. The last great battle was at Yorktown, Virginia, in 1781. American and French troops trapped a British army there. People were wounded and killed in these battles. This room names the places and the years. It does not show the fighting.",
+    "A wide table in the map room lights up those five places. The map's scale is printed in the corner: 1 inch stands for 100 miles. The line from Saratoga to Yorktown measures 3 inches. The guide asks you to turn that scale into miles, and to keep the years in order: 1775, then 1776, then 1777, then 1781. The stone monument came later, in 1884, so visitors would remember the general.",
+    "When the questions are finished, a bell in the hall rings once. The ring means the lesson is complete. It does not add coins. An elevator then goes to a high deck. The windows show a picture saved before you came inside."
+  ].join(" ");
+
+  const QUESTIONS = [
+    {
+      fact: "The passage is about George Washington, the Revolutionary War, and the monument raised for him.",
+      question: "What is this passage mostly about?",
+      choices: [
+        "George Washington, the Revolutionary War, and the monument raised for him",
+        "How to sail a tall ship across the ocean",
+        "The rules of a baseball game",
+        "A gold mine in California"
+      ],
+      answer: 0,
+      explanation: "The passage tells Washington's part in the Revolutionary War and why the monument honors him."
+    },
+    {
+      fact: "On the map, 1 inch stands for 100 miles, and the line from Saratoga to Yorktown is 3 inches. 3 × 100 = 300.",
+      question: "The map uses 1 inch for 100 miles. The line from Saratoga to Yorktown is 3 inches. How many miles is that line?",
+      choices: ["300 miles", "30 miles", "103 miles", "1,000 miles"],
+      answer: 0,
+      explanation: "Three inches times 100 miles per inch is 300 miles."
+    },
+    {
+      fact: "In this passage, an obelisk is a four-sided pillar that narrows to a point.",
+      question: "In this passage, what is an obelisk?",
+      choices: [
+        "A four-sided pillar that narrows to a point",
+        "A kind of coin",
+        "A sailing ship",
+        "A battle on a hill"
+      ],
+      answer: 0,
+      explanation: "The passage says an obelisk is a four-sided pillar that narrows to a point."
+    }
+  ];
+
+  const BATTLES = [
+    { name: "Lexington and Concord", year: "1775", x: 0.58, y: 0.18 },
+    { name: "Bunker Hill", year: "1775", x: 0.30, y: 0.30 },
+    { name: "Saratoga", year: "1777", x: 0.62, y: 0.42 },
+    { name: "Trenton", year: "1776", x: 0.28, y: 0.58 },
+    { name: "Yorktown", year: "1781", x: 0.50, y: 0.80 }
+  ];
+
+  function state() { return CA.state(); }
+  function coins() { return Math.max(0, Math.floor(Number(state().score) || 0)); }
+  function addCoins(n) {
+    const next = coins() + n;
+    if (CA.setScore) CA.setScore(next);
+    else state().score = next;
+    return coins();
+  }
+  function persist() { if (CA.save) CA.save(); }
+  function bag() {
+    const s = state();
+    if (!s.v53 || typeof s.v53 !== "object" || Array.isArray(s.v53)) s.v53 = {};
+    const v = s.v53;
+    v.ver = 1;
+    if (!v.stamps || typeof v.stamps !== "object") v.stamps = {};
+    if (!v.cleared || typeof v.cleared !== "object") v.cleared = {};
+    if (!v.boat) v.boat = "";
+    return v;
+  }
+
+  let interior = null;
+  let bellPivot = null;
+  let washingtonGuide = null;
+  let guideQueue = null;
+  let guideMesh = null;
+  let guideHat = null;
+  let guideBake = null;
+  let guideSea = null;
+  let propBakes = null;
+  let deckView = null;
+  let deckPivot = null;
+  let isleMount = null;
+  let bellUntil = 0;
+  let panorama = null;
+  let inside = false;
+  let onDeck = false;
+  let hidden = [];
+  let vault = null;
+  let savedExposure = null;
+  let savedLights = [];
+  let savedFog = null;
+  let walkDisk = null;
+  let doorWorld = null;
+  let session = null;
+  let card = null;
+  let promptEl = null;
+  let washLight = null;
+  const spots = [];
+
+  function readyWait() {
+    const lib = window.CaptainLiberty;
+    if (lib && lib.ready && lib.ready.then) return lib.ready;
+    return Promise.resolve();
+  }
+
+  function texFrom(url, repeatX, repeatY) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas");
+        c.width = img.width;
+        c.height = img.height;
+        const g = c.getContext("2d");
+        g.drawImage(img, 0, 0);
+        const tex = new K.CanvasTex(c);
+        tex.colorSpace = "srgb";
+        tex.wrapS = 1000;
+        tex.wrapT = 1000;
+        if (repeatX) tex.repeat.set(repeatX, repeatY || repeatX);
+        tex.needsUpdate = true;
+        tex.userData = { source: img };
+        resolve(tex);
+      };
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
+  }
+
+  function bakeWarmth(base) {
+    const img = base && base.userData && base.userData.source;
+    const c = document.createElement("canvas");
+    c.width = img ? img.width : 512;
+    c.height = img ? img.height : 512;
+    const g = c.getContext("2d");
+    if (img) g.drawImage(img, 0, 0);
+    else { g.fillStyle = "#c49a62"; g.fillRect(0, 0, c.width, c.height); }
+    const light = g.createRadialGradient(c.width * 0.72, c.height * 0.2, 20, c.width * 0.7, c.height * 0.35, c.width * 0.75);
+    light.addColorStop(0, "rgba(255, 214, 140, 0.55)");
+    light.addColorStop(0.45, "rgba(255, 186, 110, 0.18)");
+    light.addColorStop(1, "rgba(80, 42, 18, 0.28)");
+    g.fillStyle = light;
+    g.fillRect(0, 0, c.width, c.height);
+    const ao = g.createLinearGradient(0, 0, 0, c.height);
+    ao.addColorStop(0, "rgba(40, 22, 8, 0.35)");
+    ao.addColorStop(0.2, "rgba(0, 0, 0, 0)");
+    ao.addColorStop(0.8, "rgba(0, 0, 0, 0)");
+    ao.addColorStop(1, "rgba(30, 16, 6, 0.4)");
+    g.fillStyle = ao;
+    g.fillRect(0, 0, c.width, c.height);
+    const tex = new K.CanvasTex(c);
+    tex.colorSpace = "srgb";
+    tex.wrapS = 1000;
+    tex.wrapT = 1000;
+    tex.repeat.set(4, 5);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function bakeStone(base) {
+    const img = base && base.userData && base.userData.source;
+    const c = document.createElement("canvas");
+    c.width = img ? img.width : 512;
+    c.height = img ? img.height : 512;
+    const g = c.getContext("2d");
+    if (img) g.drawImage(img, 0, 0);
+    else { g.fillStyle = "#f4efe6"; g.fillRect(0, 0, c.width, c.height); }
+    g.fillStyle = "rgba(255, 250, 242, 0.45)";
+    g.fillRect(0, 0, c.width, c.height);
+    const tex = new K.CanvasTex(c);
+    tex.colorSpace = "srgb";
+    tex.wrapS = 1000;
+    tex.wrapT = 1000;
+    tex.repeat.set(3, 3);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function std(opts) {
+    return new K.Standard(opts);
+  }
+
+  function add(geo, mat, x, y, z, parent, name) {
+    const mesh = new K.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = false;
+    mesh.receiveShadow = name === "mon-floor" || name === "mon-deck";
+    mesh.name = name || "mon-prop";
+    mesh.userData.packKeep = 1;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  function instances(geo, mat, count, parent, name) {
+    const mesh = new K.Instanced(geo, mat, count);
+    mesh.name = name || "mon-instance";
+    mesh.userData.packKeep = 1;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  function placeInstance(mesh, i, x, y, z, sx, sy, sz, rx, rz) {
+    const a = mesh.instanceMatrix.array;
+    const o = i * 16;
+    if (rz) {
+      const c = Math.cos(rz);
+      const s = Math.sin(rz);
+      a[o] = sx * c; a[o + 1] = sx * s; a[o + 2] = 0; a[o + 3] = 0;
+      a[o + 4] = -sy * s; a[o + 5] = sy * c; a[o + 6] = 0; a[o + 7] = 0;
+      a[o + 8] = 0; a[o + 9] = 0; a[o + 10] = sz; a[o + 11] = 0;
+    } else {
+      const cos = rx ? Math.cos(rx) : 1;
+      const sin = rx ? Math.sin(rx) : 0;
+      a[o] = sx; a[o + 1] = 0; a[o + 2] = 0; a[o + 3] = 0;
+      a[o + 4] = 0; a[o + 5] = sy * cos; a[o + 6] = sy * sin; a[o + 7] = 0;
+      a[o + 8] = 0; a[o + 9] = -sz * sin; a[o + 10] = sz * cos; a[o + 11] = 0;
+    }
+    a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1;
+  }
+
+  function plaque(text, parent, x, y, z, w) {
+    const lines = String(text).split("\n");
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = lines.length > 1 ? 180 : 128;
+    const g = c.getContext("2d");
+    g.fillStyle = "#f4e2c0";
+    g.fillRect(0, 0, c.width, c.height);
+    g.strokeStyle = "#6d4c2f";
+    g.lineWidth = 10;
+    g.strokeRect(8, 8, c.width - 16, c.height - 16);
+    g.fillStyle = "#3e2723";
+    g.font = lines.length > 1 ? "bold 34px Georgia, serif" : "bold 42px Georgia, serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    lines.forEach((line, i) => {
+      const yLine = c.height / 2 + (i - (lines.length - 1) / 2) * 42;
+      g.fillText(line, 256, yLine);
+    });
+    const tex = new K.CanvasTex(c);
+    tex.colorSpace = "srgb";
+    tex.needsUpdate = true;
+    const mesh = add(new K.Plane(w || 1.6, lines.length > 1 ? 0.62 : 0.4), new K.Lambert({ map: tex }), x, y, z, parent, "mon-plaque");
+    return mesh;
+  }
+
+  function paintMap() {
+    const c = document.createElement("canvas");
+    c.width = 1024;
+    c.height = 640;
+    const g = c.getContext("2d");
+    g.fillStyle = "#8ec4dc";
+    g.fillRect(0, 0, 1024, 640);
+    g.fillStyle = "#c4a46a";
+    g.fillRect(70, 36, 620, 560);
+    g.fillStyle = "#6e9a55";
+    g.beginPath();
+    g.moveTo(180, 70);
+    g.bezierCurveTo(420, 40, 640, 90, 700, 180);
+    g.bezierCurveTo(760, 280, 720, 420, 640, 520);
+    g.bezierCurveTo(540, 600, 360, 590, 240, 520);
+    g.bezierCurveTo(120, 440, 90, 240, 180, 70);
+    g.closePath();
+    g.fill();
+    g.fillStyle = "#4f7d45";
+    g.beginPath();
+    g.ellipse(340, 180, 90, 50, -0.4, 0, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.ellipse(470, 300, 70, 36, 0.2, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#3f6b38";
+    g.beginPath();
+    g.ellipse(300, 140, 70, 34, -0.5, 0, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.ellipse(560, 430, 80, 40, 0.3, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = "#1565a8";
+    g.lineWidth = 16;
+    g.lineCap = "round";
+    g.beginPath();
+    g.moveTo(560, 60);
+    g.bezierCurveTo(500, 160, 580, 240, 510, 340);
+    g.bezierCurveTo(450, 440, 530, 510, 470, 590);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(430, 120);
+    g.lineTo(390, 220);
+    g.stroke();
+    g.fillStyle = "#0d47a1";
+    g.font = "bold 28px Georgia, serif";
+    g.fillText("Hudson", 330, 150);
+    g.fillText("Delaware", 560, 400);
+    g.fillStyle = "#f7f1e4";
+    g.fillRect(28, 24, 360, 52);
+    g.fillStyle = "#3e2723";
+      g.font = "bold 40px Georgia, serif";
+      g.fillText("1 inch = 100 miles", 44, 62);
+    g.font = "bold 26px Georgia, serif";
+    g.fillText("N", 960, 48);
+    BATTLES.forEach((b) => {
+      const x = b.x * 1024;
+      const y = b.y * 640;
+      const label = b.name + "  " + b.year;
+      g.font = "bold 34px Georgia, serif";
+      const tw = g.measureText(label).width;
+      const lx = Math.max(16, Math.min(1024 - tw - 24, x - tw / 2));
+      const ly = y < 80 ? y + 36 : y - 28;
+      g.fillStyle = "rgba(247,241,228,0.94)";
+      g.fillRect(lx - 8, ly - 24, tw + 16, 34);
+      g.fillStyle = "#8d1c1c";
+      g.beginPath();
+      g.arc(x, y, 14, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = "#f7f1e4";
+      g.lineWidth = 4;
+      g.stroke();
+      const fx = x - 28;
+      const fy = y - 22;
+      for (let s = 0; s < 5; s++) {
+        g.fillStyle = s % 2 ? "#f7f4ee" : "#b71c1c";
+        g.fillRect(fx, fy + s * 3.2, 16, 3.4);
+      }
+      g.fillStyle = "#1a3a7a";
+      g.fillRect(fx, fy, 8, 8);
+      g.fillStyle = "#2b2118";
+      g.fillText(label, lx, ly);
+    });
+    const tex = new K.CanvasTex(c);
+    tex.colorSpace = "srgb";
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function paintChecks() {
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 512;
+    const g = c.getContext("2d");
+    const n = 8;
+    const cell = 512 / n;
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        g.fillStyle = (x + y) % 2 ? "#f4efe4" : "#cfc4b2";
+        g.fillRect(x * cell, y * cell, cell + 1, cell + 1);
+      }
+    }
+    const sheen = g.createLinearGradient(0, 0, 512, 512);
+    sheen.addColorStop(0, "rgba(255,255,255,0.28)");
+    sheen.addColorStop(0.45, "rgba(255,255,255,0)");
+    sheen.addColorStop(1, "rgba(255,255,255,0.12)");
+    g.fillStyle = sheen;
+    g.fillRect(0, 0, 512, 512);
+    const tex = new K.CanvasTex(c);
+    tex.colorSpace = "srgb";
+    tex.wrapS = 1000;
+    tex.wrapT = 1000;
+    tex.repeat.set(8, 12);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function paintRug() {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 256;
+    const g = c.getContext("2d");
+    g.fillStyle = "#7b2d2d";
+    g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = "#e6c27a";
+    g.lineWidth = 14;
+    g.strokeRect(18, 18, 220, 220);
+    g.strokeStyle = "#f4e2c0";
+    g.lineWidth = 4;
+    g.strokeRect(40, 40, 176, 176);
+    const tex = new K.CanvasTex(c);
+    tex.colorSpace = "srgb";
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function paintGlobe() {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 128;
+    const g = c.getContext("2d");
+    g.fillStyle = "#1e88e5";
+    g.fillRect(0, 0, 256, 128);
+    g.fillStyle = "#66bb6a";
+    g.beginPath();
+    g.ellipse(70, 64, 36, 48, 0, 0, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.ellipse(180, 50, 28, 36, 0.4, 0, Math.PI * 2);
+    g.fill();
+    const tex = new K.CanvasTex(c);
+    tex.colorSpace = "srgb";
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function lathe(profile, seg) {
+    const geo = new K.Geo();
+    const n = profile.length;
+    const pos = [];
+    const idx = [];
+    for (let i = 0; i <= seg; i++) {
+      const a = (i / seg) * Math.PI * 2;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      for (let j = 0; j < n; j++) {
+        const r = Math.max(0.0008, profile[j][0]);
+        pos.push(r * c, profile[j][1], r * s);
+      }
+    }
+    for (let i = 0; i < seg; i++) {
+      for (let j = 0; j < n - 1; j++) {
+        const a = i * n + j;
+        const b = a + n;
+        idx.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    }
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function limb(topR, botR, len, seg) {
+    const p = [];
+    for (let m = 0; m <= 6; m++) {
+      const g = -Math.PI / 2 + (m / 6) * (Math.PI / 2);
+      p.push([Math.cos(g) * botR, -len + Math.sin(g) * botR]);
+    }
+    for (let m = 1; m <= 6; m++) {
+      const g = (m / 6) * (Math.PI / 2);
+      p.push([Math.cos(g) * topR, Math.sin(g) * topR]);
+    }
+    return lathe(p, seg || 14);
+  }
+
+  function ell(rx, ry, rz, ws, hs) {
+    const g = new K.Sphere(1, ws || 16, hs || 12);
+    g.scale(rx, ry, rz);
+    return g;
+  }
+
+  function headGeo(r) {
+    const g = new K.Sphere(r, 26, 18);
+    const h = g.attributes.position;
+    for (let i = 0; i < h.count; i++) {
+      let x = h.getX(i);
+      let y = h.getY(i);
+      let z = h.getZ(i);
+      const b = y / r;
+      if (b < 0) {
+        const m = Math.pow(-b, 1.25);
+        x *= 1 + 0.22 * m;
+        z *= z > 0 ? 1 + 0.08 * m : 1 - 0.1 * m;
+        y *= 1.06;
+      } else y *= 1.05;
+      if (z > 0) {
+        const nx = Math.exp(-(x * x) / (r * r * 0.035));
+        const ny = Math.exp(-Math.pow((y + 0.01) / r, 2) / 0.09);
+        z += nx * ny * r * 0.34;
+      }
+      h.setXYZ(i, x, y, z);
+    }
+    g.computeVertexNormals();
+    return g;
+  }
+
+  function tricornGeo() {
+    const geo = lathe([
+      [0.001, 0.06],
+      [0.08, 0.09],
+      [0.14, 0.12],
+      [0.2, 0.04],
+      [0.32, -0.015],
+      [0.38, 0.02],
+      [0.4, 0.045]
+    ], 24);
+    const h = geo.attributes.position;
+    for (let i = 0; i < h.count; i++) {
+      const x = h.getX(i);
+      const y = h.getY(i);
+      const z = h.getZ(i);
+      const ang = Math.atan2(z, x);
+      const rad = Math.hypot(x, z);
+      let lift = 0;
+      [Math.PI / 2, Math.PI * 1.15, -Math.PI / 2.4].forEach((a) => {
+        let d = Math.abs(ang - a);
+        if (d > Math.PI) d = Math.PI * 2 - d;
+        lift = Math.max(lift, Math.exp(-d * d * 5.5) * Math.max(0, rad - 0.08) * 0.85);
+      });
+      h.setY(i, y + lift);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function bakeParts(parent, parts, name) {
+    const groups = new Map();
+    parts.forEach((p) => {
+      if (!groups.has(p.mat)) groups.set(p.mat, []);
+      groups.get(p.mat).push(p);
+    });
+    groups.forEach((list, mat) => {
+      const pos = [];
+      const idx = [];
+      let base = 0;
+      list.forEach((p) => {
+        const src = p.geo;
+        if (src.computeVertexNormals && !src.attributes.normal) src.computeVertexNormals();
+        const pa = src.attributes.position;
+        const index = src.index ? src.index.array : null;
+        const cz = Math.cos(p.rz || 0);
+        const sz = Math.sin(p.rz || 0);
+        const cx = Math.cos(p.rx || 0);
+        const sx = Math.sin(p.rx || 0);
+        const cy = Math.cos(p.ry || 0);
+        const sy = Math.sin(p.ry || 0);
+        const scx = p.sx || 1;
+        const scy = p.sy || 1;
+        const scz = p.sz || 1;
+        for (let i = 0; i < pa.count; i++) {
+          let x = pa.getX(i) * scx;
+          let y = pa.getY(i) * scy;
+          let z = pa.getZ(i) * scz;
+          const x1 = x * cz - y * sz;
+          const y1 = x * sz + y * cz;
+          const z1 = z;
+          const y2 = y1 * cx - z1 * sx;
+          const z2 = y1 * sx + z1 * cx;
+          const x2 = x1;
+          const x3 = x2 * cy + z2 * sy;
+          const z3 = -x2 * sy + z2 * cy;
+          pos.push(x3 + (p.x || 0), y2 + (p.y || 0), z3 + (p.z || 0));
+        }
+        if (index) {
+          for (let i = 0; i < index.length; i++) idx.push(index[i] + base);
+        } else {
+          for (let i = 0; i < pa.count; i += 3) idx.push(base + i, base + i + 1, base + i + 2);
+        }
+        base += pa.count;
+      });
+      const geo = new K.Geo();
+      geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      add(geo, mat, 0, 0, 0, parent, name);
+    });
+  }
+
+  function parseProp(buf) {
+    const v = new DataView(buf);
+    const nv = v.getUint32(4, true);
+    const ni = v.getUint32(8, true);
+    const use32 = v.getUint32(12, true);
+    let o = 16;
+    const pos = new Float32Array(nv * 3);
+    for (let i = 0; i < pos.length; i++) { pos[i] = v.getFloat32(o, true); o += 4; }
+    const colors = new Float32Array(nv * 3);
+    for (let i = 0; i < colors.length; i++) { colors[i] = v.getUint8(o) / 255; o += 1; }
+    const indices = new Uint32Array(ni);
+    for (let i = 0; i < ni; i++) {
+      indices[i] = use32 ? v.getUint32(o, true) : v.getUint16(o, true);
+      o += use32 ? 4 : 2;
+    }
+    return { pos, colors, indices };
+  }
+
+  function parseWashington(buf) {
+    const v = new DataView(buf);
+    const nv = v.getUint32(4, true);
+    const ni = v.getUint32(8, true);
+    const nf = v.getUint32(12, true);
+    let o = 16;
+    const positions = new Float32Array(nf * nv * 3);
+    for (let i = 0; i < positions.length; i++) { positions[i] = v.getFloat32(o, true); o += 4; }
+    const colors = new Float32Array(nv * 3);
+    for (let i = 0; i < colors.length; i++) { colors[i] = v.getUint8(o) / 255; o += 1; }
+    const indices = new Uint32Array(ni);
+    for (let i = 0; i < ni; i++) { indices[i] = v.getUint16(o, true); o += 2; }
+    const hands = new Float32Array(nf * 3);
+    for (let i = 0; i < hands.length; i++) { hands[i] = v.getFloat32(o, true); o += 4; }
+    return { nv, nf, positions, colors, indices, hands };
+  }
+
+  function geoFromBake(bake) {
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(bake.pos.slice(), 3));
+    geo.setAttribute("color", new K.Attr(bake.colors, 3));
+    geo.setIndex(Array.from(bake.indices));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function washington(parent, x, y, z, mats, opts) {
+    const o = opts || {};
+    const g = new K.Group();
+    g.position.set(x, y, z);
+    g.name = o.name || "mon-guide";
+    g.scale.setScalar(o.scale || 1);
+    parent.add(g);
+    const body = new K.Group();
+    g.add(body);
+    guideBreath = body;
+    const boot = [[0.001, 0], [0.09, 0.01], [0.1, 0.08], [0.08, 0.22], [0.09, 0.4], [0.11, 0.52], [0.08, 0.56], [0.001, 0.56]];
+    const coat = [[0.2, -0.46], [0.24, -0.32], [0.26, -0.12], [0.3, 0.12], [0.27, 0.3], [0.16, 0.4], [0.02, 0.44]];
+    bakeParts(body, [
+      { geo: limb(0.1, 0.12, 0.52, 12), mat: mats.buff, x: -0.13, y: 0.78 },
+      { geo: limb(0.1, 0.12, 0.52, 12), mat: mats.buff, x: 0.13, y: 0.78 },
+      { geo: lathe(boot, 14), mat: mats.shoe, x: -0.13, y: 0.02 },
+      { geo: lathe(boot, 14), mat: mats.shoe, x: 0.13, y: 0.02 },
+      { geo: lathe(coat, 18), mat: mats.coat, x: 0, y: 1.32 },
+      { geo: ell(0.11, 0.32, 0.045, 12, 10), mat: mats.coat, x: -0.12, y: 0.78, z: -0.2 },
+      { geo: ell(0.11, 0.32, 0.045, 12, 10), mat: mats.coat, x: 0.12, y: 0.78, z: -0.2 },
+      { geo: ell(0.13, 0.24, 0.07, 14, 10), mat: mats.buff, x: 0, y: 1.22, z: 0.16 },
+      { geo: ell(0.055, 0.2, 0.03, 10, 8), mat: mats.buff, x: -0.1, y: 1.28, z: 0.2, rz: 0.35 },
+      { geo: ell(0.055, 0.2, 0.03, 10, 8), mat: mats.buff, x: 0.1, y: 1.28, z: 0.2, rz: -0.35 },
+      { geo: ell(0.07, 0.05, 0.04, 10, 8), mat: mats.wig, x: 0, y: 1.52, z: 0.18 },
+      { geo: ell(0.16, 0.045, 0.1, 12, 8), mat: mats.brass || mats.gold, x: -0.34, y: 1.58, z: 0.02 },
+      { geo: ell(0.16, 0.045, 0.1, 12, 8), mat: mats.brass || mats.gold, x: 0.34, y: 1.58, z: 0.02 },
+      { geo: limb(0.02, 0.025, 0.7, 8), mat: mats.shoe, x: 0.28, y: 0.95, z: 0.12, rz: -0.15 }
+    ], "mon-guide");
+    const armL = new K.Group();
+    armL.position.set(-0.36, 1.5, 0.02);
+    armL.rotation.z = 0.35;
+    g.add(armL);
+    add(limb(0.055, 0.045, 0.46, 12), mats.coat, 0, -0.02, 0, armL, "mon-guide");
+    add(ell(0.05, 0.045, 0.04), mats.skin, 0, -0.5, 0.02, armL, "mon-guide");
+    const hat = new K.Group();
+    hat.position.set(-0.02, -0.42, 0.16);
+    hat.rotation.set(1.15, 0.4, 0.2);
+    hat.scale.setScalar(0.72);
+    armL.add(hat);
+    add(tricornGeo(), mats.shoe, 0, 0, 0, hat, "mon-guide");
+    const armR = new K.Group();
+    armR.position.set(0.36, 1.5, 0);
+    armR.rotation.z = -0.18;
+    g.add(armR);
+    add(limb(0.055, 0.045, 0.46, 12), mats.coat, 0, -0.02, 0, armR, "mon-guide");
+    add(ell(0.05, 0.045, 0.04), mats.skin, 0, -0.5, 0.02, armR, "mon-guide");
+    guideArms = [armL, armR];
+    const head = new K.Group();
+    head.position.set(0, 1.84, 0.02);
+    g.add(head);
+    guideHead = head;
+    bakeParts(head, [
+      { geo: headGeo(0.23), mat: mats.skin },
+      { geo: ell(0.05, 0.07, 0.03, 10, 8), mat: mats.skin, x: -0.22, y: -0.02, z: 0 },
+      { geo: ell(0.05, 0.07, 0.03, 10, 8), mat: mats.skin, x: 0.22, y: -0.02, z: 0 }
+    ], "mon-guide");
+    const eyes = instances(new K.Sphere(0.028, 8, 6), mats.eye, 4, head, "mon-guide");
+    placeInstance(eyes, 0, -0.08, 0.02, 0.2, 1, 1.15, 0.7);
+    placeInstance(eyes, 1, 0.08, 0.02, 0.2, 1, 1.15, 0.7);
+    placeInstance(eyes, 2, -0.08, 0.07, 0.19, 1.6, 0.35, 0.4);
+    placeInstance(eyes, 3, 0.08, 0.07, 0.19, 1.6, 0.35, 0.4);
+    eyes.instanceMatrix.needsUpdate = true;
+    bakeParts(head, [
+      { geo: ell(0.26, 0.12, 0.22, 14, 10), mat: mats.wig, y: 0.12, z: -0.02 },
+      { geo: ell(0.07, 0.12, 0.08, 12, 8), mat: mats.wig, x: -0.2, y: -0.02, z: 0.06 },
+      { geo: ell(0.07, 0.12, 0.08, 12, 8), mat: mats.wig, x: 0.2, y: -0.02, z: 0.06 }
+    ], "mon-guide");
+    const queue = new K.Group();
+    queue.position.set(0, -0.08, -0.2);
+    queue.rotation.x = 0.55;
+    head.add(queue);
+    guideQueue = queue;
+    const beads = [];
+    for (let i = 0; i < 6; i++) {
+      const t = i / 5;
+      beads.push({
+        geo: ell(0.045 - t * 0.012, 0.055, 0.04, 10, 8),
+        mat: mats.wig,
+        y: -t * 0.42,
+        z: -Math.sin(t * 1.2) * 0.08
+      });
+    }
+    bakeParts(queue, beads, "mon-guide");
+    add(ell(0.03, 0.02, 0.025, 8, 6), mats.shoe, 0, -0.02, 0.02, queue, "mon-guide");
+    return g;
+  }
+
+  function buildInterior(mats) {
+    interior = new K.Group();
+    interior.name = "mon-interior";
+    interior.position.set(IX, 0, IZ);
+    interior.visible = false;
+    interior.userData.packKeep = 1;
+    CA.scene.add(interior);
+
+    const stoneMap = bakeStone(mats.plaster);
+    const marble = std({
+      map: stoneMap,
+      roughness: 0.42,
+      metalness: 0.08,
+      color: 0xfff7ee
+    });
+    const marbleDark = std({
+      map: stoneMap,
+      roughness: 0.5,
+      metalness: 0.06,
+      color: 0xe7dccb
+    });
+    const floorMat = std({
+      map: paintChecks(),
+      roughness: 0.16,
+      metalness: 0.52,
+      color: 0xffffff
+    });
+    const wood = std({
+      map: mats.wood,
+      roughnessMap: mats.woodRough,
+      roughness: 0.42,
+      metalness: 0.04,
+      color: 0xffe7c4
+    });
+    const brass = std({
+      color: 0xe8b84a,
+      roughness: 0.28,
+      metalness: 0.72,
+      emissive: 0x8a5a10,
+      emissiveIntensity: 0.22
+    });
+    const bronze = std({
+      color: 0x6e4a2e,
+      roughness: 0.42,
+      metalness: 0.7,
+      emissive: 0x1a0c06,
+      emissiveIntensity: 0.06
+    });
+    const cloth = {
+      coat: std({ color: 0x16357a, roughness: 0.58, metalness: 0.04 }),
+      buff: std({ color: 0xe2c27a, roughness: 0.55, metalness: 0.04 }),
+      skin: std({ color: 0xf0c9a0, roughness: 0.58, metalness: 0 }),
+      wig: std({ color: 0xf7f4ee, roughness: 0.5, metalness: 0 }),
+      shoe: std({ color: 0x1c1612, roughness: 0.55, metalness: 0.05 }),
+      stocking: std({ color: 0xfffaf4, roughness: 0.5, metalness: 0 }),
+      eye: std({ color: 0x2b2118, roughness: 0.4, metalness: 0 }),
+      marble: marble
+    };
+    const bookColors = [0x8d3b3b, 0x2f5d34, 0x1e3a6e];
+    const bookMats = bookColors.map((c) => std({ color: c, roughness: 0.68, metalness: 0.04 }));
+    const glass = new K.Standard({
+      color: 0xd9ecff, transparent: true, opacity: 0.22,
+      roughness: 0.05, metalness: 0.02, depthWrite: false
+    });
+    const shaftMat = new K.Basic({
+      color: 0xffc56a, transparent: true, opacity: 0.2, depthWrite: false, side: 2
+    });
+
+    const solids = [];
+    function solid(mat, w, h, d, x, y, z) {
+      solids.push({ mat: mat, w: w, h: h, d: d, x: x, y: y, z: z });
+    }
+    function flushSolids() {
+      const groups = new Map();
+      solids.forEach((s) => {
+        const list = groups.get(s.mat) || [];
+        list.push(s);
+        groups.set(s.mat, list);
+      });
+      groups.forEach((list, mat) => {
+        const mesh = instances(new K.Box(1, 1, 1), mat, list.length, interior, "mon-solid");
+        list.forEach((s, i) => placeInstance(mesh, i, s.x, s.y, s.z, s.w, s.h, s.d));
+        mesh.instanceMatrix.needsUpdate = true;
+      });
+    }
+
+    const HW = 16;
+    const FAR = -26;
+    const NEAR = 28;
+    const CEIL = 13.2;
+
+    solid(floorMat, HW * 2, 0.28, NEAR - FAR, 0, 0.1, (NEAR + FAR) / 2);
+    solid(marble, HW * 2, 0.32, NEAR - FAR, 0, CEIL, (NEAR + FAR) / 2);
+    solid(marble, HW * 2, CEIL, 0.45, 0, CEIL / 2, FAR);
+    solid(marble, HW * 2, CEIL, 0.45, 0, CEIL / 2, NEAR);
+    solid(marble, 0.45, CEIL, NEAR - FAR, -HW, CEIL / 2, (NEAR + FAR) / 2);
+    solid(marble, 0.45, 3.1, NEAR - FAR, HW, 1.55, (NEAR + FAR) / 2);
+    solid(marble, 0.45, 2.4, NEAR - FAR, HW, CEIL - 1.2, (NEAR + FAR) / 2);
+    [[-26, -10.4], [-5.6, 3.6], [8.4, 28]].forEach((span) => {
+      const len = span[1] - span[0];
+      solid(marble, 0.45, 7.6, len, HW, 6.9, (span[0] + span[1]) / 2);
+    });
+
+    solid(marbleDark, HW * 2, 0.38, 0.55, 0, CEIL - 0.35, FAR + 0.4);
+    solid(marbleDark, HW * 2, 0.38, 0.55, 0, CEIL - 0.35, NEAR - 0.4);
+    solid(marbleDark, 1, 0.38, NEAR - FAR, -HW + 0.4, CEIL - 0.35, (NEAR + FAR) / 2);
+    solid(marbleDark, 1, 0.38, NEAR - FAR, HW - 0.4, CEIL - 0.35, (NEAR + FAR) / 2);
+    for (let z = 0; z <= 8; z += 2.6) {
+      solid(marble, 20, 0.12, 0.18, 0, 6.15, z);
+      solid(brass, 20.2, 0.04, 0.06, 0, 6.02, z);
+    }
+    for (let x = -8; x <= 8; x += 4) {
+      solid(marble, 0.16, 0.12, 10, x, 6.15, 4);
+      solid(brass, 0.05, 0.04, 10.2, x, 6.02, 4);
+    }
+    for (let z = 1; z <= 7; z += 2.6) {
+      for (let x = -6; x <= 6; x += 4) solid(marbleDark, 3.2, 0.06, 2, x, 5.95, z);
+    }
+
+    const columns = instances(new K.Cyl(1, 1, 1, 16), marble, 24, interior, "mon-columns");
+    const caps = instances(new K.Torus(0.62, 0.12, 8, 16), marbleDark, 12, interior, "mon-caps");
+    const colSpot = [[-13, -18], [13, -18], [-13, -6], [13, -6], [-6.2, 2], [6.2, 2], [-6.2, -8], [6.2, -8], [-13, 8], [13, 8]];
+    let coli = 0;
+    colSpot.forEach((p) => {
+      placeInstance(columns, coli, p[0], 5.3, p[1], 0.4, 10.2, 0.4);
+      placeInstance(caps, coli, p[0], 10.35, p[1], 1, 0.55, 1, Math.PI / 2);
+      placeInstance(columns, coli + 10, p[0], 0.28, p[1], 0.58, 0.22, 0.58);
+      coli++;
+    });
+    columns.count = coli + 10;
+    caps.count = coli;
+    columns.instanceMatrix.needsUpdate = true;
+    caps.instanceMatrix.needsUpdate = true;
+
+    function archAt(cx, cy, cz, radius, along) {
+      for (let s = 0; s <= 8; s++) {
+        const ang = Math.PI * (s / 8);
+        const u = Math.cos(ang) * radius;
+        const v = Math.sin(ang) * radius;
+        if (along === "z") solid(marble, 0.38, 0.38, 0.55, cx, cy + v, cz + u);
+        else solid(marble, 0.55, 0.38, 0.38, cx + u, cy + v, cz);
+      }
+    }
+    archAt(HW - 0.2, 3.9, 6, 1.7, "z");
+    archAt(HW - 0.2, 3.9, -8, 1.7, "z");
+    archAt(0, 4.15, FAR + 0.7, 2.2, "x");
+
+    const shafts = instances(new K.Cone(0.55, 6.5, 8, 1, true), shaftMat, 2, interior, "mon-shaft");
+    shafts.rotation.z = 2.2;
+    placeInstance(shafts, 0, 7.2, 3.6, 4.4, 1, 1, 1);
+    placeInstance(shafts, 1, 7.2, 3.6, 1.2, 1, 1, 1);
+    shafts.instanceMatrix.needsUpdate = true;
+    const glow = instances(new K.Plane(3.6, 2.8), new K.Basic({ color: 0xfff1c4 }), 2, interior, "mon-window");
+    glow.rotation.y = -Math.PI / 2;
+    placeInstance(glow, 0, HW - 0.5, 3.5, 6, 1, 1, 1);
+    placeInstance(glow, 1, HW - 0.5, 3.5, -8, 1, 1, 1);
+    glow.instanceMatrix.needsUpdate = true;
+
+    const books = bookMats.map((mat) => instances(new K.Box(0.16, 0.7, 0.36), mat, 320, interior, "mon-books"));
+    const bn = [0, 0, 0];
+    function bookRow(x, z, y, face) {
+      for (let n = 0; n < 8; n++) {
+        const which = (n + Math.floor(y)) % books.length;
+        if (bn[which] >= 320) return;
+        const along = (n - 3.5) * 0.38;
+        const tall = 0.75 + (n % 3) * 0.12;
+        if (face === "x") placeInstance(books[which], bn[which]++, x, y + tall * 0.15, z + along, 1, tall, 1);
+        else placeInstance(books[which], bn[which]++, x + along, y + tall * 0.15, z, 1, tall, 1);
+      }
+    }
+    for (let z = -18; z <= 8; z += 3.4) {
+      for (let level = 0; level < 2; level++) {
+        const base = level === 0 ? 1.05 : 3.35;
+        for (let shelf = 0; shelf < 2; shelf++) {
+          const y = base + shelf * 0.85;
+          solid(wood, 0.7, 0.08, 3.2, -15.3, y - 0.4, z);
+          bookRow(-15.15, z, y, "x");
+        }
+      }
+    }
+    solid(wood, 0.2, 0.08, 28, -12.2, 2.95, -4);
+    for (let z = -16; z <= 8; z += 1.6) solid(marbleDark, 0.08, 0.7, 0.08, -12.2, 2.6, z);
+    for (let x = -10; x <= 10; x += 3.4) {
+      if (Math.abs(x) < 2.2) continue;
+      for (let level = 0; level < 2; level++) {
+        const base = level === 0 ? 1.05 : 3.35;
+        for (let shelf = 0; shelf < 2; shelf++) {
+          const y = base + shelf * 0.85;
+          solid(wood, 3.2, 0.08, 0.7, x, y - 0.4, FAR + 0.7);
+          bookRow(x, FAR + 0.85, y, "z");
+        }
+      }
+    }
+    books.forEach((mesh, i) => {
+      mesh.count = Math.max(1, bn[i]);
+      mesh.instanceMatrix.needsUpdate = true;
+    });
+
+    const candles = instances(new K.Sphere(0.08, 8, 6), new K.Basic({ color: 0xfff6d8 }), 8, interior, "mon-candles");
+    [[-6.4, 3.5, 1.6], [6.4, 3.5, 1.6], [-6.4, 3.5, 6.4], [6.4, 3.5, 6.4]].forEach((p, i) => {
+      placeInstance(candles, i, p[0], p[1], p[2], 0.7, 0.9, 0.7);
+    });
+    candles.count = 4;
+    candles.instanceMatrix.needsUpdate = true;
+    const chandelier = add(geoFromBake(propBakes.chandelier), new K.Lambert({ vertexColors: true }), 0.2, 5.45, 3.2, interior, "mon-chandelier");
+    chandelier.scale.setScalar(1.25);
+
+    function paintFlag(stripes) {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 160;
+      const g = c.getContext("2d");
+      if (stripes) {
+        for (let i = 0; i < 13; i++) {
+          g.fillStyle = i % 2 ? "#f7f4ee" : "#b71c1c";
+          g.fillRect(0, i * (160 / 13), 256, 160 / 13 + 1);
+        }
+        g.fillStyle = "#1a3a7a";
+        g.fillRect(0, 0, 110, 86);
+      } else {
+        g.fillStyle = "#1a3a7a";
+        g.fillRect(0, 0, 256, 160);
+        g.strokeStyle = "#e7d3a4";
+        g.lineWidth = 8;
+        g.strokeRect(16, 16, 224, 128);
+        g.fillStyle = "#e7d3a4";
+        g.font = "bold 42px Georgia, serif";
+        g.textAlign = "center";
+        g.fillText("1776", 128, 96);
+      }
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      tex.needsUpdate = true;
+      return tex;
+    }
+    function paintTapestry() {
+      const c = document.createElement("canvas");
+      c.width = 512;
+      c.height = 768;
+      const g = c.getContext("2d");
+      g.fillStyle = "#1a3a7a";
+      g.fillRect(0, 0, 512, 768);
+      g.fillStyle = "#f4efe4";
+      g.fillRect(28, 28, 456, 712);
+      g.fillStyle = "#8d1c1c";
+      g.fillRect(48, 48, 416, 120);
+      g.fillStyle = "#f7f4ee";
+      g.font = "bold 42px Georgia, serif";
+      g.textAlign = "center";
+      g.fillText("1776", 256, 122);
+      g.fillStyle = "#f0c9a0";
+      g.beginPath();
+      g.ellipse(256, 360, 90, 110, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#f7f4ee";
+      g.beginPath();
+      g.ellipse(256, 300, 100, 70, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#2b2118";
+      g.beginPath();
+      g.arc(226, 360, 6, 0, Math.PI * 2);
+      g.arc(286, 360, 6, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = "#c4a15a";
+      g.lineWidth = 10;
+      g.strokeRect(64, 200, 384, 480);
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      tex.needsUpdate = true;
+      return tex;
+    }
+    const flagA = add(new K.Plane(1.6, 1.05), new K.Lambert({ map: paintFlag(true), side: 2 }), -7.4, 2.7, 7.6, interior, "mon-flag");
+    const flagB = add(new K.Plane(2.2, 3.0), new K.Lambert({ map: paintTapestry(), side: 2 }), 7.2, 2.55, 7.4, interior, "mon-flag");
+    flagA.userData.packKeep = 1;
+    flagB.userData.packKeep = 1;
+
+    function paintFaces() {
+      const c = document.createElement("canvas");
+      c.width = 768;
+      c.height = 320;
+      const g = c.getContext("2d");
+      g.fillStyle = "#6d543c";
+      g.fillRect(0, 0, 768, 320);
+      g.fillStyle = "#c4a574";
+      g.fillRect(18, 18, 732, 284);
+      const heads = [[128, 170, "#f0c9a0", "#f7f4ee"], [384, 170, "#e7b892", "#3a2a22"], [640, 170, "#f0c9a0", "#efe6c8"]];
+      heads.forEach((h) => {
+        g.fillStyle = "#5c4030";
+        g.fillRect(h[0] - 78, h[1] - 110, 156, 210);
+        g.fillStyle = h[3];
+        g.beginPath();
+        g.ellipse(h[0], h[1] - 20, 58, 68, 0, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = h[2];
+        g.beginPath();
+        g.ellipse(h[0], h[1] + 8, 40, 48, 0, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = "#2b2118";
+        g.beginPath();
+        g.arc(h[0] - 14, h[1], 4, 0, Math.PI * 2);
+        g.arc(h[0] + 14, h[1], 4, 0, Math.PI * 2);
+        g.fill();
+      });
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      tex.needsUpdate = true;
+      return tex;
+    }
+    solid(brass, 2.4, 0.1, 0.08, 7.2, 4.15, 7.55);
+    solid(brass, 2.4, 0.1, 0.08, 7.2, 0.95, 7.55);
+    solid(brass, 0.1, 3.3, 0.08, 5.95, 2.55, 7.55);
+    solid(brass, 0.1, 3.3, 0.08, 8.45, 2.55, 7.55);
+    function paintPortrait() {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 320;
+      const g = c.getContext("2d");
+      g.fillStyle = "#1a3a7a";
+      g.fillRect(0, 0, 256, 320);
+      g.fillStyle = "#f4efe4";
+      g.fillRect(18, 18, 220, 284);
+      g.fillStyle = "#f0c9a0";
+      g.beginPath();
+      g.ellipse(128, 168, 58, 72, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#f7f4ee";
+      g.beginPath();
+      g.ellipse(128, 118, 70, 48, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#16357a";
+      g.fillRect(78, 210, 100, 70);
+      g.fillStyle = "#e2c27a";
+      g.fillRect(108, 210, 40, 70);
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      tex.needsUpdate = true;
+      return tex;
+    }
+    const portraits = instances(new K.Plane(1.15, 1.45), new K.Lambert({ map: paintPortrait() }), 2, interior, "mon-portrait");
+    placeInstance(portraits, 0, -5.4, 2.35, 8.6, 1, 1, 1);
+    placeInstance(portraits, 1, 5.2, 2.35, 2.2, 1, 1, 1);
+    portraits.instanceMatrix.needsUpdate = true;
+    solid(brass, 1.35, 0.08, 0.06, -5.4, 3.15, 8.7);
+    solid(brass, 1.35, 0.08, 0.06, -5.4, 1.55, 8.7);
+    solid(brass, 0.08, 1.7, 0.06, -6.15, 2.35, 8.7);
+    solid(brass, 0.08, 1.7, 0.06, -4.65, 2.35, 8.7);
+    solid(brass, 1.35, 0.08, 0.06, 5.2, 3.15, 2.3);
+    solid(brass, 1.35, 0.08, 0.06, 5.2, 1.55, 2.3);
+    solid(brass, 0.08, 1.7, 0.06, 4.45, 2.35, 2.3);
+    solid(brass, 0.08, 1.7, 0.06, 5.95, 2.35, 2.3);
+
+    const cases = instances(new K.Box(1.35, 0.55, 0.7), glass, 3, interior, "mon-cases");
+    [[-3.7, 5.4], [3.8, 5.5], [0.2, 6.3]].forEach((p, i) => placeInstance(cases, i, p[0], 0.85, p[1], 1, 1, 1));
+    cases.instanceMatrix.needsUpdate = true;
+    const relics = instances(new K.Box(0.9, 0.08, 0.12), cloth.shoe, 3, interior, "mon-relic");
+    placeInstance(relics, 0, -3.7, 0.95, 5.4, 1.1, 1, 1);
+    placeInstance(relics, 1, 3.8, 0.92, 5.5, 0.55, 2.2, 1.4);
+    placeInstance(relics, 2, 0.2, 0.9, 6.3, 0.7, 1, 1.6);
+    relics.instanceMatrix.needsUpdate = true;
+    solid(wood, 0.55, 0.02, 0.4, -3.7, 0.72, 5.4);
+
+    const plants = instances(geoFromBake(propBakes.plant), new K.Lambert({ vertexColors: true }), 4, interior, "mon-plant");
+    [[-5.2, 1.2], [5.4, 1.4], [-5.1, 7.2], [5.3, 7.4]].forEach((p, i) => {
+      placeInstance(plants, i, p[0], 0, p[1], 3.4, 3.4, 3.4);
+    });
+    plants.instanceMatrix.needsUpdate = true;
+
+    const posts = instances(new K.Cyl(0.06, 0.08, 1.05, 8), brass, 8, interior, "mon-stanchion");
+    const ropes = instances(new K.Box(1.6, 0.04, 0.04), std({ color: 0x8d1c1c, roughness: 0.6, metalness: 0 }), 6, interior, "mon-rope");
+    [-5.2, 5.2].forEach((x, i) => {
+      [-14, -10].forEach((z, k) => placeInstance(posts, i * 2 + k, x, 0.7, z, 1, 1, 1));
+      placeInstance(ropes, i, x, 1.05, -12, 0.04 / 1.6, 1, 4 / 0.04);
+    });
+    posts.count = 4;
+    ropes.count = 2;
+    posts.instanceMatrix.needsUpdate = true;
+    ropes.instanceMatrix.needsUpdate = true;
+
+    const guide = new K.Group();
+    guide.position.set(-3.1, 0, 4.6);
+    guide.scale.setScalar(1.22);
+    guide.name = "mon-guide";
+    interior.add(guide);
+    const w = propBakes.washington;
+    const wgeo = new K.Geo();
+    wgeo.setAttribute("position", new K.Attr(new Float32Array(w.positions.subarray(0, w.nv * 3)), 3));
+    wgeo.setAttribute("color", new K.Attr(w.colors, 3));
+    wgeo.setIndex(Array.from(w.indices));
+    wgeo.computeVertexNormals();
+    guideMesh = add(wgeo, new K.Lambert({ vertexColors: true }), 0, 0, 0, guide, "mon-guide");
+    guideHat = add(tricornGeo(), cloth.shoe, 0.56, 0.73, 0.05, guide, "mon-guide");
+    guideHat.scale.setScalar(0.38);
+    guideHat.rotation.set(0.9, 0.2, 0.6);
+    guideBake = w;
+    washingtonGuide = guide;
+
+    const rug = add(new K.Plane(6.4, 4.6), new K.Lambert({ map: paintRug() }), 0.2, 0.27, 4.1, interior, "mon-rug");
+    rug.rotation.x = -Math.PI / 2;
+    solid(wood, 1.5, 0.42, 0.42, -3.3, 0.4, 5.8);
+    solid(wood, 1.5, 0.42, 0.42, 3.5, 0.4, 6.1);
+
+    const tableY = 0.78;
+    solid(wood, 5.2, 0.1, 1.45, 0.1, tableY, 3.55);
+    [[-2.35, 2.95], [2.55, 2.95], [-2.35, 4.15], [2.55, 4.15]].forEach((p) => {
+      solid(wood, 0.12, 0.68, 0.12, p[0], 0.34, p[1]);
+    });
+    const baize = add(new K.Plane(4.7, 1.15), new K.Lambert({ color: 0x1e6b45 }), 0.1, tableY + 0.07, 3.55, interior, "mon-baize");
+    baize.rotation.x = -Math.PI / 2;
+    function paintDoc() {
+      const c = document.createElement("canvas");
+      c.width = 512;
+      c.height = 340;
+      const g = c.getContext("2d");
+      g.fillStyle = "#f3e2c0";
+      g.fillRect(0, 0, 512, 340);
+      g.strokeStyle = "#8d6e63";
+      g.lineWidth = 8;
+      g.strokeRect(12, 12, 488, 316);
+      g.fillStyle = "#3e2723";
+      g.textAlign = "center";
+      g.font = "bold 36px Georgia, serif";
+      g.fillText("In Congress, July 4, 1776", 256, 70);
+      g.font = "italic 28px Georgia, serif";
+      g.fillText("The unanimous Declaration", 256, 120);
+      g.font = "20px Georgia, serif";
+      for (let i = 0; i < 5; i++) {
+        g.fillRect(70, 160 + i * 28, 370 - (i % 2) * 40, 3);
+      }
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      tex.needsUpdate = true;
+      return tex;
+    }
+    const doc = add(new K.Plane(1.15, 0.78), new K.Lambert({ map: paintDoc() }), -0.35, tableY + 0.1, 3.55, interior, "mon-declaration");
+    doc.rotation.x = -Math.PI / 2;
+    const quill = add(new K.Cone(0.035, 0.72, 7), std({ color: 0xf7f4ee, roughness: 0.45, metalness: 0 }), 1.15, tableY + 0.4, 3.75, interior, "mon-quill");
+    quill.rotation.z = -0.9;
+    quill.userData.dress = 1;
+    quill.userData.rad = 0.2;
+    solid(cloth.shoe, 0.16, 0.14, 0.16, 0.85, tableY + 0.14, 3.35);
+
+    function windsorGeo() {
+      const parts = [
+        { geo: lathe([[0.001, 0.05], [0.16, 0.05], [0.24, 0.02], [0.26, 0], [0.22, -0.02]], 14), y: 0.46 }
+      ];
+      for (let i = 0; i < 5; i++) {
+        const a = -0.7 + i * 0.35;
+        parts.push({ geo: new K.Cyl(0.015, 0.015, 0.46, 6), x: Math.sin(a) * 0.16, y: 0.72, z: 0.12 });
+      }
+      parts.push({ geo: new K.Cyl(0.02, 0.02, 0.4, 8), x: 0, y: 0.96, z: 0.14, rz: Math.PI / 2 });
+      [[-0.16, -0.1], [0.16, -0.1], [-0.16, 0.12], [0.16, 0.12]].forEach((p) => {
+        parts.push({ geo: new K.Cyl(0.028, 0.034, 0.44, 6), x: p[0], y: 0.22, z: p[1] });
+      });
+      const pos = [];
+      const idx = [];
+      let base = 0;
+      parts.forEach((p) => {
+        const pa = p.geo.attributes.position;
+        const index = p.geo.index ? p.geo.index.array : null;
+        const cz = Math.cos(p.rz || 0);
+        const sz = Math.sin(p.rz || 0);
+        for (let i = 0; i < pa.count; i++) {
+          const x = pa.getX(i);
+          const y = pa.getY(i);
+          const z = pa.getZ(i);
+          pos.push(x * cz - y * sz + (p.x || 0), x * sz + y * cz + (p.y || 0), z + (p.z || 0));
+        }
+        if (index) for (let i = 0; i < index.length; i++) idx.push(index[i] + base);
+        base += pa.count;
+      });
+      const geo = new K.Geo();
+      geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return geo;
+    }
+    const chairs = instances(geoFromBake(propBakes.chair), new K.Lambert({ vertexColors: true }), 6, interior, "mon-chairs");
+    [[-1.6, 2.35], [0.1, 2.35], [1.7, 2.35], [-1.6, 4.75], [0.1, 4.75], [1.7, 4.75]].forEach((p, i) => {
+      placeInstance(chairs, i, p[0], 0, p[1], 1, 1, 1);
+    });
+    chairs.instanceMatrix.needsUpdate = true;
+    const benches = instances(geoFromBake(propBakes.bench), new K.Lambert({ vertexColors: true }), 2, interior, "mon-bench");
+    placeInstance(benches, 0, -4.7, 0, 6.3, 1.35, 1.35, 1.35);
+    placeInstance(benches, 1, 4.8, 0, 6.3, 1.35, 1.35, 1.35);
+    benches.instanceMatrix.needsUpdate = true;
+
+    bellPivot = new K.Group();
+    bellPivot.position.set(2.7, 0, 3.15);
+    bellPivot.scale.set(1.55, 1.55, 1.55);
+    bellPivot.name = "mon-bell";
+    interior.add(bellPivot);
+    const yoke = std({ color: 0x6a4328, roughness: 0.72, metalness: 0.02 });
+    const bellPosts = instances(new K.Box(0.12, 1.55, 0.12), yoke, 2, bellPivot, "mon-bell");
+    placeInstance(bellPosts, 0, -0.55, 0.95, 0, 1, 1, 1);
+    placeInstance(bellPosts, 1, 0.55, 0.95, 0, 1, 1, 1);
+    bellPosts.instanceMatrix.needsUpdate = true;
+    add(new K.Box(1.35, 0.12, 0.16), yoke, 0, 1.68, 0, bellPivot, "mon-bell");
+    add(new K.Box(1.2, 0.1, 0.55), yoke, 0, 0.08, 0, bellPivot, "mon-bell");
+    const profile = instances(new K.Cyl(1, 1, 1, 20), bronze, 4, bellPivot, "mon-bell");
+    [[0.16, 0.16, 1.42], [0.4, 0.2, 1.2], [0.46, 0.62, 0.78], [0.74, 0.14, 0.32]].forEach((ring, i) => {
+      placeInstance(profile, i, 0, ring[2], 0, ring[0], ring[1], ring[0]);
+    });
+    profile.instanceMatrix.needsUpdate = true;
+    const crack = add(new K.Box(0.03, 0.55, 0.015), std({ color: 0x1a0c08, roughness: 0.95, metalness: 0 }), 0.06, 0.48, 0.72, bellPivot, "mon-bell");
+    crack.rotation.z = -0.08;
+    plaque("Liberty Bell\nPhiladelphia, 1753", interior, 2.7, 0.55, 4.35, 1.35);
+
+    solid(marbleDark, 8.6, 0.7, 5.2, 0, 0.45, -16);
+    solid(wood, 8.2, 0.16, 4.8, 0, 0.86, -16);
+    const mapTop = add(new K.Plane(7.8, 4.5), new K.Basic({ map: paintMap() }), 0, 0.96, -16, interior, "mon-map");
+    mapTop.rotation.x = -Math.PI / 2;
+    deckView = new K.Group();
+    deckView.name = "mon-deckview";
+    deckView.visible = false;
+    interior.add(deckView);
+    const deckY = DECK_Y;
+    solid(floorMat, 16, 0.3, 14, 0, deckY, 7);
+    solid(marble, 18, 0.35, 18, 0, deckY + 8.2, 4);
+    solid(marble, 0.7, 8.4, 16, -8.6, deckY + 4.2, 5);
+    solid(marble, 0.7, 8.4, 16, 8.6, deckY + 4.2, 5);
+    solid(marble, 18, 8.4, 0.55, 0, deckY + 4.2, 12.6);
+    solid(marble, 2.4, 7.2, 0.55, -6.5, deckY + 3.4, -4.7);
+    solid(marble, 2.4, 7.2, 0.55, 6.5, deckY + 3.4, -4.7);
+    solid(marble, 11.6, 0.45, 0.42, 0, deckY + 6.5, -4.7);
+    solid(marble, 12.2, 0.42, 0.5, 0, deckY + 0.22, -4.55);
+    plaque("Harbor lookout\nIsland, sea, and boats", interior, 0, deckY + 0.55, -3.2, 2.2);
+
+    solid(marbleDark, 1.6, 2.4, 0.2, -14.8, 1.3, 12);
+
+    washLight = new K.PointLight(0xffb25a, 0, 22);
+    washLight.position.set(9.5, 5.4, 3.2);
+    interior.add(washLight);
+    const fill = new K.PointLight(0xffe2c0, 0, 16);
+    fill.position.set(-8, 2.4, -8);
+    fill.name = "mon-fill";
+    interior.add(fill);
+    const winLight = new K.PointLight(0xffd7a0, 0, 14);
+    winLight.position.set(6, 4.6, -4);
+    interior.add(winLight);
+    const deckLight = new K.PointLight(0xfff6e8, 0, 18);
+    deckLight.position.set(0, deckY + 7, 2);
+    deckLight.name = "mon-deck-light";
+    interior.add(deckLight);
+
+    flushSolids();
+    spots.push({ id: "read", x: IX, z: IZ + 9, y: 0, label: "E · Read the passage" });
+    spots.push({ id: "sign", x: IX, z: IZ + 6.8, y: 0, label: "The signing room" });
+    spots.push({ id: "map", x: IX - 2.4, z: IZ - 11.6, y: 0, label: "The battle map" });
+    spots.push({ id: "up", x: IX - 14, z: IZ + 12, y: 0, label: "E · Ride the elevator" });
+    spots.push({ id: "down", x: IX, z: IZ + 2, y: DECK_Y, label: "E · Ride down" });
+    spots.push({ id: "out", x: IX, z: IZ + 20, y: 0, label: "E · Leave the monument" });
+  }
+
+  function findDoor() {
+    let mesh = null;
+    CA.scene.traverse((o) => {
+      if (o.userData && o.userData.monumentId === "washington") mesh = o;
+    });
+    if (!mesh) return null;
+    const Kgroup = new K.Group();
+    Kgroup.name = "mon-door";
+    Kgroup.position.set(0, 0.15, 1.35);
+    mesh.add(Kgroup);
+    const wood = new K.Lambert({ color: 0x6d4c2f });
+    const postL = new K.Mesh(new K.Box(0.12, 1.5, 0.12), wood);
+    postL.position.set(-0.55, 0.75, 0);
+    const postR = new K.Mesh(new K.Box(0.12, 1.5, 0.12), wood);
+    postR.position.set(0.55, 0.75, 0);
+    const lintel = new K.Mesh(new K.Box(1.3, 0.14, 0.14), wood);
+    lintel.position.set(0, 1.5, 0);
+    Kgroup.add(postL); Kgroup.add(postR); Kgroup.add(lintel);
+    Kgroup.userData.packKeep = 1;
+    mesh.updateWorldMatrix(true, true);
+    const p = new K.Vector3();
+    Kgroup.getWorldPosition(p);
+    doorWorld = { x: p.x, y: p.y, z: p.z, mesh: mesh };
+    return doorWorld;
+  }
+
+  function exteriorHidden() {
+    if (!inside || !interior || !interior.visible) return false;
+    let shown = 0;
+    CA.scene.children.forEach((ch) => {
+      if (ch === interior || ch === CA.captain || ch.isLight || ch === deckPivot) return;
+      if (ch.visible) shown++;
+    });
+    return shown === 0;
+  }
+
+  function sealOutdoor() {
+    const kids = CA.scene.children.slice();
+    for (let i = 0; i < kids.length; i++) {
+      const ch = kids[i];
+      if (ch === interior || ch === CA.captain || ch.isLight || ch === vault || ch === deckPivot || (isleMount && ch === isleMount.sea)) continue;
+      if (!vault) {
+        vault = new K.Group();
+        vault.name = "mon-vault";
+      }
+      vault.add(ch);
+    }
+  }
+
+  function hideWorld() {
+    savedFog = CA.scene.fog;
+    CA.scene.fog = null;
+    sealOutdoor();
+    interior.visible = true;
+    savedLights = [];
+    CA.scene.children.forEach((o) => {
+      if (!o.isLight) return;
+      savedLights.push({ o: o, i: o.intensity });
+      o.intensity = o.intensity * 0.88;
+    });
+    if (CA.renderer) {
+      savedExposure = CA.renderer.toneMappingExposure;
+      CA.renderer.toneMappingExposure = 1.05;
+    }
+    if (washLight) washLight.intensity = 2.4;
+    const fill = interior.getObjectByName("mon-fill");
+    if (fill) fill.intensity = 1.55;
+    const deckLamp = interior.getObjectByName("mon-deck-light");
+    if (deckLamp) deckLamp.intensity = 1.5;
+    const win = interior.children.filter((o) => o.isLight && o !== washLight && o.name !== "mon-fill" && o.name !== "mon-deck-light");
+    win.forEach((o) => { o.intensity = 2.2; });
+  }
+
+  function showWorld() {
+    if (vault) {
+      const kids = vault.children.slice();
+      kids.forEach((ch) => CA.scene.add(ch));
+      vault = null;
+    }
+    CA.scene.fog = savedFog;
+    interior.visible = false;
+    savedLights.forEach((s) => { s.o.intensity = s.i; });
+    savedLights = [];
+    if (savedExposure != null && CA.renderer) CA.renderer.toneMappingExposure = savedExposure;
+    savedExposure = null;
+    if (washLight) washLight.intensity = 0;
+    const fill = interior.getObjectByName("mon-fill");
+    if (fill) fill.intensity = 0;
+    const deckLamp = interior.getObjectByName("mon-deck-light");
+    if (deckLamp) deckLamp.intensity = 0;
+    setDeck(false);
+  }
+
+  function ensureDisk() {
+    if (walkDisk) return;
+    walkDisk = { x: IX, z: IZ, r: 42 };
+    CA.walkCircles.push(walkDisk);
+  }
+  function dropDisk() {
+    if (!walkDisk || !CA.walkCircles) return;
+    const i = CA.walkCircles.indexOf(walkDisk);
+    if (i >= 0) CA.walkCircles.splice(i, 1);
+    walkDisk = null;
+  }
+
+  function bakeView() {
+    const src = doorWorld;
+    if (!src || !CA.renderer || !CA.camera) return;
+    const cam = CA.camera;
+    const pos = cam.position.clone();
+    const quat = cam.quaternion.clone();
+    const fov = cam.fov;
+    const host = window.CaptainLiberty && window.CaptainLiberty.host && window.CaptainLiberty.host();
+    const away = new K.Vector3(host ? src.x - host.x : src.x, 0, host ? src.z - host.z : src.z);
+    if (away.lengthSq() < 1) away.set(0, 0, 1);
+    away.normalize();
+    const top = src.y + 22;
+    const prevTarget = CA.renderer.getRenderTarget ? CA.renderer.getRenderTarget() : null;
+    const capWas = CA.captain ? CA.captain.visible : true;
+    const meshWas = src.mesh ? src.mesh.visible : true;
+    if (CA.captain) CA.captain.visible = false;
+    if (src.mesh) src.mesh.visible = false;
+    if (CA.renderer.setRenderTarget) CA.renderer.setRenderTarget(null);
+    cam.fov = 55;
+    const lookX = src.x + away.x * 240;
+    const lookY = top - 14;
+    const lookZ = src.z + away.z * 240;
+    cam.position.set(src.x + away.x * 10, top, src.z + away.z * 10);
+    cam.lookAt(lookX, lookY, lookZ);
+    window.__libertyCam = { x: cam.position.x, y: cam.position.y, z: cam.position.z, lx: lookX, ly: lookY, lz: lookZ };
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    if (CA.renderer.clear) CA.renderer.clear();
+    CA.renderer.render(CA.scene, cam);
+    CA.renderer.render(CA.scene, cam);
+    const gl = CA.renderer.getContext();
+    const dw = gl.drawingBufferWidth;
+    const dh = gl.drawingBufferHeight;
+    const pw = Math.min(480, dw);
+    const ph = Math.min(270, dh);
+    const buf = new Uint8Array(pw * ph * 4);
+    gl.readPixels(Math.floor((dw - pw) / 2), Math.floor((dh - ph) / 2), pw, ph, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    const c = document.createElement("canvas");
+    c.width = pw;
+    c.height = ph;
+    const g = c.getContext("2d");
+    const img = g.createImageData(pw, ph);
+    for (let y = 0; y < ph; y++) {
+      const row = (ph - 1 - y) * pw * 4;
+      img.data.set(buf.subarray(row, row + pw * 4), y * pw * 4);
+    }
+    g.putImageData(img, 0, 0);
+    const tex = new K.CanvasTex(c);
+    tex.colorSpace = "srgb";
+    tex.needsUpdate = true;
+    if (panorama) {
+      panorama.material = new K.Basic({ map: tex });
+      panorama.material.needsUpdate = true;
+    }
+    window.__libertyCam = null;
+    if (CA.captain) CA.captain.visible = capWas;
+    if (src.mesh) src.mesh.visible = meshWas;
+    cam.fov = fov;
+    cam.position.copy(pos);
+    cam.quaternion.copy(quat);
+    cam.updateProjectionMatrix();
+    if (CA.renderer.setRenderTarget) CA.renderer.setRenderTarget(prevTarget);
+  }
+
+  function stand(x, y, z, yaw) {
+    if (CA.mode !== "walk" && CA.exitVehicle) CA.exitVehicle();
+    CA.mode = "walk";
+    if (CA.captain) {
+      CA.captain.visible = true;
+      CA.captain.position.set(x, y, z);
+      if (yaw != null) CA.captain.rotation.y = yaw;
+    }
+    if (CA.snapCamera) CA.snapCamera();
+  }
+
+  function findNamed(name) {
+    let found = null;
+    const hunt = (o) => {
+      if (found || !o) return;
+      if (o.name === name) { found = o; return; }
+      const kids = o.children || [];
+      for (let i = 0; i < kids.length; i++) hunt(kids[i]);
+    };
+    hunt(CA.scene);
+    if (vault) hunt(vault);
+    return found;
+  }
+
+  function seaDisc(waterY) {
+    const rings = 7;
+    const seg = 48;
+    const pos = [];
+    const col = [];
+    const idx = [];
+    for (let j = 0; j <= rings; j++) {
+      const t = j / rings;
+      const rad = 6 + t * 4200;
+      const fog = t > 0.86 ? (t - 0.86) / 0.14 : 0;
+      let r = 0.02 * (1 - fog) + 0.45 * fog;
+      let g = 0.28 * (1 - fog) + 0.62 * fog;
+      let b = 0.62 * (1 - fog) + 0.78 * fog;
+      for (let i = 0; i <= seg; i++) {
+        const a = (i / seg) * Math.PI * 2;
+        const toward = -Math.sin(a);
+        const glint = toward > 0.82 && t > 0.04 && t < 0.28 ? (toward - 0.82) * 2.2 * (1 - fog) : 0;
+        pos.push(Math.cos(a) * rad, waterY + Math.sin(a * 2 + rad * 0.01) * 0.12 * (1 - fog), Math.sin(a) * rad);
+        col.push(Math.min(1, r + glint), Math.min(1, g + glint * 0.85), Math.min(1, b + glint * 0.35));
+      }
+    }
+    const stride = seg + 1;
+    for (let j = 0; j < rings; j++) {
+      for (let i = 0; i < seg; i++) {
+        const a = j * stride + i;
+        idx.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);
+      }
+    }
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
+    geo.setIndex(idx);
+    const mesh = new K.Mesh(geo, new K.Basic({ vertexColors: true, side: 2 }));
+    mesh.name = "mon-deck-sea";
+    mesh.userData.packKeep = 1;
+    mesh.userData.rest = Float32Array.from(pos.filter((_, i) => i % 3 === 1));
+    return mesh;
+  }
+
+  function mountIsle() {
+    if (isleMount || !interior) return;
+    const root = findNamed("v51-root");
+    if (!root) return;
+    let wash = null;
+    const monuments = [];
+    const labels = [];
+    const culled = [];
+    root.traverse((o) => {
+      if (o.userData && o.userData.monumentId === "washington") wash = o;
+      if (o.userData && o.userData.monumentId) monuments.push({ o: o, v: o.visible });
+      if (o.name === "v51-label") labels.push({ o: o, v: o.visible });
+      if (o.name === "v51-massif" || (o.userData && (o.userData.role === "rushmore" || o.userData.monumentId === "rushmore"))) {
+        culled.push({ o: o, v: o.visible });
+      }
+    });
+    if (!wash) return;
+    root.updateMatrixWorld(true);
+    let dock = null;
+    root.traverse((o) => { if (!dock && o.name === "v51-dock") dock = o; });
+    const center = new K.Vector3();
+    if (dock) dock.getWorldPosition(center);
+    else {
+      const terrain = root.getObjectByName("v51-terrain");
+      if (terrain && terrain.geometry) {
+        if (!terrain.geometry.boundingBox && terrain.geometry.computeBoundingBox) terrain.geometry.computeBoundingBox();
+        if (terrain.geometry.boundingBox) terrain.geometry.boundingBox.getCenter(center);
+        terrain.localToWorld(center);
+      }
+    }
+    const dx = center.x - wash.position.x;
+    const dz = center.z - wash.position.z;
+    deckPivot = new K.Group();
+    deckPivot.name = "mon-deck-pivot";
+    deckPivot.userData.packKeep = 1;
+    deckPivot.position.set(IX, DECK_Y - 11, IZ - 18);
+    deckPivot.rotation.y = Math.atan2(dx, -dz);
+    deckPivot.scale.setScalar(0.62);
+    CA.scene.add(deckPivot);
+    isleMount = {
+      root: root,
+      parent: root.parent,
+      pos: root.position.clone(),
+      quat: root.quaternion.clone(),
+      scale: root.scale.clone(),
+      wash: wash,
+      washVis: wash.visible,
+      monuments: monuments,
+      labels: labels,
+      culled: culled,
+      background: CA.scene.background || null
+    };
+    deckPivot.add(root);
+    root.position.set(-wash.position.x, -wash.position.y, -wash.position.z);
+    root.rotation.set(0, 0, 0);
+    root.scale.set(1, 1, 1);
+    root.visible = true;
+    wash.visible = false;
+    monuments.forEach((m) => { if (m.o !== wash) m.o.visible = true; });
+    labels.forEach((m) => { m.o.visible = false; });
+    culled.forEach((m) => { m.o.visible = false; });
+    const waterY = -0.55 - wash.position.y;
+    deckPivot.updateMatrixWorld(true);
+    const sea = seaDisc(0);
+    const seaY = deckPivot.position.y + deckPivot.scale.y * waterY;
+    sea.position.set(deckPivot.position.x, seaY, deckPivot.position.z);
+    sea.rotation.y = deckPivot.rotation.y;
+    CA.scene.add(sea);
+    isleMount.sea = sea;
+    guideSea = sea;
+    const hull = lathe([[0.02, 0], [0.2, 0.05], [0.3, 0.16], [0.16, 0.28], [0.03, 0.34]], 8);
+    const hullMat = new K.Lambert({ color: 0x6d4c2f });
+    [[-22, -16], [10, -28], [-8, -42]].forEach((p, i) => {
+      const boat = new K.Mesh(hull, hullMat);
+      boat.position.set(p[0], 0.4, p[1]);
+      boat.scale.set(4.5, 2, 9);
+      boat.rotation.y = i * 0.6;
+      boat.userData.packKeep = 1;
+      sea.add(boat);
+    });
+    if (CA.scene.background && CA.scene.background.set) CA.scene.background = null;
+    CA.scene.background = new K.Color(0x9fd4f2);
+    CA.scene.fog = null;
+    if (CA.camera) {
+      isleMount.far = CA.camera.far;
+      CA.camera.far = 8000;
+      if (CA.camera.updateProjectionMatrix) CA.camera.updateProjectionMatrix();
+    }
+  }
+
+  function unmountIsle() {
+    if (!isleMount) return;
+    const home = isleMount;
+    if (home.parent) home.parent.add(home.root);
+    home.root.position.copy(home.pos);
+    home.root.quaternion.copy(home.quat);
+    home.root.scale.copy(home.scale);
+    if (home.wash) home.wash.visible = home.washVis;
+    home.monuments.forEach((m) => { m.o.visible = m.v; });
+    home.labels.forEach((m) => { m.o.visible = m.v; });
+    (home.culled || []).forEach((m) => { m.o.visible = m.v; });
+    if (home.sea && home.sea.parent) home.sea.parent.remove(home.sea);
+    if (deckPivot && deckPivot.parent) deckPivot.parent.remove(deckPivot);
+    deckPivot = null;
+    guideSea = null;
+    CA.scene.background = home.background;
+    CA.scene.fog = null;
+    if (CA.camera && home.far != null) {
+      CA.camera.far = home.far;
+      if (CA.camera.updateProjectionMatrix) CA.camera.updateProjectionMatrix();
+    }
+    if (window.__libertyCam && window.__libertyCam.deck) window.__libertyCam = null;
+    isleMount = null;
+  }
+
+  function setDeck(v) {
+    onDeck = v;
+    if (v) mountIsle();
+    else unmountIsle();
+  }
+
+  function enter() {
+    if (inside || !doorWorld || !doorWorld.mesh.visible) return false;
+    bakeView();
+    hideWorld();
+    ensureDisk();
+    inside = true;
+    setDeck(false);
+    stand(IX, 0, IZ + 9, Math.PI);
+    return true;
+  }
+
+  function inVolume() {
+    return !!(CA.captain && Math.hypot(CA.captain.position.x - IX, CA.captain.position.z - IZ) < 50);
+  }
+
+  function exit() {
+    if ((!inside && !inVolume()) || !doorWorld) return false;
+    const back = doorWorld;
+    inside = false;
+    setDeck(false);
+    dropDisk();
+    showWorld();
+    closeCard();
+    stand(back.x, back.y, back.z + 1.2, Math.atan2(-back.x, -back.z));
+    return true;
+  }
+
+  function goDeck() {
+    if (!inside) return false;
+    setDeck(true);
+    stand(IX, DECK_Y, IZ, Math.PI);
+    return true;
+  }
+  function goDown() {
+    if (!inside) return false;
+    setDeck(false);
+    stand(IX - 12, 0, IZ + 12, 0);
+    return true;
+  }
+  function stillBell() {
+    bellUntil = 0;
+    if (bellPivot) bellPivot.rotation.z = 0;
+  }
+  function goGuide() {
+    if (!inside) return false;
+    setDeck(false);
+    stillBell();
+    stand(IX - 3.1, 0, IZ + 2.6, Math.PI);
+    return true;
+  }
+  function goBell() {
+    if (!inside) return false;
+    setDeck(false);
+    stillBell();
+    stand(IX + 2.7, 0, IZ + 1.85, Math.PI);
+    return true;
+  }
+  function goSigning() {
+    if (!inside) return false;
+    setDeck(false);
+    stillBell();
+    stand(IX, 0, IZ + 6.8, Math.PI);
+    return true;
+  }
+  function goMap() {
+    if (!inside) return false;
+    setDeck(false);
+    stand(IX - 2.4, 0, IZ - 11.6, Math.PI);
+    return true;
+  }
+
+  window.__monumentGround = function (x, z) {
+    if (!inside) return null;
+    if (Math.hypot(x - IX, z - IZ) > 40) return null;
+    return onDeck ? DECK_Y : 0;
+  };
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  }
+
+  function ensureCard() {
+    if (card) return;
+    card = document.createElement("div");
+    card.id = "mon-card";
+    card.style.cssText = "display:none;position:fixed;left:50%;top:6vh;transform:translateX(-50%);width:min(560px,94vw);max-height:86vh;overflow:auto;background:#f7f1e6;color:#2b2118;border:4px solid #8d6e63;border-radius:16px;padding:14px 14px 12px;z-index:40;font:16px/1.4 Georgia,serif;box-shadow:0 12px 28px rgba(0,0,0,.28)";
+    const css = document.createElement("style");
+    css.textContent = "#mon-pass{max-height:46vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#mon-card button{display:block;width:100%;margin:6px 0;padding:8px 10px;border-radius:10px;border:2px solid #6d4c2f;background:#fff;text-align:left;font:16px/1.35 Georgia,serif}#mon-card .mon-next{width:auto;background:#6d4c2f;color:#fff}#mon-prompt{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);background:rgba(62,39,35,.9);color:#fff;padding:6px 12px;border-radius:14px;z-index:6;font:600 14px Georgia,serif;display:none}@media (max-aspect-ratio:1/1){#mon-card{top:4vh;max-height:78vh;font-size:15px}#mon-pass{max-height:38vh}}";
+    document.head.appendChild(css);
+    document.body.appendChild(card);
+    promptEl = document.createElement("div");
+    promptEl.id = "mon-prompt";
+    document.body.appendChild(promptEl);
+  }
+
+  function showPrompt(text) {
+    ensureCard();
+    const act = document.getElementById("act");
+    if (!text || session) {
+      promptEl.style.display = "none";
+      if (act && act.dataset.mon) {
+        act.style.removeProperty("display");
+        delete act.dataset.mon;
+      }
+      return;
+    }
+    promptEl.style.display = "block";
+    promptEl.textContent = text;
+    if (act) {
+      act.dataset.mon = "1";
+      act.style.setProperty("display", "block", "important");
+      act.textContent = "E";
+    }
+  }
+
+  function openReading() {
+    ensureCard();
+    session = { phase: "read", i: 0, first: [], second: false };
+    card.style.display = "block";
+    card.innerHTML = `<div style="font-weight:800">George Washington, guide</div><div id="mon-pass">${esc(PASSAGE)}</div><button type="button" class="mon-next" id="mon-go">Questions</button><button type="button" id="mon-close">Close</button>`;
+    document.getElementById("mon-go").onclick = () => { session.phase = "ask"; renderQ(); };
+    document.getElementById("mon-close").onclick = closeCard;
+  }
+
+  function renderQ() {
+    const item = QUESTIONS[session.i];
+    const shown = session.phase === "practice" ? item.practice : item;
+    const title = session.phase === "practice" ? "Practice · 0 coins" : (session.phase === "teach" ? "Let's learn it" : "Washington Monument");
+    if (session.phase === "teach") {
+      card.innerHTML = `<div style="font-weight:800">${title}</div><p>A miss is a lesson. Coins do not change on this step.</p><p><b>Fact.</b> ${esc(item.fact)}</p><p>${esc(item.explanation)}</p><button type="button" class="mon-next" id="mon-prac">Practice</button>`;
+      document.getElementById("mon-prac").onclick = () => { session.phase = "practice"; renderQ(); };
+      return;
+    }
+    const buttons = shown.choices.map((choice, i) =>
+      `<button type="button" data-i="${i}">${esc(choice)}</button>`
+    ).join("");
+    const lead = session.phase === "practice" ? `<p>This practice does not change your coins.</p>` : `<p id="mon-pass">${esc(PASSAGE)}</p>`;
+    card.innerHTML = `<div style="font-weight:800">${title}</div>${lead}<p style="font-weight:700">${esc(shown.question)}</p>${buttons}<button type="button" id="mon-close">Close</button>`;
+    card.querySelectorAll("button[data-i]").forEach((btn) => {
+      btn.onclick = () => choose(Number(btn.getAttribute("data-i")));
+    });
+    document.getElementById("mon-close").onclick = closeCard;
+  }
+
+  function practiceFor(item) {
+    return {
+      question: "Practice, for 0 coins. Which choice matches the fact?",
+      choices: [item.explanation, "The opposite is true", "Skip the count", "The sea writes the answer"],
+      answer: 0
+    };
+  }
+
+  function choose(pick) {
+    const item = QUESTIONS[session.i];
+    if (session.phase === "practice") {
+      session.phase = "ask";
+      session.second = true;
+      renderQ();
+      return;
+    }
+    if (pick !== item.answer) {
+      session.first[session.i] = false;
+      session.phase = "teach";
+      item.practice = practiceFor(item);
+      renderQ();
+      return;
+    }
+    const firstTry = session.first[session.i] !== false && !session.second;
+    session.first[session.i] = firstTry;
+    session.second = false;
+    session.i += 1;
+    if (session.i >= QUESTIONS.length) return finish();
+    session.phase = "ask";
+    renderQ();
+  }
+
+  function ringBell() {
+    bellUntil = performance.now() + 4200;
+  }
+
+  function finish() {
+    const perfect = session.first.length === QUESTIONS.length && session.first.every(Boolean);
+    const v = bag();
+    const firstRound = !v.cleared.washington;
+    let gain = 0;
+    if (firstRound) {
+      gain = perfect ? PAY_PERFECT : PAY_RETRY;
+      addCoins(gain);
+      v.cleared.washington = 1;
+      v.stamps.washington = 1;
+      const n = Object.keys(v.stamps).filter((k) => v.stamps[k]).length;
+      if (n >= STAMPS_FOR_BOAT) v.boat = BOAT_ID;
+      persist();
+    }
+    ringBell();
+    const paid = firstRound ? " +" + gain + " coins. The bell rings. Your passport has a stamp." : " You already finished this lesson, so this round did not pay again.";
+    card.innerHTML = `<div style="font-weight:800">Lesson complete</div><p>${perfect ? "A perfect first try." : "Round complete."}${paid}</p><button type="button" id="mon-done">Back to the hall</button>`;
+    document.getElementById("mon-done").onclick = closeCard;
+    session = null;
+  }
+
+  function closeCard() {
+    session = null;
+    if (card) card.style.display = "none";
+  }
+
+  function nearestSpot() {
+    if (!inside || !CA.captain) return null;
+    const p = CA.captain.position;
+    let best = null;
+    spots.forEach((st) => {
+      if (st.y > 8 !== onDeck && st.id !== "out") {
+        if (st.id !== "down" && onDeck) return;
+        if (st.id === "down" && !onDeck) return;
+      }
+      if (onDeck && st.id !== "down") return;
+      if (!onDeck && st.id === "down") return;
+      const d = Math.hypot(p.x - st.x, p.z - st.z);
+      const reach = st.id === "sign" || st.id === "map" ? 4.5 : 2.6;
+      if (d > reach) return;
+      if (!best || d < best.d) best = { st: st, d: d };
+    });
+    return best;
+  }
+
+  function nearDoor() {
+    if (inside || !doorWorld || !doorWorld.mesh.visible || !CA.captain || CA.mode !== "walk") return false;
+    const p = CA.captain.position;
+    return Math.hypot(p.x - doorWorld.x, p.z - doorWorld.z) < 3.2;
+  }
+
+  function act() {
+    if (session) return;
+    if (!inside && nearDoor()) return enter();
+    const hit = nearestSpot();
+    if (!hit) return;
+    if (hit.st.id === "read") return openReading();
+    if (hit.st.id === "up") return goDeck();
+    if (hit.st.id === "down") return goDown();
+    if (hit.st.id === "out") return exit();
+  }
+
+  function onKey(e) {
+    if (e.code !== "KeyE" && e.key !== "e" && e.key !== "E") return;
+    if (session) return;
+    if (!nearDoor() && !nearestSpot()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    act();
+  }
+
+  function frame() {
+    if (bellPivot && performance.now() < bellUntil) {
+      bellPivot.rotation.z = Math.sin(performance.now() * 0.012) * 0.45;
+    } else if (bellPivot) bellPivot.rotation.z = 0;
+    if (deckView) deckView.visible = onDeck;
+    if (guideBake && guideMesh) {
+      const t = performance.now() * 0.001;
+      const nf = guideBake.nf;
+      const f = (t / 1.07) * nf;
+      const i0 = Math.floor(f) % nf;
+      const i1 = (i0 + 1) % nf;
+      const a = f - Math.floor(f);
+      const nv3 = guideBake.nv * 3;
+      const src = guideBake.positions;
+      const dst = guideMesh.geometry.attributes.position.array;
+      const A = i0 * nv3;
+      const B = i1 * nv3;
+      for (let i = 0; i < dst.length; i++) dst[i] = src[A + i] * (1 - a) + src[B + i] * a;
+      guideMesh.geometry.attributes.position.needsUpdate = true;
+      if (guideHat) {
+        const hx = guideBake.hands[i0 * 3] * (1 - a) + guideBake.hands[i1 * 3] * a;
+        const hy = guideBake.hands[i0 * 3 + 1] * (1 - a) + guideBake.hands[i1 * 3 + 1] * a;
+        const hz = guideBake.hands[i0 * 3 + 2] * (1 - a) + guideBake.hands[i1 * 3 + 2] * a;
+        guideHat.position.set(hx, hy - 0.05, hz + 0.12);
+      }
+      if (session && CA.captain && interior) {
+        const gx = interior.position.x + washingtonGuide.position.x;
+        const gz = interior.position.z + washingtonGuide.position.z;
+        washingtonGuide.rotation.y = Math.atan2(CA.captain.position.x - gx, CA.captain.position.z - gz);
+      } else if (washingtonGuide) washingtonGuide.rotation.y = 0;
+    }
+    if (guideSea && onDeck && guideSea.userData.rest) {
+      const t = performance.now() * 0.001;
+      const arr = guideSea.geometry.attributes.position.array;
+      const rest = guideSea.userData.rest;
+      for (let i = 0; i < rest.length; i++) {
+        const x = arr[i * 3];
+        const z = arr[i * 3 + 2];
+        const far = Math.hypot(x, z) > 68;
+        arr[i * 3 + 1] = rest[i] + (far ? 0 : Math.sin(x * 0.18 + t * 1.1) * 0.05 + Math.cos(z * 0.14 + t * 0.7) * 0.035);
+      }
+      guideSea.geometry.attributes.position.needsUpdate = true;
+    }
+    if (inside && onDeck && isleMount) {
+      isleMount.labels.forEach((m) => { m.o.visible = false; });
+      window.__libertyCam = {
+        deck: 1,
+        x: IX,
+        y: DECK_Y + 1.7,
+        z: IZ - 3.35,
+        lx: IX,
+        ly: DECK_Y - 18,
+        lz: IZ - 45
+      };
+    }
+    if (inside) {
+      CA.scene.children.forEach((ch) => {
+        if (ch === interior || ch === CA.captain || ch.isLight || ch === deckPivot || (isleMount && ch === isleMount.sea)) return;
+        if (ch.visible) ch.visible = false;
+      });
+    }
+    if (session) { showPrompt(""); return; }
+    if (nearDoor()) { showPrompt("E · Enter the Washington Monument"); return; }
+    const hit = nearestSpot();
+    showPrompt(hit ? hit.st.label : "");
+  }
+
+  const actBtn = document.getElementById("act");
+  if (actBtn) {
+    actBtn.addEventListener("click", (e) => {
+      if (!nearDoor() && !nearestSpot()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      act();
+    }, true);
+  }
+  document.addEventListener("keydown", onKey, true);
+
+  const renderScene = CA.renderer.render.bind(CA.renderer);
+  CA.renderer.render = function (scene, camera) {
+    if (inside && scene === CA.scene) sealOutdoor();
+    return renderScene(scene, camera);
+  };
+  const prevBefore = CA.scene.onBeforeRender;
+  CA.scene.onBeforeRender = function (renderer, scene, camera, target) {
+    if (inside && scene === CA.scene) sealOutdoor();
+    if (typeof prevBefore === "function") prevBefore.call(scene, renderer, scene, camera, target);
+  };
+
+  const boot = readyWait().then(() => Promise.all([
+    texFrom("assets/textures/wood-floor-worn-diff.jpg", 4, 5),
+    texFrom("assets/textures/wood-floor-worn-rough.jpg", 4, 5),
+    texFrom("assets/textures/stone-tiles-diff.jpg", 3, 3),
+    texFrom("assets/textures/metal-009-color.jpg", 2, 2),
+    texFrom("assets/textures/metal-009-rough.jpg", 2, 2),
+    texFrom("assets/textures/limestone-plaster001.jpg", 3, 3),
+    Promise.all(["washington", "chair", "bench", "plant", "chandelier"].map((name) => fetch("assets/monuments/" + name + ".bin").then((r) => r.arrayBuffer())))
+  ])).then(([wood, woodRough, stone, metal, metalRough, plaster, bins]) => {
+    propBakes = {
+      washington: parseWashington(bins[0]),
+      chair: parseProp(bins[1]),
+      bench: parseProp(bins[2]),
+      plant: parseProp(bins[3]),
+      chandelier: parseProp(bins[4])
+    };
+    const warm = bakeWarmth(wood);
+    buildInterior({
+      wood: warm,
+      woodRough: woodRough,
+      stone: stone,
+      metal: metal,
+      metalRough: metalRough,
+      plaster: plaster || stone
+    });
+    findDoor();
+    requestAnimationFrame(function loop() {
+      try { frame(); } catch (err) { window.__monErr = String(err && err.message || err); }
+      requestAnimationFrame(loop);
+    });
+  });
+
+  window.Monuments = {
+    ready: boot,
+    PASSAGE: PASSAGE,
+    QUESTIONS: QUESTIONS,
+    bag: bag,
+    enter: enter,
+    exit: exit,
+    goDeck: goDeck,
+    goDown: goDown,
+    goSigning: goSigning,
+    goBell: goBell,
+    goGuide: goGuide,
+    goMap: goMap,
+    openReading: openReading,
+    answer: (i) => { if (session) choose(i); },
+    ring: ringBell,
+    inside: () => inside,
+    onDeck: () => onDeck,
+    door: () => doorWorld,
+    exteriorHidden: exteriorHidden,
+    words: () => PASSAGE.split(/\s+/).filter(Boolean).length,
+    spots: spots
+  };
+})();

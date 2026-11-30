@@ -8,6 +8,7 @@
   const K = CA.gfxKit;
   const IX = 9200;
   const IZ = 9200;
+  const DECK_Y = 58;
   const PAY_PERFECT = 20;
   const PAY_RETRY = 10;
   const STAMPS_FOR_BOAT = 4;
@@ -1215,22 +1216,21 @@
     deckView.name = "mon-deckview";
     deckView.visible = false;
     interior.add(deckView);
-    const deckY = 16;
+    const deckY = DECK_Y;
     solid(floorMat, 16, 0.3, 14, 0, deckY, 7);
-    solid(marble, 18, 0.28, 18, 0, deckY + 8, 4);
-    solid(marble, 0.45, 8, 16, -8.6, deckY + 4, 5);
-    solid(marble, 0.45, 8, 16, 8.6, deckY + 4, 5);
-    solid(marble, 18, 8, 0.4, 0, deckY + 4, 12.6);
-    solid(marble, 2.2, 8, 0.4, -6.4, deckY + 4, -4.7);
-    solid(marble, 2.2, 8, 0.4, 6.4, deckY + 4, -4.7);
-    solid(marble, 0.28, 5.2, 0.4, -2.15, 14.8, -4.7);
-    solid(marble, 0.28, 5.2, 0.4, 2.15, 14.8, -4.7);
-    solid(marble, 10.6, 0.55, 0.4, 0, 22.4, -4.7);
-    solid(marble, 10.6, 0.7, 0.4, 0, 12.35, -4.7);
-    plaque("Harbor lookout\nIsland, sea, and boats", interior, 0, 12.15, -4.15, 2.6);
-    for (let x = -6; x <= 6; x += 1.5) solid(marble, 0.16, 0.85, 0.16, x, 16.95, -3.05);
-    solid(marble, 12.6, 0.14, 0.18, 0, 17.32, -3.05);
-    solid(marble, 12.6, 0.1, 0.14, 0, 16.62, -3.05);
+    solid(marble, 18, 0.35, 18, 0, deckY + 8.2, 4);
+    solid(marble, 0.7, 8.4, 16, -8.6, deckY + 4.2, 5);
+    solid(marble, 0.7, 8.4, 16, 8.6, deckY + 4.2, 5);
+    solid(marble, 18, 8.4, 0.55, 0, deckY + 4.2, 12.6);
+    solid(marble, 2.4, 7.2, 0.55, -6.5, deckY + 3.4, -4.7);
+    solid(marble, 2.4, 7.2, 0.55, 6.5, deckY + 3.4, -4.7);
+    solid(marble, 0.42, 6.2, 0.5, -2.2, deckY + 3.2, -4.7);
+    solid(marble, 0.42, 6.2, 0.5, 2.2, deckY + 3.2, -4.7);
+    solid(marble, 10.8, 0.7, 0.55, 0, deckY + 6.55, -4.7);
+    solid(marble, 10.8, 0.85, 0.6, 0, deckY - 0.15, -4.7);
+    plaque("Harbor lookout\nIsland, sea, and boats", interior, 0, deckY - 1.4, -4.15, 2.6);
+    solid(marble, 12.4, 0.72, 0.4, 0, deckY + 0.4, -4.2);
+    solid(marbleDark, 12.6, 0.12, 0.48, 0, deckY + 0.8, -4.2);
 
     solid(marbleDark, 1.6, 2.4, 0.2, -14.8, 1.3, 12);
 
@@ -1254,7 +1254,7 @@
     spots.push({ id: "sign", x: IX, z: IZ + 6.8, y: 0, label: "The signing room" });
     spots.push({ id: "map", x: IX - 2.4, z: IZ - 11.6, y: 0, label: "The battle map" });
     spots.push({ id: "up", x: IX - 14, z: IZ + 12, y: 0, label: "E · Ride the elevator" });
-    spots.push({ id: "down", x: IX, z: IZ + 2, y: 16, label: "E · Ride down" });
+    spots.push({ id: "down", x: IX, z: IZ + 2, y: DECK_Y, label: "E · Ride down" });
     spots.push({ id: "out", x: IX, z: IZ + 20, y: 0, label: "E · Leave the monument" });
   }
 
@@ -1459,11 +1459,11 @@
     const idx = [];
     for (let j = 0; j <= rings; j++) {
       const t = j / rings;
-      const rad = 8 + t * 78;
-      const fog = t > 0.72 ? (t - 0.72) / 0.28 : 0;
-      const r = 0.05 * (1 - fog) + 0.73 * fog;
-      const g = 0.34 * (1 - fog) + 0.84 * fog;
-      const b = 0.62 * (1 - fog) + 0.9 * fog;
+      const rad = 4 + t * 260;
+      const fog = t > 0.82 ? (t - 0.82) / 0.18 : 0;
+      const r = 0.04 * (1 - fog) + 0.62 * fog;
+      const g = 0.32 * (1 - fog) + 0.78 * fog;
+      const b = 0.68 * (1 - fog) + 0.9 * fog;
       for (let i = 0; i <= seg; i++) {
         const a = (i / seg) * Math.PI * 2;
         pos.push(Math.cos(a) * rad, waterY + Math.sin(a * 3) * 0.04 * (1 - fog), Math.sin(a) * rad);
@@ -1495,10 +1495,14 @@
     let wash = null;
     const monuments = [];
     const labels = [];
+    const culled = [];
     root.traverse((o) => {
       if (o.userData && o.userData.monumentId === "washington") wash = o;
       if (o.userData && o.userData.monumentId) monuments.push({ o: o, v: o.visible });
       if (o.name === "v51-label") labels.push({ o: o, v: o.visible });
+      if (o.name === "v51-massif" || (o.userData && (o.userData.role === "rushmore" || o.userData.monumentId === "rushmore"))) {
+        culled.push({ o: o, v: o.visible });
+      }
     });
     if (!wash) return;
     root.updateMatrixWorld(true);
@@ -1519,9 +1523,9 @@
     deckPivot = new K.Group();
     deckPivot.name = "mon-deck-pivot";
     deckPivot.userData.packKeep = 1;
-    deckPivot.position.set(IX, 13.6, IZ - 4.8);
+    deckPivot.position.set(IX, DECK_Y - 22, IZ - 22);
     deckPivot.rotation.y = Math.atan2(dx, -dz);
-    deckPivot.scale.setScalar(0.42);
+    deckPivot.scale.setScalar(0.4);
     CA.scene.add(deckPivot);
     isleMount = {
       root: root,
@@ -1533,6 +1537,7 @@
       washVis: wash.visible,
       monuments: monuments,
       labels: labels,
+      culled: culled,
       background: CA.scene.background || null
     };
     deckPivot.add(root);
@@ -1543,13 +1548,14 @@
     wash.visible = false;
     monuments.forEach((m) => { if (m.o !== wash) m.o.visible = true; });
     labels.forEach((m) => { m.o.visible = false; });
+    culled.forEach((m) => { m.o.visible = false; });
     const waterY = -0.55 - wash.position.y;
     const sea = seaDisc(waterY);
     deckPivot.add(sea);
     guideSea = sea;
     const hull = lathe([[0.02, 0], [0.2, 0.05], [0.3, 0.16], [0.16, 0.28], [0.03, 0.34]], 8);
     const hullMat = new K.Lambert({ color: 0x6d4c2f });
-    [[-12, -14], [9, -22], [-3, -32]].forEach((p) => {
+    [[-28, -18], [22, -26], [-8, -40], [16, 24], [-30, 8]].forEach((p) => {
       const boat = new K.Mesh(hull, hullMat);
       boat.position.set(p[0], waterY + 0.2, p[1]);
       boat.scale.set(1.6, 0.85, 3.1);
@@ -1570,6 +1576,7 @@
     if (home.wash) home.wash.visible = home.washVis;
     home.monuments.forEach((m) => { m.o.visible = m.v; });
     home.labels.forEach((m) => { m.o.visible = m.v; });
+    (home.culled || []).forEach((m) => { m.o.visible = m.v; });
     if (deckPivot && deckPivot.parent) deckPivot.parent.remove(deckPivot);
     deckPivot = null;
     guideSea = null;
@@ -1613,7 +1620,7 @@
   function goDeck() {
     if (!inside) return false;
     setDeck(true);
-    stand(IX, 16, IZ, Math.PI);
+    stand(IX, DECK_Y, IZ, Math.PI);
     return true;
   }
   function goDown() {
@@ -1657,7 +1664,7 @@
   window.__monumentGround = function (x, z) {
     if (!inside) return null;
     if (Math.hypot(x - IX, z - IZ) > 40) return null;
-    return onDeck ? 16 : 0;
+    return onDeck ? DECK_Y : 0;
   };
 
   function esc(s) {

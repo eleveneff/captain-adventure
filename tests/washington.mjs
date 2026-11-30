@@ -71,14 +71,16 @@ async function hideHud() {
     }
   });
 }
-async function shot(name) {
+async function shot(name, pose) {
   await hideHud();
   await new Promise((r) => setTimeout(r, 250));
-  await page.evaluate(() => {
+  await page.evaluate((pose) => {
     const C = window.CaptainAdventure;
     if (C.snapCamera) C.snapCamera();
+    window.__libertyCam = pose || null;
+    if (C.captain) C.captain.visible = !(pose && pose.hideCaptain);
     C.renderer.render(C.scene, C.camera);
-  });
+  }, pose || null);
   await page.screenshot({ path: path.join(outDir, name + ".png") });
 }
 
@@ -220,7 +222,7 @@ await shot("signing");
 await page.evaluate(() => window.Monuments.goBell());
 await shot("bell");
 await page.evaluate(() => window.Monuments.goGuide());
-await shot("washington");
+await shot("washington", { x: 9196.9, y: 2.55, z: 9205.75, lx: 9196.9, ly: 2.46, lz: 9204.6, hideCaptain: true });
 await page.evaluate(() => window.Monuments.goMap());
 await shot("map");
 await page.evaluate(() => window.Monuments.goDeck());

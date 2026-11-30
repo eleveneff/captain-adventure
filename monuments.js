@@ -87,6 +87,10 @@
   let bellPivot = null;
   let washingtonGuide = null;
   let guideQueue = null;
+  let guideArms = null;
+  let guideHead = null;
+  let guideBreath = null;
+  let guideSea = null;
   let deckView = null;
   let bellUntil = 0;
   let panorama = null;
@@ -409,71 +413,243 @@
     return tex;
   }
 
+  function lathe(profile, seg) {
+    const geo = new K.Geo();
+    const n = profile.length;
+    const pos = [];
+    const idx = [];
+    for (let i = 0; i <= seg; i++) {
+      const a = (i / seg) * Math.PI * 2;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      for (let j = 0; j < n; j++) {
+        const r = Math.max(0.0008, profile[j][0]);
+        pos.push(r * c, profile[j][1], r * s);
+      }
+    }
+    for (let i = 0; i < seg; i++) {
+      for (let j = 0; j < n - 1; j++) {
+        const a = i * n + j;
+        const b = a + n;
+        idx.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    }
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function limb(topR, botR, len, seg) {
+    const p = [];
+    for (let m = 0; m <= 6; m++) {
+      const g = -Math.PI / 2 + (m / 6) * (Math.PI / 2);
+      p.push([Math.cos(g) * botR, -len + Math.sin(g) * botR]);
+    }
+    for (let m = 1; m <= 6; m++) {
+      const g = (m / 6) * (Math.PI / 2);
+      p.push([Math.cos(g) * topR, Math.sin(g) * topR]);
+    }
+    return lathe(p, seg || 14);
+  }
+
+  function ell(rx, ry, rz, ws, hs) {
+    const g = new K.Sphere(1, ws || 16, hs || 12);
+    g.scale(rx, ry, rz);
+    return g;
+  }
+
+  function headGeo(r) {
+    const g = new K.Sphere(r, 26, 18);
+    const h = g.attributes.position;
+    for (let i = 0; i < h.count; i++) {
+      let x = h.getX(i);
+      let y = h.getY(i);
+      let z = h.getZ(i);
+      const b = y / r;
+      if (b < 0) {
+        const m = Math.pow(-b, 1.25);
+        x *= 1 + 0.22 * m;
+        z *= z > 0 ? 1 + 0.08 * m : 1 - 0.1 * m;
+        y *= 1.06;
+      } else y *= 1.05;
+      if (z > 0) {
+        const nx = Math.exp(-(x * x) / (r * r * 0.035));
+        const ny = Math.exp(-Math.pow((y + 0.01) / r, 2) / 0.09);
+        z += nx * ny * r * 0.34;
+      }
+      h.setXYZ(i, x, y, z);
+    }
+    g.computeVertexNormals();
+    return g;
+  }
+
+  function tricornGeo() {
+    const geo = lathe([
+      [0.001, 0.06],
+      [0.08, 0.09],
+      [0.14, 0.12],
+      [0.2, 0.04],
+      [0.32, -0.015],
+      [0.38, 0.02],
+      [0.4, 0.045]
+    ], 24);
+    const h = geo.attributes.position;
+    for (let i = 0; i < h.count; i++) {
+      const x = h.getX(i);
+      const y = h.getY(i);
+      const z = h.getZ(i);
+      const ang = Math.atan2(z, x);
+      const rad = Math.hypot(x, z);
+      let lift = 0;
+      [Math.PI / 2, Math.PI * 1.15, -Math.PI / 2.4].forEach((a) => {
+        let d = Math.abs(ang - a);
+        if (d > Math.PI) d = Math.PI * 2 - d;
+        lift = Math.max(lift, Math.exp(-d * d * 5.5) * Math.max(0, rad - 0.08) * 0.85);
+      });
+      h.setY(i, y + lift);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function bakeParts(parent, parts, name) {
+    const groups = new Map();
+    parts.forEach((p) => {
+      if (!groups.has(p.mat)) groups.set(p.mat, []);
+      groups.get(p.mat).push(p);
+    });
+    groups.forEach((list, mat) => {
+      const pos = [];
+      const idx = [];
+      let base = 0;
+      list.forEach((p) => {
+        const src = p.geo;
+        if (src.computeVertexNormals && !src.attributes.normal) src.computeVertexNormals();
+        const pa = src.attributes.position;
+        const index = src.index ? src.index.array : null;
+        const cz = Math.cos(p.rz || 0);
+        const sz = Math.sin(p.rz || 0);
+        const cx = Math.cos(p.rx || 0);
+        const sx = Math.sin(p.rx || 0);
+        const cy = Math.cos(p.ry || 0);
+        const sy = Math.sin(p.ry || 0);
+        const scx = p.sx || 1;
+        const scy = p.sy || 1;
+        const scz = p.sz || 1;
+        for (let i = 0; i < pa.count; i++) {
+          let x = pa.getX(i) * scx;
+          let y = pa.getY(i) * scy;
+          let z = pa.getZ(i) * scz;
+          const x1 = x * cz - y * sz;
+          const y1 = x * sz + y * cz;
+          const z1 = z;
+          const y2 = y1 * cx - z1 * sx;
+          const z2 = y1 * sx + z1 * cx;
+          const x2 = x1;
+          const x3 = x2 * cy + z2 * sy;
+          const z3 = -x2 * sy + z2 * cy;
+          pos.push(x3 + (p.x || 0), y2 + (p.y || 0), z3 + (p.z || 0));
+        }
+        if (index) {
+          for (let i = 0; i < index.length; i++) idx.push(index[i] + base);
+        } else {
+          for (let i = 0; i < pa.count; i += 3) idx.push(base + i, base + i + 1, base + i + 2);
+        }
+        base += pa.count;
+      });
+      const geo = new K.Geo();
+      geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      add(geo, mat, 0, 0, 0, parent, name);
+    });
+  }
+
   function washington(parent, x, y, z, mats, opts) {
     const o = opts || {};
     const g = new K.Group();
     g.position.set(x, y, z);
     g.name = o.name || "mon-guide";
+    g.scale.setScalar(o.scale || 1);
     parent.add(g);
-    const s = o.scale || 1;
-    g.scale.set(s, s, s);
-    if (o.bust) {
-      add(new K.Cyl(0.55, 0.62, 0.9, 12), mats.marble, 0, 0.55, 0, g, "mon-bust");
-      add(new K.Cyl(0.46, 0.5, 0.7, 12), mats.coat, 0, 1.15, 0, g, "mon-bust");
-      add(new K.Sphere(0.34, 14, 12), mats.skin, 0, 1.72, 0, g, "mon-bust");
-      add(new K.Sphere(0.36, 12, 10), mats.wig, 0, 1.9, -0.02, g, "mon-bust").scale.set(1.05, 0.62, 1.05);
-      const queue = add(new K.Cyl(0.07, 0.05, 0.42, 8), mats.wig, 0, 1.55, -0.28, g, "mon-bust");
-      queue.rotation.x = 0.5;
-      return g;
-    }
-    add(new K.Cyl(0.28, 0.36, 0.95, 12), mats.coat, 0, 1.15, 0, g, "mon-guide").scale.set(1.08, 1, 0.82);
-    const vest = add(new K.Cyl(0.22, 0.26, 0.78, 10), mats.buff, 0, 1.16, 0.2, g, "mon-guide");
-    vest.scale.set(0.72, 1, 0.42);
-    const face = instances(new K.Sphere(0.26, 14, 12), mats.skin, 3, g, "mon-guide");
-    placeInstance(face, 0, 0, 1.92, 0.02, 1.05, 1.28, 0.92);
-    placeInstance(face, 1, 0, 1.7, 0.14, 0.84, 0.34, 0.68);
-    placeInstance(face, 2, 0, 1.88, 0.38, 0.22, 0.45, 0.52);
-    face.instanceMatrix.needsUpdate = true;
-    add(new K.Sphere(0.34, 12, 10), mats.wig, 0, 2.1, -0.06, g, "mon-guide").scale.set(1.22, 0.5, 1.08);
-    const rolls = instances(new K.Sphere(0.12, 8, 6), mats.wig, 2, g, "mon-guide");
-    placeInstance(rolls, 0, -0.34, 1.76, 0.1, 1.15, 1.7, 1.05);
-    placeInstance(rolls, 1, 0.34, 1.76, 0.1, 1.15, 1.7, 1.05);
-    rolls.instanceMatrix.needsUpdate = true;
-    const queue = add(new K.Cyl(0.045, 0.03, 0.78, 8), mats.shoe, 0, 1.42, -0.34, g, "mon-guide");
-    queue.rotation.x = 0.72;
-    guideQueue = queue;
-    const sword = add(new K.Cyl(0.04, 0.03, 1.05, 6), mats.shoe, -0.42, 0.78, 0.22, g, "mon-guide");
-    sword.rotation.z = -0.12;
-    sword.rotation.x = 0.35;
-    const eyes = instances(new K.Sphere(0.045, 8, 6), mats.eye, 2, g, "mon-guide");
-    placeInstance(eyes, 0, -0.09, 1.88, 0.22, 1, 1, 1);
-    placeInstance(eyes, 1, 0.09, 1.88, 0.22, 1, 1, 1);
-    eyes.instanceMatrix.needsUpdate = true;
-    const cravat = add(new K.Sphere(0.09, 8, 6), mats.wig, 0, 1.52, 0.2, g, "mon-guide");
-    cravat.scale.set(1.1, 0.7, 0.55);
-    const legs = instances(new K.Cyl(0.09, 0.11, 0.62, 8), mats.buff, 2, g, "mon-guide");
-    placeInstance(legs, 0, -0.14, 0.48, 0, 1, 1, 1);
-    placeInstance(legs, 1, 0.14, 0.48, 0, 1, 1, 1);
-    legs.instanceMatrix.needsUpdate = true;
-    const shoes = instances(new K.Cyl(0.1, 0.11, 0.46, 8), mats.shoe, 2, g, "mon-guide");
-    placeInstance(shoes, 0, -0.14, 0.24, 0.04, 1, 1, 1);
-    placeInstance(shoes, 1, 0.14, 0.24, 0.04, 1, 1, 1);
-    shoes.instanceMatrix.needsUpdate = true;
-    const arms = instances(new K.Cyl(0.07, 0.08, 0.52, 8), mats.coat, 2, g, "mon-guide");
-    placeInstance(arms, 0, -0.4, 1.2, 0.05, 1, 1, 1, 0, 0.7);
-    placeInstance(arms, 1, 0.4, 1.2, 0, 1, 1, 1, 0, -0.35);
-    arms.instanceMatrix.needsUpdate = true;
+    const body = new K.Group();
+    g.add(body);
+    guideBreath = body;
+    const boot = [[0.001, 0], [0.09, 0.01], [0.1, 0.08], [0.08, 0.22], [0.09, 0.4], [0.11, 0.52], [0.08, 0.56], [0.001, 0.56]];
+    const coat = [[0.2, -0.46], [0.24, -0.32], [0.26, -0.12], [0.3, 0.12], [0.27, 0.3], [0.16, 0.4], [0.02, 0.44]];
+    bakeParts(body, [
+      { geo: limb(0.1, 0.12, 0.52, 12), mat: mats.buff, x: -0.13, y: 0.78 },
+      { geo: limb(0.1, 0.12, 0.52, 12), mat: mats.buff, x: 0.13, y: 0.78 },
+      { geo: lathe(boot, 14), mat: mats.shoe, x: -0.13, y: 0.02 },
+      { geo: lathe(boot, 14), mat: mats.shoe, x: 0.13, y: 0.02 },
+      { geo: lathe(coat, 18), mat: mats.coat, x: 0, y: 1.32 },
+      { geo: ell(0.11, 0.32, 0.045, 12, 10), mat: mats.coat, x: -0.12, y: 0.78, z: -0.2 },
+      { geo: ell(0.11, 0.32, 0.045, 12, 10), mat: mats.coat, x: 0.12, y: 0.78, z: -0.2 },
+      { geo: ell(0.13, 0.24, 0.07, 14, 10), mat: mats.buff, x: 0, y: 1.22, z: 0.16 },
+      { geo: ell(0.055, 0.2, 0.03, 10, 8), mat: mats.buff, x: -0.1, y: 1.28, z: 0.2, rz: 0.35 },
+      { geo: ell(0.055, 0.2, 0.03, 10, 8), mat: mats.buff, x: 0.1, y: 1.28, z: 0.2, rz: -0.35 },
+      { geo: ell(0.07, 0.05, 0.04, 10, 8), mat: mats.wig, x: 0, y: 1.52, z: 0.18 },
+      { geo: ell(0.16, 0.045, 0.1, 12, 8), mat: mats.brass || mats.gold, x: -0.34, y: 1.58, z: 0.02 },
+      { geo: ell(0.16, 0.045, 0.1, 12, 8), mat: mats.brass || mats.gold, x: 0.34, y: 1.58, z: 0.02 },
+      { geo: limb(0.02, 0.025, 0.7, 8), mat: mats.shoe, x: 0.28, y: 0.95, z: 0.12, rz: -0.15 }
+    ], "mon-guide");
+    const armL = new K.Group();
+    armL.position.set(-0.36, 1.5, 0.02);
+    armL.rotation.z = 0.35;
+    g.add(armL);
+    add(limb(0.055, 0.045, 0.46, 12), mats.coat, 0, -0.02, 0, armL, "mon-guide");
+    add(ell(0.05, 0.045, 0.04), mats.skin, 0, -0.5, 0.02, armL, "mon-guide");
     const hat = new K.Group();
-    hat.position.set(-0.72, 1.08, 0.22);
-    hat.rotation.z = 0.55;
-    hat.rotation.y = 0.4;
-    g.add(hat);
-    add(new K.Cyl(0.36, 0.36, 0.05, 10), mats.shoe, 0, 0, 0, hat, "mon-guide");
-    const corners = instances(new K.Box(0.1, 0.05, 0.16), mats.shoe, 3, hat, "mon-guide");
-    placeInstance(corners, 0, 0.32, 0.03, 0, 1.4, 1, 1.2);
-    placeInstance(corners, 1, -0.16, 0.03, 0.26, 1.2, 1, 1.3);
-    placeInstance(corners, 2, -0.16, 0.03, -0.26, 1.2, 1, 1.3);
-    corners.instanceMatrix.needsUpdate = true;
+    hat.position.set(-0.02, -0.42, 0.16);
+    hat.rotation.set(1.15, 0.4, 0.2);
+    hat.scale.setScalar(0.72);
+    armL.add(hat);
+    add(tricornGeo(), mats.shoe, 0, 0, 0, hat, "mon-guide");
+    const armR = new K.Group();
+    armR.position.set(0.36, 1.5, 0);
+    armR.rotation.z = -0.18;
+    g.add(armR);
+    add(limb(0.055, 0.045, 0.46, 12), mats.coat, 0, -0.02, 0, armR, "mon-guide");
+    add(ell(0.05, 0.045, 0.04), mats.skin, 0, -0.5, 0.02, armR, "mon-guide");
+    guideArms = [armL, armR];
+    const head = new K.Group();
+    head.position.set(0, 1.84, 0.02);
+    g.add(head);
+    guideHead = head;
+    bakeParts(head, [
+      { geo: headGeo(0.23), mat: mats.skin },
+      { geo: ell(0.05, 0.07, 0.03, 10, 8), mat: mats.skin, x: -0.22, y: -0.02, z: 0 },
+      { geo: ell(0.05, 0.07, 0.03, 10, 8), mat: mats.skin, x: 0.22, y: -0.02, z: 0 }
+    ], "mon-guide");
+    const eyes = instances(new K.Sphere(0.028, 8, 6), mats.eye, 4, head, "mon-guide");
+    placeInstance(eyes, 0, -0.08, 0.02, 0.2, 1, 1.15, 0.7);
+    placeInstance(eyes, 1, 0.08, 0.02, 0.2, 1, 1.15, 0.7);
+    placeInstance(eyes, 2, -0.08, 0.07, 0.19, 1.6, 0.35, 0.4);
+    placeInstance(eyes, 3, 0.08, 0.07, 0.19, 1.6, 0.35, 0.4);
+    eyes.instanceMatrix.needsUpdate = true;
+    bakeParts(head, [
+      { geo: ell(0.26, 0.12, 0.22, 14, 10), mat: mats.wig, y: 0.12, z: -0.02 },
+      { geo: ell(0.07, 0.12, 0.08, 12, 8), mat: mats.wig, x: -0.2, y: -0.02, z: 0.06 },
+      { geo: ell(0.07, 0.12, 0.08, 12, 8), mat: mats.wig, x: 0.2, y: -0.02, z: 0.06 }
+    ], "mon-guide");
+    const queue = new K.Group();
+    queue.position.set(0, -0.08, -0.2);
+    queue.rotation.x = 0.55;
+    head.add(queue);
+    guideQueue = queue;
+    const beads = [];
+    for (let i = 0; i < 6; i++) {
+      const t = i / 5;
+      beads.push({
+        geo: ell(0.045 - t * 0.012, 0.055, 0.04, 10, 8),
+        mat: mats.wig,
+        y: -t * 0.42,
+        z: -Math.sin(t * 1.2) * 0.08
+      });
+    }
+    bakeParts(queue, beads, "mon-guide");
+    add(ell(0.03, 0.02, 0.025, 8, 6), mats.shoe, 0, -0.02, 0.02, queue, "mon-guide");
     return g;
   }
 
@@ -584,16 +760,16 @@
     solid(marbleDark, HW * 2, 0.38, 0.55, 0, CEIL - 0.35, NEAR - 0.4);
     solid(marbleDark, 1, 0.38, NEAR - FAR, -HW + 0.4, CEIL - 0.35, (NEAR + FAR) / 2);
     solid(marbleDark, 1, 0.38, NEAR - FAR, HW - 0.4, CEIL - 0.35, (NEAR + FAR) / 2);
-    for (let z = -2; z <= 6; z += 2.4) {
-      solid(marble, 16, 0.1, 0.14, 0.4, 5.35, z);
-      solid(brass, 16.3, 0.035, 0.05, 0.4, 5.26, z);
+    for (let z = 0; z <= 8; z += 2.6) {
+      solid(marble, 20, 0.12, 0.18, 0, 6.15, z);
+      solid(brass, 20.2, 0.04, 0.06, 0, 6.02, z);
     }
-    for (let x = -6; x <= 6; x += 3) {
-      solid(marble, 0.12, 0.1, 9, x, 5.35, 2);
-      solid(brass, 0.045, 0.035, 9.1, x, 5.26, 2);
+    for (let x = -8; x <= 8; x += 4) {
+      solid(marble, 0.16, 0.12, 10, x, 6.15, 4);
+      solid(brass, 0.05, 0.04, 10.2, x, 6.02, 4);
     }
-    for (let z = -1; z <= 5; z += 2.4) {
-      for (let x = -4; x <= 5; x += 3) solid(marbleDark, 2.2, 0.06, 1.6, x, 5.22, z);
+    for (let z = 1; z <= 7; z += 2.6) {
+      for (let x = -6; x <= 6; x += 4) solid(marbleDark, 3.2, 0.06, 2, x, 5.95, z);
     }
 
     const columns = instances(new K.Cyl(1, 1, 1, 16), marble, 24, interior, "mon-columns");
@@ -601,8 +777,8 @@
     const colSpot = [[-13, -18], [13, -18], [-13, -6], [13, -6], [-6.2, 2], [6.2, 2], [-6.2, -8], [6.2, -8], [-13, 8], [13, 8]];
     let coli = 0;
     colSpot.forEach((p) => {
-      placeInstance(columns, coli, p[0], 3.7, p[1], 0.4, 7, 0.4);
-      placeInstance(caps, coli, p[0], 7.15, p[1], 1, 0.55, 1, Math.PI / 2);
+      placeInstance(columns, coli, p[0], 5.3, p[1], 0.4, 10.2, 0.4);
+      placeInstance(caps, coli, p[0], 10.35, p[1], 1, 0.55, 1, Math.PI / 2);
       placeInstance(columns, coli + 10, p[0], 0.28, p[1], 0.58, 0.22, 0.58);
       coli++;
     });
@@ -675,20 +851,26 @@
       mesh.instanceMatrix.needsUpdate = true;
     });
 
-    const candles = instances(new K.Sphere(0.12, 8, 6), new K.Basic({ color: 0xfff1c2 }), 16, interior, "mon-candles");
-    const rings = instances(new K.Torus(0.55, 0.045, 8, 18), brass, 1, interior, "mon-chandeliers");
-    placeInstance(rings, 0, 0.2, 4.55, 3.7, 1, 1, 1, Math.PI / 2);
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      placeInstance(candles, k, 0.2 + Math.cos(a) * 0.5, 4.15, 3.7 + Math.sin(a) * 0.5, 0.55, 0.9, 0.55);
-    }
-    [[-12, 3.6, 2], [-12, 3.6, 6], [12, 3.6, 1], [12, 3.6, 5]].forEach((p, i) => {
-      placeInstance(candles, 8 + i, p[0], p[1], p[2], 0.55, 0.55, 0.55);
+    const candles = instances(new K.Sphere(0.08, 8, 6), new K.Basic({ color: 0xfff6d8 }), 20, interior, "mon-candles");
+    const rings = instances(new K.Torus(0.55, 0.035, 8, 20), brass, 3, interior, "mon-chandeliers");
+    [[1.2, 5.15], [0.82, 4.7], [0.46, 4.28]].forEach((r, i) => {
+      placeInstance(rings, i, 0.2, r[1], 3.2, r[0], r[0], r[0], Math.PI / 2);
     });
-    rings.count = 1;
+    for (let k = 0; k < 12; k++) {
+      const tier = k < 6 ? 0 : 1;
+      const a = ((k % 6) / 6) * Math.PI * 2;
+      const rad = tier ? 0.42 : 0.64;
+      const hy = tier ? 4.5 : 4.95;
+      placeInstance(candles, k, 0.2 + Math.cos(a) * rad, hy, 3.2 + Math.sin(a) * rad, 0.45, 0.7, 0.45);
+    }
+    [[-6.4, 3.5, 1.6], [6.4, 3.5, 1.6], [-6.4, 3.5, 6.4], [6.4, 3.5, 6.4]].forEach((p, i) => {
+      placeInstance(candles, 12 + i, p[0], p[1], p[2], 0.7, 0.9, 0.7);
+    });
+    rings.count = 3;
     rings.instanceMatrix.needsUpdate = true;
-    candles.count = 12;
+    candles.count = 16;
     candles.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < 4; i++) solid(brass, 0.04, 0.22, 0.04, 0.2, 5.85 - i * 0.2, 3.2);
 
     function paintFlag(stripes) {
       const c = document.createElement("canvas");
@@ -754,8 +936,8 @@
       tex.needsUpdate = true;
       return tex;
     }
-    const flagA = add(new K.Plane(1.8, 1.15), new K.Lambert({ map: paintFlag(true), side: 2 }), -6.2, 3.5, FAR + 0.7, interior, "mon-flag");
-    const flagB = add(new K.Plane(2.4, 3.2), new K.Lambert({ map: paintTapestry(), side: 2 }), 6.4, 3.2, FAR + 0.7, interior, "mon-flag");
+    const flagA = add(new K.Plane(1.6, 1.05), new K.Lambert({ map: paintFlag(true), side: 2 }), -7.4, 2.7, 7.6, interior, "mon-flag");
+    const flagB = add(new K.Plane(2.2, 3.0), new K.Lambert({ map: paintTapestry(), side: 2 }), 7.2, 2.55, 7.4, interior, "mon-flag");
     flagA.userData.packKeep = 1;
     flagB.userData.packKeep = 1;
 
@@ -791,10 +973,48 @@
       tex.needsUpdate = true;
       return tex;
     }
-    solid(brass, 2.6, 0.1, 0.08, 6.4, 4.85, FAR + 0.82);
-    solid(brass, 2.6, 0.1, 0.08, 6.4, 1.55, FAR + 0.82);
-    solid(brass, 0.1, 3.4, 0.08, 5.15, 3.2, FAR + 0.82);
-    solid(brass, 0.1, 3.4, 0.08, 7.65, 3.2, FAR + 0.82);
+    solid(brass, 2.4, 0.1, 0.08, 7.2, 4.15, 7.55);
+    solid(brass, 2.4, 0.1, 0.08, 7.2, 0.95, 7.55);
+    solid(brass, 0.1, 3.3, 0.08, 5.95, 2.55, 7.55);
+    solid(brass, 0.1, 3.3, 0.08, 8.45, 2.55, 7.55);
+    function paintPortrait() {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 320;
+      const g = c.getContext("2d");
+      g.fillStyle = "#1a3a7a";
+      g.fillRect(0, 0, 256, 320);
+      g.fillStyle = "#f4efe4";
+      g.fillRect(18, 18, 220, 284);
+      g.fillStyle = "#f0c9a0";
+      g.beginPath();
+      g.ellipse(128, 168, 58, 72, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#f7f4ee";
+      g.beginPath();
+      g.ellipse(128, 118, 70, 48, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#16357a";
+      g.fillRect(78, 210, 100, 70);
+      g.fillStyle = "#e2c27a";
+      g.fillRect(108, 210, 40, 70);
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      tex.needsUpdate = true;
+      return tex;
+    }
+    const portraits = instances(new K.Plane(1.15, 1.45), new K.Lambert({ map: paintPortrait() }), 2, interior, "mon-portrait");
+    placeInstance(portraits, 0, -5.4, 2.35, 8.6, 1, 1, 1);
+    placeInstance(portraits, 1, 5.2, 2.35, 2.2, 1, 1, 1);
+    portraits.instanceMatrix.needsUpdate = true;
+    solid(brass, 1.35, 0.08, 0.06, -5.4, 3.15, 8.7);
+    solid(brass, 1.35, 0.08, 0.06, -5.4, 1.55, 8.7);
+    solid(brass, 0.08, 1.7, 0.06, -6.15, 2.35, 8.7);
+    solid(brass, 0.08, 1.7, 0.06, -4.65, 2.35, 8.7);
+    solid(brass, 1.35, 0.08, 0.06, 5.2, 3.15, 2.3);
+    solid(brass, 1.35, 0.08, 0.06, 5.2, 1.55, 2.3);
+    solid(brass, 0.08, 1.7, 0.06, 4.45, 2.35, 2.3);
+    solid(brass, 0.08, 1.7, 0.06, 5.95, 2.35, 2.3);
 
     const cases = instances(new K.Box(1.35, 0.55, 0.7), glass, 3, interior, "mon-cases");
     [[-3.7, 5.4], [3.8, 5.5], [0.2, 6.3]].forEach((p, i) => placeInstance(cases, i, p[0], 0.85, p[1], 1, 1, 1));
@@ -826,11 +1046,10 @@
     posts.instanceMatrix.needsUpdate = true;
     ropes.instanceMatrix.needsUpdate = true;
 
-    const guide = washington(interior, -3.1, 0, 4.6, cloth, { name: "mon-guide", scale: 1.48 });
-    guide.rotation.y = 0.04;
+    cloth.brass = brass;
+    const guide = washington(interior, -3.1, 0, 4.6, cloth, { name: "mon-guide", scale: 1.36 });
+    guide.rotation.y = 0;
     washingtonGuide = guide;
-    solid(brass, 0.42, 0.1, 0.22, -3.78, 2.24, 4.78);
-    solid(brass, 0.42, 0.1, 0.22, -2.42, 2.24, 4.78);
 
     const rug = add(new K.Plane(6.4, 4.6), new K.Lambert({ map: paintRug() }), 0.2, 0.27, 4.1, interior, "mon-rug");
     rug.rotation.x = -Math.PI / 2;
@@ -877,11 +1096,52 @@
     quill.userData.rad = 0.2;
     solid(cloth.shoe, 0.16, 0.14, 0.16, 0.85, tableY + 0.14, 3.35);
 
-    const chairs = instances(new K.Cyl(0.22, 0.22, 0.85, 10), wood, 6, interior, "mon-chairs");
-    [[-1.6, 2.55], [0.1, 2.55], [1.7, 2.55], [-1.6, 4.55], [0.1, 4.55], [1.7, 4.55]].forEach((p, i) => {
-      placeInstance(chairs, i, p[0], 0.48, p[1], 1, 1, 1);
+    function windsorGeo() {
+      const parts = [
+        { geo: lathe([[0.001, 0.05], [0.16, 0.05], [0.24, 0.02], [0.26, 0], [0.22, -0.02]], 14), y: 0.46 }
+      ];
+      for (let i = 0; i < 5; i++) {
+        const a = -0.7 + i * 0.35;
+        parts.push({ geo: new K.Cyl(0.015, 0.015, 0.46, 6), x: Math.sin(a) * 0.16, y: 0.72, z: 0.12 });
+      }
+      parts.push({ geo: new K.Cyl(0.02, 0.02, 0.4, 8), x: 0, y: 0.96, z: 0.14, rz: Math.PI / 2 });
+      [[-0.16, -0.1], [0.16, -0.1], [-0.16, 0.12], [0.16, 0.12]].forEach((p) => {
+        parts.push({ geo: new K.Cyl(0.028, 0.034, 0.44, 6), x: p[0], y: 0.22, z: p[1] });
+      });
+      const pos = [];
+      const idx = [];
+      let base = 0;
+      parts.forEach((p) => {
+        const pa = p.geo.attributes.position;
+        const index = p.geo.index ? p.geo.index.array : null;
+        const cz = Math.cos(p.rz || 0);
+        const sz = Math.sin(p.rz || 0);
+        for (let i = 0; i < pa.count; i++) {
+          const x = pa.getX(i);
+          const y = pa.getY(i);
+          const z = pa.getZ(i);
+          pos.push(x * cz - y * sz + (p.x || 0), x * sz + y * cz + (p.y || 0), z + (p.z || 0));
+        }
+        if (index) for (let i = 0; i < index.length; i++) idx.push(index[i] + base);
+        base += pa.count;
+      });
+      const geo = new K.Geo();
+      geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return geo;
+    }
+    const chairs = instances(windsorGeo(), wood, 6, interior, "mon-chairs");
+    [[-1.6, 2.35], [0.1, 2.35], [1.7, 2.35], [-1.6, 4.75], [0.1, 4.75], [1.7, 4.75]].forEach((p, i) => {
+      placeInstance(chairs, i, p[0], 0, p[1], 1, 1, 1);
     });
     chairs.instanceMatrix.needsUpdate = true;
+    [[-4.8, 6.2], [4.6, 6.2]].forEach((p) => {
+      solid(wood, 1.5, 0.08, 0.42, p[0], 0.46, p[1]);
+      solid(wood, 1.5, 0.08, 0.08, p[0], 0.78, p[1] - 0.16);
+      solid(wood, 0.08, 0.42, 0.08, p[0] - 0.62, 0.24, p[1]);
+      solid(wood, 0.08, 0.42, 0.08, p[0] + 0.62, 0.24, p[1]);
+    });
 
     bellPivot = new K.Group();
     bellPivot.position.set(2.7, 0, 3.15);
@@ -912,17 +1172,59 @@
     deckView.name = "mon-deckview";
     deckView.visible = false;
     interior.add(deckView);
-    const sea = add(new K.Plane(28, 16), new K.Lambert({ color: 0x1d6fa8 }), 0, 13.7, -12, deckView, "mon-sea");
-    sea.rotation.x = -Math.PI / 2;
-    const isles = instances(new K.Sphere(0.28, 8, 6), std({ color: 0x3c8f4a, roughness: 0.7, metalness: 0 }), 3, deckView, "mon-isle");
-    [[-6, 14.3, -10, 5, 3.6, 5], [4, 14.05, -16, 7, 5, 7], [11, 13.85, -11, 4, 2.8, 4]].forEach((p, i) => {
-      placeInstance(isles, i, p[0], p[1], p[2], p[3], p[4], p[5]);
-    });
-    isles.instanceMatrix.needsUpdate = true;
-    const boats = instances(new K.Box(0.9, 0.08, 0.12), cloth.shoe, 2, deckView, "mon-boat");
-    placeInstance(boats, 0, -3.5, 13.85, -11, 1.8, 2.6, 3.6);
-    placeInstance(boats, 1, 6, 13.78, -15, 1.4, 2.1, 3);
-    boats.instanceMatrix.needsUpdate = true;
+    const sky = add(new K.Plane(48, 16), new K.Lambert({ color: 0x8ec8ee, side: 2 }), 0, 18.2, -24, deckView, "mon-sky");
+    const sw = 28;
+    const sd = 20;
+    const si = 22;
+    const sj = 16;
+    const seaPos = new Float32Array((si + 1) * (sj + 1) * 3);
+    const seaCol = new Float32Array((si + 1) * (sj + 1) * 3);
+    const seaIdx = [];
+    for (let j = 0; j <= sj; j++) {
+      for (let i = 0; i <= si; i++) {
+        const o = (j * (si + 1) + i) * 3;
+        const u = i / si;
+        const v = j / sj;
+        seaPos[o] = (u - 0.5) * sw;
+        seaPos[o + 1] = Math.sin(i * 0.85) * 0.28 + Math.cos(j * 0.7) * 0.18;
+        seaPos[o + 2] = (v - 0.5) * sd;
+        const light = 0.35 + v * 0.65;
+        seaCol[o] = 0.05 + light * 0.25;
+        seaCol[o + 1] = 0.28 + light * 0.35;
+        seaCol[o + 2] = 0.48 + light * 0.4;
+      }
+    }
+    for (let j = 0; j < sj; j++) {
+      for (let i = 0; i < si; i++) {
+        const a = j * (si + 1) + i;
+        seaIdx.push(a, a + si + 1, a + 1, a + 1, a + si + 1, a + si + 2);
+      }
+    }
+    const seaGeo = new K.Geo();
+    seaGeo.setAttribute("position", new K.Attr(seaPos, 3));
+    seaGeo.setAttribute("color", new K.Attr(seaCol, 3));
+    seaGeo.setIndex(seaIdx);
+    seaGeo.computeVertexNormals();
+    const sea = add(seaGeo, new K.Lambert({ color: 0x1570a8, vertexColors: true }), 0, 14.35, -12, deckView, "mon-sea");
+    sea.userData.wave = seaPos;
+    guideSea = sea;
+    function isleGeo() {
+      return lathe([[0.02, 0], [1.6, 0.15], [1.35, 0.7], [0.7, 1.5], [0.15, 2.3], [0.02, 2.55]], 14);
+    }
+    const isleMat = std({ color: 0x3c8f4a, roughness: 0.7, metalness: 0 });
+    add(isleGeo(), isleMat, -3.2, 14.1, -7.2, deckView, "mon-isle").scale.set(1.5, 1.35, 1.5);
+    add(isleGeo(), isleMat, 2.4, 14.0, -11, deckView, "mon-isle").scale.set(2.1, 1.6, 2.1);
+    add(isleGeo(), std({ color: 0x2f6b3a, roughness: 0.75, metalness: 0 }), 6.5, 13.95, -8.2, deckView, "mon-isle").scale.set(1.05, 1.1, 1.05);
+    function hullGeo() {
+      return lathe([[0.02, 0], [0.18, 0.05], [0.28, 0.16], [0.2, 0.28], [0.04, 0.34]], 12);
+    }
+    const hullMat = std({ color: 0x6a4328, roughness: 0.6, metalness: 0.05 });
+    const boatA = add(hullGeo(), hullMat, -4.6, 14.55, -6.6, deckView, "mon-boat");
+    boatA.scale.set(1.3, 0.85, 2.8);
+    add(new K.Cyl(0.04, 0.04, 1.4, 6), hullMat, -4.6, 15.35, -6.6, deckView, "mon-boat");
+    const boatB = add(hullGeo(), hullMat, 3.8, 14.5, -9.2, deckView, "mon-boat");
+    boatB.scale.set(1, 0.7, 2.3);
+    add(new K.Cyl(0.03, 0.03, 1.1, 6), hullMat, 3.8, 15.15, -9.2, deckView, "mon-boat");
 
     const deckY = 16;
     solid(floorMat, 16, 0.3, 14, 0, deckY, 7);
@@ -934,10 +1236,11 @@
     solid(marble, 2.2, 8, 0.4, 6.4, deckY + 4, -4.7);
     solid(marble, 0.28, 5.2, 0.4, -2.15, 14.8, -4.7);
     solid(marble, 0.28, 5.2, 0.4, 2.15, 14.8, -4.7);
-    solid(marble, 10.6, 1.6, 0.4, 0, 18.2, -4.7);
-    solid(marble, 10.6, 1.1, 0.4, 0, 12.6, -4.7);
-    solid(marble, 10.8, 4.2, 0.4, 0, 21.5, -4.7);
+    solid(marble, 10.6, 0.55, 0.4, 0, 22.4, -4.7);
+    solid(marble, 10.6, 0.7, 0.4, 0, 12.35, -4.7);
     plaque("Harbor lookout\nIsland, sea, and boats", interior, 0, 12.15, -4.15, 2.6);
+    for (let x = -6; x <= 6; x += 1.5) solid(wood, 0.08, 0.72, 0.08, x, 16.9, -3.15);
+    solid(wood, 12.4, 0.08, 0.08, 0, 17.22, -3.15);
 
     solid(marbleDark, 1.6, 2.4, 0.2, -14.8, 1.3, 12);
 
@@ -1408,9 +1711,23 @@
     if (deckView) deckView.visible = onDeck;
     if (washingtonGuide) {
       const t = performance.now() * 0.001;
-      washingtonGuide.position.y = Math.sin(t * 1.3) * 0.035;
-      washingtonGuide.rotation.z = Math.sin(t * 0.7) * 0.012;
-      if (guideQueue) guideQueue.rotation.y = Math.sin(t * 1.6) * 0.18;
+      if (guideBreath) guideBreath.scale.y = 1 + Math.sin(t * 1.5) * 0.015;
+      if (guideArms) {
+        guideArms[0].rotation.x = 0.15 + Math.sin(t * 0.9) * 0.05;
+        guideArms[1].rotation.x = Math.sin(t * 0.9 + 1) * 0.06;
+      }
+      if (guideHead) guideHead.rotation.y = Math.sin(t * 0.6) * 0.05;
+      if (guideQueue) guideQueue.rotation.z = Math.sin(t * 1.4) * 0.12;
+    }
+    if (guideSea && onDeck) {
+      const t = performance.now() * 0.001;
+      const arr = guideSea.geometry.attributes.position.array;
+      for (let i = 0; i < arr.length; i += 3) {
+        const x = arr[i];
+        const z = arr[i + 2];
+        arr[i + 1] = Math.sin(x * 0.55 + t * 1.4) * 0.14 + Math.cos(z * 0.42 + t) * 0.1;
+      }
+      guideSea.geometry.attributes.position.needsUpdate = true;
     }
     if (inside) {
       CA.scene.children.forEach((ch) => {

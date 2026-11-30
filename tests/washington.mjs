@@ -226,8 +226,8 @@ await shot("washington", { x: 9196.9, y: 2.55, z: 9207.3, lx: 9196.9, ly: 2.28, 
 await page.evaluate(() => window.Monuments.goMap());
 await shot("map");
 await page.evaluate(() => window.Monuments.goDeck());
-await shot("deck");
-await shot("deck-down", { x: 9200, y: 63.2, z: 9205.5, lx: 9200, ly: 30, lz: 9164, hideCaptain: true });
+await shot("deck", { deck: 1, x: 9200, y: 59.7, z: 9196.65, lx: 9200, ly: 40, lz: 9155, hideCaptain: true });
+await shot("deck-down", { deck: 1, x: 9202.4, y: 60.8, z: 9196.4, lx: 9194, ly: 34, lz: 9148, hideCaptain: true });
 
 const again = await page.evaluate(() => {
   window.__libertyCam = null;

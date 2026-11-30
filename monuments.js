@@ -1224,13 +1224,9 @@
     solid(marble, 18, 8.4, 0.55, 0, deckY + 4.2, 12.6);
     solid(marble, 2.4, 7.2, 0.55, -6.5, deckY + 3.4, -4.7);
     solid(marble, 2.4, 7.2, 0.55, 6.5, deckY + 3.4, -4.7);
-    solid(marble, 0.42, 6.2, 0.5, -2.2, deckY + 3.2, -4.7);
-    solid(marble, 0.42, 6.2, 0.5, 2.2, deckY + 3.2, -4.7);
-    solid(marble, 10.8, 0.7, 0.55, 0, deckY + 6.55, -4.7);
-    solid(marble, 10.8, 0.85, 0.6, 0, deckY - 0.15, -4.7);
-    plaque("Harbor lookout\nIsland, sea, and boats", interior, 0, deckY - 1.4, -4.15, 2.6);
-    solid(marble, 12.4, 0.72, 0.4, 0, deckY + 0.4, -4.2);
-    solid(marbleDark, 12.6, 0.12, 0.48, 0, deckY + 0.8, -4.2);
+    solid(marble, 11.6, 0.45, 0.42, 0, deckY + 6.5, -4.7);
+    solid(marble, 12.2, 0.42, 0.5, 0, deckY + 0.22, -4.55);
+    plaque("Harbor lookout\nIsland, sea, and boats", interior, 0, deckY + 0.55, -3.2, 2.2);
 
     solid(marbleDark, 1.6, 2.4, 0.2, -14.8, 1.3, 12);
 
@@ -1298,7 +1294,7 @@
     const kids = CA.scene.children.slice();
     for (let i = 0; i < kids.length; i++) {
       const ch = kids[i];
-      if (ch === interior || ch === CA.captain || ch.isLight || ch === vault || ch === deckPivot) continue;
+      if (ch === interior || ch === CA.captain || ch.isLight || ch === vault || ch === deckPivot || (isleMount && ch === isleMount.sea)) continue;
       if (!vault) {
         vault = new K.Group();
         vault.name = "mon-vault";
@@ -1459,15 +1455,17 @@
     const idx = [];
     for (let j = 0; j <= rings; j++) {
       const t = j / rings;
-      const rad = 4 + t * 260;
-      const fog = t > 0.82 ? (t - 0.82) / 0.18 : 0;
-      const r = 0.04 * (1 - fog) + 0.62 * fog;
-      const g = 0.32 * (1 - fog) + 0.78 * fog;
-      const b = 0.68 * (1 - fog) + 0.9 * fog;
+      const rad = 6 + t * 4200;
+      const fog = t > 0.86 ? (t - 0.86) / 0.14 : 0;
+      let r = 0.02 * (1 - fog) + 0.45 * fog;
+      let g = 0.28 * (1 - fog) + 0.62 * fog;
+      let b = 0.62 * (1 - fog) + 0.78 * fog;
       for (let i = 0; i <= seg; i++) {
         const a = (i / seg) * Math.PI * 2;
-        pos.push(Math.cos(a) * rad, waterY + Math.sin(a * 3) * 0.04 * (1 - fog), Math.sin(a) * rad);
-        col.push(r, g, b);
+        const toward = -Math.sin(a);
+        const glint = toward > 0.82 && t > 0.04 && t < 0.28 ? (toward - 0.82) * 2.2 * (1 - fog) : 0;
+        pos.push(Math.cos(a) * rad, waterY + Math.sin(a * 2 + rad * 0.01) * 0.12 * (1 - fog), Math.sin(a) * rad);
+        col.push(Math.min(1, r + glint), Math.min(1, g + glint * 0.85), Math.min(1, b + glint * 0.35));
       }
     }
     const stride = seg + 1;
@@ -1481,7 +1479,7 @@
     geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
     geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
     geo.setIndex(idx);
-    const mesh = new K.Mesh(geo, new K.Basic({ vertexColors: true }));
+    const mesh = new K.Mesh(geo, new K.Basic({ vertexColors: true, side: 2 }));
     mesh.name = "mon-deck-sea";
     mesh.userData.packKeep = 1;
     mesh.userData.rest = Float32Array.from(pos.filter((_, i) => i % 3 === 1));
@@ -1523,9 +1521,9 @@
     deckPivot = new K.Group();
     deckPivot.name = "mon-deck-pivot";
     deckPivot.userData.packKeep = 1;
-    deckPivot.position.set(IX, DECK_Y - 22, IZ - 22);
+    deckPivot.position.set(IX, DECK_Y - 11, IZ - 18);
     deckPivot.rotation.y = Math.atan2(dx, -dz);
-    deckPivot.scale.setScalar(0.4);
+    deckPivot.scale.setScalar(0.62);
     CA.scene.add(deckPivot);
     isleMount = {
       root: root,
@@ -1550,20 +1548,32 @@
     labels.forEach((m) => { m.o.visible = false; });
     culled.forEach((m) => { m.o.visible = false; });
     const waterY = -0.55 - wash.position.y;
-    const sea = seaDisc(waterY);
-    deckPivot.add(sea);
+    deckPivot.updateMatrixWorld(true);
+    const sea = seaDisc(0);
+    const seaY = deckPivot.position.y + deckPivot.scale.y * waterY;
+    sea.position.set(deckPivot.position.x, seaY, deckPivot.position.z);
+    sea.rotation.y = deckPivot.rotation.y;
+    CA.scene.add(sea);
+    isleMount.sea = sea;
     guideSea = sea;
     const hull = lathe([[0.02, 0], [0.2, 0.05], [0.3, 0.16], [0.16, 0.28], [0.03, 0.34]], 8);
     const hullMat = new K.Lambert({ color: 0x6d4c2f });
-    [[-28, -18], [22, -26], [-8, -40], [16, 24], [-30, 8]].forEach((p) => {
+    [[-22, -16], [10, -28], [-8, -42]].forEach((p, i) => {
       const boat = new K.Mesh(hull, hullMat);
-      boat.position.set(p[0], waterY + 0.2, p[1]);
-      boat.scale.set(1.6, 0.85, 3.1);
+      boat.position.set(p[0], 0.4, p[1]);
+      boat.scale.set(4.5, 2, 9);
+      boat.rotation.y = i * 0.6;
       boat.userData.packKeep = 1;
-      deckPivot.add(boat);
+      sea.add(boat);
     });
     if (CA.scene.background && CA.scene.background.set) CA.scene.background = null;
     CA.scene.background = new K.Color(0x9fd4f2);
+    CA.scene.fog = null;
+    if (CA.camera) {
+      isleMount.far = CA.camera.far;
+      CA.camera.far = 8000;
+      if (CA.camera.updateProjectionMatrix) CA.camera.updateProjectionMatrix();
+    }
   }
 
   function unmountIsle() {
@@ -1577,10 +1587,17 @@
     home.monuments.forEach((m) => { m.o.visible = m.v; });
     home.labels.forEach((m) => { m.o.visible = m.v; });
     (home.culled || []).forEach((m) => { m.o.visible = m.v; });
+    if (home.sea && home.sea.parent) home.sea.parent.remove(home.sea);
     if (deckPivot && deckPivot.parent) deckPivot.parent.remove(deckPivot);
     deckPivot = null;
     guideSea = null;
     CA.scene.background = home.background;
+    CA.scene.fog = null;
+    if (CA.camera && home.far != null) {
+      CA.camera.far = home.far;
+      if (CA.camera.updateProjectionMatrix) CA.camera.updateProjectionMatrix();
+    }
+    if (window.__libertyCam && window.__libertyCam.deck) window.__libertyCam = null;
     isleMount = null;
   }
 
@@ -1886,10 +1903,19 @@
     }
     if (inside && onDeck && isleMount) {
       isleMount.labels.forEach((m) => { m.o.visible = false; });
+      window.__libertyCam = {
+        deck: 1,
+        x: IX,
+        y: DECK_Y + 1.7,
+        z: IZ - 3.35,
+        lx: IX,
+        ly: DECK_Y - 18,
+        lz: IZ - 45
+      };
     }
     if (inside) {
       CA.scene.children.forEach((ch) => {
-        if (ch === interior || ch === CA.captain || ch.isLight || ch === deckPivot) return;
+        if (ch === interior || ch === CA.captain || ch.isLight || ch === deckPivot || (isleMount && ch === isleMount.sea)) return;
         if (ch.visible) ch.visible = false;
       });
     }

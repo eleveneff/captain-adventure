@@ -87,6 +87,8 @@
   let fillLight = null;
   let warmLight = null;
   let crownLight = null;
+  let faceLight = null;
+  let ironLight = null;
   const spots = [];
 
   function state() { return CA.state(); }
@@ -317,26 +319,20 @@
     const out = src.slice();
     faceIds = [];
     for (let i = 0; i < nv; i++) {
-      const r = src[i * 3];
-      const g = src[i * 3 + 1];
-      const b = src[i * 3 + 2];
       const y = positions[i * 3 + 1];
       const z = positions[i * 3 + 2];
-      if (r > 0.55 && r < 0.85 && g > 0.35 && g < 0.62 && b < 0.5 && y > 1.55 && z > 0.08) faceIds.push(i);
-      const skin = r > 0.55 && r < 0.9 && g > 0.32 && g < 0.68 && b < 0.5 && y > 1.5 && z > 0.02;
-      const cravat = !skin && r > 0.45 && y > 1.25 && y < 1.7 && z > 0.12 && Math.abs(positions[i * 3]) < 0.14;
-      if (skin) {
-        out[i * 3] = 0.86; out[i * 3 + 1] = 0.62; out[i * 3 + 2] = 0.46;
-      } else if ((r > 0.75 && g > 0.7 && b > 0.55) || (y > 1.88 && r > 0.4 && g > 0.3)) {
-        out[i * 3] = 0.16; out[i * 3 + 1] = 0.09; out[i * 3 + 2] = 0.06;
-      } else if (b > r * 0.7 && b > 0.18 && y < 1.85) {
-        out[i * 3] = 0.1; out[i * 3 + 1] = 0.07; out[i * 3 + 2] = 0.06;
-      } else if (cravat) {
-        out[i * 3] = 0.95; out[i * 3 + 1] = 0.93; out[i * 3 + 2] = 0.88;
-      } else if (y > 0.85 && y < 1.45 && r > 0.4 && g > 0.3 && b < 0.4) {
-        out[i * 3] = 0.16; out[i * 3 + 1] = 0.1; out[i * 3 + 2] = 0.08;
-      } else if (r > 0.4 && g > 0.25 && b < 0.45 && y < 1.7) {
-        out[i * 3] = 0.12; out[i * 3 + 1] = 0.08; out[i * 3 + 2] = 0.06;
+      const x = positions[i * 3];
+      const hair = y > 1.84 || (y > 1.68 && z < 0.02);
+      const head = y > 1.46;
+      if (head && !hair && z > 0.04 && y < 1.76 && Math.abs(x) < 0.14) faceIds.push(i);
+      if (hair) {
+        out[i * 3] = 0.24; out[i * 3 + 1] = 0.13; out[i * 3 + 2] = 0.07;
+      } else if (head) {
+        out[i * 3] = 0.73; out[i * 3 + 1] = 0.51; out[i * 3 + 2] = 0.37;
+      } else if (y > 1.16 && y < 1.4 && z > 0.1 && Math.abs(x) < 0.08) {
+        out[i * 3] = 0.9; out[i * 3 + 1] = 0.86; out[i * 3 + 2] = 0.78;
+      } else {
+        out[i * 3] = 0.15; out[i * 3 + 1] = 0.09; out[i * 3 + 2] = 0.07;
       }
     }
     return out;
@@ -506,30 +502,147 @@
     return geo;
   }
 
-  function flame1886() {
-    const shell = lathe([[0.05, 0.02], [0.2, 0.18], [0.22, 0.42], [0.1, 0.78], [0.02, 1.05]], 16);
-    const pos = Array.from(shell.attributes.position.array);
-    const col = [];
-    for (let i = 0; i < pos.length; i += 3) col.push(0.55, 0.28, 0.12);
-    const idx = Array.from(shell.index.array);
-    function disc(y, rad) {
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        const cx = Math.cos(a) * rad;
-        const cz = Math.sin(a) * rad;
-        const base = pos.length / 3;
-        const hole = ell(0.055, 0.055, 0.025, 8, 6);
-        const arr = hole.attributes.position.array;
-        for (let k = 0; k < arr.length; k += 3) {
-          pos.push(arr[k] + cx, arr[k + 1] + y, arr[k + 2] + cz);
-          col.push(0.08, 0.05, 0.03);
-        }
-        const id = hole.index.array;
-        for (let k = 0; k < id.length; k++) idx.push(id[k] + base);
+  const FLAME = [[0.18, 0], [0.62, 0.28], [0.78, 0.85], [0.7, 1.45], [0.48, 2.15], [0.26, 2.7], [0.08, 3.1], [0.02, 3.25]];
+
+  function flamePanes() {
+    return lathe(FLAME, 10);
+  }
+
+  function torchCopper() {
+    const handle = lathe([[0.32, 0.06], [0.5, 0.22], [0.62, 0.48], [0.7, 0.66]], 12);
+    const pos = Array.from(handle.attributes.position.array);
+    const idx = Array.from(handle.index.array);
+    const ribs = 10;
+    for (let i = 0; i < ribs; i++) {
+      const a = (i / ribs) * Math.PI * 2;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      const base = pos.length / 3;
+      FLAME.forEach((p) => {
+        const r = p[0] + 0.035;
+        pos.push(c * r, p[1] + 0.78, s * r, c * (r + 0.03), p[1] + 0.78, s * (r + 0.03));
+      });
+      for (let j = 0; j < FLAME.length - 1; j++) {
+        const a0 = base + j * 2;
+        idx.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2);
       }
     }
-    disc(0.62, 0.11);
-    disc(0.8, 0.07);
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function ironFrame() {
+    const pos = [];
+    const col = [];
+    const idx = [];
+    const brown = [0.62, 0.36, 0.18];
+    const ironC = [0.18, 0.17, 0.16];
+    const radius = 3.05;
+    const seg = 16;
+    const rows = 8;
+    const h = 4.2;
+    function skinAt(a, y, out) {
+      const n = out || 0;
+      return [Math.sin(a) * (radius + n), y, -Math.cos(a) * (radius + n)];
+    }
+    for (let y = 0; y <= rows; y++) {
+      for (let i = 0; i <= seg; i++) {
+        const a = -1.05 + (i / seg) * 2.1;
+        const p = skinAt(a, (y / rows) * h, 0);
+        pos.push(p[0], p[1], p[2]);
+        const shade = 0.78 + 0.22 * Math.cos(a);
+        col.push(brown[0] * shade, brown[1] * shade, brown[2] * shade);
+      }
+    }
+    const stride = seg + 1;
+    for (let y = 0; y < rows; y++) {
+      for (let i = 0; i < seg; i++) {
+        const a = y * stride + i;
+        idx.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);
+      }
+    }
+    function quad(verts, rgb) {
+      const base = pos.length / 3;
+      verts.forEach((v) => {
+        pos.push(v[0], v[1], v[2]);
+        col.push(rgb[0], rgb[1], rgb[2]);
+      });
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+    for (let row = 1; row < rows; row += 1) {
+      const y = (row / rows) * h;
+      for (let i = 0; i < seg; i++) {
+        const a0 = -1.05 + (i / seg) * 2.1;
+        const a1 = -1.05 + ((i + 1) / seg) * 2.1;
+        quad([skinAt(a0, y - 0.07, 0.08), skinAt(a1, y - 0.07, 0.08), skinAt(a1, y + 0.07, 0.08), skinAt(a0, y + 0.07, 0.08)], ironC);
+      }
+    }
+    for (let i = 0; i <= seg; i += 2) {
+      const a = -1.05 + (i / seg) * 2.1;
+      quad([skinAt(a - 0.045, 0.15, 0.08), skinAt(a + 0.045, 0.15, 0.08), skinAt(a + 0.045, h - 0.1, 0.08), skinAt(a - 0.045, h - 0.1, 0.08)], ironC);
+    }
+    for (let row = 0; row < rows; row += 2) {
+      for (let i = 0; i < seg; i += 2) {
+        const a0 = -1.05 + (i / seg) * 2.1;
+        const a1 = -1.05 + ((i + 1) / seg) * 2.1;
+        const y0 = (row / rows) * h;
+        const y1 = ((row + 1) / rows) * h;
+        quad([skinAt(a0, y0, 0.07), skinAt(a0 + 0.02, y0, 0.07), skinAt(a1, y1, 0.07), skinAt(a1 - 0.02, y1, 0.07)], ironC);
+      }
+    }
+    function box(x, y, z, w, hgt, d, rgb) {
+      const x0 = x - w / 2;
+      const x1 = x + w / 2;
+      const y0 = y;
+      const y1 = y + hgt;
+      const z0 = z - d / 2;
+      const z1 = z + d / 2;
+      quad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], rgb);
+      quad([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], rgb);
+      quad([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], rgb);
+      quad([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], rgb);
+      quad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], rgb);
+      quad([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], rgb);
+    }
+    box(0, 0.05, 0.35, 0.28, 3.7, 0.28, ironC);
+    for (let i = 0; i < 16; i++) {
+      const a = i * 0.55;
+      const y = 0.18 + i * 0.2;
+      box(Math.cos(a) * 0.62, y, 0.35 + Math.sin(a) * 0.62, 0.34, 0.06, 0.16, [0.28, 0.24, 0.2]);
+    }
+    return { pos: pos, col: col, idx: idx };
+  }
+
+  function boatFleet() {
+    const pos = [];
+    const col = [];
+    const idx = [];
+    const hull = [0.42, 0.24, 0.14];
+    const sail = [0.9, 0.88, 0.8];
+    function tri(verts, rgb) {
+      const base = pos.length / 3;
+      verts.forEach((v) => {
+        pos.push(v[0], v[1], v[2]);
+        col.push(rgb[0], rgb[1], rgb[2]);
+      });
+      idx.push(base, base + 1, base + 2);
+    }
+    [[-8, 6, 0.3, 1.6], [7, -9, 1.1, 1.3], [14, 4, 2.2, 1.8], [-4, -12, 0.7, 1.4]].forEach((b) => {
+      const x = b[0];
+      const z = b[1];
+      const yaw = b[2];
+      const sc = b[3];
+      const c = Math.cos(yaw);
+      const s = Math.sin(yaw);
+      function p(px, py, pz) { return [x + (px * c + pz * s) * sc, py * sc, z + (-px * s + pz * c) * sc]; }
+      tri([p(0, 0.05, -1.1), p(-0.28, 0.28, 0.5), p(0.28, 0.28, 0.5)], hull);
+      tri([p(0, 0.05, -1.1), p(0.28, 0.28, 0.5), p(0, 0.15, 0.7)], hull);
+      tri([p(0, 0.05, -1.1), p(0, 0.15, 0.7), p(-0.28, 0.28, 0.5)], hull);
+      tri([p(0, 0.35, -0.2), p(0, 1.15, -0.15), p(0, 0.4, 0.45)], sail);
+    });
     const geo = new K.Geo();
     geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
     geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
@@ -687,6 +800,19 @@
 
     const graniteMap = maps.granite || maps.stone;
     const plasterMap = lightenStone(maps.plaster || maps.stone);
+    const maxA = (CA.renderer && CA.renderer.capabilities && CA.renderer.capabilities.getMaxAnisotropy && CA.renderer.capabilities.getMaxAnisotropy()) || 16;
+    [graniteMap, plasterMap, maps.wood, maps.woodRough].forEach((tex) => {
+      if (!tex) return;
+      tex.anisotropy = maxA;
+      tex.needsUpdate = true;
+    });
+    const floorMap = graniteMap.clone();
+    floorMap.wrapS = 1000;
+    floorMap.wrapT = 1000;
+    floorMap.repeat.set(12, 28);
+    floorMap.anisotropy = maxA;
+    floorMap.needsUpdate = true;
+    const floorMat = std({ map: floorMap, color: 0xfff6ee, roughness: 0.7, metalness: 0.02 });
     const granite = std({ map: graniteMap, color: 0xfff3e6, roughness: 0.78, metalness: 0.04 });
     const plaster = std({ map: plasterMap, color: 0xfffaf6, roughness: 0.62, metalness: 0.02 });
     const ceiling = std({ map: plasterMap, color: 0xfff8f2, roughness: 0.55, metalness: 0.01 });
@@ -717,7 +843,7 @@
     }
 
     const CEIL = 8.6;
-    solid(hall, granite, 22, 0.28, 52, 0, 0.1, -6);
+    solid(hall, floorMat, 22, 0.28, 52, 0, 0.1, -6);
     solid(hall, ceiling, 22, 0.3, 52, 0, CEIL, -6);
     solid(hall, plaster, 22, CEIL, 0.42, 0, CEIL / 2, 18.2);
     solid(hall, plaster, 22, CEIL, 0.42, 0, CEIL / 2, -32.2);
@@ -759,23 +885,26 @@
     const copperBody = std({ color: 0xe8a15a, roughness: 0.28, metalness: 0.82, emissive: 0xc46a28, emissiveIntensity: 0.22 });
     const gilt = std({ color: 0xf2d27a, roughness: 0.22, metalness: 0.86, emissive: 0xb8860b, emissiveIntensity: 0.28 });
     const torch = new K.Group();
-    torch.position.set(0.35, -0.1, 6.1);
+    torch.position.set(0.35, 0, 6.1);
     torch.name = "lib-torch";
     hall.add(torch);
-    solid(hall, granite, 1.35, 0.22, 1.35, 0.35, 0.18, 6.1);
-    add(lathe([
-      [0.2, 0.12], [0.22, 0.5], [0.2, 1.15], [0.28, 1.55], [0.58, 1.82], [0.62, 1.94]
-    ], 24), copperBody, 0, 0, 0, torch, "lib-torch");
-    add(flame1886(), new K.Lambert({ vertexColors: true, side: 2 }), 0, 1.9, 0, torch, "lib-flame");
-    const rails = instances(new K.Cyl(0.02, 0.02, 0.42, 8), gilt, 12, torch, "lib-rail");
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      placeInstance(rails, i, Math.cos(a) * 0.6, 2.12, Math.sin(a) * 0.6, 1, 1, 1);
+    solid(hall, granite, 1.7, 0.16, 1.7, 0.35, 0.14, 6.1);
+    add(torchCopper(), copperBody, 0, 0, 0, torch, "lib-torch");
+    const amber = new K.Standard({
+      color: 0xffc56a, roughness: 0.12, metalness: 0.08,
+      emissive: 0xff9a2e, emissiveIntensity: 0.85,
+      transparent: true, opacity: 0.78, depthWrite: false, side: 2
+    });
+    add(flamePanes(), amber, 0, 0.78, 0, torch, "lib-flame");
+    const rails = instances(new K.Cyl(0.025, 0.025, 0.38, 8), gilt, 14, torch, "lib-rail");
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      placeInstance(rails, i, Math.cos(a) * 0.92, 0.86, Math.sin(a) * 0.92, 1, 1, 1);
     }
     rails.instanceMatrix.needsUpdate = true;
-    const hoop = instances(new K.Torus(0.6, 0.025, 8, 20), gilt, 2, torch, "lib-hoop");
-    placeInstance(hoop, 0, 0, 1.96, 0, 1, 1, 1, Math.PI / 2);
-    placeInstance(hoop, 1, 0, 2.28, 0, 1, 1, 1, Math.PI / 2);
+    const hoop = instances(new K.Torus(0.92, 0.03, 8, 24), gilt, 2, torch, "lib-hoop");
+    placeInstance(hoop, 0, 0, 0.7, 0, 1, 1, 1, Math.PI / 2);
+    placeInstance(hoop, 1, 0, 1.05, 0, 1, 1, 1, Math.PI / 2);
     hoop.instanceMatrix.needsUpdate = true;
 
     if (bins.guide) {
@@ -816,12 +945,11 @@
         const id = geo.index.array;
         for (let i = 0; i < id.length; i++) bi.push(id[i] + base);
       }
-      const ink = [0.1, 0.06, 0.04];
-      const cream = [0.96, 0.93, 0.86];
-      pushPart(ell(0.1, 0.11, 0.05, 10, 8), 0, -0.22, 0.02, ink);
-      pushPart(ell(0.04, 0.09, 0.035, 8, 6), -0.1, -0.14, 0.03, ink);
-      pushPart(ell(0.04, 0.09, 0.035, 8, 6), 0.1, -0.14, 0.03, ink);
-      pushPart(limb(0.028, 0.012, 0.12, 8), 0, -0.62, 0.02, cream);
+      const ink = [0.24, 0.13, 0.07];
+      pushPart(ell(0.11, 0.13, 0.055, 10, 8), 0, -0.2, 0.03, ink);
+      pushPart(ell(0.045, 0.1, 0.04, 8, 6), -0.1, -0.12, 0.035, ink);
+      pushPart(ell(0.045, 0.1, 0.04, 8, 6), 0.1, -0.12, 0.035, ink);
+      pushPart(ell(0.09, 0.028, 0.035, 8, 6), 0, -0.06, 0.07, ink);
       beardGeo.setAttribute("position", new K.Attr(new Float32Array(bp), 3));
       beardGeo.setAttribute("color", new K.Attr(new Float32Array(bc), 3));
       beardGeo.setIndex(bi);
@@ -830,30 +958,10 @@
     }
 
     const ironShow = new K.Group();
-    ironShow.position.set(0, 0, -9.4);
+    ironShow.position.set(0, 0, -8.2);
     ironShow.name = "lib-iron";
     hall.add(ironShow);
-    const outerSkin = coloredMesh(() => arcSkin(3.2, true), ironShow, "lib-skin");
-    outerSkin.position.set(0, 0.15, 0);
-    const innerSkin = coloredMesh(() => arcSkin(2.95, false), ironShow, "lib-skin-in");
-    innerSkin.position.set(0, 0.15, 0);
-    const bars = instances(new K.Cyl(0.055, 0.065, 1, 8), iron, 16, ironShow, "lib-pylon");
-    [[-0.5, 4.15], [0.5, 4.15], [-0.18, 4.35], [0.18, 4.35]].forEach((p, i) => {
-      placeInstance(bars, i, p[0], 2.05, p[1], 1, 3.5, 1);
-    });
-    bars.count = 4;
-    bars.instanceMatrix.needsUpdate = true;
-    const straps = instances(new K.Box(0.72, 0.04, 0.04), iron, 8, ironShow, "lib-strap");
-    let strapN = 0;
-    for (let row = 0; row < 2; row++) {
-      const y = 1.35 + row * 1.45;
-      for (let i = 0; i < 4; i++) {
-        const a = -0.55 + i * 0.36;
-        const r = 3.22;
-        placeInstance(straps, strapN++, Math.sin(a) * r, y, Math.cos(a) * r, 1, 1, 1);
-      }
-    }
-    straps.instanceMatrix.needsUpdate = true;
+    coloredMesh(() => ironFrame(), ironShow, "lib-frame");
 
     const table = new K.Group();
     table.position.set(0, 0, -16.2);
@@ -864,12 +972,16 @@
     solid(hall, wood, 0.14, 0.86, 0.14, 1.35, 0.48, -16.6);
     solid(hall, wood, 0.14, 0.86, 0.14, -1.35, 0.48, -15.8);
     solid(hall, wood, 0.14, 0.86, 0.14, 1.35, 0.48, -15.8);
-    const penny = std({ color: 0xffc48a, roughness: 0.2, metalness: 0.9, emissive: 0xe08a3c, emissiveIntensity: 0.55, side: 2 });
-    const patina = std({ color: 0x7dcea0, roughness: 0.34, metalness: 0.62, emissive: 0x1f8a52, emissiveIntensity: 0.32, side: 2 });
-    const brown = add(hammerSheet(), penny, -0.62, 1.08, -15.5, hall, "lib-penny");
-    const green = add(hammerSheet(), patina, 0.62, 1.08, -15.5, hall, "lib-patina");
-    brown.rotation.y = 0.28;
-    green.rotation.y = -0.22;
+    const penny = std({ color: 0xffc48a, roughness: 0.16, metalness: 0.94, emissive: 0xe08a3c, emissiveIntensity: 0.4, side: 2 });
+    const patina = std({ color: 0x7dcea0, roughness: 0.3, metalness: 0.58, emissive: 0x1f8a52, emissiveIntensity: 0.22, side: 2 });
+    const brown = add(new K.Box(0.6, 0.4, 0.012), penny, -0.38, 1.08, -15.85, hall, "lib-penny");
+    const green = add(new K.Box(0.6, 0.4, 0.012), patina, 0.38, 1.08, -15.85, hall, "lib-patina");
+    brown.rotation.x = -0.55;
+    brown.rotation.y = 0.15;
+    green.rotation.x = -0.5;
+    green.rotation.y = -0.12;
+    solid(hall, wood, 0.08, 0.12, 0.08, -0.38, 1.0, -15.95);
+    solid(hall, wood, 0.08, 0.12, 0.08, 0.38, 1.0, -15.95);
     plaque("New copper     Patina\nThe green is not paint", table, 0, 0.58, 0.78, 2.05);
 
     const ellis = new K.Group();
@@ -990,14 +1102,14 @@
     solid(crown, plaster, 0.4, 3.4, 4, -3.1, floorY + 1.8, 1.6);
     solid(crown, plaster, 0.4, 3.4, 4, 3.1, floorY + 1.8, 1.6);
     solid(crown, plaster, 6.4, 3.4, 0.35, 0, floorY + 1.8, 3.5);
-    solid(crown, granite, 2.4, 0.28, 0.42, 0, floorY + 0.32, -1.35);
-    solid(crown, granite, 0.22, 2.15, 0.36, -1.15, floorY + 1.5, -1.35);
-    solid(crown, granite, 0.22, 2.15, 0.36, 1.15, floorY + 1.5, -1.35);
-    solid(crown, granite, 2.5, 0.28, 0.36, 0, floorY + 2.7, -1.35);
-    solid(crown, brass, 2.05, 0.06, 0.08, 0, floorY + 0.5, -1.18);
-    solid(crown, brass, 0.06, 1.85, 0.08, -0.98, floorY + 1.45, -1.18);
-    solid(crown, brass, 0.06, 1.85, 0.08, 0.98, floorY + 1.45, -1.18);
-    solid(crown, brass, 2.05, 0.06, 0.08, 0, floorY + 2.4, -1.18);
+    solid(crown, plaster, 2.5, 0.2, 0.36, 0, floorY + 0.28, -1.32);
+    solid(crown, plaster, 0.22, 1.15, 0.3, -1.15, floorY + 0.92, -1.32);
+    solid(crown, plaster, 0.22, 1.15, 0.3, 1.15, floorY + 0.92, -1.32);
+    for (let s = 0; s <= 8; s++) {
+      const ang = Math.PI * (s / 8);
+      solid(crown, brass, 0.24, 0.16, 0.18, Math.cos(ang) * 1.12, floorY + 1.42 + Math.sin(ang) * 0.48, -1.2);
+    }
+    solid(crown, brass, 2.15, 0.05, 0.06, 0, floorY + 0.42, -1.16);
 
     flushSolids();
 
@@ -1005,10 +1117,18 @@
     fillLight.position.set(0, 4.2, 2);
     fillLight.name = "lib-fill";
     interior.add(fillLight);
-    warmLight = new K.PointLight(0xffc27a, 0, 12);
-    warmLight.position.set(0.4, 3.2, 6.2);
+    warmLight = new K.PointLight(0xffb060, 0, 9);
+    warmLight.position.set(0.35, 2.5, 6.1);
     warmLight.name = "lib-warm";
     interior.add(warmLight);
+    faceLight = new K.PointLight(0xfff1dc, 0, 6);
+    faceLight.position.set(PEOPLE[0].x + 1.6, 1.7, PEOPLE[0].z - 0.4);
+    faceLight.name = "lib-face";
+    interior.add(faceLight);
+    ironLight = new K.PointLight(0xffc090, 0, 8);
+    ironLight.position.set(0, 0.45, -7.4);
+    ironLight.name = "lib-iron-light";
+    interior.add(ironLight);
     crownLight = new K.PointLight(0xfff6ea, 0, 14);
     crownLight.position.set(0, CROWN_Y + 3.2, 1);
     crownLight.name = "lib-crown-light";
@@ -1111,8 +1231,10 @@
       CA.renderer.toneMapping = 4;
       CA.renderer.toneMappingExposure = 1.05;
     }
-    if (fillLight) fillLight.intensity = 2.6;
-    if (warmLight) warmLight.intensity = 3.1;
+    if (fillLight) fillLight.intensity = 2.8;
+    if (warmLight) warmLight.intensity = 4.2;
+    if (faceLight) faceLight.intensity = 1.6;
+    if (ironLight) ironLight.intensity = 2.4;
     if (crownLight) crownLight.intensity = 0;
   }
 
@@ -1135,6 +1257,8 @@
     savedTone = null;
     if (fillLight) fillLight.intensity = 0;
     if (warmLight) warmLight.intensity = 0;
+    if (faceLight) faceLight.intensity = 0;
+    if (ironLight) ironLight.intensity = 0;
     if (crownLight) crownLight.intensity = 0;
   }
 
@@ -1267,6 +1391,11 @@
     sea.position.set(deckPivot.position.x, seaY, deckPivot.position.z);
     sea.rotation.y = deckPivot.rotation.y;
     CA.scene.add(sea);
+    const boats = new K.Mesh(boatFleet(), new K.Lambert({ vertexColors: true }));
+    boats.name = "lib-boats";
+    boats.userData.packKeep = 1;
+    boats.userData.libertyKeep = 1;
+    sea.add(boats);
     seaMesh = sea;
     isleMount.sea = sea;
     CA.scene.background = new K.Color(0x9fd4f2);
@@ -1311,13 +1440,17 @@
       crown.visible = true;
       if (crownLight) crownLight.intensity = 1.5;
       if (warmLight) warmLight.intensity = 0.2;
+      if (faceLight) faceLight.intensity = 0;
+      if (ironLight) ironLight.intensity = 0;
       mountIsle();
     } else {
       unmountIsle();
       if (hall) hall.visible = true;
       if (crown) crown.visible = false;
       if (crownLight) crownLight.intensity = inside ? 0 : 0;
-      if (warmLight && inside) warmLight.intensity = 2.3;
+      if (warmLight && inside) warmLight.intensity = 4.2;
+      if (faceLight && inside) faceLight.intensity = 1.6;
+      if (ironLight && inside) ironLight.intensity = 2.4;
     }
   }
 
@@ -1616,9 +1749,9 @@
         x: LX,
         y: CROWN_Y + 1.55,
         z: LZ - 0.15,
-        lx: LX,
-        ly: CROWN_Y - 8,
-        lz: LZ - 28
+        lx: LX + 5,
+        ly: CROWN_Y - 10,
+        lz: LZ - 26
       };
     }
     if (inside) {
@@ -1687,12 +1820,12 @@
 
   function pose(name) {
     const shots = {
-      torch: { x: LX - 2.05, y: 1.48, z: LZ + 8.85, lx: LX + 0.2, ly: 1.62, lz: LZ + 6.05, hideCaptain: true },
-      iron: { x: LX - 0.35, y: 1.55, z: LZ - 1.6, lx: LX + 0.35, ly: 2.15, lz: LZ - 8.9, hideCaptain: true },
-      copper: { x: LX - 1.35, y: 1.4, z: LZ - 13.55, lx: LX + 0.05, ly: 1.45, lz: LZ - 15.55, hideCaptain: true },
+      torch: { x: LX - 2.4, y: 1.32, z: LZ + 9.7, lx: LX + 0.35, ly: 1.85, lz: LZ + 6.1, hideCaptain: true },
+      iron: { x: LX + 0.55, y: 1.6, z: LZ - 5.15, lx: LX, ly: 2.05, lz: LZ - 8.6, hideCaptain: true },
+      copper: { x: LX - 0.05, y: 1.55, z: LZ - 14.45, lx: LX, ly: 1.02, lz: LZ - 15.85, hideCaptain: true },
       ellis: { x: LX + 2.4, y: 1.05, z: LZ - 24.15, lx: LX - 0.15, ly: 0.7, lz: LZ - 25.5, hideCaptain: true },
       guide: { x: LX - 1.25, y: 1.5, z: LZ + 8.55, lx: LX + PEOPLE[0].x, ly: 1.52, lz: LZ + PEOPLE[0].z, hideCaptain: true },
-      crown: { x: LX, y: CROWN_Y + 1.55, z: LZ - 0.15, lx: LX, ly: CROWN_Y - 8, lz: LZ - 28, hideCaptain: true }
+      crown: { x: LX, y: CROWN_Y + 1.55, z: LZ - 0.15, lx: LX + 5, ly: CROWN_Y - 10, lz: LZ - 26, hideCaptain: true }
     };
     const shot = shots[name];
     return shot ? clearColumns(shot) : null;
@@ -1846,8 +1979,8 @@
     const rightx = -fz;
     const rightz = fx;
     const rightL = Math.hypot(rightx, rightz) || 1;
-    const span = stop === "crown" ? 0.34 : 0.16;
-    const rise = stop === "crown" ? 0.2 : 0.12;
+    const span = stop === "crown" ? 0.2 : 0.16;
+    const rise = stop === "crown" ? 0.12 : 0.12;
     const dist = stop === "crown" ? 8 : flen;
     for (let iy = 0; iy < 4; iy++) {
       for (let ix = 0; ix < 5; ix++) {

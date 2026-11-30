@@ -788,7 +788,71 @@
     ctx.fillRect(694, 470, 16, 12);
   }
 
+  function drawPitchCards(st, ctx) {
+    var names = ["FASTBALL", "CHANGE", "CURVE", "SLIDER"];
+    var ids = ["fastball", "changeup", "curve", "slider"];
+    names.forEach(function (name, i) {
+      var x = 24 + i * 234;
+      var on = st.kindPitch === ids[i];
+      round(ctx, x, 488, 220, 96, 16, on ? "#fff6d2" : "#f6f1e6");
+      ctx.strokeStyle = on ? "#1e5fa8" : "#d5cbb8";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.fillStyle = "#0d2748";
+      ctx.font = "800 20px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(name, x + 110, 542);
+    });
+  }
+  function drawHud(st, ctx) {
+    round(ctx, 250, 118, 460, 72, 12, "#0d2748");
+    ctx.fillStyle = "#f4efe2";
+    ctx.fillRect(262, 142, 436, 38);
+    var cells = ["INN " + st.inning, clubOf(st.clubId).short + " " + st.home, clubOf(st.oppId).short + " " + st.away, "B" + st.balls + " S" + st.strikes, "OUT " + st.outs];
+    ctx.font = "800 14px Trebuchet MS, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#0d2748";
+    cells.forEach(function (t, i) { ctx.fillText(t, 284 + i * 86, 166); });
+    if (st.phase === "pitch") drawPitchCards(st, ctx);
+    if (st.msg && st.msgT > 0 && st.phase !== "final" && st.phase !== "replay") pill(ctx, st.msg);
+    var you = root.CABallpark3D && root.CABallpark3D.you && root.CABallpark3D.you();
+    if (you && st.phase === "live") {
+      round(ctx, you.x - 28, you.y - 46, 56, 24, 12, "#0d2748");
+      ctx.fillStyle = "#ffd23f";
+      ctx.font = "800 14px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("YOU", you.x, you.y - 29);
+    }
+    if (st.phase === "final") {
+      round(ctx, 180, 220, 600, 220, 18, "#0d2748");
+      ctx.fillStyle = "#ffd23f";
+      ctx.font = "800 36px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("FINAL  ·  0 COINS", 480, 280);
+      ctx.fillStyle = "#fff";
+      ctx.font = "700 24px Trebuchet MS, sans-serif";
+      ctx.fillText(clubOf(st.clubId).short + " " + st.home + "    " + clubOf(st.oppId).short + " " + st.away, 480, 330);
+      ctx.font = "700 18px Trebuchet MS, sans-serif";
+      ctx.fillText("NEXT", 480, 390);
+    }
+    if (st.phase === "replay") {
+      pill(ctx, "REPLAY  ·  HOME RUN");
+      round(ctx, 760, 520, 160, 52, 14, "#ffd23f");
+      ctx.fillStyle = "#0d2748";
+      ctx.font = "800 22px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("NEXT", 840, 546);
+    }
+  }
   function draw(st, ctx) {
+    if (st.phase !== "teams" && root.CABallpark3D) {
+      st.clubColor = clubOf(st.clubId).jersey;
+      st.oppColor = clubOf(st.oppId).jersey;
+      if (root.CABallpark3D.render(st, ctx)) {
+        drawHud(st, ctx);
+        return;
+      }
+    }
     ctx.fillStyle = "#16324f";
     ctx.fillRect(0, 0, 960, 600);
     if (st.phase === "teams") {
@@ -995,14 +1059,14 @@
     var pad = doc.querySelector("#mg .mg-pad");
     if (!pad) return;
     var mode = st.phase === "pitch" ? "pitch" : st.phase === "bat" ? "bat" : st.phase === "live" ? "live" : st.phase === "teams" ? "teams" : "next";
-    var want = mode === "pitch" ? "▲|◀|▶|▼|Type|Pitch" : mode === "bat" ? "▲|◀|▶|▼|Power|Swing" : mode === "live" ? "▲|◀|▶|▼|Switch|Throw" : mode === "teams" ? "◀|▶|Play" : "Next";
+    var want = mode === "pitch" ? "▲|◀|▶|▼|Fast|Change|Curve|Slider|Pitch" : mode === "bat" ? "▲|◀|▶|▼|Power|Swing" : mode === "live" ? "▲|◀|▶|▼|Switch|Throw" : mode === "teams" ? "◀|▶|Play" : "Next";
     var have = Array.prototype.map.call(pad.querySelectorAll("button"), function (b) { return b.textContent; }).join("|");
     if (have === want) return;
     function btn(key, label, wide) {
       return '<button data-k="' + key + '"' + (wide ? ' class="wide"' : "") + ">" + label + "</button>";
     }
     var html;
-    if (mode === "pitch") html = '<div class="pad-side left">' + btn("up", "▲") + btn("left", "◀") + btn("right", "▶") + btn("down", "▼") + '</div><div class="pad-side right">' + btn("n6", "Type") + btn("action", "Pitch", true) + "</div>";
+    if (mode === "pitch") html = '<div class="pad-side left">' + btn("up", "▲") + btn("left", "◀") + btn("right", "▶") + btn("down", "▼") + '</div><div class="pad-side right">' + btn("n1", "Fast") + btn("n2", "Change") + btn("n3", "Curve") + btn("n4", "Slider") + btn("action", "Pitch", true) + "</div>";
     else if (mode === "bat") html = '<div class="pad-side left">' + btn("up", "▲") + btn("left", "◀") + btn("right", "▶") + btn("down", "▼") + '</div><div class="pad-side right">' + btn("n6", "Power") + btn("action", "Swing", true) + "</div>";
     else if (mode === "live") html = '<div class="pad-side left">' + btn("up", "▲") + btn("left", "◀") + btn("right", "▶") + btn("down", "▼") + '</div><div class="pad-side right">' + btn("b", "Switch") + btn("action", "Throw", true) + "</div>";
     else if (mode === "teams") html = '<div class="pad-side left">' + btn("left", "◀") + btn("right", "▶") + '</div><div class="pad-side right">' + btn("action", "Play", true) + "</div>";

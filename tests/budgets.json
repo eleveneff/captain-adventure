@@ -6,5 +6,6 @@
   "crowdBlits": 1,
   "triangles": 0,
   "cap": 1.2,
-  "note": "The crowd is one pooled canvas blit, and the park background is a second cached blit. Players, the ball, and the trail are drawn on top. The host world renderer stays at 0 calls while a mini-game is open. A later stage fails if crowdBlits or triangles pass 120% of this file."
+  "parkDraws": 2,
+  "note": "The live park is a separate WebGL scene: one static field draw and one instanced draw for players, fans, and the ball. The world renderer stays at 0 calls while a mini-game is open. Derby still uses the pooled crowd blit. A later stage fails if crowdBlits, parkDraws, or triangles pass 120% of this file."
 }

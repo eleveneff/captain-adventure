@@ -55,6 +55,8 @@ body.touch #prompt { bottom: 200px; }
 body.touch #act.show { display: block; }
 #joy { position: fixed; left: 28px; bottom: 28px; width: 170px; height: 170px; border-radius: 50%; background: rgba(255,255,255,.3); border: 5px solid rgba(255,255,255,.85); z-index: 15; display: none; touch-action: none; }
 body.touch #joy { display: block; }
+body:has(#mg:not(.hidden)) #joy,
+body:has(#mg:not(.hidden)) #boost { display: none !important; }
 #joy-knob { position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; background: var(--gold); border: 5px solid #fff; box-shadow: 0 4px 10px rgba(0,0,0,.3); pointer-events: none; }
 #boost { position: fixed; right: 28px; bottom: 40px; z-index: 15; width: 130px; height: 130px; border-radius: 50%; border: 6px solid #fff; background: radial-gradient(#7fd6ff, #1565ff); color: #fff; font-size: 24px; font-weight: bold; display: none; touch-action: none; box-shadow: 0 6px 0 #0d3fa1; }
 body.touch.car #boost { display: block; }
@@ -6227,6 +6229,7 @@ attribute float iAlpha; varying float vA;
 <script src="sports-feel.js"></script>
 <script src="gridiron.js"></script>
 <script src="homerun.js"></script>
+<script src="ballpark3d.js"></script>
 <script src="ballgame.js"></script>
 <script src="fieldgoal.js"></script>
 <script>

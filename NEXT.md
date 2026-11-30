@@ -1,8 +1,12 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/football-player-look-6178` (draft, do not merge)
+## Current: `cursor/baseball-3d-park-6178` (draft, do not merge)
 
-Gridiron players are stockier, with big helmets, facemasks, white pants, a three-point line, and upright backs. Gameplay, coins, and saves stay. Do not merge.
+The live game draws a shaded park in its own WebGL scene: low cameras, rounded players, an instanced crowd, and pitch cards. Gameplay, the 20-coin gate, and saves stay. The world renderer stays paused. Do not merge.
+
+## Previous: Gridiron player look merged (PR #21)
+
+Gridiron players are stockier, with big helmets, facemasks, white pants, a three-point line, and upright backs. Gameplay, coins, and saves stay.
 
 ## Previous: baseball games merged (PR #19)
 

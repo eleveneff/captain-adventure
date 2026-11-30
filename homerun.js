@@ -632,7 +632,7 @@
     },
     debugPose: function (n, kind) {
       if (!n || !n.sim) return;
-      var gameKinds = { teams: 1, pitch: 1, bat: 1, fly: 1, run: 1, final: 1, replay: 1, game: 1 };
+      var gameKinds = { teams: 1, pitch: 1, bat: 1, fly: 1, run: 1, final: 1, replay: 1, game: 1, crowd: 1, park: 1 };
       if (gameKinds[kind] && root.CABallgame) { n.sim = root.CABallgame.pose(n, kind === "game" ? "teams" : kind); return; }
       pose(n, kind);
       var derbyTitle = root.document && root.document.querySelector("#mg .mg-title");

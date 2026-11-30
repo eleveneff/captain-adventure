@@ -151,6 +151,14 @@
       pushQuad(dst, [ox0, 0, oz0, x0, 0, z0, x0, H, z0, ox0, H, oz0], GREEN);
       pushQuad(dst, [x0, H - 1.15, z0, x1, H - 1.15, z1, x1, H + 0.28, z1, x0, H + 0.28, z0], YELLOW);
       box(dst, Math.sin(t0) * (WALL_R - 0.55), 0, Math.cos(t0) * (WALL_R - 0.55), 0.7, H + 0.2, 0.45, [0.03, 0.1, 0.05]);
+      if ((w % 2) === 0 && Math.abs(t0) > 0.2) {
+        var panels = [[0.93, 0.9, 0.8], [0.16, 0.38, 0.66], [0.72, 0.28, 0.2], [0.95, 0.82, 0.28]];
+        var panel = panels[(w / 2) % panels.length];
+        var s0x = Math.sin(t0) * (WALL_R - 0.42), s0z = Math.cos(t0) * (WALL_R - 0.42);
+        var s1x = Math.sin(t1) * (WALL_R - 0.42), s1z = Math.cos(t1) * (WALL_R - 0.42);
+        pushQuad(dst, [s0x, 1.5, s0z, s1x, 1.5, s1z, s1x, 5.15, s1z, s0x, 5.15, s0z], panel);
+        pushQuad(dst, [s0x, 4.7, s0z, s1x, 4.7, s1z, s1x, 5.05, s1z, s0x, 5.05, s0z], [0.96, 0.95, 0.9]);
+      }
       var in0x = Math.sin(t0) * (WALL_R - TRACK), in0z = Math.cos(t0) * (WALL_R - TRACK);
       var in1x = Math.sin(t1) * (WALL_R - TRACK), in1z = Math.cos(t1) * (WALL_R - TRACK);
       var e0x = Math.sin(t0) * (WALL_R - 0.6), e0z = Math.cos(t0) * (WALL_R - 0.6);
@@ -158,8 +166,12 @@
       pushTri(dst, in0x, 0.06, in0z, e0x, 0.06, e0z, in1x, 0.06, in1z, dirt);
       pushTri(dst, in1x, 0.06, in1z, e0x, 0.06, e0z, e1x, 0.06, e1z, dirt);
     }
-    [-0.785, 0.785].forEach(function (ang) {
-      box(dst, Math.sin(ang) * WALL_R, 0, Math.cos(ang) * WALL_R, 0.85, 42, 0.85, POLE);
+    [-0.785, 0.785].forEach(function (ang, i) {
+      var px = Math.sin(ang) * WALL_R, pz = Math.cos(ang) * WALL_R;
+      box(dst, px, 0, pz, 0.85, 42, 0.85, POLE);
+      var fx = px + (i ? 7 : -7), fz = pz - 1.5;
+      var flag = i ? [0.78, 0.24, 0.18] : [0.16, 0.4, 0.72];
+      pushQuad(dst, [px, 39.5, pz, fx, 38.4, fz, fx, 35.6, fz, px, 36.6, pz], flag);
     });
     var DIG = {
       "0": "1111110", "1": "0110000", "3": "1111001", "4": "0110011", "8": "1111111"
@@ -206,8 +218,10 @@
         pushQuad(dst, [ax, h - 0.28, az, bx, h - 0.28, bz, bx, h, bz, ax, h, az], YELLOW);
         if (dug) {
           var mx = (ax + bx) / 2, mz = (az + bz) / 2;
-          box(dst, mx + out[0] * 4, 0, mz + out[1] * 4, 7, 2.3, 3.4, [0.04, 0.05, 0.06]);
-          box(dst, mx + out[0] * 2, 2.45, mz + out[1] * 2, 8, 0.26, 4, [0.1, 0.28, 0.14]);
+          box(dst, mx + out[0] * 4, 0, mz + out[1] * 4, 7, 2.3, 3.4, [0.08, 0.09, 0.1]);
+          box(dst, mx + out[0] * 2, 2.55, mz + out[1] * 2, 8.4, 0.22, 4.2, [0.12, 0.32, 0.16]);
+          box(dst, mx + out[0] * 5.2, 0.55, mz + out[1] * 5.2, 5.2, 0.28, 0.7, [0.55, 0.38, 0.2]);
+          box(dst, mx + out[0] * 2.4, 2.9, mz + out[1] * 0.4, 7.4, 0.12, 0.12, YELLOW);
         }
       }
     }
@@ -241,8 +255,12 @@
     }
     for (var brow = 0; brow < BROWS; brow++) {
       var r0 = BR0 + brow * BSTEP, r1 = r0 + BSTEP, y1 = (brow + 1) * BRISE, y0 = brow === 0 ? 0 : brow * BRISE;
-      arcRiser(BA0, BA1, r0, y0, y1, brow % 2 ? CON2 : CON);
-      arcTread(BA0, BA1, r0, r1, y1, brow % 2 ? CON2 : CON);
+      var shade = 1 - brow / BROWS * 0.28;
+      var baseC = brow % 2 ? CON2 : CON;
+      var riserC = [baseC[0] * shade * 0.86, baseC[1] * shade * 0.86, baseC[2] * shade * 0.86];
+      var treadC = [baseC[0] * shade, baseC[1] * shade, baseC[2] * shade];
+      arcRiser(BA0, BA1, r0, y0, y1, riserC);
+      arcTread(BA0, BA1, r0, r1, y1, treadC);
     }
     var bTop = BROWS * BRISE, bBack = BR0 + BROWS * BSTEP;
     arcRiser(BA0, BA1, bBack, bTop, bTop + 7, [0.46, 0.45, 0.42]);
@@ -292,12 +310,22 @@
       arcTread(oa0, oa1, r0, r1, y1, orow % 2 ? CON : CON2);
     }
     var sbz = WALL_R + 6;
-    box(dst, 0, 2, sbz, 16, 14, 1.4, [0.95, 0.96, 0.97]);
-    box(dst, 0, 2, sbz + 1.6, 16.6, 14.6, 0.35, [0.1, 0.26, 0.5]);
+    box(dst, 0, 2, sbz, 16, 14, 1.4, [0.93, 0.94, 0.95]);
+    box(dst, 0, 2, sbz + 1.6, 16.6, 14.6, 0.35, [0.1, 0.22, 0.42]);
     box(dst, 0, 16.2, sbz, 18, 1.2, 2.2, [0.12, 0.32, 0.58]);
+    box(dst, -8.2, 12.4, sbz - 1.55, 4.2, 2.4, 0.18, [0.14, 0.36, 0.64]);
+    box(dst, 8.2, 12.4, sbz - 1.55, 4.2, 2.4, 0.18, [0.72, 0.26, 0.18]);
+    for (var lamp = 0; lamp < 9; lamp++) {
+      box(dst, -7.2 + lamp * 1.8, 14.6, sbz - 1.55, 0.32, 0.32, 0.1, lamp < 2 ? [0.98, 0.84, 0.28] : [0.32, 0.34, 0.38]);
+    }
     [[11.2, 0.7, [0.16, 0.45, 0.28]], [8.2, 0.7, [0.75, 0.22, 0.16]], [5.2, 0.65, [0.14, 0.28, 0.55]]].forEach(function (rowC) {
       box(dst, 0, rowC[0], sbz - 1.5, 12, rowC[1], 0.16, rowC[2]);
     });
+    [[-70, 22, 455], [-28, 36, 478], [18, 26, 490], [58, 42, 472], [96, 18, 460]].forEach(function (bldg) {
+      box(dst, bldg[0], 0, bldg[2], 8 + (bldg[1] % 5), bldg[1], 7, [0.55, 0.58, 0.62]);
+      box(dst, bldg[0], bldg[1] * 0.55, bldg[2] - 3.6, 2.2, 1.4, 0.2, [0.72, 0.84, 0.9]);
+    });
+    box(dst, 20, 0, 530, 160, 6, 22, [0.42, 0.52, 0.36]);
     [[-210, 360], [210, 360], [-150, -30], [150, -30]].forEach(function (p) {
       box(dst, p[0], 0, p[1], 0.7, 46, 0.7, [0.75, 0.78, 0.8]);
       box(dst, p[0], 44, p[1], 3.2, 0.35, 1.4, [0.2, 0.22, 0.24]);
@@ -310,7 +338,7 @@
     });
   }
   function buildPark() {
-    var gA = [0.20, 0.58, 0.25], gB = [0.33, 0.73, 0.33];
+    var gA = [0.18, 0.52, 0.22], gB = [0.30, 0.68, 0.30];
     var dirt = [0.76, 0.55, 0.32], lip = [0.64, 0.44, 0.24];
     var chalk = [0.95, 0.95, 0.93];
     var wall = [0.16, 0.48, 0.28], pad = [0.28, 0.62, 0.34], railC = [0.82, 0.86, 0.88];
@@ -349,8 +377,12 @@
     pushTri(dst, -0.72, py, -0.35, 0.72, py, 0.4, -0.72, py, 0.4, chalk);
     pushTri(dst, -0.72, py, 0.4, 0.72, py, 0.4, 0, py, 1.05, chalk);
     [HOME, FIRST, SECOND, THIRD].forEach(function (b, n) {
-      box(dst, b[0], 0.12, b[1], 0.72, 0.16, 0.72, n === 0 ? chalk : [0.97, 0.97, 0.98]);
+      box(dst, b[0], 0.12, b[1], 0.85, 0.18, 0.85, n === 0 ? chalk : [0.97, 0.97, 0.98]);
     });
+    disc(dst, 24, -8, 4.4, 0.09, dirt, 12);
+    disc(dst, -24, -8, 4.4, 0.09, dirt, 12);
+    path(dst, 20.2, -8, 27.8, -8, 0.16, 0.12, chalk);
+    path(dst, -27.8, -8, -20.2, -8, 0.16, 0.12, chalk);
     shellPark(dst, wall, pad, lip, dirt, seat, seatB, railC);
     [[-120, 92, -30], [70, 86, 80], [-20, 100, 160], [150, 78, -80], [-180, 88, 120]].forEach(function (c) {
       expandSphere(dst, c[0], c[1], c[2], 22, 8, 14, [0.97, 0.98, 0.99], 4, 6);
@@ -425,9 +457,9 @@
     var fs = shader(gl.FRAGMENT_SHADER, [
       "precision mediump float; varying vec3 vC; varying vec3 vN; varying float vFog;",
       "void main(){ vec3 L=normalize(vec3(-0.42,0.86,0.28)); vec3 n=normalize(vN);",
-      "float nd=abs(dot(n,L)); float d=0.52+0.48*nd;",
+      "float nd=abs(dot(n,L)); float d=0.5+0.5*nd;",
       "float up=clamp(n.y,0.0,1.0); vec3 sky=vec3(0.56,0.78,0.96);",
-      "vec3 lit=vC*d + sky*up*0.06; gl_FragColor=vec4(mix(lit, sky, vFog),1.0); }"
+      "vec3 lit=vC*d + sky*up*0.07; gl_FragColor=vec4(mix(lit, sky, vFog),1.0); }"
     ].join("\n"));
     var ivs = shader(gl.VERTEX_SHADER, [
       "attribute vec3 aPos; attribute vec3 aN;",
@@ -503,66 +535,78 @@
     add(kind, x + lx * cya + lz * sya, ly, z - lx * sya + lz * cya, sx, sy, sz, col, yaw + (extraYaw || 0), pitch || 0);
   }
   function player(x, z, col, pants, anim, pose, marked, yaw, far) {
-    var skin = [0.97, 0.78, 0.62];
+    var skins = [[0.97, 0.8, 0.66], [0.86, 0.62, 0.44], [0.62, 0.42, 0.3], [0.93, 0.74, 0.56]];
+    var skin = skins[(Math.abs(Math.round(x * 3 + z)) ) % skins.length];
     var belt = [0.95, 0.76, 0.18];
-    var shoe = [0.1, 0.1, 0.12];
+    var cleat = [0.08, 0.08, 0.1];
     var sock = [0.94, 0.94, 0.96];
-    var gloveC = [0.58, 0.34, 0.14];
+    var gloveC = [0.62, 0.36, 0.16];
     var wood = [0.62, 0.38, 0.16];
+    var numC = [0.97, 0.94, 0.86];
+    var phase = pose === "wind" ? Math.max(0, Math.min(1, anim)) : 0;
+    var kick = pose === "wind" ? Math.sin(phase * Math.PI) : 0;
     var bob = pose === "run" ? Math.abs(Math.sin(anim * 8)) * 0.28 : 0;
     var stride = pose === "run" ? Math.sin(anim * 8) * 1.15 : 0;
-    var drop = pose === "crouch" ? 1.25 : 0;
-    var yLift = bob - drop + (pose === "wind" ? 1.35 : 0);
-    add("sph", x, 0.12 * BODY, z, (marked ? 2.4 : 1.7) * BODY, 0.05 * BODY, (marked ? 1.45 : 1.2) * BODY, [0.03, 0.1, 0.04], 0, 0);
+    var drop = pose === "crouch" ? 1.15 : 0;
+    var yLift = bob - drop;
+    var swing = pose === "swing" ? 1 : (pose === "bat" ? 0.18 : 0);
+    add("sph", x, 0.08 * BODY, z, (marked ? 2.3 : 1.85) * BODY, 0.045 * BODY, (marked ? 1.4 : 1.15) * BODY, [0.02, 0.07, 0.03], 0, 0);
     if (marked) {
-      for (var k = 0; k < 16; k++) {
-        var a = k / 16 * Math.PI * 2;
-        add("box", x + Math.cos(a) * 2.6 * BODY, 0.2 * BODY, z + Math.sin(a) * 2.6 * BODY, 0.42 * BODY, 0.08 * BODY, 0.16 * BODY, [1, 0.84, 0.2], a, 0);
+      for (var k = 0; k < 12; k++) {
+        var a = k / 12 * Math.PI * 2;
+        add("box", x + Math.cos(a) * 2.5 * BODY, 0.18 * BODY, z + Math.sin(a) * 2.5 * BODY, 0.36 * BODY, 0.07 * BODY, 0.14 * BODY, [1, 0.84, 0.2], a, 0);
       }
     }
     function part(kind, lx, ly, lz, sx, sy, sz, c, ey, ep) {
       put(kind, x, z, yaw, lx * BODY, (ly + yLift) * BODY, lz * BODY, sx * BODY, sy * BODY, sz * BODY, c, ey, ep);
     }
-    part("sph", -0.42, 0.22, stride * 0.25, 0.28, 0.18, 0.46, shoe);
-    part("sph", 0.42, 0.22, -stride * 0.25, 0.28, 0.18, 0.46, shoe);
-    part("sph", -0.38, 0.7, stride * 0.55, 0.26, 0.38, 0.26, pose === "crouch" ? [0.16, 0.2, 0.3] : sock);
-    part("sph", 0.38, 0.7, -stride * 0.55, 0.26, 0.38, 0.26, pose === "crouch" ? [0.16, 0.2, 0.3] : sock);
-    part("sph", -0.4, 1.85, stride * 0.7, 0.4, 0.78, 0.4, pants);
-    part("sph", 0.4, 1.85, -stride * 0.7, 0.4, 0.78, 0.4, pants);
-    part("sph", 0, 2.7, 0, pose === "crouch" ? 1.15 : 0.95, 0.18, 0.58, belt);
-    var chestY = pose === "crouch" ? 3.05 : 3.35;
-    part("sph", 0, chestY, 0, pose === "crouch" ? 1.2 : 0.95, pose === "crouch" ? 0.85 : 0.95, pose === "crouch" ? 0.7 : 0.58, col);
-    if (!far) {
-      part("box", -0.9, chestY, 0, 0.08, 0.55, 0.1, belt);
-      part("box", 0.9, chestY, 0, 0.08, 0.55, 0.1, belt);
-    }
-    var wind = pose === "wind" ? anim : 0;
-    var lift = pose === "wind" ? Math.sin(Math.min(1, wind) * Math.PI) * 0.75 : 0;
+    var plant = pose === "wind" ? -0.15 : -stride * 0.25;
+    var lead = pose === "wind" ? kick * 0.7 : stride * 0.25;
+    part("sph", -0.4, 0.22 + kick * 0.55, lead, 0.3, 0.16, 0.48, cleat);
+    part("sph", 0.4, 0.22, plant, 0.3, 0.16, 0.48, cleat);
+    part("sph", -0.36, 0.72 + kick * 0.7, lead * 0.8, 0.24, 0.4, 0.24, pose === "crouch" ? [0.16, 0.2, 0.3] : sock);
+    part("sph", 0.36, 0.72, plant * 0.6, 0.24, 0.4, 0.24, pose === "crouch" ? [0.16, 0.2, 0.3] : sock);
+    part("sph", -0.38, 1.85 + kick * 0.85, lead * 0.45, 0.42, 0.72, 0.4, pants);
+    part("sph", 0.38, 1.78, -0.05, 0.42, 0.74, 0.4, pants);
+    part("sph", 0, 2.72, 0, pose === "crouch" ? 1.12 : 0.92, 0.16, 0.52, belt);
+    var chestY = pose === "crouch" ? 3.02 : 3.32;
+    var twist = pose === "swing" ? -0.55 : (pose === "bat" ? 0.4 : (pose === "wind" ? -0.25 * kick : 0));
+    part("sph", 0, chestY, 0, pose === "crouch" ? 1.15 : 1.05, pose === "crouch" ? 0.82 : 1.02, pose === "crouch" ? 0.68 : 0.55, col, twist, 0);
+    if (!far) part("box", 0, chestY + 0.08, -0.58, 0.12, 0.42, 0.03, numC, twist, 0);
+    var cock = pose === "wind" ? (0.45 - phase) * 0.9 : 0;
+    var thru = pose === "wind" && phase > 0.5 ? (phase - 0.5) * 1.5 : 0;
     if (pose === "bat" || pose === "swing") {
-      var batPitch = pose === "swing" ? -0.25 : 0.95;
-      part("sph", 0.85, chestY + 0.1, 0.2, 0.2, 0.5, 0.2, skin);
-      part("sph", -0.2, chestY + 0.25, 0.15, 0.18, 0.46, 0.18, skin);
-      part("box", 0.2, chestY + 0.55, 0.2, 0.09, 0.09, 1.55, wood, 0.25, batPitch);
+      var batPitch = 0.9 - swing * 1.15;
+      part("sph", 0.95, chestY + 0.15, 0.25 + swing * 0.2, 0.18, 0.48, 0.18, skin, twist, 0);
+      part("sph", -0.15, chestY + 0.35 - swing * 0.15, 0.2, 0.16, 0.42, 0.16, skin, twist, 0);
+      part("box", 0.35, chestY + 0.7 - swing * 0.35, 0.35, 0.08, 0.08, 1.7, wood, twist * 0.3, batPitch);
     } else if (pose !== "ump") {
-      part("sph", -1.02, chestY + 0.05 + lift, 0.12, 0.2, 0.5, 0.2, skin);
-      part("sph", -1.15, chestY + 0.15 + lift, 0.42, 0.34, 0.28, 0.32, gloveC);
-      part("sph", 1.02, chestY + 0.05, pose === "wind" ? -0.25 : 0.1, 0.2, 0.48, 0.2, col);
-      if (pose === "wind" && wind < 0.78) part("sph", -1.15, chestY + 0.28 + lift, 0.62, 0.22, 0.22, 0.22, [0.97, 0.97, 0.98]);
+      part("sph", -1.05, chestY + 0.1, 0.15, 0.18, 0.48, 0.18, skin);
+      part("sph", -1.2, chestY + 0.2, 0.42, 0.36, 0.28, 0.34, gloveC);
+      part("sph", 1.05, chestY + 0.25 + kick * 0.15, -0.2 - cock + thru, 0.18, 0.5, 0.18, col);
+      if (pose === "wind" && phase < 0.72) part("sph", 0.95, chestY + 0.45, -0.05 - cock * 0.4, 0.2, 0.2, 0.2, [0.97, 0.97, 0.98]);
     } else {
-      part("sph", -1.05, chestY - 0.15, 0.15, 0.2, 0.55, 0.2, [0.06, 0.06, 0.08]);
-      part("sph", 1.05, chestY - 0.15, 0.15, 0.2, 0.55, 0.2, [0.06, 0.06, 0.08]);
+      part("sph", -1.05, chestY - 0.1, 0.12, 0.18, 0.5, 0.18, [0.06, 0.06, 0.08]);
+      part("sph", 1.05, chestY - 0.1, 0.12, 0.18, 0.5, 0.18, [0.06, 0.06, 0.08]);
     }
-    var headY = chestY + 1.55;
-    part("sph", 0, headY, 0, 0.68, 0.66, 0.64, skin);
+    var headY = chestY + 1.62;
+    part("sph", 0, headY, 0, 0.62, 0.6, 0.58, skin);
     if (!far) {
-      part("sph", 0.18, headY + 0.06, 0.52, 0.11, 0.12, 0.08, [0.12, 0.1, 0.08]);
-      part("sph", -0.18, headY + 0.06, 0.52, 0.11, 0.12, 0.08, [0.12, 0.1, 0.08]);
+      part("sph", 0.16, headY + 0.04, 0.48, 0.09, 0.1, 0.07, [0.12, 0.1, 0.08]);
+      part("sph", -0.16, headY + 0.04, 0.48, 0.09, 0.1, 0.07, [0.12, 0.1, 0.08]);
     }
-    part("sph", 0, headY + 0.32, -0.04, 0.72, 0.4, 0.68, col);
-    part("box", 0, headY + 0.02, 0.7, 0.52, 0.07, 0.32, col);
+    var batting = pose === "bat" || pose === "swing";
+    var lid = batting ? [0.1, 0.12, 0.14] : col;
+    part("sph", 0, headY + 0.28, -0.02, 0.7, 0.38, 0.66, lid);
+    if (batting) {
+      part("sph", 0.52, headY + 0.02, 0.05, 0.14, 0.26, 0.2, lid);
+      part("sph", -0.52, headY + 0.02, 0.05, 0.14, 0.26, 0.2, lid);
+    } else {
+      part("box", 0, headY + 0.02, 0.62, 0.5, 0.06, 0.28, col);
+    }
     if (pose === "crouch") {
-      part("sph", 0, headY + 0.02, 0.55, 0.58, 0.42, 0.24, [0.1, 0.14, 0.2]);
-      part("box", 0, chestY, 0.55, 0.7, 0.55, 0.12, [0.08, 0.12, 0.22]);
+      part("sph", 0, headY + 0.02, 0.5, 0.55, 0.36, 0.22, [0.08, 0.1, 0.14]);
+      part("box", 0, chestY, 0.52, 0.72, 0.5, 0.1, [0.06, 0.08, 0.12]);
     }
   }
   var HOME_ROWS = 7, HOME_COLS = 20, LINE_TIERS = 5, LINE_SEATS = 32;
@@ -658,13 +702,17 @@
     var hairs = [[0.1, 0.07, 0.05], [0.28, 0.16, 0.08], [0.52, 0.34, 0.16], [0.82, 0.66, 0.32], [0.48, 0.16, 0.1], [0.32, 0.32, 0.36], [0.06, 0.06, 0.08]];
     var list = [];
     function seat(x, y, z, yaw, id, scale) {
-      var shirt = shirts[id % shirts.length];
+      var gulls = [[0.12, 0.37, 0.66], [0.08, 0.28, 0.55], [0.98, 0.78, 0.22], [0.93, 0.93, 0.96]];
+      var glads = [[0.77, 0.29, 0.2], [0.58, 0.18, 0.14], [0.94, 0.82, 0.56], [0.22, 0.26, 0.32]];
+      var pool = (id % 8) === 0 ? shirts : (x > 12 ? gulls : (x < -12 ? glads : shirts));
+      var shirt = pool[id % pool.length];
       var skin = skins[id % skins.length];
       var hair = hairs[(id * 3) % hairs.length];
-      var team = (id % 10) < 3 ? 0 : 1;
-      if ((id % 10) >= 6) team = id % 2;
+      var team = x < -12 ? 1 : 0;
+      if ((id % 8) === 0) team = id % 2;
       var flags = ((id % 3) === 0 ? 1 : 0) + ((id % 5) === 1 ? 2 : 0) + ((id % 7) === 2 ? 4 : 0) + (team ? 8 : 0);
-      list.push(x, y, z, yaw, shirt[0], shirt[1], shirt[2], (id * 0.73) % 6.3, skin[0], skin[1], skin[2], flags, hair[0], hair[1], hair[2], scale);
+      var phase = x * 0.12 + z * 0.04;
+      list.push(x, y, z, yaw, shirt[0], shirt[1], shirt[2], phase, skin[0], skin[1], skin[2], flags, hair[0], hair[1], hair[2], scale);
     }
     var seatList = [];
     function addSeat(x, y, z, yaw, id, home) {

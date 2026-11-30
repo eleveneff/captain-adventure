@@ -150,7 +150,7 @@
     const g = c.getContext("2d");
     if (img) g.drawImage(img, 0, 0);
     else { g.fillStyle = "#d9d0c4"; g.fillRect(0, 0, c.width, c.height); }
-    g.fillStyle = "rgba(255, 246, 232, 0.42)";
+    g.fillStyle = "rgba(255, 246, 232, 0.12)";
     g.fillRect(0, 0, c.width, c.height);
     const tex = new K.CanvasTex(c);
     tex.colorSpace = "srgb";
@@ -325,15 +325,7 @@
       const hair = y > 1.84 || (y > 1.68 && z < 0.02);
       const head = y > 1.46;
       if (head && !hair && z > 0.04 && y < 1.76 && Math.abs(x) < 0.14) faceIds.push(i);
-      if (hair) {
-        out[i * 3] = 0.24; out[i * 3 + 1] = 0.13; out[i * 3 + 2] = 0.07;
-      } else if (head) {
-        out[i * 3] = 0.62; out[i * 3 + 1] = 0.44; out[i * 3 + 2] = 0.32;
-      } else if (y > 1.16 && y < 1.4 && z > 0.1 && Math.abs(x) < 0.08) {
-        out[i * 3] = 0.9; out[i * 3 + 1] = 0.86; out[i * 3 + 2] = 0.78;
-      } else {
-        out[i * 3] = 0.15; out[i * 3 + 1] = 0.09; out[i * 3 + 2] = 0.07;
-      }
+      out[i * 3] = 0.05; out[i * 3 + 1] = 0.04; out[i * 3 + 2] = 0.04;
     }
     return out;
   }
@@ -622,19 +614,21 @@
         box((ax + bx) / 2, yb + 0.7, (az + bz) / 2, 0.04, 1.2, 0.04, ironC);
       });
     }
-    function step(x, y, z, yaw) {
-      const c = Math.cos(yaw);
-      const s = Math.sin(yaw);
-      const w = 0.28;
-      const d = 0.1;
-      const pts = [[-w, 0, -d], [w, 0, -d], [w, 0.05, d], [-w, 0.05, d]].map((p) => [x + p[0] * c - p[2] * s, y + p[1], z + p[0] * s + p[2] * c]);
-      quad(pts, [0.22, 0.18, 0.14]);
+    const tread = [0.45, 0.38, 0.28];
+    const rail = [0.16, 0.14, 0.12];
+    function helix(phase) {
+      for (let i = 0; i < 18; i++) {
+        const a = i * 0.48 + phase;
+        const y = 0.2 + i * 0.26;
+        const x = Math.cos(a) * 0.72;
+        const z = 0.15 + Math.sin(a) * 0.72;
+        box(x, y, z, 0.34, 0.035, 0.16, tread);
+        box(x * 0.55, y - 0.16, z * 0.55, 0.06, 0.42, 0.06, ironC);
+        box(x * 1.18, y + 0.02, z * 1.18, 0.035, 0.38, 0.035, rail);
+      }
     }
-    for (let i = 0; i < 22; i++) {
-      const y = 0.15 + i * 0.22;
-      step(Math.cos(i * 0.55) * 0.78, y, 0.15 + Math.sin(i * 0.55) * 0.78, i * 0.55);
-      step(Math.cos(i * 0.55 + Math.PI) * 0.78, y, 0.15 + Math.sin(i * 0.55 + Math.PI) * 0.78, i * 0.55 + Math.PI);
-    }
+    helix(0);
+    helix(Math.PI);
     return { pos: pos, col: col, idx: idx };
   }
 
@@ -671,15 +665,19 @@
       const a0 = (i / 11) * Math.PI * 2;
       const a1 = ((i + 0.5) / 11) * Math.PI * 2;
       const a2 = ((i + 1) / 11) * Math.PI * 2;
-      tri([[0, 0.35, 0], [Math.cos(a0) * 7, 0.35, Math.sin(a0) * 7], [Math.cos(a1) * 16, 0.35, Math.sin(a1) * 16]], star);
-      tri([[0, 0.35, 0], [Math.cos(a1) * 16, 0.35, Math.sin(a1) * 16], [Math.cos(a2) * 7, 0.35, Math.sin(a2) * 7]], star);
+      tri([[0, 0.55, 0], [Math.cos(a0) * 10, 0.55, Math.sin(a0) * 10], [Math.cos(a1) * 24, 0.55, Math.sin(a1) * 24]], star);
+      tri([[0, 0.55, 0], [Math.cos(a1) * 24, 0.55, Math.sin(a1) * 24], [Math.cos(a2) * 10, 0.55, Math.sin(a2) * 10]], star);
     }
-    for (let i = 0; i < 14; i++) {
-      const x = -30 + i * 4.2;
-      const bh = 1.4 + (i % 5) * 0.85;
-      tri([[x, 0.4, -42], [x + 2.6, 0.4, -42], [x + 2.6, bh, -42]], haze);
-      tri([[x, 0.4, -42], [x + 2.6, bh, -42], [x, bh, -42]], haze);
+    tri([[-40, 0.02, -90], [40, 0.02, -90], [40, 0.02, -96]], haze);
+    tri([[-40, 0.02, -90], [40, 0.02, -96], [-40, 0.02, -96]], haze);
+    for (let i = 0; i < 16; i++) {
+      const x = -36 + i * 4.6;
+      const bh = 2.2 + (i % 5) * 1.1;
+      tri([[x, 0.02, -90], [x + 4.4, 0.02, -90], [x + 4.4, bh, -90]], haze);
+      tri([[x, 0.02, -90], [x + 4.4, bh, -90], [x, bh, -90]], haze);
     }
+    tri([[-1.2, 0.4, 0], [1.2, 0.4, 0], [1.2, 2.4, 0]], [0.62, 0.55, 0.45]);
+    tri([[-1.2, 0.4, 0], [1.2, 2.4, 0], [-1.2, 2.4, 0]], [0.62, 0.55, 0.45]);
     const geo = new K.Geo();
     geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
     geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
@@ -862,6 +860,9 @@
     floorMap.wrapT = 1000;
     floorMap.repeat.set(8, 18);
     floorMap.anisotropy = Math.max(8, maxA);
+    floorMap.magFilter = 1006;
+    floorMap.minFilter = 1008;
+    floorMap.generateMipmaps = true;
     floorMap.needsUpdate = true;
     const floorMat = std({ map: floorMap, color: 0xfff6ee, roughness: 0.7, metalness: 0.02 });
     const granite = std({ map: graniteMap, color: 0xfff3e6, roughness: 0.78, metalness: 0.04 });
@@ -906,6 +907,8 @@
     for (let x = -8; x <= 8; x += 4) solid(hall, brass, 0.07, 0.05, 40, x, 7.55, -6);
     solid(hall, brass, 0.08, 0.07, 48, -10.62, 2.55, -6);
     solid(hall, brass, 0.08, 0.07, 48, 10.62, 2.55, -6);
+    solid(hall, wood, 0.12, 0.72, 48, -10.7, 0.55, -6);
+    solid(hall, wood, 0.12, 0.72, 48, 10.7, 0.55, -6);
     solid(hall, brass, 0.06, 0.08, 48, -10.68, 1.15, -6);
     solid(hall, brass, 0.06, 0.08, 48, 10.68, 1.15, -6);
     solid(hall, stoneDark, 20.6, 0.42, 0.42, 0, 0.42, 17.6);
@@ -963,6 +966,11 @@
       placeInstance(rails, i, Math.cos(a) * 0.3, 0.4, Math.sin(a) * 0.3, 1, 1, 1);
     }
     rails.instanceMatrix.needsUpdate = true;
+    [[-1.15, 7.4], [1.7, 7.4], [-1.15, 5.1], [1.7, 5.1]].forEach((p) => {
+      solid(hall, brass, 0.04, 0.8, 0.04, p[0], 0.48, p[1]);
+    });
+    solid(hall, iron, 0.015, 0.015, 2.3, -1.15, 0.82, 6.25);
+    solid(hall, iron, 0.015, 0.015, 2.3, 1.7, 0.82, 6.25);
 
     if (bins.guide) {
       guide = new K.Group();
@@ -985,7 +993,11 @@
           const x = rig.positions[base + i * 3];
           const y = rig.positions[base + i * 3 + 1];
           const z = rig.positions[base + i * 3 + 2];
-          if (y > 1.5 && y < 1.78 && z > 0.1 && Math.abs(x) < 0.1) rig.positions[base + i * 3 + 2] = 0.09;
+          if (y > 1.36) {
+            rig.positions[base + i * 3] = 0;
+            rig.positions[base + i * 3 + 1] = 1.28;
+            rig.positions[base + i * 3 + 2] = 0.02;
+          }
         }
       }
       const beardGeo = new K.Geo();
@@ -1002,13 +1014,18 @@
         const id = geo.index.array;
         for (let i = 0; i < id.length; i++) bi.push(id[i] + base);
       }
-      const ink = [0.18, 0.1, 0.05];
-      pushPart(ell(0.14, 0.2, 0.1, 12, 10), 0, -0.12, 0.07, ink);
+      pushPart(ell(0.13, 0.07, 0.06, 12, 8), 0, 0, 0.04, [1, 1, 1]);
+      pushPart(ell(0.11, 0.05, 0.05, 10, 8), -0.07, -0.01, 0.02, [1, 1, 1]);
+      pushPart(ell(0.11, 0.05, 0.05, 10, 8), 0.07, -0.01, 0.02, [1, 1, 1]);
       beardGeo.setAttribute("position", new K.Attr(new Float32Array(bp), 3));
-      beardGeo.setAttribute("color", new K.Attr(new Float32Array(bc), 3));
       beardGeo.setIndex(bi);
       beardGeo.computeVertexNormals();
-      beard = add(beardGeo, new K.Lambert({ vertexColors: true }), 0, 1.55, 0.12, guide, "lib-beard");
+      beard = add(beardGeo, new K.Lambert({ color: 0x3a2416 }), 0, 1.46, 0.05, guide, "lib-beard");
+      const skinMat = new K.Lambert({ color: 0xc48a62, emissive: 0xb07a56, emissiveIntensity: 0.85 });
+      add(lathe([[0.02, 0], [0.12, 0.05], [0.16, 0.16], [0.15, 0.28], [0.08, 0.36], [0.02, 0.4]], 14), skinMat, 0, 1.38, 0.03, guide, "lib-head");
+      add(lathe([[0.04, 0.22], [0.15, 0.26], [0.16, 0.34], [0.06, 0.4]], 12), new K.Lambert({ color: 0x24160e, emissive: 0x140c08, emissiveIntensity: 0.5 }), 0, 1.38, 0.03, guide, "lib-hair");
+      add(lathe([[0.11, 0], [0.125, 0.025], [0.11, 0.05]], 10), new K.Lambert({ color: 0xf4f1ea, emissive: 0xe8e4dc, emissiveIntensity: 0.4 }), 0, 1.34, 0.04, guide, "lib-collar");
+      beard.position.set(0, 1.42, 0.08);
     }
 
     const ironShow = new K.Group();
@@ -1041,13 +1058,10 @@
     const green = add(sheetGeo(), patina, 0.36, 1.16, -15.5, hall, "lib-patina");
     brown.rotation.y = -0.25;
     green.rotation.y = 0.25;
-    const rivets = instances(new K.Sphere(0.012, 6, 5), copperBody, 16, hall, "lib-rivet");
-    for (let i = 0; i < 8; i++) {
-      const y = 0.9 + (i % 4) * 0.08;
-      placeInstance(rivets, i, -0.62 + (i % 2) * 0.48, y, -15.88, 1, 1, 1);
-      placeInstance(rivets, i + 8, 0.14 + (i % 2) * 0.48, y, -15.88, 1, 1, 1);
+    for (let i = 0; i < 6; i++) {
+      solid(hall, copperBody, 0.02, 0.02, 0.02, -0.58 + (i % 3) * 0.18, 1.02 + Math.floor(i / 3) * 0.12, -15.48);
+      solid(hall, copperBody, 0.02, 0.02, 0.02, 0.16 + (i % 3) * 0.18, 1.02 + Math.floor(i / 3) * 0.12, -15.48);
     }
-    rivets.instanceMatrix.needsUpdate = true;
     solid(hall, wood, 0.22, 0.16, 0.16, 0.85, 1.02, -16.05);
     solid(hall, wood, 0.5, 0.08, 0.28, -0.95, 1.0, -16.15);
     solid(hall, copperBody, 0.06, 0.04, 0.16, -0.95, 1.08, -16.05);
@@ -1070,13 +1084,12 @@
     solid(hall, brass, 1.6, 0.04, 0.04, -0.2, 0.56, -24.9);
     solid(hall, brass, 0.04, 0.04, 1.15, -0.95, 0.56, -25.4);
     solid(hall, brass, 0.04, 0.04, 1.15, 0.55, 0.56, -25.4);
-    if (bins.bench) {
-      const benches = instances(geoFromBake(bins.bench), new K.Lambert({ vertexColors: true }), 4, ellis, "lib-bench");
-      [[-1.7, 1.35], [0.35, 1.35], [-1.7, 2.25], [0.35, 2.25]].forEach((p, i) => {
-        placeInstance(benches, i, p[0], 0, p[1], 1, 1, 1);
-      });
-      benches.instanceMatrix.needsUpdate = true;
-    }
+    [[-1.7, -24.2], [0.5, -24.2], [-1.7, -23.2], [0.5, -23.2]].forEach((p) => {
+      solid(hall, wood, 1.25, 0.06, 0.36, p[0], 0.42, p[1]);
+      solid(hall, wood, 1.25, 0.36, 0.05, p[0], 0.64, p[1] - 0.16);
+      solid(hall, wood, 0.05, 0.42, 0.05, p[0] - 0.52, 0.21, p[1] - 0.1);
+      solid(hall, wood, 0.05, 0.42, 0.05, p[0] + 0.52, 0.21, p[1] - 0.1);
+    });
     function ellisWindow(z) {
       solid(hall, plaster, 0.08, 2.6, 1.15, 10.45, 2.15, z);
       solid(hall, brass, 0.08, 2.7, 0.08, 10.38, 2.1, z - 0.62);
@@ -1108,8 +1121,13 @@
       tex.needsUpdate = true;
       return tex;
     }
-    const photo = add(new K.Plane(1.5, 1.0), new K.Lambert({ map: paintArrival() }), -10.55, 2.2, -24.2, hall, "lib-photo");
-    photo.rotation.y = Math.PI / 2;
+    paintArrival();
+    [-1.15, 0.05, 1.25].forEach((x) => {
+      solid(hall, brass, 0.72, 0.04, 0.04, x, 2.32, -27.35);
+      solid(hall, brass, 0.72, 0.04, 0.04, x, 1.78, -27.35);
+      solid(hall, brass, 0.04, 0.58, 0.04, x - 0.34, 2.05, -27.35);
+      solid(hall, brass, 0.04, 0.58, 0.04, x + 0.34, 2.05, -27.35);
+    });
     plaque("Some were welcomed\nSome were turned away\nThe statue did not choose", ellis, -2.4, 1.55, 2.35, 1.7, 0.15);
 
     if (bins.chair) {
@@ -1180,8 +1198,7 @@
     }
     const rug = add(new K.Plane(6.8, 5.2), new K.Lambert({ map: paintRug() }), -1.3, 0.27, 7.4, hall, "lib-rug");
     rug.rotation.x = -Math.PI / 2;
-    const hanging = add(new K.Plane(1.55, 2.55), new K.Lambert({ map: paintHanging(), side: 2 }), -5.35, 2.55, 4.55, hall, "lib-cloth");
-    hanging.rotation.y = 0.35;
+    paintHanging();
     if (bins.chandelier) {
       const lamp = add(geoFromBake(bins.chandelier), new K.Lambert({ vertexColors: true }), 2.15, 3.85, 7.7, hall, "lib-lamp");
       lamp.scale.setScalar(1.15);
@@ -1208,14 +1225,14 @@
     solid(crown, plaster, 6.4, 3.4, 0.35, 0, floorY + 1.8, 3.5);
     const patinaFrame = std({ color: 0x6d8f78, roughness: 0.46, metalness: 0.62, emissive: 0x1c3a2c, emissiveIntensity: 0.08 });
     for (let w = -2; w <= 2; w++) {
-      const cx = w * 0.72;
-      const wide = w === 0 ? 0.42 : 0.28;
-      solid(crown, patinaFrame, 0.06, 1.35, 0.1, cx - wide, floorY + 1.05, -1.22);
-      solid(crown, patinaFrame, 0.06, 1.35, 0.1, cx + wide, floorY + 1.05, -1.22);
-      solid(crown, patinaFrame, wide * 2, 0.06, 0.1, cx, floorY + 0.4, -1.22);
-      for (let s = 0; s <= 5; s++) {
-        const ang = Math.PI * (s / 5);
-        solid(crown, patinaFrame, 0.1, 0.08, 0.1, cx + Math.cos(ang) * wide, floorY + 1.7 + Math.sin(ang) * 0.32, -1.2);
+      const cx = w * 0.78;
+      const wide = w === 0 ? 0.34 : 0.26;
+      solid(crown, patinaFrame, 0.07, 1.05, 0.12, cx - wide, floorY + 0.95, -1.18);
+      solid(crown, patinaFrame, 0.07, 1.05, 0.12, cx + wide, floorY + 0.95, -1.18);
+      solid(crown, patinaFrame, wide * 2.1, 0.07, 0.12, cx, floorY + 0.42, -1.18);
+      for (let s = 0; s <= 6; s++) {
+        const ang = Math.PI * (s / 6);
+        solid(crown, patinaFrame, 0.12, 0.1, 0.12, cx + Math.cos(ang) * wide, floorY + 1.15 + Math.sin(ang) * 0.28, -1.16);
       }
     }
 
@@ -1814,18 +1831,7 @@
       const B = i1 * nv3;
       for (let i = 0; i < dst.length; i++) dst[i] = src[A + i] * (1 - a) + src[B + i] * a;
       guideMesh.geometry.attributes.position.needsUpdate = true;
-      if (beard && faceIds.length) {
-        let sx = 0;
-        let sy = 0;
-        let sz = 0;
-        faceIds.forEach((id) => {
-          sx += dst[id * 3];
-          sy += dst[id * 3 + 1];
-          sz += dst[id * 3 + 2];
-        });
-        const n = faceIds.length;
-        beard.position.set(sx / n, sy / n - 0.06, sz / n + 0.02);
-      }
+      if (beard) beard.position.set(0, 1.42, 0.08);
       if (guide && inside && !onCrown) {
         const gx = LX + guide.position.x;
         const gz = LZ + guide.position.z;
@@ -1846,6 +1852,11 @@
         arr[i * 3 + 1] = rest[i] + (far ? 0 : Math.sin(x * 0.18 + t * 1.1) * 0.05 + Math.cos(z * 0.14 + t * 0.7) * 0.035);
       }
       seaMesh.geometry.attributes.position.needsUpdate = true;
+    }
+    if (inside && window.__libertyCam && CA.camera) {
+      const cam = window.__libertyCam;
+      CA.camera.position.set(cam.x, cam.y, cam.z);
+      CA.camera.lookAt(cam.lx, cam.ly, cam.lz);
     }
     if (inside && onCrown && isleMount) {
       isleMount.labels.forEach((m) => { m.o.visible = false; });
@@ -1932,7 +1943,8 @@
       iron: { x: LX - 0.35, y: 1.5, z: LZ - 5.2, lx: LX + 0.1, ly: 2.3, lz: LZ - 9.6, hideCaptain: true },
       copper: { x: LX - 0.7, y: 1.95, z: LZ - 13.55, lx: LX, ly: 1.12, lz: LZ - 15.5, hideCaptain: true },
       ellis: { x: LX + 2.15, y: 1.48, z: LZ - 23.15, lx: LX - 0.15, ly: 0.75, lz: LZ - 25.35, hideCaptain: true },
-      guide: { x: LX - 1.25, y: 1.5, z: LZ + 8.55, lx: LX + PEOPLE[0].x, ly: 1.52, lz: LZ + PEOPLE[0].z, hideCaptain: true },
+      guide: { x: LX - 1.25, y: 1.5, z: LZ + 8.55, lx: LX + PEOPLE[0].x, ly: 1.62, lz: LZ + PEOPLE[0].z, hideCaptain: true },
+      face: { x: LX + PEOPLE[0].x + 0.55, y: 1.72, z: LZ + PEOPLE[0].z + 0.95, lx: LX + PEOPLE[0].x, ly: 1.7, lz: LZ + PEOPLE[0].z, hideCaptain: true },
       crown: { x: LX, y: CROWN_Y + 1.55, z: LZ - 0.15, lx: LX + 5, ly: CROWN_Y - 10, lz: LZ - 26, hideCaptain: true }
     };
     const shot = shots[name];

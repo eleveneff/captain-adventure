@@ -222,7 +222,7 @@ await shot("signing");
 await page.evaluate(() => window.Monuments.goBell());
 await shot("bell");
 await page.evaluate(() => window.Monuments.goGuide());
-await shot("washington", { x: 9196.9, y: 2.55, z: 9205.75, lx: 9196.9, ly: 2.46, lz: 9204.6, hideCaptain: true });
+await shot("washington", { x: 9196.9, y: 2.55, z: 9207.3, lx: 9196.9, ly: 2.28, lz: 9204.6, hideCaptain: true });
 await page.evaluate(() => window.Monuments.goMap());
 await shot("map");
 await page.evaluate(() => window.Monuments.goDeck());

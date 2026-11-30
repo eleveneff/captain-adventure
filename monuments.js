@@ -87,10 +87,11 @@
   let bellPivot = null;
   let washingtonGuide = null;
   let guideQueue = null;
-  let guideArms = null;
-  let guideHead = null;
-  let guideBreath = null;
+  let guideMesh = null;
+  let guideHat = null;
+  let guideBake = null;
   let guideSea = null;
+  let propBakes = null;
   let deckView = null;
   let bellUntil = 0;
   let panorama = null;
@@ -566,6 +567,50 @@
     });
   }
 
+  function parseProp(buf) {
+    const v = new DataView(buf);
+    const nv = v.getUint32(4, true);
+    const ni = v.getUint32(8, true);
+    const use32 = v.getUint32(12, true);
+    let o = 16;
+    const pos = new Float32Array(nv * 3);
+    for (let i = 0; i < pos.length; i++) { pos[i] = v.getFloat32(o, true); o += 4; }
+    const colors = new Float32Array(nv * 3);
+    for (let i = 0; i < colors.length; i++) { colors[i] = v.getUint8(o) / 255; o += 1; }
+    const indices = new Uint32Array(ni);
+    for (let i = 0; i < ni; i++) {
+      indices[i] = use32 ? v.getUint32(o, true) : v.getUint16(o, true);
+      o += use32 ? 4 : 2;
+    }
+    return { pos, colors, indices };
+  }
+
+  function parseWashington(buf) {
+    const v = new DataView(buf);
+    const nv = v.getUint32(4, true);
+    const ni = v.getUint32(8, true);
+    const nf = v.getUint32(12, true);
+    let o = 16;
+    const positions = new Float32Array(nf * nv * 3);
+    for (let i = 0; i < positions.length; i++) { positions[i] = v.getFloat32(o, true); o += 4; }
+    const colors = new Float32Array(nv * 3);
+    for (let i = 0; i < colors.length; i++) { colors[i] = v.getUint8(o) / 255; o += 1; }
+    const indices = new Uint32Array(ni);
+    for (let i = 0; i < ni; i++) { indices[i] = v.getUint16(o, true); o += 2; }
+    const hands = new Float32Array(nf * 3);
+    for (let i = 0; i < hands.length; i++) { hands[i] = v.getFloat32(o, true); o += 4; }
+    return { nv, nf, positions, colors, indices, hands };
+  }
+
+  function geoFromBake(bake) {
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(bake.pos.slice(), 3));
+    geo.setAttribute("color", new K.Attr(bake.colors, 3));
+    geo.setIndex(Array.from(bake.indices));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
   function washington(parent, x, y, z, mats, opts) {
     const o = opts || {};
     const g = new K.Group();
@@ -851,26 +896,14 @@
       mesh.instanceMatrix.needsUpdate = true;
     });
 
-    const candles = instances(new K.Sphere(0.08, 8, 6), new K.Basic({ color: 0xfff6d8 }), 20, interior, "mon-candles");
-    const rings = instances(new K.Torus(0.55, 0.035, 8, 20), brass, 3, interior, "mon-chandeliers");
-    [[1.2, 5.15], [0.82, 4.7], [0.46, 4.28]].forEach((r, i) => {
-      placeInstance(rings, i, 0.2, r[1], 3.2, r[0], r[0], r[0], Math.PI / 2);
-    });
-    for (let k = 0; k < 12; k++) {
-      const tier = k < 6 ? 0 : 1;
-      const a = ((k % 6) / 6) * Math.PI * 2;
-      const rad = tier ? 0.42 : 0.64;
-      const hy = tier ? 4.5 : 4.95;
-      placeInstance(candles, k, 0.2 + Math.cos(a) * rad, hy, 3.2 + Math.sin(a) * rad, 0.45, 0.7, 0.45);
-    }
+    const candles = instances(new K.Sphere(0.08, 8, 6), new K.Basic({ color: 0xfff6d8 }), 8, interior, "mon-candles");
     [[-6.4, 3.5, 1.6], [6.4, 3.5, 1.6], [-6.4, 3.5, 6.4], [6.4, 3.5, 6.4]].forEach((p, i) => {
-      placeInstance(candles, 12 + i, p[0], p[1], p[2], 0.7, 0.9, 0.7);
+      placeInstance(candles, i, p[0], p[1], p[2], 0.7, 0.9, 0.7);
     });
-    rings.count = 3;
-    rings.instanceMatrix.needsUpdate = true;
-    candles.count = 16;
+    candles.count = 4;
     candles.instanceMatrix.needsUpdate = true;
-    for (let i = 0; i < 4; i++) solid(brass, 0.04, 0.22, 0.04, 0.2, 5.85 - i * 0.2, 3.2);
+    const chandelier = add(geoFromBake(propBakes.chandelier), new K.Lambert({ vertexColors: true }), 0.2, 5.45, 3.2, interior, "mon-chandelier");
+    chandelier.scale.setScalar(1.25);
 
     function paintFlag(stripes) {
       const c = document.createElement("canvas");
@@ -1026,12 +1059,9 @@
     relics.instanceMatrix.needsUpdate = true;
     solid(wood, 0.55, 0.02, 0.4, -3.7, 0.72, 5.4);
 
-    const plants = instances(new K.Sphere(0.28, 8, 6), std({ color: 0x3c8f4a, roughness: 0.7, metalness: 0 }), 4, interior, "mon-plant");
-    [[-5.2, 0.72, 1.2, 1, 0.85, 1], [5.4, 0.72, 1.4, 1, 0.85, 1], [-5.1, 0.72, 7.2, 1, 0.85, 1], [5.3, 0.72, 7.4, 1, 0.85, 1]].forEach((p, i) => {
-      placeInstance(plants, i, p[0], p[1], p[2], p[3], p[4], p[5]);
-    });
-    [[-5.2, 1.2], [5.4, 1.4], [-5.1, 7.2], [5.3, 7.4]].forEach((p) => {
-      solid(marbleDark, 0.38, 0.26, 0.38, p[0], 0.28, p[1]);
+    const plants = instances(geoFromBake(propBakes.plant), new K.Lambert({ vertexColors: true }), 4, interior, "mon-plant");
+    [[-5.2, 1.2], [5.4, 1.4], [-5.1, 7.2], [5.3, 7.4]].forEach((p, i) => {
+      placeInstance(plants, i, p[0], 0, p[1], 3.4, 3.4, 3.4);
     });
     plants.instanceMatrix.needsUpdate = true;
 
@@ -1046,9 +1076,22 @@
     posts.instanceMatrix.needsUpdate = true;
     ropes.instanceMatrix.needsUpdate = true;
 
-    cloth.brass = brass;
-    const guide = washington(interior, -3.1, 0, 4.6, cloth, { name: "mon-guide", scale: 1.36 });
-    guide.rotation.y = 0;
+    const guide = new K.Group();
+    guide.position.set(-3.1, 0, 4.6);
+    guide.scale.setScalar(1.22);
+    guide.name = "mon-guide";
+    interior.add(guide);
+    const w = propBakes.washington;
+    const wgeo = new K.Geo();
+    wgeo.setAttribute("position", new K.Attr(new Float32Array(w.positions.subarray(0, w.nv * 3)), 3));
+    wgeo.setAttribute("color", new K.Attr(w.colors, 3));
+    wgeo.setIndex(Array.from(w.indices));
+    wgeo.computeVertexNormals();
+    guideMesh = add(wgeo, new K.Lambert({ vertexColors: true }), 0, 0, 0, guide, "mon-guide");
+    guideHat = add(tricornGeo(), cloth.shoe, 0.56, 0.73, 0.05, guide, "mon-guide");
+    guideHat.scale.setScalar(0.38);
+    guideHat.rotation.set(0.9, 0.2, 0.6);
+    guideBake = w;
     washingtonGuide = guide;
 
     const rug = add(new K.Plane(6.4, 4.6), new K.Lambert({ map: paintRug() }), 0.2, 0.27, 4.1, interior, "mon-rug");
@@ -1131,17 +1174,15 @@
       geo.computeVertexNormals();
       return geo;
     }
-    const chairs = instances(windsorGeo(), wood, 6, interior, "mon-chairs");
+    const chairs = instances(geoFromBake(propBakes.chair), new K.Lambert({ vertexColors: true }), 6, interior, "mon-chairs");
     [[-1.6, 2.35], [0.1, 2.35], [1.7, 2.35], [-1.6, 4.75], [0.1, 4.75], [1.7, 4.75]].forEach((p, i) => {
       placeInstance(chairs, i, p[0], 0, p[1], 1, 1, 1);
     });
     chairs.instanceMatrix.needsUpdate = true;
-    [[-4.8, 6.2], [4.6, 6.2]].forEach((p) => {
-      solid(wood, 1.5, 0.08, 0.42, p[0], 0.46, p[1]);
-      solid(wood, 1.5, 0.08, 0.08, p[0], 0.78, p[1] - 0.16);
-      solid(wood, 0.08, 0.42, 0.08, p[0] - 0.62, 0.24, p[1]);
-      solid(wood, 0.08, 0.42, 0.08, p[0] + 0.62, 0.24, p[1]);
-    });
+    const benches = instances(geoFromBake(propBakes.bench), new K.Lambert({ vertexColors: true }), 2, interior, "mon-bench");
+    placeInstance(benches, 0, -4.7, 0, 6.3, 1.35, 1.35, 1.35);
+    placeInstance(benches, 1, 4.8, 0, 6.3, 1.35, 1.35, 1.35);
+    benches.instanceMatrix.needsUpdate = true;
 
     bellPivot = new K.Group();
     bellPivot.position.set(2.7, 0, 3.15);
@@ -1172,59 +1213,67 @@
     deckView.name = "mon-deckview";
     deckView.visible = false;
     interior.add(deckView);
-    const sky = add(new K.Plane(48, 16), new K.Lambert({ color: 0x8ec8ee, side: 2 }), 0, 18.2, -24, deckView, "mon-sky");
-    const sw = 28;
-    const sd = 20;
-    const si = 22;
-    const sj = 16;
-    const seaPos = new Float32Array((si + 1) * (sj + 1) * 3);
-    const seaCol = new Float32Array((si + 1) * (sj + 1) * 3);
-    const seaIdx = [];
-    for (let j = 0; j <= sj; j++) {
-      for (let i = 0; i <= si; i++) {
-        const o = (j * (si + 1) + i) * 3;
-        const u = i / si;
-        const v = j / sj;
-        seaPos[o] = (u - 0.5) * sw;
-        seaPos[o + 1] = Math.sin(i * 0.85) * 0.28 + Math.cos(j * 0.7) * 0.18;
-        seaPos[o + 2] = (v - 0.5) * sd;
-        const light = 0.35 + v * 0.65;
-        seaCol[o] = 0.05 + light * 0.25;
-        seaCol[o + 1] = 0.28 + light * 0.35;
-        seaCol[o + 2] = 0.48 + light * 0.4;
+    const sky = add(new K.Plane(70, 28), new K.Lambert({ color: 0x9fd0ee, side: 2 }), 0, 20, -48, deckView, "mon-sky");
+    const n = 42;
+    const shorePos = new Float32Array((n + 1) * (n + 1) * 3);
+    const shoreCol = new Float32Array((n + 1) * (n + 1) * 3);
+    const shoreBase = new Float32Array((n + 1) * (n + 1));
+    const shoreIdx = [];
+    for (let j = 0; j <= n; j++) {
+      for (let i = 0; i <= n; i++) {
+        const u = i / n;
+        const v = j / n;
+        const x = (u - 0.5) * 90;
+        const z = -5 - v * 60;
+        const dx = x / 20;
+        const dz = (z + 40) / 16;
+        const hill = Math.exp(-(dx * dx + dz * dz)) * 6.5;
+        const ridge = Math.exp(-((x - 12) * (x - 12)) / 90 - ((z + 34) * (z + 34)) / 160) * 3.2;
+        const h = hill + ridge;
+        const water = h < 0.9;
+        const y = water ? 0.08 : (h - 0.9) * 1.15;
+        const k = j * (n + 1) + i;
+        shorePos[k * 3] = x;
+        shorePos[k * 3 + 1] = y;
+        shorePos[k * 3 + 2] = z;
+        shoreBase[k] = water ? 1 : 0;
+        const fog = Math.min(1, Math.max(0, v - 0.55) * 2.2);
+        let r = 0.76, g = 0.68, b = 0.42;
+        if (water) { r = 0.05; g = 0.28; b = 0.62; }
+        else if (h < 1.1) { r = 0.82; g = 0.74; b = 0.48; }
+        else if (h < 2.2) { r = 0.28; g = 0.52; b = 0.24; }
+        else { r = 0.45; g = 0.48; b = 0.36; }
+        shoreCol[k * 3] = r * (1 - fog) + 0.62 * fog;
+        shoreCol[k * 3 + 1] = g * (1 - fog) + 0.78 * fog;
+        shoreCol[k * 3 + 2] = b * (1 - fog) + 0.88 * fog;
       }
     }
-    for (let j = 0; j < sj; j++) {
-      for (let i = 0; i < si; i++) {
-        const a = j * (si + 1) + i;
-        seaIdx.push(a, a + si + 1, a + 1, a + 1, a + si + 1, a + si + 2);
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const a = j * (n + 1) + i;
+        shoreIdx.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2);
       }
     }
-    const seaGeo = new K.Geo();
-    seaGeo.setAttribute("position", new K.Attr(seaPos, 3));
-    seaGeo.setAttribute("color", new K.Attr(seaCol, 3));
-    seaGeo.setIndex(seaIdx);
-    seaGeo.computeVertexNormals();
-    const sea = add(seaGeo, new K.Lambert({ color: 0x1570a8, vertexColors: true }), 0, 14.35, -12, deckView, "mon-sea");
-    sea.userData.wave = seaPos;
-    guideSea = sea;
-    function isleGeo() {
-      return lathe([[0.02, 0], [1.6, 0.15], [1.35, 0.7], [0.7, 1.5], [0.15, 2.3], [0.02, 2.55]], 14);
-    }
-    const isleMat = std({ color: 0x3c8f4a, roughness: 0.7, metalness: 0 });
-    add(isleGeo(), isleMat, -3.2, 14.1, -7.2, deckView, "mon-isle").scale.set(1.5, 1.35, 1.5);
-    add(isleGeo(), isleMat, 2.4, 14.0, -11, deckView, "mon-isle").scale.set(2.1, 1.6, 2.1);
-    add(isleGeo(), std({ color: 0x2f6b3a, roughness: 0.75, metalness: 0 }), 6.5, 13.95, -8.2, deckView, "mon-isle").scale.set(1.05, 1.1, 1.05);
+    const shoreGeo = new K.Geo();
+    shoreGeo.setAttribute("position", new K.Attr(shorePos, 3));
+    shoreGeo.setAttribute("color", new K.Attr(shoreCol, 3));
+    shoreGeo.setIndex(shoreIdx);
+    shoreGeo.computeVertexNormals();
+    const shore = add(shoreGeo, new K.Basic({ vertexColors: true }), 0, 13.55, 0, deckView, "mon-shore");
+    shore.userData.base = shoreBase;
+    guideSea = shore;
+    const shaft = lathe([[0.55, 0], [0.5, 0.3], [0.28, 3.4], [0.08, 4.6], [0.02, 5.1]], 10);
+    add(shaft, std({ color: 0xf7f1e4, roughness: 0.45, metalness: 0.04 }), -2, 14.2, -24, deckView, "mon-obelisk").scale.set(2.2, 1.4, 2.2);
+    add(new K.Cone(4.2, 5.4, 4), std({ color: 0x2f7a3a, roughness: 0.7, metalness: 0 }), 10, 15.1, -22, deckView, "mon-pyramid");
     function hullGeo() {
-      return lathe([[0.02, 0], [0.18, 0.05], [0.28, 0.16], [0.2, 0.28], [0.04, 0.34]], 12);
+      return lathe([[0.02, 0], [0.22, 0.06], [0.32, 0.18], [0.18, 0.3], [0.04, 0.36]], 10);
     }
-    const hullMat = std({ color: 0x6a4328, roughness: 0.6, metalness: 0.05 });
-    const boatA = add(hullGeo(), hullMat, -4.6, 14.55, -6.6, deckView, "mon-boat");
-    boatA.scale.set(1.3, 0.85, 2.8);
-    add(new K.Cyl(0.04, 0.04, 1.4, 6), hullMat, -4.6, 15.35, -6.6, deckView, "mon-boat");
-    const boatB = add(hullGeo(), hullMat, 3.8, 14.5, -9.2, deckView, "mon-boat");
-    boatB.scale.set(1, 0.7, 2.3);
-    add(new K.Cyl(0.03, 0.03, 1.1, 6), hullMat, 3.8, 15.15, -9.2, deckView, "mon-boat");
+    const hullMat = std({ color: 0x6a4328, roughness: 0.55, metalness: 0.04 });
+    const boatA = add(hullGeo(), hullMat, -6, 13.7, -12, deckView, "mon-boat");
+    boatA.scale.set(1.5, 0.9, 3.2);
+    add(new K.Cyl(0.05, 0.05, 1.6, 6), hullMat, -6, 14.55, -12, deckView, "mon-boat");
+    const boatB = add(hullGeo(), hullMat, 4, 13.68, -16, deckView, "mon-boat");
+    boatB.scale.set(1.1, 0.75, 2.4);
 
     const deckY = 16;
     solid(floorMat, 16, 0.3, 14, 0, deckY, 7);
@@ -1709,23 +1758,41 @@
       bellPivot.rotation.z = Math.sin(performance.now() * 0.012) * 0.45;
     } else if (bellPivot) bellPivot.rotation.z = 0;
     if (deckView) deckView.visible = onDeck;
-    if (washingtonGuide) {
+    if (guideBake && guideMesh) {
       const t = performance.now() * 0.001;
-      if (guideBreath) guideBreath.scale.y = 1 + Math.sin(t * 1.5) * 0.015;
-      if (guideArms) {
-        guideArms[0].rotation.x = 0.15 + Math.sin(t * 0.9) * 0.05;
-        guideArms[1].rotation.x = Math.sin(t * 0.9 + 1) * 0.06;
+      const nf = guideBake.nf;
+      const f = (t / 1.07) * nf;
+      const i0 = Math.floor(f) % nf;
+      const i1 = (i0 + 1) % nf;
+      const a = f - Math.floor(f);
+      const nv3 = guideBake.nv * 3;
+      const src = guideBake.positions;
+      const dst = guideMesh.geometry.attributes.position.array;
+      const A = i0 * nv3;
+      const B = i1 * nv3;
+      for (let i = 0; i < dst.length; i++) dst[i] = src[A + i] * (1 - a) + src[B + i] * a;
+      guideMesh.geometry.attributes.position.needsUpdate = true;
+      if (guideHat) {
+        const hx = guideBake.hands[i0 * 3] * (1 - a) + guideBake.hands[i1 * 3] * a;
+        const hy = guideBake.hands[i0 * 3 + 1] * (1 - a) + guideBake.hands[i1 * 3 + 1] * a;
+        const hz = guideBake.hands[i0 * 3 + 2] * (1 - a) + guideBake.hands[i1 * 3 + 2] * a;
+        guideHat.position.set(hx, hy - 0.05, hz + 0.12);
       }
-      if (guideHead) guideHead.rotation.y = Math.sin(t * 0.6) * 0.05;
-      if (guideQueue) guideQueue.rotation.z = Math.sin(t * 1.4) * 0.12;
+      if (session && CA.captain && interior) {
+        const gx = interior.position.x + washingtonGuide.position.x;
+        const gz = interior.position.z + washingtonGuide.position.z;
+        washingtonGuide.rotation.y = Math.atan2(CA.captain.position.x - gx, CA.captain.position.z - gz);
+      } else if (washingtonGuide) washingtonGuide.rotation.y = 0;
     }
     if (guideSea && onDeck) {
       const t = performance.now() * 0.001;
       const arr = guideSea.geometry.attributes.position.array;
-      for (let i = 0; i < arr.length; i += 3) {
-        const x = arr[i];
-        const z = arr[i + 2];
-        arr[i + 1] = Math.sin(x * 0.55 + t * 1.4) * 0.14 + Math.cos(z * 0.42 + t) * 0.1;
+      const base = guideSea.userData.base;
+      for (let i = 0; i < base.length; i++) {
+        if (!base[i]) continue;
+        const x = arr[i * 3];
+        const z = arr[i * 3 + 2];
+        arr[i * 3 + 1] = 0.08 + Math.sin(x * 0.45 + t * 1.6) * 0.22 + Math.cos(z * 0.33 + t * 1.1) * 0.16;
       }
       guideSea.geometry.attributes.position.needsUpdate = true;
     }
@@ -1769,8 +1836,16 @@
     texFrom("assets/textures/stone-tiles-diff.jpg", 3, 3),
     texFrom("assets/textures/metal-009-color.jpg", 2, 2),
     texFrom("assets/textures/metal-009-rough.jpg", 2, 2),
-    texFrom("assets/textures/limestone-plaster001.jpg", 3, 3)
-  ])).then(([wood, woodRough, stone, metal, metalRough, plaster]) => {
+    texFrom("assets/textures/limestone-plaster001.jpg", 3, 3),
+    Promise.all(["washington", "chair", "bench", "plant", "chandelier"].map((name) => fetch("assets/monuments/" + name + ".bin").then((r) => r.arrayBuffer())))
+  ])).then(([wood, woodRough, stone, metal, metalRough, plaster, bins]) => {
+    propBakes = {
+      washington: parseWashington(bins[0]),
+      chair: parseProp(bins[1]),
+      bench: parseProp(bins[2]),
+      plant: parseProp(bins[3]),
+      chandelier: parseProp(bins[4])
+    };
     const warm = bakeWarmth(wood);
     buildInterior({
       wood: warm,

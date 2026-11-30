@@ -244,9 +244,37 @@ async function fieldCover(width, height, pose, file) {
       };
     });
     const inside = buttons.every((b) => b.left >= -1 && b.right <= viewW + 1 && b.top >= -1 && b.bottom <= viewH + 1);
+    const fitName = getComputedStyle(canvas).objectFit;
+    const box = r.width / r.height;
+    const intrinsic = 960 / 600;
+    let contentW = r.width;
+    let contentH = r.height;
+    let contentLeft = r.left;
+    let contentTop = r.top;
+    if (fitName === "contain" || fitName === "scale-down") {
+      if (box > intrinsic) {
+        contentH = r.height;
+        contentW = r.height * intrinsic;
+        contentLeft = r.left + (r.width - contentW) / 2;
+      } else {
+        contentW = r.width;
+        contentH = r.width / intrinsic;
+        contentTop = r.top + (r.height - contentH) / 2;
+      }
+    }
+    const scaleX = contentW / 960;
+    const scaleY = contentH / 600;
+    const joy = document.getElementById("joy");
+    const joyOn = !!(joy && getComputedStyle(joy).display !== "none");
+    const st = window.CaptainAdventure.mg.game.sim;
+    const marks = window.CAGridiron.markLayout(st);
+    const labelClear = Math.abs(marks.labelY - marks.numTop) > marks.numHalf + marks.labelHalf && Math.abs(marks.labelY - marks.numBot) > marks.numHalf + marks.labelHalf;
     return {
       fieldW: r.width / viewW,
       fieldH: r.height / viewH,
+      distortion: Math.abs(scaleX / scaleY - 1),
+      labelClear,
+      joyOn,
       buttons,
       inside,
       level: buttons.some((b) => /level/i.test(b.label)),
@@ -261,10 +289,10 @@ async function fieldCover(width, height, pose, file) {
         return near.map((p) => {
           const x = window.CAGridiron.screenX(st, p.x);
           const y = window.CAGridiron.screenY(st, p.y);
-          const left = r.left + (x - 16 * s) / 960 * r.width;
-          const right = r.left + (x + 16 * s) / 960 * r.width;
-          const top = r.top + (y - 64 * s) / 600 * r.height;
-          const bottom = r.top + (y + 8) / 600 * r.height;
+          const left = contentLeft + (x - 16 * s) * scaleX;
+          const right = contentLeft + (x + 16 * s) * scaleX;
+          const top = contentTop + (y - 64 * s) * scaleY;
+          const bottom = contentTop + (y + 8) * scaleY;
           return { num: p.num, left, right, top, bottom, canvasLeft: x - 16 * s };
         });
       })()
@@ -272,6 +300,9 @@ async function fieldCover(width, height, pose, file) {
   });
   const spritesIn = cover.sprites.length > 0 && cover.sprites.every((b) => b.left >= 23 && b.right <= cover.viewW - 23 && b.top >= 23 && b.bottom <= cover.viewH - 23);
   check("sprites keep a margin on " + width + "x" + height, spritesIn, cover.sprites.map((b) => b.num + "@" + Math.round(b.canvasLeft)).join(" "));
+  check("sprites keep their shape on " + width + "x" + height, cover.distortion <= 0.05, cover.distortion.toFixed(3));
+  check("LINE and 1ST stay off the yard numbers on " + width + "x" + height, cover.labelClear, String(cover.labelClear));
+  if (height > width) check("the walk stick stays hidden on " + width + "x" + height, !cover.joyOn, String(cover.joyOn));
   check("field covers 85% width on " + width + "x" + height, cover.fieldW >= 0.85, cover.fieldW.toFixed(2));
   if (width > height) check("landscape field is 70% of the height on " + width + "x" + height, cover.fieldH >= 0.7, cover.fieldH.toFixed(2));
   check("one touch bar and no canvas control row on " + width + "x" + height, cover.pads === 1 && cover.canvasButtons === false, JSON.stringify({ pads: cover.pads, canvas: cover.canvasButtons, labels: cover.buttons.map((b) => b.label) }));
@@ -300,6 +331,27 @@ await page.evaluate(() => {
 });
 await new Promise((r) => setTimeout(r, 250));
 await (await page.$("#mg")).screenshot({ path: path.join(outDir, "fb-r4-desktop.png") });
+const desktopShape = await page.evaluate(() => {
+  const canvas = document.querySelector("#mg canvas");
+  const r = canvas.getBoundingClientRect();
+  const fitName = getComputedStyle(canvas).objectFit;
+  const box = r.width / r.height;
+  const intrinsic = 960 / 600;
+  let contentW = r.width;
+  let contentH = r.height;
+  if (fitName === "contain" || fitName === "scale-down") {
+    if (box > intrinsic) contentW = r.height * intrinsic;
+    else contentH = r.width / intrinsic;
+  }
+  const st = window.CaptainAdventure.mg.game.sim;
+  const marks = window.CAGridiron.markLayout(st);
+  return {
+    distortion: Math.abs((contentW / 960) / (contentH / 600) - 1),
+    labelClear: Math.abs(marks.labelY - marks.numTop) > 34 && Math.abs(marks.labelY - marks.numBot) > 34
+  };
+});
+check("sprites keep their shape on 1280x800", desktopShape.distortion <= 0.05, desktopShape.distortion.toFixed(3));
+check("LINE and 1ST stay off the yard numbers on 1280x800", desktopShape.labelClear, String(desktopShape.labelClear));
 console.log("SHOT fb-r4-desktop.png");
 await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "defense"));
 await new Promise((r) => setTimeout(r, 200));

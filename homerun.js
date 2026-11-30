@@ -577,6 +577,7 @@
     update: function (n, dt, input) {
       var st = n.sim;
       if (!st) return;
+      if (root.document && root.document.getElementById("mg")) root.document.getElementById("mg").classList.remove("uniform");
       if (st.kind === "ballgame" && root.CABallgame) { root.CABallgame.update(n, dt, input); return; }
       if (st.phase === "mode") {
         var hit = (input && input.hit) || {};

@@ -1065,132 +1065,109 @@
     ctx.lineWidth = width;
     ctx.stroke();
   }
-  function helmet(ctx, hx, hy, color) {
+  function helmetSide(ctx, hx, hy, color) {
     ctx.fillStyle = INK;
     ctx.beginPath();
-    ctx.arc(hx, hy, 15, 0, 6.3);
+    ctx.ellipse(hx, hy, 13, 11, 0, 0, 6.3);
     ctx.fill();
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.arc(hx, hy, 12.2, 0, 6.3);
+    ctx.ellipse(hx, hy, 10.2, 8.6, 0, 0, 6.3);
     ctx.fill();
-    ctx.fillStyle = "rgba(255,255,255,.38)";
+    ctx.fillStyle = "rgba(255,255,255,.4)";
     ctx.beginPath();
-    ctx.ellipse(hx - 3, hy - 4, 6, 3.6, -0.5, 0, 6.3);
+    ctx.ellipse(hx - 2, hy - 3, 5, 2.6, 0, 0, 6.3);
     ctx.fill();
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 3.2;
+    ctx.lineWidth = 2.6;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(hx + 1, hy - 5);
-    ctx.lineTo(hx + 13, hy - 2);
-    ctx.lineTo(hx + 13, hy + 7);
-    ctx.lineTo(hx + 1, hy + 5);
+    ctx.moveTo(hx + 6, hy - 3);
+    ctx.lineTo(hx + 16, hy - 1);
+    ctx.lineTo(hx + 16, hy + 6);
+    ctx.lineTo(hx + 5, hy + 4);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(hx + 7, hy - 4);
-    ctx.lineTo(hx + 7, hy + 6);
+    ctx.moveTo(hx + 11, hy - 2);
+    ctx.lineTo(hx + 11, hy + 5);
     ctx.stroke();
   }
-  function torso(ctx, x, y, color, trim) {
-    round(ctx, x - 16, y - 20, 32, 24, 8, color);
+  function stripe(ctx, x1, y1, x2, y2) {
+    ctx.strokeStyle = "#fff";
     ctx.lineWidth = 3;
-    ctx.strokeStyle = INK;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
     ctx.stroke();
-    ctx.fillStyle = "rgba(255,255,255,.22)";
-    ctx.fillRect(x - 13, y - 16, 8, 16);
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(x - 15, y - 8, 30, 4);
-    ctx.fillStyle = trim;
-    ctx.fillRect(x - 15, y - 4, 30, 3);
+  }
+  function ball(ctx, x, y) {
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 7, 4, -0.4, 0, 6.3);
+    ctx.fill();
+    ctx.fillStyle = "#8b4513";
+    ctx.beginPath();
+    ctx.ellipse(x, y, 5.2, 2.8, -0.4, 0, 6.3);
+    ctx.fill();
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x - 4, y);
+    ctx.lineTo(x + 4, y);
+    ctx.stroke();
   }
   function drawRunBody(ctx, p, frame, hasBall) {
-    var swing = [9, 3, -9, -3][frame % 4];
+    var swing = [11, 4, -11, -4][frame % 4];
     var bob = [0, -2, 0, -2][frame % 4];
-    limb(ctx, -5, -16 + bob, -8 - swing, -1, PANTS, 8);
-    limb(ctx, 5, -16 + bob, 8 + swing, -1, PANTS, 8);
+    limb(ctx, -1, -15 + bob, -7 - swing, -1, PANTS, 7);
+    limb(ctx, 3, -15 + bob, 9 + swing, -1, PANTS, 7);
     ctx.fillStyle = INK;
-    ctx.fillRect(-12 - swing, -5, 8, 4);
-    ctx.fillRect(6 + swing, -5, 8, 4);
-    limb(ctx, -12, -28 + bob, -16, -16 - swing * 0.4, SKIN, 6);
-    limb(ctx, 12, -28 + bob, 16, -14 + swing * 0.35, SKIN, 6);
-    torso(ctx, 0, -30 + bob, p.color, p.trim);
-    round(ctx, -20, -36 + bob, 40, 12, 6, p.color);
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = INK;
-    ctx.stroke();
-    helmet(ctx, 2, -48 + bob, p.color);
-    if (hasBall) {
-      ctx.fillStyle = INK;
-      ctx.beginPath();
-      ctx.ellipse(16, -24 + bob, 8, 5, -0.4, 0, 6.3);
-      ctx.fill();
-      ctx.fillStyle = "#8b4513";
-      ctx.beginPath();
-      ctx.ellipse(16, -24 + bob, 6, 3.4, -0.4, 0, 6.3);
-      ctx.fill();
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(11, -24 + bob);
-      ctx.lineTo(21, -24 + bob);
-      ctx.stroke();
-    }
+    ctx.fillRect(-10 - swing, -4, 7, 3);
+    ctx.fillRect(6 + swing, -4, 7, 3);
+    limb(ctx, 2, -28 + bob, -8, -18 - swing * 0.25, SKIN, 5);
+    limb(ctx, 6, -26 + bob, 14, -16 + swing * 0.2, SKIN, 5);
+    limb(ctx, -1, -15 + bob, 8, -32 + bob, p.color, 12);
+    stripe(ctx, 0, -22 + bob, 7, -26 + bob);
+    helmetSide(ctx, 12, -42 + bob, p.color);
+    if (hasBall) ball(ctx, 16, -22 + bob);
   }
   function drawReadyBody(ctx, p, hasBall) {
-    limb(ctx, -6, -18, -8, -1, PANTS, 8);
-    limb(ctx, 6, -18, 8, -1, PANTS, 8);
+    limb(ctx, -1, -16, -3, -1, PANTS, 7);
+    limb(ctx, 4, -16, 8, -1, PANTS, 7);
     ctx.fillStyle = INK;
-    ctx.fillRect(-12, -5, 8, 4);
-    ctx.fillRect(4, -5, 8, 4);
-    limb(ctx, -12, -30, -16, -16, SKIN, 6);
-    limb(ctx, 12, -30, 18, -16, SKIN, 6);
-    torso(ctx, 0, -34, p.color, p.trim);
-    round(ctx, -20, -40, 40, 12, 6, p.color);
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = INK;
-    ctx.stroke();
-    helmet(ctx, 2, -52, p.color);
-    if (hasBall) {
-      ctx.fillStyle = "#8b4513";
-      ctx.beginPath();
-      ctx.ellipse(16, -26, 6, 3.4, -0.4, 0, 6.3);
-      ctx.fill();
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-    }
+    ctx.fillRect(-6, -4, 7, 3);
+    ctx.fillRect(5, -4, 7, 3);
+    limb(ctx, 0, -28, -8, -16, SKIN, 5);
+    limb(ctx, 4, -28, 12, -16, SKIN, 5);
+    limb(ctx, 0, -16, 4, -34, p.color, 12);
+    stripe(ctx, 0, -24, 4, -28);
+    helmetSide(ctx, 8, -46, p.color);
+    if (hasBall) ball(ctx, 14, -24);
   }
   function drawStanceBody(ctx, p) {
-    limb(ctx, -6, -12, -10, -2, PANTS, 8);
-    limb(ctx, 4, -12, 8, -2, PANTS, 8);
+    limb(ctx, -6, -11, -16, -1, PANTS, 7);
+    limb(ctx, -1, -11, 5, -1, PANTS, 7);
     ctx.fillStyle = INK;
-    ctx.fillRect(-14, -5, 8, 4);
-    ctx.fillRect(6, -5, 8, 4);
-    limb(ctx, 8, -18, 16, -2, SKIN, 6);
-    limb(ctx, -8, -20, -16, -16, SKIN, 6);
-    ctx.save();
-    ctx.translate(0, -22);
-    ctx.rotate(-0.45);
-    torso(ctx, 0, 0, p.color, p.trim);
-    ctx.restore();
-    round(ctx, -8, -30, 28, 10, 5, p.color);
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = INK;
-    ctx.stroke();
-    helmet(ctx, 14, -32, p.color);
+    ctx.fillRect(-18, -4, 7, 3);
+    ctx.fillRect(3, -4, 7, 3);
+    limb(ctx, 4, -14, 16, -1, SKIN, 5);
+    limb(ctx, -2, -14, -10, -8, SKIN, 5);
+    limb(ctx, -6, -11, 8, -16, p.color, 12);
+    stripe(ctx, -4, -13, 6, -15);
+    helmetSide(ctx, 14, -20, p.color);
   }
   var SPRITES = {};
   function spriteImage(p, frame, hasBall) {
     if (!root.document || !root.document.createElement) return null;
-    var key = p.color + p.trim + p.side + frame + (hasBall ? "b" : "");
+    var key = p.color + p.trim + frame + (hasBall ? "b" : "");
     if (SPRITES[key]) return SPRITES[key];
     var c = root.document.createElement("canvas");
     c.width = 110;
     c.height = 110;
     var g = c.getContext("2d");
-    g.translate(55, 96);
-    g.scale(p.side === "d" ? -SCALE : SCALE, SCALE);
+    g.translate(48, 96);
+    g.scale(SCALE, SCALE);
     g.lineJoin = "round";
     if (frame < -1) drawReadyBody(g, p, hasBall);
     else if (frame < 0) drawStanceBody(g, p);
@@ -1218,26 +1195,20 @@
       ctx.closePath();
       ctx.fill();
     }
+    var face = (p.vx || 0) > 0.4 ? 1 : (p.vx || 0) < -0.4 ? -1 : (p.side === "d" ? -1 : 1);
     var img = spriteImage(p, frame, hasBall);
-    if (img) ctx.drawImage(img, x - 55, y - 96);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(face, 1);
+    if (img) ctx.drawImage(img, -48, -96);
     else {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(p.side === "d" ? -s : s, s);
+      ctx.scale(s, s);
       ctx.lineJoin = "round";
       if (frame < -1) drawReadyBody(ctx, p, hasBall);
       else if (frame < 0) drawStanceBody(ctx, p);
       else drawRunBody(ctx, p, frame, hasBall);
-      ctx.restore();
     }
-    ctx.fillStyle = "#fff";
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 3;
-    ctx.font = "800 " + Math.round(13 * s) + "px Trebuchet MS, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.strokeText(String(p.num), x, y - 32 * s);
-    ctx.fillText(String(p.num), x, y - 32 * s);
+    ctx.restore();
   }
 
   function pipRow(ctx, x, y, ratings, on) {
@@ -1479,8 +1450,9 @@
     ctx.font = "700 14px Trebuchet MS, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    if (losX > 20 && losX < 940) { ctx.fillStyle = "#042033"; ctx.fillText("LINE", losX, fieldTop + 44); }
-    if (fdX > 20 && fdX < 940) { ctx.fillStyle = "#3a2a00"; ctx.fillText("1ST", fdX, fieldTop + 44); }
+    var labelY = fieldTop + (fieldBot - fieldTop) * 0.5;
+    if (losX > 20 && losX < 940) { ctx.fillStyle = "#042033"; ctx.fillText("LINE", losX, labelY); }
+    if (fdX > 20 && fdX < 940) { ctx.fillStyle = "#3a2a00"; ctx.fillText("1ST", fdX, labelY); }
 
     ctx.fillStyle = "#0d2748";
     ctx.fillRect(0, 0, 960, 78);
@@ -1804,7 +1776,7 @@
     if (!pad) return;
     var calling = st.offense === "cpu" && st.phase === "pick";
     var defense = st.offense === "cpu" && !calling;
-    var want = calling ? "Blitz|Man|Zone|Prevent|Call" : defense ? "▲|◀|▶|▼|Switch|Tackle" : "▲|▼|Plays|Dash|Hike";
+    var want = calling ? "Blitz|Man|Zone|Prevent|Call" : defense ? "▲|◀|▶|▼|Switch|Tackle" : "▲|◀|▶|▼|Plays|Hike";
     var have = Array.prototype.map.call(pad.querySelectorAll("button"), function (b) { return b.textContent; }).join("|");
     if (have === want && pad.classList.contains("call") === calling) return;
     pad.classList.remove("grid");
@@ -1818,10 +1790,11 @@
     } else {
       var left = defense
         ? btn("up", "▲") + btn("left", "◀") + btn("right", "▶") + btn("down", "▼")
-        : btn("up", "▲") + btn("down", "▼");
-      var right = defense ? btn("b", "Switch") + btn("dive", "Tackle") : btn("n6", "Plays") + btn("right", "Dash") + btn("action", "Hike", true);
+        : btn("up", "▲") + btn("left", "◀") + btn("right", "▶") + btn("down", "▼");
+      var right = defense ? btn("b", "Switch") + btn("dive", "Tackle") : btn("n6", "Plays") + btn("action", "Hike", true);
       pad.innerHTML = '<div class="pad-side left">' + left + '</div><div class="pad-side right">' + right + "</div>";
     }
+    pad.classList.toggle("ball", !calling);
     pad.classList.add("on");
   }
   var idleT = 0;
@@ -1880,6 +1853,7 @@
     update: function (n, dt, input) {
       var st = n.sim;
       if (!st) return;
+      if (root.document && root.document.getElementById("mg")) root.document.getElementById("mg").classList.add("uniform");
       var before = st.score;
       var prevDiff = st.diffName;
       var prevOpp = st.opp;
@@ -1937,6 +1911,11 @@
     playList: playList,
     screenX: sx,
     screenY: sy,
+    markLayout: function (st) {
+      var fieldTop = 96;
+      var fieldBot = st && st.phase === "pick" ? 452 : 588;
+      return { labelY: fieldTop + (fieldBot - fieldTop) * 0.5, numTop: fieldTop + 64, numBot: fieldBot - 48, numHalf: 26, labelHalf: 8 };
+    },
     SCALE: SCALE,
     QUARTER: 90,
     settle: function (st) {

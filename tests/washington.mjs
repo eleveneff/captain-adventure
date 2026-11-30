@@ -1,5 +1,5 @@
 /**
- * Washington Monument interior: door, one set, payout, stamp, panorama, phone card.
+ * Washington Monument interior: door, one set, payout, stamp, panorama, iPad card.
  * Run: node tests/washington.mjs
  */
 import { createRequire } from "module";
@@ -58,7 +58,7 @@ await page.evaluateOnNewDocument((raw) => {
   localStorage.setItem("captain-adventure-save-v1", raw);
 }, JSON.stringify(save));
 
-await page.setViewport({ width: 1280, height: 720 });
+await page.setViewport({ width: 1180, height: 820 });
 await page.goto("http://127.0.0.1:8812/index.html?quiet=1", { waitUntil: "domcontentloaded", timeout: 60000 });
 await page.evaluate(() => document.getElementById("intro")?.classList.add("hidden"));
 await page.waitForFunction(() => window.Monuments && window.Monuments.door && window.Monuments.door(), { timeout: 30000 });
@@ -130,8 +130,8 @@ const cover = await page.evaluate(() => {
   const C = window.CaptainAdventure;
   const cam = C.camera;
   cam.updateMatrixWorld(true);
-  const w = 1280;
-  const h = 720;
+  const w = 1180;
+  const h = 820;
   const fov = cam.fov * Math.PI / 180;
   let area = 0;
   C.scene.traverse((o) => {
@@ -149,27 +149,23 @@ check("freestanding props cover at most 10% of the frame", cover <= 0.1, cover.t
 await page.evaluate(() => window.Monuments.openReading());
 await shot("passage");
 
-await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
-await page.evaluate(() => {
-  document.body.classList.add("touch");
-  window.Monuments.openReading();
-});
-const phone = await page.evaluate(() => {
+const ipad = await page.evaluate(() => {
   const card = document.getElementById("mon-card");
   const pass = document.getElementById("mon-pass");
   const box = card.getBoundingClientRect();
   const view = { w: window.innerWidth, h: window.innerHeight };
+  const inside = window.Monuments.inside();
+  const cap = window.CaptainAdventure.captain.position;
   return {
     left: box.left, right: box.right, top: box.top, bottom: box.bottom,
     view, scroll: pass.scrollHeight > pass.clientHeight + 4,
-    cardScroll: card.scrollHeight > card.clientHeight + 4
+    cardScroll: card.scrollHeight > card.clientHeight + 4,
+    inside, capZ: cap.z
   };
 });
-check("the passage card fits a phone", phone.left >= -1 && phone.right <= phone.view.w + 1 && phone.top >= -1 && phone.bottom <= phone.view.h + 1, JSON.stringify(phone));
-check("the passage scrolls", phone.scroll || phone.cardScroll, JSON.stringify(phone));
-await shot("phone");
+check("the passage card fits an iPad", ipad.left >= -1 && ipad.right <= ipad.view.w + 1 && ipad.top >= -1 && ipad.bottom <= ipad.view.h + 1 && ipad.inside && ipad.capZ > 9000, JSON.stringify(ipad));
+check("the passage scrolls", ipad.scroll || ipad.cardScroll, JSON.stringify(ipad));
 
-await page.setViewport({ width: 1280, height: 720 });
 const taught = await page.evaluate(() => {
   window.Monuments.openReading();
   document.getElementById("mon-go").click();
@@ -219,14 +215,11 @@ await page.evaluate(() => {
   const intro = document.getElementById("intro");
   if (intro) intro.classList.add("hidden");
   window.Monuments.ring();
-  const C = window.CaptainAdventure;
-  C.captain.position.set(9206, 0, 9204);
-  C.snapCamera();
+  window.Monuments.goSigning();
 });
-await shot("bell");
-
-await page.evaluate(() => window.Monuments.goSigning());
 await shot("signing");
+await page.evaluate(() => window.Monuments.goMap());
+await shot("map");
 await page.evaluate(() => window.Monuments.goDeck());
 await shot("deck");
 

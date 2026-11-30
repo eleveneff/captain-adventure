@@ -1133,6 +1133,16 @@
       syncTouchPad(st);
       return st;
     }
+    if (kind === "crowd") {
+      st.half = "top";
+      st.phase = "crowd";
+      st.cam = "crowd";
+      st.msgT = 0;
+      st.windT = 0.2;
+      st.poseFreeze = true;
+      syncTouchPad(st);
+      return st;
+    }
     if (kind === "replay") {
       st.phase = "replay";
       st.cam = "follow";

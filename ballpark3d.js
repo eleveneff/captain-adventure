@@ -1,6 +1,6 @@
 /* Shaded ballpark for the 3-inning game. One WebGL scene, separate from the
-   world renderer. The crowd, players, and ball share two instanced draws
-   (a box and a sphere). The sun is a fixed direction in the shader. */
+   world renderer. Players and the ball share two instanced draws. The crowd
+   is one instanced draw for the near mesh and one for the far mesh. */
 (function (root) {
   var gl, ext, prog, bufs, meshes, buckets, draws, youScreen, bootError;
   var MAX = 1100;
@@ -243,7 +243,6 @@
       expandSphere(dst, c[0], c[1], c[2], 22, 8, 14, [0.97, 0.98, 0.99], 4, 6);
     });
     expandSphere(dst, -90, 150, 40, 16, 16, 16, [1, 0.96, 0.75], 5, 8);
-    paintCrowd(dst);
     return new Float32Array(dst);
   }
   function unitBox() {
@@ -453,56 +452,271 @@
       part("box", 0, chestY, 0.55, 0.7, 0.55, 0.12, [0.08, 0.12, 0.22]);
     }
   }
-  var HOME_ROWS = 7, HOME_COLS = 18, LINE_TIERS = 5, LINE_SEATS = 32;
-  function paintCrowd(dst) {
-    var shirts = [[0.12, 0.36, 0.66], [0.95, 0.75, 0.2], [0.8, 0.25, 0.18], [0.95, 0.94, 0.9], [0.15, 0.5, 0.35], [0.45, 0.28, 0.62], [0.2, 0.25, 0.32], [0.9, 0.45, 0.2], [0.85, 0.45, 0.55], [0.25, 0.55, 0.72]];
-    var skins = [[0.96, 0.78, 0.62], [0.8, 0.58, 0.4], [0.62, 0.42, 0.3], [0.93, 0.74, 0.58], [0.45, 0.3, 0.22]];
-    var hats = [[0.14, 0.18, 0.32], [0.82, 0.18, 0.16], [0.95, 0.78, 0.2], [0.16, 0.16, 0.18], [0.93, 0.93, 0.95]];
-    function fan(x, y, z, face, id, wide) {
-      var c = Math.cos(face), s = Math.sin(face);
-      var rx = c, rz = -s;
-      function card(yy, hw, hh, col) {
-        var x0 = x - rx * hw, z0 = z - rz * hw, x1 = x + rx * hw, z1 = z + rz * hw;
-        pushQuad(dst, [x0, yy - hh, z0, x1, yy - hh, z1, x1, yy + hh, z1, x0, yy + hh, z0], col, 1);
+  var HOME_ROWS = 7, HOME_COLS = 20, LINE_TIERS = 5, LINE_SEATS = 32;
+  var FAN_STRIDE = 16;
+  var fanSeats = null, fanSeatN = 0, fanProg = null, fanMesh = null, fanBucket = null;
+  function buildFanMesh(detailed) {
+    var pos = [], nrm = [], part = [], idx = [];
+    function vert(x, y, z, nx, ny, nz, p) {
+      pos.push(x, y, z);
+      var l = Math.hypot(nx, ny, nz) || 1;
+      nrm.push(nx / l, ny / l, nz / l);
+      part.push(p);
+    }
+    function ellipsoid(cx, cy, cz, rx, ry, rz, p, lat, lon) {
+      var base = pos.length / 3;
+      for (var iy = 0; iy <= lat; iy++) {
+        var phi = iy / lat * Math.PI;
+        var sp = Math.sin(phi), cp = Math.cos(phi);
+        for (var ix = 0; ix <= lon; ix++) {
+          var th = ix / lon * Math.PI * 2;
+          var nx = sp * Math.cos(th), ny = cp, nz = sp * Math.sin(th);
+          vert(cx + nx * rx, cy + ny * ry, cz + nz * rz, nx, ny, nz, p);
+        }
       }
-      card(y + 0.7, wide, 0.55, shirts[id % shirts.length]);
-      card(y + 1.45, 0.42, 0.32, skins[id % skins.length]);
-      if (id % 4 === 0) card(y + 1.78, 0.5, 0.1, hats[id % hats.length]);
-      else if (id % 4 === 1) card(y + 1.82, 0.46, 0.16, hats[(id + 2) % hats.length]);
+      var stride = lon + 1;
+      for (var y = 0; y < lat; y++) {
+        for (var x = 0; x < lon; x++) {
+          var a = base + y * stride + x;
+          idx.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);
+        }
+      }
     }
-    var homeGap = 160 / HOME_COLS;
+    function boxPart(cx, cy, cz, hx, hy, hz, p) {
+      var F = [
+        [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1], [0, 0, 1]],
+        [[1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1], [0, 0, -1]],
+        [[-1, 1, 1], [1, 1, 1], [1, 1, -1], [-1, 1, -1], [0, 1, 0]],
+        [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1], [0, -1, 0]],
+        [[1, -1, 1], [1, -1, -1], [1, 1, -1], [1, 1, 1], [1, 0, 0]],
+        [[-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1], [-1, 0, 0]]
+      ];
+      for (var f = 0; f < 6; f++) {
+        var base = pos.length / 3;
+        var n = F[f][4];
+        for (var i = 0; i < 4; i++) {
+          var c = F[f][i];
+          vert(cx + c[0] * hx, cy + c[1] * hy, cz + c[2] * hz, n[0], n[1], n[2], p);
+        }
+        idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    }
+    function card(y, w, h, z, p) {
+      var base = pos.length / 3;
+      vert(-w, y - h, z, 0, 0, 1, p);
+      vert(w, y - h, z, 0, 0, 1, p);
+      vert(w, y + h, z, 0, 0, 1, p);
+      vert(-w, y + h, z, 0, 0, 1, p);
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+    if (!detailed) {
+      card(0.72, 0.4, 0.42, 0, 2);
+      card(1.32, 0.22, 0.24, 0.02, 0);
+      card(1.5, 0.24, 0.12, 0, 1);
+    } else {
+      ellipsoid(0, 0.86, 0.04, 0.46, 0.4, 0.34, 2, 3, 5);
+      ellipsoid(0, 0.4, 0.1, 0.38, 0.22, 0.3, 3, 2, 4);
+      ellipsoid(0, 1.48, 0.02, 0.28, 0.3, 0.26, 0, 3, 6);
+      ellipsoid(0, 1.66, -0.04, 0.3, 0.16, 0.28, 1, 2, 5);
+      ellipsoid(-0.5, 0.98, 0.16, 0.13, 0.26, 0.13, 2, 2, 4);
+      ellipsoid(0.5, 0.98, 0.16, 0.13, 0.26, 0.13, 2, 2, 4);
+      ellipsoid(-0.55, 0.74, 0.32, 0.11, 0.11, 0.16, 0, 2, 4);
+      ellipsoid(0.58, 1.12, 0.3, 0.1, 0.16, 0.1, 0, 2, 4);
+      ellipsoid(0, 1.72, 0.04, 0.32, 0.12, 0.3, 4, 2, 5);
+      boxPart(0, 1.64, 0.32, 0.32, 0.045, 0.18, 4);
+      boxPart(0.72, 1.48, 0.22, 0.09, 0.42, 0.09, 5);
+      boxPart(-0.7, 1.28, 0.12, 0.035, 0.4, 0.035, 6);
+      boxPart(-0.92, 1.58, 0.12, 0.18, 0.14, 0.025, 6);
+    }
+    return {
+      pos: new Float32Array(pos),
+      nrm: new Float32Array(nrm),
+      part: new Float32Array(part),
+      idx: new Uint16Array(idx)
+    };
+  }
+  function buildFanSeats() {
+    var shirts = [
+      [0.12, 0.37, 0.66], [0.08, 0.28, 0.55], [0.98, 0.78, 0.22],
+      [0.77, 0.29, 0.2], [0.58, 0.18, 0.14], [0.94, 0.82, 0.56],
+      [0.2, 0.48, 0.34], [0.45, 0.28, 0.62], [0.93, 0.93, 0.96], [0.22, 0.26, 0.32]
+    ];
+    var skins = [[0.97, 0.8, 0.66], [0.93, 0.74, 0.56], [0.8, 0.58, 0.4], [0.62, 0.42, 0.3], [0.45, 0.3, 0.22], [0.86, 0.66, 0.5]];
+    var hairs = [[0.1, 0.07, 0.05], [0.28, 0.16, 0.08], [0.52, 0.34, 0.16], [0.82, 0.66, 0.32], [0.48, 0.16, 0.1], [0.32, 0.32, 0.36], [0.06, 0.06, 0.08]];
+    var list = [];
+    function seat(x, y, z, yaw, id, scale) {
+      var shirt = shirts[id % shirts.length];
+      var skin = skins[id % skins.length];
+      var hair = hairs[(id * 3) % hairs.length];
+      var team = (id % 10) < 3 ? 0 : 1;
+      if ((id % 10) >= 6) team = id % 2;
+      var flags = ((id % 3) === 0 ? 1 : 0) + ((id % 5) === 1 ? 2 : 0) + ((id % 7) === 2 ? 4 : 0) + (team ? 8 : 0);
+      list.push(x, y, z, yaw, shirt[0], shirt[1], shirt[2], (id * 0.73) % 6.3, skin[0], skin[1], skin[2], flags, hair[0], hair[1], hair[2], scale);
+    }
     for (var row = 0; row < HOME_ROWS; row++) {
-      var hz = -18 - row * 5.2, hy = row * 2.05 + 1.05;
-      for (var col = 0; col < HOME_COLS; col++) fan(-80 + (col + 0.5) * homeGap, hy, hz, 0, row * HOME_COLS + col, homeGap * 0.46);
+      var hz = -18 - row * 5.2, hy = row * 2.05 + 1.12;
+      var gap = 160 / HOME_COLS;
+      var sc = row < 2 ? 1.05 : 0.92;
+      for (var col = 0; col < HOME_COLS; col++) seat(-80 + (col + 0.5) * gap, hy, hz, 0, row * HOME_COLS + col, sc);
     }
-    var lineGap = 140 / LINE_SEATS;
     for (var side = -1; side <= 1; side += 2) {
       for (var lr = 0; lr < LINE_TIERS; lr++) {
-        var lx = side * (74 + lr * 4.8), ly = lr * 1.9 + 1.05, face = side > 0 ? -1.57 : 1.57;
-        for (var k = 0; k < LINE_SEATS; k++) fan(lx, ly, 10 + (k + 0.5) * lineGap, face, 500 + (side < 0 ? 0 : 300) + lr * LINE_SEATS + k, lineGap * 0.46);
+        var lx = side * (74 + lr * 4.8), ly = lr * 1.9 + 1.12, face = side > 0 ? -1.57 : 1.57;
+        var lgap = 140 / LINE_SEATS;
+        for (var k = 0; k < LINE_SEATS; k++) seat(lx, ly, 10 + (k + 0.5) * lgap, face, 800 + (side < 0 ? 0 : 400) + lr * LINE_SEATS + k, lr === 0 ? 1.12 : 1);
       }
     }
     for (var orow = 0; orow < 4; orow++) {
-      for (var seg = 0; seg < 16; seg++) {
-        var a = -0.7 + seg * (1.4 / 15);
+      for (var seg = 0; seg < 14; seg++) {
+        var a = -0.7 + seg * (1.4 / 13);
         if (Math.abs(a + 0.22) < 0.12 && orow < 3) continue;
         var rad = 348 + orow * 6.2;
-        fan(Math.sin(a) * rad, orow * 1.7 + 1.05, Math.cos(a) * rad, a + Math.PI, 1400 + orow * 16 + seg, 2.2);
+        seat(Math.sin(a) * rad, orow * 1.7 + 1.12, Math.cos(a) * rad, a + Math.PI, 1600 + orow * 14 + seg, 1.4);
       }
     }
+    fanSeatN = list.length / FAN_STRIDE;
+    fanSeats = new Float32Array(list);
   }
-  function crowdSize() {
-    var n = HOME_ROWS * HOME_COLS + LINE_TIERS * 2 * LINE_SEATS;
-    for (var orow = 0; orow < 4; orow++) {
-      for (var seg = 0; seg < 16; seg++) {
-        var a = -0.7 + seg * (1.4 / 15);
-        if (Math.abs(a + 0.22) < 0.12 && orow < 3) continue;
-        n++;
-      }
+  buildFanSeats();
+  function crowdSize() { return fanSeatN; }
+  function uploadFanMesh(mesh) {
+    var pos = gl.createBuffer(), nrm = gl.createBuffer(), part = gl.createBuffer(), idx = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, pos);
+    gl.bufferData(gl.ARRAY_BUFFER, mesh.pos, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, nrm);
+    gl.bufferData(gl.ARRAY_BUFFER, mesh.nrm, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, part);
+    gl.bufferData(gl.ARRAY_BUFFER, mesh.part, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idx);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.idx, gl.STATIC_DRAW);
+    return { pos: pos, nrm: nrm, part: part, idx: idx, count: mesh.idx.length };
+  }
+  function initFans() {
+    if (!ext || fanProg) return;
+    function compile(kind, src) {
+      var s = gl.createShader(kind);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) return null;
+      return s;
     }
-    return n;
+    var vs = compile(gl.VERTEX_SHADER, [
+      "attribute vec3 aPos; attribute vec3 aN; attribute float aPart;",
+      "attribute vec4 iP; attribute vec4 iShirt; attribute vec4 iSkin; attribute vec4 iHair;",
+      "uniform mat4 uVP; uniform float uTime; uniform float uAmp;",
+      "varying vec3 vC; varying vec3 vN;",
+      "void main(){",
+      "float flags=iSkin.w; float part=aPart; float hide=0.0;",
+      "if(part>3.5 && part<4.5 && mod(flags,2.0)<0.5) hide=1.0;",
+      "if(part>4.5 && part<5.5 && mod(floor(flags/2.0),2.0)<0.5) hide=1.0;",
+      "if(part>5.5 && mod(floor(flags/4.0),2.0)<0.5) hide=1.0;",
+      "vec3 p=hide>0.5?vec3(0.0):aPos*iHair.w;",
+      "float cy=cos(iP.w), sy=sin(iP.w);",
+      "vec3 r=vec3(p.x*cy+p.z*sy, p.y, -p.x*sy+p.z*cy);",
+      "float bob=sin(uTime*2.5+iShirt.w)*uAmp;",
+      "vec3 wpos=vec3(iP.x+r.x, iP.y+r.y+bob, iP.z+r.z);",
+      "gl_Position=uVP*vec4(wpos,1.0);",
+      "float teamBit=mod(floor(flags/8.0),2.0);",
+      "vec3 team=teamBit>0.5?vec3(0.77,0.29,0.20):vec3(0.12,0.37,0.66);",
+      "vec3 foam=teamBit>0.5?vec3(0.95,0.84,0.58):vec3(1.0,0.82,0.22);",
+      "vec3 col=iSkin.rgb;",
+      "if(part>0.5 && part<1.5) col=iHair.rgb;",
+      "else if(part>1.5 && part<2.5) col=iShirt.rgb;",
+      "else if(part>2.5 && part<3.5) col=vec3(0.14,0.15,0.2);",
+      "else if(part>3.5 && part<4.5) col=team;",
+      "else if(part>4.5 && part<5.5) col=foam;",
+      "else if(part>5.5) col=team;",
+      "vC=col;",
+      "vN=vec3(aN.x*cy+aN.z*sy, aN.y, -aN.x*sy+aN.z*cy);",
+      "}"
+    ].join("\n"));
+    var fs = compile(gl.FRAGMENT_SHADER, [
+      "precision mediump float; varying vec3 vC; varying vec3 vN;",
+      "void main(){",
+      "vec3 L=normalize(vec3(-0.32,0.9,0.22));",
+      "float wrap=clamp(dot(normalize(vN),L)*0.5+0.55,0.0,1.0);",
+      "float d=0.42+0.62*wrap;",
+      "gl_FragColor=vec4(vC*d+vec3(0.55,0.72,0.9)*0.06,1.0);",
+      "}"
+    ].join("\n"));
+    if (!vs || !fs) return;
+    var p = gl.createProgram();
+    gl.attachShader(p, vs); gl.attachShader(p, fs);
+    ["aPos", "aN", "aPart", "iP", "iShirt", "iSkin", "iHair"].forEach(function (name, i) { gl.bindAttribLocation(p, i, name); });
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return;
+    fanProg = p;
+    fanMesh = { near: uploadFanMesh(buildFanMesh(true)), far: uploadFanMesh(buildFanMesh(false)) };
+    var cap = Math.max(fanSeatN, 8);
+    fanBucket = {
+      near: { buf: gl.createBuffer(), data: new Float32Array(cap * FAN_STRIDE), n: 0 },
+      far: { buf: gl.createBuffer(), data: new Float32Array(cap * FAN_STRIDE), n: 0 }
+    };
+  }
+  function drawFans(cam, st) {
+    if (!ext) return;
+    initFans();
+    if (!fanProg || !fanSeats) return;
+    var cheer = st.phase === "live" || st.phase === "replay" || st.playKind === "hr";
+    var eye = cam.eye, at = cam.at, fov = cam.fov || 0.7;
+    var lx = at[0] - eye[0], ly = at[1] - eye[1], lz = at[2] - eye[2];
+    var llen = Math.hypot(lx, ly, lz) || 1;
+    var half = Math.atan(Math.tan(fov * 0.5) * 1.65) + 0.05;
+    var limit = Math.cos(half);
+    fanBucket.near.n = 0;
+    fanBucket.far.n = 0;
+    for (var i = 0; i < fanSeatN; i++) {
+      var o = i * FAN_STRIDE;
+      var x = fanSeats[o], y = fanSeats[o + 1], z = fanSeats[o + 2];
+      var dx = x - eye[0], dy = y + 1.2 - eye[1], dz = z - eye[2];
+      var dist = Math.hypot(dx, dy, dz) || 1;
+      if ((dx * lx + dy * ly + dz * lz) / (dist * llen) < limit) continue;
+      var bucket = dist < 36 ? fanBucket.near : fanBucket.far;
+      if (bucket.n * FAN_STRIDE + FAN_STRIDE > bucket.data.length) continue;
+      bucket.data.set(fanSeats.subarray(o, o + FAN_STRIDE), bucket.n * FAN_STRIDE);
+      bucket.n++;
+    }
+    gl.useProgram(fanProg);
+    gl.uniformMatrix4fv(gl.getUniformLocation(fanProg, "uVP"), false, mul(perspective(fov, gl.canvas.width / gl.canvas.height, 0.4, 980), lookAt(eye, at)));
+    gl.uniform1f(gl.getUniformLocation(fanProg, "uTime"), (st.anim || 0) * (cheer ? 3.2 : 1));
+    gl.uniform1f(gl.getUniformLocation(fanProg, "uAmp"), cheer ? 0.22 : 0.06);
+    [["near", fanMesh.near], ["far", fanMesh.far]].forEach(function (slot) {
+      var b = fanBucket[slot[0]];
+      if (!b.n) return;
+      var mesh = slot[1];
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.pos);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+      gl.enableVertexAttribArray(0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.nrm);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+      gl.enableVertexAttribArray(1);
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.part);
+      gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, 0);
+      gl.enableVertexAttribArray(2);
+      ext.vertexAttribDivisorANGLE(2, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, b.buf);
+      gl.bufferData(gl.ARRAY_BUFFER, b.data.subarray(0, b.n * FAN_STRIDE), gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(3); gl.enableVertexAttribArray(4); gl.enableVertexAttribArray(5); gl.enableVertexAttribArray(6);
+      gl.vertexAttribPointer(3, 4, gl.FLOAT, false, FAN_STRIDE * 4, 0);
+      gl.vertexAttribPointer(4, 4, gl.FLOAT, false, FAN_STRIDE * 4, 16);
+      gl.vertexAttribPointer(5, 4, gl.FLOAT, false, FAN_STRIDE * 4, 32);
+      gl.vertexAttribPointer(6, 4, gl.FLOAT, false, FAN_STRIDE * 4, 48);
+      ext.vertexAttribDivisorANGLE(3, 1);
+      ext.vertexAttribDivisorANGLE(4, 1);
+      ext.vertexAttribDivisorANGLE(5, 1);
+      ext.vertexAttribDivisorANGLE(6, 1);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.idx);
+      ext.drawElementsInstancedANGLE(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0, b.n);
+      draws++;
+    });
+    ext.vertexAttribDivisorANGLE(3, 0);
+    ext.vertexAttribDivisorANGLE(4, 0);
+    ext.vertexAttribDivisorANGLE(5, 0);
+    ext.vertexAttribDivisorANGLE(6, 0);
+    gl.disableVertexAttribArray(6);
   }
   function cameraFor(st) {
+    if (st.cam === "crowd" || st.phase === "crowd") return { eye: [-2, 4.8, -10], at: [26, 3.4, -20], fov: 0.62 };
     if (st.phase === "replay" || st.cam === "replay") return { eye: [-20, 15, -38], at: [20, 6, 150], fov: 0.84 };
     if (st.cam === "follow" || st.phase === "live") {
       return { eye: [-46, 24, 8], at: [12, 8, 150], fov: 0.66 };
@@ -559,7 +773,7 @@
     buckets.sph.n = 0;
     var cam = cameraFor(st);
     camNow = cam;
-    /* The crowd is painted into the park mesh, so it stays on that one draw. */
+    /* Crowd is drawn after the players, one instanced draw per LOD. */
     var white = [0.95, 0.95, 0.96];
     var def = hex(st.half === "bot" ? (st.oppColor || "#c44b32") : (st.clubColor || "#1e5fa8"));
     var off = hex(st.half === "bot" ? (st.clubColor || "#1e5fa8") : (st.oppColor || "#c44b32"));
@@ -626,7 +840,8 @@
     }
     gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    for (var a = 3; a <= 5; a++) gl.disableVertexAttribArray(a);
+    for (var a = 3; a <= 6; a++) gl.disableVertexAttribArray(a);
+    if (ext) { ext.vertexAttribDivisorANGLE(3, 0); ext.vertexAttribDivisorANGLE(6, 0); }
     gl.useProgram(prog.mesh);
     gl.uniformMatrix4fv(gl.getUniformLocation(prog.mesh, "uVP"), false, vp);
     gl.uniform3f(gl.getUniformLocation(prog.mesh, "uEye"), cam.eye[0], cam.eye[1], cam.eye[2]);
@@ -673,6 +888,7 @@
       ext.vertexAttribDivisorANGLE(3, 0);
       ext.vertexAttribDivisorANGLE(4, 0);
       ext.vertexAttribDivisorANGLE(5, 0);
+      drawFans(cam, st);
     }
     if (ctx) ctx.drawImage(gl.canvas, 0, 0, 960, 600);
     return true;

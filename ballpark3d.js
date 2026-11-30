@@ -57,13 +57,14 @@
     var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     var l = Math.hypot(nx, ny, nz) || 1;
     nx /= l; ny /= l; nz /= l;
-    dst.push(ax, ay, az, nx, ny, nz, col[0], col[1], col[2]);
-    dst.push(bx, by, bz, nx, ny, nz, col[0], col[1], col[2]);
-    dst.push(cx, cy, cz, nx, ny, nz, col[0], col[1], col[2]);
+    var wave = arguments.length > 11 ? arguments[11] : 0;
+    dst.push(ax, ay, az, nx, ny, nz, col[0], col[1], col[2], wave);
+    dst.push(bx, by, bz, nx, ny, nz, col[0], col[1], col[2], wave);
+    dst.push(cx, cy, cz, nx, ny, nz, col[0], col[1], col[2], wave);
   }
-  function pushQuad(dst, pts, col) {
-    pushTri(dst, pts[0], pts[1], pts[2], pts[3], pts[4], pts[5], pts[6], pts[7], pts[8], col);
-    pushTri(dst, pts[0], pts[1], pts[2], pts[6], pts[7], pts[8], pts[9], pts[10], pts[11], col);
+  function pushQuad(dst, pts, col, wave) {
+    pushTri(dst, pts[0], pts[1], pts[2], pts[3], pts[4], pts[5], pts[6], pts[7], pts[8], col, wave || 0);
+    pushTri(dst, pts[0], pts[1], pts[2], pts[6], pts[7], pts[8], pts[9], pts[10], pts[11], col, wave || 0);
   }
   function yQuad(dst, x0, x1, z0, z1, y, col) {
     pushTri(dst, x0, y, z0, x0, y, z1, x1, y, z0, col);
@@ -131,9 +132,9 @@
     }
   }
   function triN(dst, a, b, c, col) {
-    dst.push(a[0], a[1], a[2], a[3], a[4], a[5], col[0], col[1], col[2]);
-    dst.push(b[0], b[1], b[2], b[3], b[4], b[5], col[0], col[1], col[2]);
-    dst.push(c[0], c[1], c[2], c[3], c[4], c[5], col[0], col[1], col[2]);
+    dst.push(a[0], a[1], a[2], a[3], a[4], a[5], col[0], col[1], col[2], 0);
+    dst.push(b[0], b[1], b[2], b[3], b[4], b[5], col[0], col[1], col[2], 0);
+    dst.push(c[0], c[1], c[2], c[3], c[4], c[5], col[0], col[1], col[2], 0);
   }
   function buildPark() {
     var gA = [0.20, 0.58, 0.25], gB = [0.33, 0.73, 0.33];
@@ -242,6 +243,7 @@
       expandSphere(dst, c[0], c[1], c[2], 22, 8, 14, [0.97, 0.98, 0.99], 4, 6);
     });
     expandSphere(dst, -90, 150, 40, 16, 16, 16, [1, 0.96, 0.75], 5, 8);
+    paintCrowd(dst);
     return new Float32Array(dst);
   }
   function unitBox() {
@@ -301,10 +303,11 @@
     if (!gl) { bootError = "no webgl"; return false; }
     ext = gl.getExtension("ANGLE_instanced_arrays");
     var vs = shader(gl.VERTEX_SHADER, [
-      "attribute vec3 aPos; attribute vec3 aN; attribute vec3 aC;",
-      "uniform mat4 uVP; uniform vec3 uEye;",
+      "attribute vec3 aPos; attribute vec3 aN; attribute vec3 aC; attribute float aW;",
+      "uniform mat4 uVP; uniform vec3 uEye; uniform float uTime; uniform float uAmp;",
       "varying vec3 vC; varying vec3 vN; varying float vFog;",
-      "void main(){ gl_Position = uVP * vec4(aPos,1.0); vC=aC; vN=aN;",
+      "void main(){ float bob=aW*sin(uTime*2.4+aPos.x*0.41+aPos.z*0.17)*uAmp;",
+      "gl_Position = uVP * vec4(aPos.x, aPos.y+bob, aPos.z, 1.0); vC=aC; vN=aN;",
       "float dist=length(aPos-uEye); vFog=clamp((dist-150.0)/480.0,0.0,0.62); }"
     ].join("\n"));
     var fs = shader(gl.FRAGMENT_SHADER, [
@@ -335,12 +338,12 @@
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) bootError = gl.getProgramInfoLog(p);
     }
     prog = { mesh: gl.createProgram(), inst: gl.createProgram() };
-    link(prog.mesh, vs, fs, ["aPos", "aN", "aC"]);
+    link(prog.mesh, vs, fs, ["aPos", "aN", "aC", "aW"]);
     link(prog.inst, ivs, fs, ["aPos", "aN", "iP", "iS", "iC", "iA"]);
     if (bootError) return false;
     var park = buildPark();
     bufs = {
-      park: gl.createBuffer(), parkN: park.length / 9,
+      park: gl.createBuffer(), parkN: park.length / 10,
       boxPos: gl.createBuffer(), boxNrm: gl.createBuffer(), boxIdx: gl.createBuffer(),
       sphPos: gl.createBuffer(), sphNrm: gl.createBuffer(), sphIdx: gl.createBuffer()
     };
@@ -450,40 +453,51 @@
       part("box", 0, chestY, 0.55, 0.7, 0.55, 0.12, [0.08, 0.12, 0.22]);
     }
   }
-  function seatFans() {
-    var shirts = [[0.12, 0.36, 0.66], [0.95, 0.75, 0.2], [0.8, 0.25, 0.18], [0.95, 0.94, 0.9], [0.15, 0.5, 0.35], [0.45, 0.28, 0.62], [0.2, 0.25, 0.32], [0.9, 0.45, 0.2]];
-    var skins = [[0.96, 0.78, 0.62], [0.8, 0.58, 0.4], [0.62, 0.42, 0.3], [0.93, 0.74, 0.58]];
-    function fan(x, y, z, c, face) {
-      add("box", x, y + 0.85, z, 0.7, 0.7, 0.5, c, face, 0);
-      add("sph", x, y + 1.85, z, 0.42, 0.4, 0.4, skins[(Math.abs(x * 3 + z) | 0) % skins.length], face, 0);
-    }
-    var n = 0;
-    for (var row = 0; row < 6; row++) {
-      for (var col = 0; col < 12; col++) {
-        var x = -72 + col * 13;
-        var z = -18 - row * 5.2;
-        var y = 1.2 + row * 2.05;
-        fan(x, y, z, shirts[(row * 3 + col) % shirts.length], 0);
-        n++;
+  var HOME_ROWS = 7, HOME_COLS = 18, LINE_TIERS = 5, LINE_SEATS = 32;
+  function paintCrowd(dst) {
+    var shirts = [[0.12, 0.36, 0.66], [0.95, 0.75, 0.2], [0.8, 0.25, 0.18], [0.95, 0.94, 0.9], [0.15, 0.5, 0.35], [0.45, 0.28, 0.62], [0.2, 0.25, 0.32], [0.9, 0.45, 0.2], [0.85, 0.45, 0.55], [0.25, 0.55, 0.72]];
+    var skins = [[0.96, 0.78, 0.62], [0.8, 0.58, 0.4], [0.62, 0.42, 0.3], [0.93, 0.74, 0.58], [0.45, 0.3, 0.22]];
+    var hats = [[0.14, 0.18, 0.32], [0.82, 0.18, 0.16], [0.95, 0.78, 0.2], [0.16, 0.16, 0.18], [0.93, 0.93, 0.95]];
+    function fan(x, y, z, face, id, wide) {
+      var c = Math.cos(face), s = Math.sin(face);
+      var rx = c, rz = -s;
+      function card(yy, hw, hh, col) {
+        var x0 = x - rx * hw, z0 = z - rz * hw, x1 = x + rx * hw, z1 = z + rz * hw;
+        pushQuad(dst, [x0, yy - hh, z0, x1, yy - hh, z1, x1, yy + hh, z1, x0, yy + hh, z0], col, 1);
       }
+      card(y + 0.7, wide, 0.55, shirts[id % shirts.length]);
+      card(y + 1.45, 0.42, 0.32, skins[id % skins.length]);
+      if (id % 4 === 0) card(y + 1.78, 0.5, 0.1, hats[id % hats.length]);
+      else if (id % 4 === 1) card(y + 1.82, 0.46, 0.16, hats[(id + 2) % hats.length]);
     }
+    var homeGap = 160 / HOME_COLS;
+    for (var row = 0; row < HOME_ROWS; row++) {
+      var hz = -18 - row * 5.2, hy = row * 2.05 + 1.05;
+      for (var col = 0; col < HOME_COLS; col++) fan(-80 + (col + 0.5) * homeGap, hy, hz, 0, row * HOME_COLS + col, homeGap * 0.46);
+    }
+    var lineGap = 140 / LINE_SEATS;
     for (var side = -1; side <= 1; side += 2) {
-      for (var lr = 0; lr < 4; lr++) {
-        for (var k = 0; k < 7; k++) {
-          var x = side * (74 + lr * 4.8);
-          var z = 14 + k * 20;
-          var y = 1.15 + lr * 1.9;
-          fan(x, y, z, shirts[(lr + k + (side < 0 ? 3 : 0)) % shirts.length], side > 0 ? -1.57 : 1.57);
-        }
+      for (var lr = 0; lr < LINE_TIERS; lr++) {
+        var lx = side * (74 + lr * 4.8), ly = lr * 1.9 + 1.05, face = side > 0 ? -1.57 : 1.57;
+        for (var k = 0; k < LINE_SEATS; k++) fan(lx, ly, 10 + (k + 0.5) * lineGap, face, 500 + (side < 0 ? 0 : 300) + lr * LINE_SEATS + k, lineGap * 0.46);
       }
     }
     for (var orow = 0; orow < 4; orow++) {
-      for (var seg = 0; seg < 10; seg++) {
-        var a = -0.66 + seg * (1.32 / 9);
-        if (Math.abs(a + 0.22) < 0.14 && orow < 2) continue;
-        var r = 348 + orow * 7;
-        var x = Math.sin(a) * r, z = Math.cos(a) * r;
-        fan(x, 1.05 + orow * 1.7, z, shirts[(orow + seg) % shirts.length], a + Math.PI);
+      for (var seg = 0; seg < 16; seg++) {
+        var a = -0.7 + seg * (1.4 / 15);
+        if (Math.abs(a + 0.22) < 0.12 && orow < 3) continue;
+        var rad = 348 + orow * 6.2;
+        fan(Math.sin(a) * rad, orow * 1.7 + 1.05, Math.cos(a) * rad, a + Math.PI, 1400 + orow * 16 + seg, 2.2);
+      }
+    }
+  }
+  function crowdSize() {
+    var n = HOME_ROWS * HOME_COLS + LINE_TIERS * 2 * LINE_SEATS;
+    for (var orow = 0; orow < 4; orow++) {
+      for (var seg = 0; seg < 16; seg++) {
+        var a = -0.7 + seg * (1.4 / 15);
+        if (Math.abs(a + 0.22) < 0.12 && orow < 3) continue;
+        n++;
       }
     }
     return n;
@@ -545,7 +559,7 @@
     buckets.sph.n = 0;
     var cam = cameraFor(st);
     camNow = cam;
-    seatFans();
+    /* The crowd is painted into the park mesh, so it stays on that one draw. */
     var white = [0.95, 0.95, 0.96];
     var def = hex(st.half === "bot" ? (st.oppColor || "#c44b32") : (st.clubColor || "#1e5fa8"));
     var off = hex(st.half === "bot" ? (st.clubColor || "#1e5fa8") : (st.oppColor || "#c44b32"));
@@ -617,10 +631,14 @@
     gl.uniformMatrix4fv(gl.getUniformLocation(prog.mesh, "uVP"), false, vp);
     gl.uniform3f(gl.getUniformLocation(prog.mesh, "uEye"), cam.eye[0], cam.eye[1], cam.eye[2]);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufs.park);
-    gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 36, 12);
-    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 36, 24);
+    gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2); gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 40, 0);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 40, 12);
+    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 40, 24);
+    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 40, 36);
+    var cheer = st.phase === "live" || st.phase === "replay" || st.playKind === "hr";
+    gl.uniform1f(gl.getUniformLocation(prog.mesh, "uTime"), (st.anim || 0) * (cheer ? 3.4 : 1));
+    gl.uniform1f(gl.getUniformLocation(prog.mesh, "uAmp"), cheer ? 0.28 : 0.08);
     gl.drawArrays(gl.TRIANGLES, 0, bufs.parkN);
     draws++;
     if (ext) {
@@ -664,6 +682,7 @@
     you: function () { return youScreen; },
     draws: function () { return draws || 0; },
     plateFrame: plateFrame,
+    fans: crowdSize,
     error: function () { return bootError || ""; },
     dispose: function () { gl = null; bootError = null; }
   };

@@ -154,6 +154,11 @@ check(
 const batFrame = CABallpark3D.plateFrame(CABallgame.pose({ sim: CABallgame.create({ seed: 4 }) }, "bat"));
 const replayFrame = CABallpark3D.plateFrame(CABallgame.pose({ sim: CABallgame.create({ seed: 4 }) }, "replay"));
 check(
+  "the stands hold at least three times the old crowd",
+  CABallpark3D.fans() >= 166 * 3 && CABallpark3D.fans() <= 166 * 4.2,
+  String(CABallpark3D.fans())
+);
+check(
   "the batter fills about a quarter of the bat and replay views",
   batFrame.batter.h >= batFrame.h * 0.25 && batFrame.batter.h <= batFrame.h * 0.31 && replayFrame.batter.h >= replayFrame.h * 0.25 && replayFrame.batter.h <= replayFrame.h * 0.31,
   "bat " + Math.round(batFrame.batter.h) + " replay " + Math.round(replayFrame.batter.h)

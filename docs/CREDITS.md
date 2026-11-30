@@ -63,7 +63,7 @@ Round 1 dresses the archive with CC0 maps. The light and the dark corners are pa
 
 ## Statue of Liberty interior
 
-The pedestal uses the repo's granite and limestone plaster, the Washington wood floor, and the same KayKit Adventurers rig. Bartholdi is that baked Idle clip, recolored to a dark frock coat, a cream cravat, and brown hair, with a separate beard mesh.
+The pedestal uses the repo's granite and limestone plaster, the Washington wood floor, and the same KayKit Adventurers rig. Bartholdi is that baked Idle clip, recolored to a dark frock coat, a cream cravat, and brown hair, with a separate beard on the jaw. The hall reuses the Washington chandelier bake.
 
 - Ship: Poly Haven, [Ship Pinnace](https://polyhaven.com/a/ship_pinnace), CC0, baked and simplified to `assets/monuments/ship.bin`.
 - Suitcases: Poly Haven, [Vintage Suitcase](https://polyhaven.com/a/vintage_suitcase) by Maximilian Schuster, CC0, baked to `assets/monuments/suitcase.bin`.

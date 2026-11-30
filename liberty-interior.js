@@ -71,6 +71,7 @@
   let onCrown = false;
   let vault = null;
   let savedExposure = null;
+  let savedTone = null;
   let savedLights = [];
   let savedFog = null;
   let walkDisk = null;
@@ -233,6 +234,15 @@
     geo.setIndex(idx);
     geo.computeVertexNormals();
     return geo;
+  }
+
+  function limb(topR, botR, len, seg) {
+    const p = [];
+    for (let m = 0; m <= 6; m++) {
+      const t = m / 6;
+      p.push([topR + (botR - topR) * t, -t * len]);
+    }
+    return lathe(p, seg || 8);
   }
 
   function ell(rx, ry, rz, ws, hs) {
@@ -445,10 +455,10 @@
     for (let y = 0; y <= rows; y++) {
       for (let i = 0; i <= seg; i++) {
         const a = -0.85 + (i / seg) * 1.7;
-        pos.push(Math.sin(a) * radius, (y / rows) * 4.4, -Math.cos(a) * radius);
+        pos.push(Math.sin(a) * radius, (y / rows) * 4.4, Math.cos(a) * radius);
         const shade = 0.72 + 0.28 * Math.cos(a * 1.4);
-        if (green) col.push(0.2 * shade, 0.52 * shade, 0.32 * shade);
-        else col.push(0.62 * shade, 0.36 * shade, 0.18 * shade);
+        if (green) col.push(0.22 * shade, 0.68 * shade, 0.4 * shade);
+        else col.push(0.86 * shade, 0.48 * shade, 0.22 * shade);
       }
     }
     const stride = seg + 1;
@@ -471,7 +481,7 @@
       for (let x = 0; x <= segX; x++) {
         const u = x / segX - 0.5;
         const v = y / segY;
-        const curl = v > 0.78 ? Math.pow((v - 0.78) / 0.22, 2) * 0.28 : 0;
+        const curl = v > 0.72 ? Math.pow((v - 0.72) / 0.28, 2) * 0.46 : 0;
         const hammer = Math.sin(u * 18) * Math.sin(v * 22) * 0.012;
         pos.push(u * 0.95, v * 1.35, hammer + curl);
         nrm.push(0, 0, 1);
@@ -567,8 +577,12 @@
     solid(hall, plaster, 0.42, CEIL, 52, 11, CEIL / 2, -6);
     solid(hall, granite, 0.16, 1.45, 50, -10.75, 0.85, -6);
     solid(hall, granite, 0.16, 1.45, 50, 10.75, 0.85, -6);
-    for (let z = 10; z >= -22; z -= 3.4) solid(hall, brass, 18, 0.05, 0.07, 0, 6.35, z);
-    for (let x = -8; x <= 8; x += 4) solid(hall, brass, 0.06, 0.05, 32, x, 6.35, -6);
+    for (let z = 12; z >= -26; z -= 3.2) solid(hall, brass, 18.4, 0.05, 0.08, 0, 7.55, z);
+    for (let x = -8; x <= 8; x += 4) solid(hall, brass, 0.07, 0.05, 40, x, 7.55, -6);
+    solid(hall, brass, 0.08, 0.07, 48, -10.62, 2.55, -6);
+    solid(hall, brass, 0.08, 0.07, 48, 10.62, 2.55, -6);
+    solid(hall, brass, 0.06, 0.08, 48, -10.68, 1.15, -6);
+    solid(hall, brass, 0.06, 0.08, 48, 10.68, 1.15, -6);
     solid(hall, stoneDark, 20.6, 0.42, 0.42, 0, 0.42, 17.6);
     solid(hall, stoneDark, 20.6, 0.42, 0.42, 0, 0.42, -31.6);
     solid(hall, brass, 20.2, 0.08, 0.08, 0, 8.85, 17.7);
@@ -579,37 +593,44 @@
       placeInstance(columns, i, p[0], 4.4, p[1], 1, 1, 1);
     });
     columns.instanceMatrix.needsUpdate = true;
+    [[-8.2, 12], [8.2, 12], [-8.2, 0], [8.2, 0], [-8.2, -12], [8.2, -12], [-8.2, -24], [8.2, -24]].forEach((p) => {
+      solid(hall, granite, 0.95, 0.16, 0.95, p[0], 0.2, p[1]);
+    });
 
-    const copperBody = std({ color: 0xc47a32, roughness: 0.32, metalness: 0.78, emissive: 0x5a3010, emissiveIntensity: 0.08 });
+    function windowBay(x, z, face) {
+      const s = face < 0 ? -1 : 1;
+      solid(hall, plaster, 0.08, 1.65, 1.05, x, 2.65, z);
+      solid(hall, granite, 0.14, 1.95, 0.1, x - s * 0.06, 2.65, z - 0.58);
+      solid(hall, granite, 0.14, 1.95, 0.1, x - s * 0.06, 2.65, z + 0.58);
+      solid(hall, granite, 0.14, 0.12, 1.25, x - s * 0.06, 1.7, z);
+      solid(hall, brass, 0.05, 0.08, 1.35, x - s * 0.1, 3.55, z);
+    }
+    [[8.4, 1], [-6.4, 1], [-16.2, 1], [-24.8, 1]].forEach((p) => windowBay(10.48, p[0], 1));
+    [[8.4, -1], [-6.4, -1], [-16.2, -1], [-24.8, -1]].forEach((p) => windowBay(-10.48, p[0], -1));
+
+    const copperBody = std({ color: 0xe8a15a, roughness: 0.28, metalness: 0.82, emissive: 0xc46a28, emissiveIntensity: 0.22 });
     const gilt = std({ color: 0xf2d27a, roughness: 0.22, metalness: 0.86, emissive: 0xb8860b, emissiveIntensity: 0.28 });
     const amber = new K.Standard({ color: 0xffb04a, transparent: true, opacity: 0.55, roughness: 0.08, metalness: 0.05, depthWrite: false, emissive: 0xff9a2e, emissiveIntensity: 0.45 });
     const torch = new K.Group();
-    torch.position.set(0.35, 0, 6.1);
+    torch.position.set(0.35, -0.1, 6.1);
     torch.name = "lib-torch";
     hall.add(torch);
     solid(hall, granite, 1.35, 0.22, 1.35, 0.35, 0.18, 6.1);
     add(lathe([
-      [0.34, 0.22], [0.4, 0.4], [0.32, 0.7], [0.36, 1.35], [0.48, 1.7], [0.78, 1.95], [0.82, 2.08]
-    ], 28), copperBody, 0, 0, 0, torch, "lib-torch");
-    const flameRibs = instances(new K.Cyl(0.045, 0.02, 1.35, 8), copperBody, 10, torch, "lib-flame");
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      placeInstance(flameRibs, i, Math.cos(a) * 0.32, 2.55, Math.sin(a) * 0.32, 1, 0.62, 1);
-    }
-    flameRibs.instanceMatrix.needsUpdate = true;
-    add(lathe([[0.22, 0.05], [0.42, 0.35], [0.48, 0.7], [0.28, 1.05], [0.08, 1.28]], 16), amber, 0, 2.2, 0, torch, "lib-glass");
-    const rails = instances(new K.Cyl(0.028, 0.028, 0.55, 8), gilt, 12, torch, "lib-rail");
+      [0.2, 0.12], [0.22, 0.5], [0.2, 1.15], [0.28, 1.55], [0.58, 1.82], [0.62, 1.94]
+    ], 24), copperBody, 0, 0, 0, torch, "lib-torch");
+    add(lathe([[0.06, 0.02], [0.16, 0.2], [0.18, 0.48], [0.07, 0.82], [0.012, 1.02]], 12), amber, 0, 1.92, 0, torch, "lib-glass");
+    const rails = instances(new K.Cyl(0.02, 0.02, 0.42, 8), gilt, 12, torch, "lib-rail");
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      placeInstance(rails, i, Math.cos(a) * 0.72, 2.35, Math.sin(a) * 0.72, 1, 1, 1);
+      placeInstance(rails, i, Math.cos(a) * 0.6, 2.12, Math.sin(a) * 0.6, 1, 1, 1);
     }
     rails.instanceMatrix.needsUpdate = true;
-    const hoop = instances(new K.Torus(0.72, 0.03, 8, 24), gilt, 2, torch, "lib-hoop");
+    const hoop = instances(new K.Torus(0.6, 0.025, 8, 20), gilt, 2, torch, "lib-hoop");
     hoop.rotation.x = Math.PI / 2;
-    placeInstance(hoop, 0, 0, 2.18, 0, 1, 1, 1);
-    placeInstance(hoop, 1, 0, 2.58, 0, 1, 1, 1);
+    placeInstance(hoop, 0, 0, 1.96, 0, 1, 1, 1);
+    placeInstance(hoop, 1, 0, 2.28, 0, 1, 1, 1);
     hoop.instanceMatrix.needsUpdate = true;
-    plaque("1886 torch\nAmber glass in the flame", hall, -1.7, 1.15, 7.2, 1.55, 0.35);
 
     if (bins.guide) {
       guide = new K.Group();
@@ -629,51 +650,56 @@
       const beardGeo = new K.Geo();
       const bp = [];
       const bi = [];
-      [[0, -0.14, 0.05, 0.12, 0.18, 0.08], [-0.1, -0.04, 0.06, 0.07, 0.12, 0.055], [0.1, -0.04, 0.06, 0.07, 0.12, 0.055], [0, 0.02, 0.1, 0.1, 0.04, 0.045]].forEach((p) => {
+      const bc = [];
+      function pushPart(geo, x, y, z, rgb) {
         const base = bp.length / 3;
-        const part = ell(p[3], p[4], p[5], 10, 8);
-        const arr = part.attributes.position.array;
-        for (let i = 0; i < arr.length; i += 3) bp.push(arr[i] + p[0], arr[i + 1] + p[1], arr[i + 2] + p[2]);
-        const id = part.index ? part.index.array : null;
-        if (id) for (let i = 0; i < id.length; i++) bi.push(id[i] + base);
-      });
+        const arr = geo.attributes.position.array;
+        for (let i = 0; i < arr.length; i += 3) {
+          bp.push(arr[i] + x, arr[i + 1] + y, arr[i + 2] + z);
+          bc.push(rgb[0], rgb[1], rgb[2]);
+        }
+        const id = geo.index.array;
+        for (let i = 0; i < id.length; i++) bi.push(id[i] + base);
+      }
+      const ink = [0.1, 0.06, 0.04];
+      const cream = [0.96, 0.93, 0.86];
+      pushPart(ell(0.1, 0.11, 0.05, 10, 8), 0, -0.22, 0.02, ink);
+      pushPart(ell(0.04, 0.09, 0.035, 8, 6), -0.1, -0.14, 0.03, ink);
+      pushPart(ell(0.04, 0.09, 0.035, 8, 6), 0.1, -0.14, 0.03, ink);
+      pushPart(limb(0.028, 0.012, 0.12, 8), 0, -0.62, 0.02, cream);
       beardGeo.setAttribute("position", new K.Attr(new Float32Array(bp), 3));
+      beardGeo.setAttribute("color", new K.Attr(new Float32Array(bc), 3));
       beardGeo.setIndex(bi);
       beardGeo.computeVertexNormals();
-      beard = add(beardGeo, std({ color: 0x1a100c, roughness: 0.72, metalness: 0 }), 0, 1.55, 0.4, guide, "lib-beard");
-      beard.scale.set(0.92, 0.72, 0.7);
-      plaque("Bartholdi", hall, -4.35, 1.72, 6.9, 1.2, 0);
+      beard = add(beardGeo, new K.Lambert({ vertexColors: true }), 0, 1.55, 0.12, guide, "lib-beard");
     }
 
     const ironShow = new K.Group();
-    ironShow.position.set(0, 0, -6.2);
+    ironShow.position.set(0, 0, -9.4);
     ironShow.name = "lib-iron";
     hall.add(ironShow);
-    const outerSkin = coloredMesh(() => arcSkin(3.4, true), ironShow, "lib-skin");
-    outerSkin.position.set(0, 0.15, -1.2);
-    const innerSkin = coloredMesh(() => arcSkin(3.15, false), ironShow, "lib-skin-in");
-    innerSkin.position.set(0, 0.15, -1.2);
-    const bars = instances(new K.Cyl(0.06, 0.07, 1, 8), iron, 16, ironShow, "lib-pylon");
-    [[-0.85, 0.55], [0.85, 0.55], [-0.35, -0.35], [0.35, -0.35]].forEach((p, i) => {
-      placeInstance(bars, i, p[0], 2.15, p[1], 1, 4.0, 1);
+    const outerSkin = coloredMesh(() => arcSkin(3.2, true), ironShow, "lib-skin");
+    outerSkin.position.set(0, 0.15, 0);
+    const innerSkin = coloredMesh(() => arcSkin(2.95, false), ironShow, "lib-skin-in");
+    innerSkin.position.set(0, 0.15, 0);
+    const bars = instances(new K.Cyl(0.055, 0.065, 1, 8), iron, 16, ironShow, "lib-pylon");
+    [[-0.5, 4.15], [0.5, 4.15], [-0.18, 4.35], [0.18, 4.35]].forEach((p, i) => {
+      placeInstance(bars, i, p[0], 2.05, p[1], 1, 3.5, 1);
     });
-    placeInstance(bars, 4, 0, 1.3, 0.1, 1, 1.8, 1, 0, 0.9);
-    placeInstance(bars, 5, 0, 1.3, 0.1, 1, 1.8, 1, 0, -0.9);
-    placeInstance(bars, 6, 0, 3.1, 0.1, 1, 1.8, 1, 0, 0.9);
-    placeInstance(bars, 7, 0, 3.1, 0.1, 1, 1.8, 1, 0, -0.9);
-    bars.count = 8;
+    bars.count = 4;
     bars.instanceMatrix.needsUpdate = true;
-    const straps = instances(new K.Box(0.9, 0.035, 0.012), iron, 8, ironShow, "lib-strap");
-    for (let i = 0; i < 4; i++) {
-      const y = 1.1 + i * 0.85;
-      placeInstance(straps, i, -1.3, y, -0.4, 1, 1, 1, 0, 0.5);
-      placeInstance(straps, i + 4, 1.3, y, -0.4, 1, 1, 1, 0, -0.5);
+    const straps = instances(new K.Box(0.72, 0.04, 0.04), iron, 8, ironShow, "lib-strap");
+    let strapN = 0;
+    for (let row = 0; row < 2; row++) {
+      const y = 1.35 + row * 1.45;
+      for (let i = 0; i < 4; i++) {
+        const a = -0.55 + i * 0.36;
+        const r = 3.22;
+        placeInstance(straps, strapN++, Math.sin(a) * r, y, Math.cos(a) * r, 1, 1, 1);
+      }
     }
     straps.instanceMatrix.needsUpdate = true;
-    plaque("Eiffel's iron pylon\nholds the copper skin", ironShow, 2.6, 1.7, 1.4, 1.8, -0.45);
 
-    const penny = std({ color: 0xffc48a, roughness: 0.22, metalness: 0.9, emissive: 0xc46a28, emissiveIntensity: 0.35, side: 2 });
-    const patina = std({ color: 0x6fbf8a, roughness: 0.38, metalness: 0.7, emissive: 0x1d6b42, emissiveIntensity: 0.22, side: 2 });
     const table = new K.Group();
     table.position.set(0, 0, -16.2);
     table.name = "lib-copper";
@@ -683,10 +709,12 @@
     solid(hall, wood, 0.14, 0.86, 0.14, 1.35, 0.48, -16.6);
     solid(hall, wood, 0.14, 0.86, 0.14, -1.35, 0.48, -15.8);
     solid(hall, wood, 0.14, 0.86, 0.14, 1.35, 0.48, -15.8);
-    const brown = add(hammerSheet(false), penny, -0.55, 1.08, -15.55, hall, "lib-penny");
-    const green = add(hammerSheet(true), patina, 0.55, 1.08, -15.55, hall, "lib-patina");
-    brown.rotation.y = -0.15;
-    green.rotation.y = 0.15;
+    const penny = std({ color: 0xffc48a, roughness: 0.2, metalness: 0.9, emissive: 0xe08a3c, emissiveIntensity: 0.55, side: 2 });
+    const patina = std({ color: 0x7dcea0, roughness: 0.34, metalness: 0.62, emissive: 0x1f8a52, emissiveIntensity: 0.32, side: 2 });
+    const brown = add(hammerSheet(), penny, -0.62, 1.08, -15.5, hall, "lib-penny");
+    const green = add(hammerSheet(), patina, 0.62, 1.08, -15.5, hall, "lib-patina");
+    brown.rotation.y = 0.28;
+    green.rotation.y = -0.22;
     plaque("New copper     Patina\nThe green is not paint", table, 0, 0.58, 0.78, 2.05);
 
     const ellis = new K.Group();
@@ -696,11 +724,18 @@
     solid(hall, granite, 2.4, 0.16, 1.15, -0.2, 0.2, -25.4);
     if (bins.ship) {
       const ship = add(geoFromBake(bins.ship), new K.Lambert({ vertexColors: true }), -0.1, 0.3, 0, ellis, "lib-ship");
-      ship.scale.setScalar(0.05);
-      ship.rotation.y = 0.9;
+      ship.scale.setScalar(0.046);
+      ship.position.y = 0.4;
+      ship.rotation.y = 1.35;
     }
-    const glass = new K.Standard({ color: 0xd9ecff, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0.04, depthWrite: false, side: 2 });
-    add(new K.Box(2.5, 1.7, 1.15), glass, -0.15, 1.15, 0, ellis, "lib-case");
+    solid(hall, brass, 0.05, 0.62, 0.05, -1.05, 0.55, -26.0);
+    solid(hall, brass, 0.05, 0.62, 0.05, 0.75, 0.55, -26.0);
+    solid(hall, brass, 0.05, 0.62, 0.05, -1.05, 0.55, -24.8);
+    solid(hall, brass, 0.05, 0.62, 0.05, 0.75, 0.55, -24.8);
+    solid(hall, brass, 1.9, 0.045, 0.045, -0.15, 0.86, -26.0);
+    solid(hall, brass, 1.9, 0.045, 0.045, -0.15, 0.86, -24.8);
+    solid(hall, brass, 0.045, 0.045, 1.3, -1.05, 0.86, -25.4);
+    solid(hall, brass, 0.045, 0.045, 1.3, 0.75, 0.86, -25.4);
     if (bins.suitcase) {
       const bags = add(geoFromBake(bins.suitcase), new K.Lambert({ vertexColors: true }), 1.85, 0.02, 0.15, ellis, "lib-bags");
       bags.scale.setScalar(0.85);
@@ -719,10 +754,87 @@
       placeInstance(chairs, 1, 2.6, 0, 12.2, 1.15, 1.15, 1.15, 0, Math.PI);
       chairs.instanceMatrix.needsUpdate = true;
     }
-    const steps = instances(new K.Box(1.4, 0.16, 0.42), stoneDark, 6, hall, "lib-steps");
-    for (let i = 0; i < 6; i++) placeInstance(steps, i, 8.4, 0.28 + i * 0.16, -28.5 + i * 0.38, 1, 1, 1);
-    steps.instanceMatrix.needsUpdate = true;
-    solid(hall, granite, 0.9, 0.08, 0.9, 8.4, 0.2, -26.6);
+    for (let i = 0; i < 6; i++) solid(hall, granite, 1.2, 0.14, 0.38, 8.4, 0.22 + i * 0.14, -28.2 + i * 0.36);
+    solid(hall, wood, 0.08, 0.04, 0.22, -0.85, 1.02, -16.55);
+    solid(hall, brass, 0.22, 0.035, 0.05, -0.62, 1.02, -16.55);
+    solid(hall, brass, 0.05, 0.04, 0.16, 0.85, 1.02, -16.5);
+
+    function paintRug() {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 256;
+      const g = c.getContext("2d");
+      g.fillStyle = "#1f4d3a";
+      g.fillRect(0, 0, 256, 256);
+      g.fillStyle = "#f3e6cf";
+      g.fillRect(22, 22, 212, 212);
+      g.strokeStyle = "#c4a15a";
+      g.lineWidth = 8;
+      g.strokeRect(36, 36, 184, 184);
+      g.strokeStyle = "#8d1c1c";
+      g.lineWidth = 3;
+      g.strokeRect(52, 52, 152, 152);
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      tex.needsUpdate = true;
+      return tex;
+    }
+    function paintHanging() {
+      const c = document.createElement("canvas");
+      c.width = 384;
+      c.height = 640;
+      const g = c.getContext("2d");
+      g.fillStyle = "#6b1d1d";
+      g.fillRect(0, 0, 384, 640);
+      g.fillStyle = "#f6efe2";
+      g.fillRect(22, 22, 340, 596);
+      g.fillStyle = "#1f6b45";
+      g.beginPath();
+      g.moveTo(192, 120);
+      g.quadraticCurveTo(250, 200, 236, 340);
+      g.lineTo(210, 470);
+      g.lineTo(174, 470);
+      g.quadraticCurveTo(134, 200, 192, 120);
+      g.fill();
+      g.fillStyle = "#d7a15a";
+      g.beginPath();
+      g.moveTo(214, 150);
+      g.lineTo(300, 78);
+      g.lineTo(236, 168);
+      g.fill();
+      g.fillStyle = "#f6efe2";
+      g.font = "bold 36px Georgia, serif";
+      g.textAlign = "center";
+      g.fillText("1886", 192, 540);
+      g.strokeStyle = "#c4a15a";
+      g.lineWidth = 10;
+      g.strokeRect(40, 40, 304, 560);
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      tex.needsUpdate = true;
+      return tex;
+    }
+    const rug = add(new K.Plane(6.8, 5.2), new K.Lambert({ map: paintRug() }), -1.3, 0.27, 7.4, hall, "lib-rug");
+    rug.rotation.x = -Math.PI / 2;
+    const hanging = add(new K.Plane(1.55, 2.55), new K.Lambert({ map: paintHanging(), side: 2 }), -5.35, 2.55, 4.55, hall, "lib-cloth");
+    hanging.rotation.y = 0.35;
+    if (bins.chandelier) {
+      const lamp = add(geoFromBake(bins.chandelier), new K.Lambert({ vertexColors: true }), 2.15, 3.85, 7.7, hall, "lib-lamp");
+      lamp.scale.setScalar(1.15);
+    }
+    const shaftMat = new K.Basic({ color: 0xffc56a, transparent: true, opacity: 0.16, depthWrite: false, side: 2 });
+    const shafts = instances(new K.Cone(0.45, 3.6, 8, 1, true), shaftMat, 4, hall, "lib-shaft");
+    shafts.rotation.z = 1.15;
+    [[10.2, 8.4], [10.2, -6.4], [10.2, -16.2], [10.2, -24.8]].forEach((p, i) => {
+      placeInstance(shafts, i, p[0], 2.4, p[1], 1, 1, 1);
+    });
+    shafts.instanceMatrix.needsUpdate = true;
+    const shade = instances(new K.Circle(0.5, 16), new K.Basic({ color: 0x1a120c, transparent: true, opacity: 0.35, depthWrite: false }), 4, hall, "lib-shade");
+    shade.rotation.x = -Math.PI / 2;
+    [[0.35, 6.1, 1.15], [-3.15, 6.4, 0.7], [0, -16.2, 1.35], [-0.15, -25.4, 1.15]].forEach((p, i) => {
+      placeInstance(shade, i, p[0], 0.25, p[1], p[2], p[2], 1);
+    });
+    shade.instanceMatrix.needsUpdate = true;
 
     const floorY = CROWN_Y;
     solid(crown, granite, 6, 0.16, 3.2, 0, floorY + 0.08, 2.6);
@@ -734,6 +846,10 @@
     solid(crown, granite, 0.22, 2.15, 0.36, -1.15, floorY + 1.5, -1.35);
     solid(crown, granite, 0.22, 2.15, 0.36, 1.15, floorY + 1.5, -1.35);
     solid(crown, granite, 2.5, 0.28, 0.36, 0, floorY + 2.7, -1.35);
+    solid(crown, brass, 2.05, 0.06, 0.08, 0, floorY + 0.5, -1.18);
+    solid(crown, brass, 0.06, 1.85, 0.08, -0.98, floorY + 1.45, -1.18);
+    solid(crown, brass, 0.06, 1.85, 0.08, 0.98, floorY + 1.45, -1.18);
+    solid(crown, brass, 2.05, 0.06, 0.08, 0, floorY + 2.4, -1.18);
 
     flushSolids();
 
@@ -840,11 +956,12 @@
     CA.scene.children.forEach((o) => {
       if (!o.isLight) return;
       savedLights.push({ o: o, i: o.intensity });
-      o.intensity = o.intensity * 0.9;
     });
     if (CA.renderer) {
       savedExposure = CA.renderer.toneMappingExposure;
-      CA.renderer.toneMappingExposure = 1.16;
+      savedTone = CA.renderer.toneMapping;
+      CA.renderer.toneMapping = 4;
+      CA.renderer.toneMappingExposure = 1.05;
     }
     if (fillLight) fillLight.intensity = 2.6;
     if (warmLight) warmLight.intensity = 3.1;
@@ -862,8 +979,12 @@
     interior.visible = false;
     savedLights.forEach((s) => { s.o.intensity = s.i; });
     savedLights = [];
-    if (savedExposure != null && CA.renderer) CA.renderer.toneMappingExposure = savedExposure;
+    if (savedExposure != null && CA.renderer) {
+      CA.renderer.toneMappingExposure = savedExposure;
+      if (savedTone != null) CA.renderer.toneMapping = savedTone;
+    }
     savedExposure = null;
+    savedTone = null;
     if (fillLight) fillLight.intensity = 0;
     if (warmLight) warmLight.intensity = 0;
     if (crownLight) crownLight.intensity = 0;
@@ -1314,12 +1435,15 @@
           sz += dst[id * 3 + 2];
         });
         const n = faceIds.length;
-        beard.position.set(sx / n, sy / n - 0.22, sz / n + 0.05);
+        beard.position.set(sx / n, sy / n - 0.06, sz / n + 0.02);
       }
-      if (guide && CA.captain && inside && !onCrown) {
+      if (guide && inside && !onCrown) {
         const gx = LX + guide.position.x;
         const gz = LZ + guide.position.z;
-        guide.rotation.y = Math.atan2(CA.captain.position.x - gx, CA.captain.position.z - gz);
+        const cam = window.__libertyCam;
+        const tx = cam ? cam.x : (CA.captain ? CA.captain.position.x : gx);
+        const tz = cam ? cam.z : (CA.captain ? CA.captain.position.z : gz + 1);
+        guide.rotation.y = Math.atan2(tx - gx, tz - gz);
       } else if (guide) guide.rotation.y = 0.15;
     }
     if (seaMesh && onCrown && seaMesh.userData.rest) {
@@ -1391,16 +1515,39 @@
     if (typeof prevBefore === "function") prevBefore.call(scene, renderer, scene, camera, target);
   };
 
+  function clearColumns(shot) {
+    const cols = [[-8.2, 12], [8.2, 12], [-8.2, 0], [8.2, 0], [-8.2, -12], [8.2, -12], [-8.2, -24], [8.2, -24]];
+    for (let n = 0; n < 4; n++) {
+      const ax = shot.x - LX;
+      const az = shot.z - LZ;
+      const dx = shot.lx - shot.x;
+      const dz = shot.lz - shot.z;
+      const len2 = dx * dx + dz * dz || 1;
+      let hit = null;
+      cols.forEach((c) => {
+        const t = Math.max(0, Math.min(1, ((c[0] - ax) * dx + (c[1] - az) * dz) / len2));
+        if (t > 0.82) return;
+        const px = ax + dx * t;
+        const pz = az + dz * t;
+        if (Math.hypot(px - c[0], pz - c[1]) < 0.62) hit = c;
+      });
+      if (!hit) break;
+      shot.x += ax > hit[0] ? 0.85 : -0.85;
+    }
+    return shot;
+  }
+
   function pose(name) {
     const shots = {
-      torch: { x: LX - 0.1, y: 1.35, z: LZ + 9.6, lx: LX + 0.35, ly: 1.55, lz: LZ + 6.1, hideCaptain: true },
-      iron: { x: LX, y: 1.45, z: LZ - 3.6, lx: LX, ly: 1.85, lz: LZ - 7.4, hideCaptain: true },
-      copper: { x: LX, y: 1.62, z: LZ - 13.35, lx: LX, ly: 1.4, lz: LZ - 15.55, hideCaptain: true },
-      ellis: { x: LX + 0.15, y: 1.2, z: LZ - 23.15, lx: LX - 0.15, ly: 0.85, lz: LZ - 25.4, hideCaptain: true },
-      guide: { x: LX - 3.15, y: 1.48, z: LZ + 8.35, lx: LX - 3.15, ly: 1.55, lz: LZ + 6.35, hideCaptain: true },
+      torch: { x: LX - 2.05, y: 1.48, z: LZ + 8.85, lx: LX + 0.2, ly: 1.62, lz: LZ + 6.05, hideCaptain: true },
+      iron: { x: LX - 0.35, y: 1.55, z: LZ - 1.6, lx: LX + 0.35, ly: 2.15, lz: LZ - 8.9, hideCaptain: true },
+      copper: { x: LX - 1.35, y: 1.4, z: LZ - 13.55, lx: LX + 0.05, ly: 1.45, lz: LZ - 15.55, hideCaptain: true },
+      ellis: { x: LX + 2.4, y: 1.05, z: LZ - 24.15, lx: LX - 0.15, ly: 0.7, lz: LZ - 25.5, hideCaptain: true },
+      guide: { x: LX - 1.15, y: 1.5, z: LZ + 8.85, lx: LX - 3.15, ly: 1.58, lz: LZ + 6.35, hideCaptain: true },
       crown: { x: LX, y: CROWN_Y + 1.55, z: LZ - 0.15, lx: LX, ly: CROWN_Y - 8, lz: LZ - 28, hideCaptain: true }
     };
-    return shots[name] || null;
+    const shot = shots[name];
+    return shot ? clearColumns(shot) : null;
   }
 
   const boot = readyWait().then(() => Promise.all([
@@ -1408,13 +1555,14 @@
     texFrom("assets/textures/limestone-plaster001.jpg", 3, 3),
     texFrom("assets/textures/wood-floor-worn-diff.jpg", 2, 2),
     texFrom("assets/textures/wood-floor-worn-rough.jpg", 2, 2),
-    Promise.all(["washington", "bench", "ship", "suitcase"].map((name) => fetch("assets/monuments/" + name + ".bin").then((r) => r.arrayBuffer()).catch(() => null)))
+    Promise.all(["washington", "bench", "ship", "suitcase", "chandelier"].map((name) => fetch("assets/monuments/" + name + ".bin").then((r) => r.arrayBuffer()).catch(() => null)))
   ])).then(([granite, plaster, wood, woodRough, files]) => {
     const bins = {
       guide: files[0] ? parseRig(files[0]) : null,
       bench: files[1] ? parseProp(files[1]) : null,
       ship: files[2] ? parseProp(files[2]) : null,
-      suitcase: files[3] ? parseProp(files[3]) : null
+      suitcase: files[3] ? parseProp(files[3]) : null,
+      chandelier: files[4] ? parseProp(files[4]) : null
     };
     buildInterior({ granite: granite, plaster: plaster, stone: plaster, wood: wood, woodRough: woodRough }, bins);
     findDoor();

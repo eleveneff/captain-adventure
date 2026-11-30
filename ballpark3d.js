@@ -1,9 +1,13 @@
 /* Shaded ballpark for the 3-inning game. One WebGL scene, separate from the
-   world renderer. The crowd is one instanced draw. Lighting is a fixed sun
-   in the shader, so the park does not need a second light pass. */
+   world renderer. The crowd, players, and ball share two instanced draws
+   (a box and a sphere). The sun is a fixed direction in the shader. */
 (function (root) {
-  var gl, ext, prog, bufs, sphere, inst, trailBuf, draws, youScreen;
-  var MAX = 420;
+  var gl, ext, prog, bufs, meshes, buckets, draws, youScreen, bootError;
+  var MAX = 1100;
+  var STRIDE = 11;
+  var HOME = [0, 0], FIRST = [63.64, 63.64], SECOND = [0, 127.28], THIRD = [-63.64, 63.64];
+  var MOUND = [0, 60.5];
+  var WALL_R = 328;
 
   function hex(c) {
     var n = parseInt(String(c).replace("#", ""), 16);
@@ -46,17 +50,226 @@
     }
     return o;
   }
+  function pushTri(dst, ax, ay, az, bx, by, bz, cx, cy, cz, col) {
+    var ux = bx - ax, uy = by - ay, uz = bz - az;
+    var vx = cx - ax, vy = cy - ay, vz = cz - az;
+    var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    var l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l; ny /= l; nz /= l;
+    dst.push(ax, ay, az, nx, ny, nz, col[0], col[1], col[2]);
+    dst.push(bx, by, bz, nx, ny, nz, col[0], col[1], col[2]);
+    dst.push(cx, cy, cz, nx, ny, nz, col[0], col[1], col[2]);
+  }
+  function pushQuad(dst, pts, col) {
+    pushTri(dst, pts[0], pts[1], pts[2], pts[3], pts[4], pts[5], pts[6], pts[7], pts[8], col);
+    pushTri(dst, pts[0], pts[1], pts[2], pts[6], pts[7], pts[8], pts[9], pts[10], pts[11], col);
+  }
+  function yQuad(dst, x0, x1, z0, z1, y, col) {
+    pushTri(dst, x0, y, z0, x0, y, z1, x1, y, z0, col);
+    pushTri(dst, x1, y, z0, x0, y, z1, x1, y, z1, col);
+  }
+  function box(dst, x, y, z, w, h, d, col) {
+    var x0 = x - w, x1 = x + w, y0 = y, y1 = y + h, z0 = z - d, z1 = z + d;
+    pushQuad(dst, [x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1], col);
+    pushQuad(dst, [x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0], col);
+    pushQuad(dst, [x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0], col);
+    pushQuad(dst, [x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1], col);
+    pushQuad(dst, [x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0], col);
+    pushQuad(dst, [x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1], col);
+  }
+  function path(dst, x0, z0, x1, z1, width, y, col) {
+    var dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 1;
+    var px = -dz / len * width, pz = dx / len * width;
+    pushTri(dst, x0 + px, y, z0 + pz, x1 + px, y, z1 + pz, x0 - px, y, z0 - pz, col);
+    pushTri(dst, x0 - px, y, z0 - pz, x1 + px, y, z1 + pz, x1 - px, y, z1 - pz, col);
+  }
+  function disc(dst, x, z, r, y, col, segs) {
+    segs = segs || 18;
+    for (var i = 0; i < segs; i++) {
+      var a0 = i / segs * Math.PI * 2, a1 = (i + 1) / segs * Math.PI * 2;
+      pushTri(dst, x, y, z, x + Math.cos(a0) * r, y, z + Math.sin(a0) * r, x + Math.cos(a1) * r, y, z + Math.sin(a1) * r, col);
+    }
+  }
+  function moundMesh(dst, x, z, dirt, lip) {
+    var segs = 16, rings = 5;
+    for (var k = 0; k < rings; k++) {
+      var t0 = k / rings, t1 = (k + 1) / rings;
+      var r0 = 8.5 * (1 - t0 * 0.62), r1 = 8.5 * (1 - t1 * 0.62);
+      var y0 = 0.12 + t0 * t0 * 1.45, y1 = 0.12 + t1 * t1 * 1.45;
+      var col = k === 0 ? lip : dirt;
+      for (var i = 0; i < segs; i++) {
+        var a0 = i / segs * 6.283185, a1 = (i + 1) / segs * 6.283185;
+        var c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+        pushTri(dst, x + c0 * r0, y0, z + s0 * r0, x + c1 * r0, y0, z + s1 * r0, x + c1 * r1, y1, z + s1 * r1, col);
+        pushTri(dst, x + c0 * r0, y0, z + s0 * r0, x + c1 * r1, y1, z + s1 * r1, x + c0 * r1, y1, z + s0 * r1, col);
+      }
+    }
+    disc(dst, x, z, 3.1, 1.6, dirt, 12);
+  }
+  function expandSphere(dst, x, y, z, sx, sy, sz, col, lat, lon) {
+    lat = lat || 5; lon = lon || 8;
+    var verts = [];
+    for (var iy = 0; iy <= lat; iy++) {
+      var phi = iy / lat * Math.PI;
+      for (var ix = 0; ix <= lon; ix++) {
+        var th = ix / lon * Math.PI * 2;
+        var nx = Math.sin(phi) * Math.cos(th);
+        var ny = Math.cos(phi);
+        var nz = Math.sin(phi) * Math.sin(th);
+        verts.push([x + nx * sx, y + ny * sy, z + nz * sz, nx, ny, nz]);
+      }
+    }
+    var stride = lon + 1;
+    for (var yy = 0; yy < lat; yy++) {
+      for (var xx = 0; xx < lon; xx++) {
+        var a = yy * stride + xx;
+        var b = a + stride;
+        triN(dst, verts[a], verts[b], verts[a + 1], col);
+        triN(dst, verts[a + 1], verts[b], verts[b + 1], col);
+      }
+    }
+  }
+  function triN(dst, a, b, c, col) {
+    dst.push(a[0], a[1], a[2], a[3], a[4], a[5], col[0], col[1], col[2]);
+    dst.push(b[0], b[1], b[2], b[3], b[4], b[5], col[0], col[1], col[2]);
+    dst.push(c[0], c[1], c[2], c[3], c[4], c[5], col[0], col[1], col[2]);
+  }
+  function buildPark() {
+    var gA = [0.20, 0.58, 0.25], gB = [0.33, 0.73, 0.33];
+    var dirt = [0.76, 0.55, 0.32], lip = [0.64, 0.44, 0.24];
+    var chalk = [0.95, 0.95, 0.93];
+    var wall = [0.16, 0.48, 0.28], pad = [0.28, 0.62, 0.34], railC = [0.82, 0.86, 0.88];
+    var seat = [0.50, 0.34, 0.18], seatB = [0.42, 0.28, 0.15];
+    var dst = [];
+    for (var i = 0; i < 42; i++) {
+      var z0 = -70 + i * 12;
+      yQuad(dst, -260, 260, z0, z0 + 12, 0, i % 2 ? gB : gA);
+    }
+    var bases = [HOME, FIRST, SECOND, THIRD];
+    for (var p = 0; p < 4; p++) {
+      var a = bases[p], b = bases[(p + 1) % 4];
+      path(dst, a[0], a[1], b[0], b[1], 2.7, 0.07, dirt);
+    }
+    [FIRST, SECOND, THIRD].forEach(function (b) { disc(dst, b[0], b[1], 7.2, 0.08, dirt, 14); });
+    disc(dst, 0, 0, 13.5, 0.075, dirt, 20);
+    moundMesh(dst, MOUND[0], MOUND[1], dirt, lip);
+    var foul = [[0.7071, 0.7071], [-0.7071, 0.7071]];
+    foul.forEach(function (d) {
+      path(dst, d[0] * 2, d[1] * 2, d[0] * (WALL_R - 2), d[1] * (WALL_R - 2), 0.55, 0.16, chalk);
+    });
+    for (var s = 0; s < 4; s++) {
+      var a0 = bases[s], b0 = bases[(s + 1) % 4];
+      var dx = b0[0] - a0[0], dz = b0[1] - a0[1], len = Math.hypot(dx, dz) || 1;
+      var ix = -dz / len * 2.15, iz = dx / len * 2.15;
+      path(dst, a0[0] + ix, a0[1] + iz, b0[0] + ix, b0[1] + iz, 0.32, 0.16, chalk);
+    }
+    [[2.6, 5.2, -1.2, 3.4], [-5.2, -2.6, -1.2, 3.4]].forEach(function (r) {
+      path(dst, r[0], r[2], r[1], r[2], 0.1, 0.14, chalk);
+      path(dst, r[0], r[3], r[1], r[3], 0.1, 0.14, chalk);
+      path(dst, r[0], r[2], r[0], r[3], 0.1, 0.14, chalk);
+      path(dst, r[1], r[2], r[1], r[3], 0.1, 0.14, chalk);
+    });
+    var py = 0.16;
+    pushTri(dst, -0.72, py, -0.35, 0.72, py, -0.35, 0.72, py, 0.4, chalk);
+    pushTri(dst, -0.72, py, -0.35, 0.72, py, 0.4, -0.72, py, 0.4, chalk);
+    pushTri(dst, -0.72, py, 0.4, 0.72, py, 0.4, 0, py, 1.05, chalk);
+    [HOME, FIRST, SECOND, THIRD].forEach(function (b, n) {
+      box(dst, b[0], 0.12, b[1], 0.72, 0.16, 0.72, n === 0 ? chalk : [0.97, 0.97, 0.98]);
+    });
+    for (var w = 0; w < 28; w++) {
+      var t0 = -0.8 + w / 28 * 1.6, t1 = -0.8 + (w + 1) / 28 * 1.6;
+      var x0 = Math.sin(t0) * WALL_R, z0w = Math.cos(t0) * WALL_R;
+      var x1 = Math.sin(t1) * WALL_R, z1w = Math.cos(t1) * WALL_R;
+      var o0x = Math.sin(t0) * (WALL_R + 1.6), o0z = Math.cos(t0) * (WALL_R + 1.6);
+      var o1x = Math.sin(t1) * (WALL_R + 1.6), o1z = Math.cos(t1) * (WALL_R + 1.6);
+      pushQuad(dst, [x0, 0, z0w, x1, 0, z1w, x1, 8.5, z1w, x0, 8.5, z0w], pad);
+      pushQuad(dst, [o0x, 0, o0z, x0, 0, z0w, x0, 8.5, z0w, o0x, 8.5, o0z], wall);
+      pushQuad(dst, [x0, 8.5, z0w, x1, 8.5, z1w, o1x, 8.5, o1z, o0x, 8.5, o0z], railC);
+      var in0x = Math.sin(t0) * (WALL_R - 8), in0z = Math.cos(t0) * (WALL_R - 8);
+      var in1x = Math.sin(t1) * (WALL_R - 8), in1z = Math.cos(t1) * (WALL_R - 8);
+      var e0x = Math.sin(t0) * (WALL_R - 1.2), e0z = Math.cos(t0) * (WALL_R - 1.2);
+      var e1x = Math.sin(t1) * (WALL_R - 1.2), e1z = Math.cos(t1) * (WALL_R - 1.2);
+      pushTri(dst, in0x, 0.05, in0z, e0x, 0.05, e0z, in1x, 0.05, in1z, lip);
+      pushTri(dst, in1x, 0.05, in1z, e0x, 0.05, e0z, e1x, 0.05, e1z, lip);
+    }
+    box(dst, Math.sin(-0.8) * WALL_R, 0, Math.cos(-0.8) * WALL_R, 0.35, 26, 0.35, [0.95, 0.82, 0.2]);
+    box(dst, Math.sin(0.8) * WALL_R, 0, Math.cos(0.8) * WALL_R, 0.35, 26, 0.35, [0.95, 0.82, 0.2]);
+    for (var row = 0; row < 7; row++) {
+      var z = -18 - row * 5.2, y = row * 2.05;
+      box(dst, 0, y, z, 86, 1.15, 2.35, row % 2 ? seatB : seat);
+      box(dst, 0, y + 1.15, z - 2.15, 86, 0.22, 0.14, railC);
+    }
+    box(dst, 0, 0, -15.5, 88, 2.2, 1.3, [0.12, 0.32, 0.22]);
+    for (var side = -1; side <= 1; side += 2) {
+      for (var lr = 0; lr < 5; lr++) {
+        var x = side * (74 + lr * 4.8);
+        box(dst, x, lr * 1.9, 78, 2.05, 1.15, 76, lr % 2 ? seatB : seat);
+        box(dst, x - side * 1.8, lr * 1.9 + 1.15, 78, 0.12, 0.2, 76, railC);
+      }
+    }
+    for (var orow = 0; orow < 5; orow++) {
+      for (var seg = 0; seg < 14; seg++) {
+        var a = -0.7 + seg * (1.4 / 13);
+        var r = 348 + orow * 6.2;
+        if (Math.abs(a + 0.22) < 0.12 && orow < 3) continue;
+        box(dst, Math.sin(a) * r, orow * 1.7, Math.cos(a) * r, 6.5, 1.05, 2.4, orow % 2 ? seatB : seat);
+      }
+    }
+    var sbx = -72, sbz = 286;
+    box(dst, sbx, 2, sbz, 18, 16, 1.5, [0.95, 0.96, 0.97]);
+    box(dst, sbx, 2, sbz + 1.7, 18.8, 16.6, 0.35, [0.12, 0.28, 0.55]);
+    box(dst, sbx, 18.2, sbz, 20, 1.3, 2.4, [0.14, 0.34, 0.62]);
+    [[12.2, 0.75, [0.2, 0.55, 0.32]], [8.6, 0.75, [0.78, 0.24, 0.18]], [5.0, 0.7, [0.16, 0.32, 0.62]]].forEach(function (rowC) {
+      box(dst, sbx, rowC[0], sbz - 1.55, 14, rowC[1], 0.18, rowC[2]);
+    });
+    var flags = [[0.86, 0.22, 0.18], [0.16, 0.38, 0.75], [0.95, 0.78, 0.18], [0.22, 0.62, 0.32]];
+    for (var f = 0; f < 18; f++) {
+      var fx = -80 + f * 9.2;
+      pushTri(dst, fx, 16.2, -52, fx + 3.6, 15.2, -52, fx, 13.4, -52, flags[f % 4]);
+    }
+    for (var bf = 0; bf < 8; bf++) {
+      var bx = sbx - 16 + bf * 4.6;
+      pushTri(dst, bx, 19.2, sbz - 2, bx + 2.4, 18.4, sbz - 2, bx, 16.6, sbz - 2, flags[bf % 4]);
+    }
+    [[-150, 390], [40, 410], [-40, 430], [130, 400], [200, 370], [-220, 360], [90, 450], [-250, 300]].forEach(function (t, n) {
+      var h = 8 + (n % 3) * 2;
+      box(dst, t[0], 0, t[1], 0.7, h, 0.7, [0.38, 0.26, 0.14]);
+      expandSphere(dst, t[0], h + 4.5, t[1], 7 + (n % 3), 5.5, 7 + (n % 2), [0.18, 0.52, 0.24], 4, 6);
+      expandSphere(dst, t[0] + 1.5, h + 7, t[1], 5, 4, 5, [0.26, 0.64, 0.3], 4, 6);
+    });
+    [[-120, 92, -30], [70, 86, 80], [-20, 100, 160], [150, 78, -80], [-180, 88, 120]].forEach(function (c) {
+      expandSphere(dst, c[0], c[1], c[2], 22, 8, 14, [0.97, 0.98, 0.99], 4, 6);
+    });
+    expandSphere(dst, -90, 150, 40, 16, 16, 16, [1, 0.96, 0.75], 5, 8);
+    return new Float32Array(dst);
+  }
+  function unitBox() {
+    var p = [], n = [], ix = [];
+    var faces = [
+      [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1], [0, 0, 1]],
+      [[1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1], [0, 0, -1]],
+      [[-1, 1, 1], [1, 1, 1], [1, 1, -1], [-1, 1, -1], [0, 1, 0]],
+      [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1], [0, -1, 0]],
+      [[1, -1, 1], [1, -1, -1], [1, 1, -1], [1, 1, 1], [1, 0, 0]],
+      [[-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1], [-1, 0, 0]]
+    ];
+    faces.forEach(function (f) {
+      var base = p.length / 3;
+      for (var i = 0; i < 4; i++) {
+        p.push(f[i][0], f[i][1], f[i][2]);
+        n.push(f[4][0], f[4][1], f[4][2]);
+      }
+      ix.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    });
+    return { pos: new Float32Array(p), nrm: new Float32Array(n), idx: new Uint16Array(ix) };
+  }
   function sphereMesh(lat, lon) {
     var p = [], n = [], ix = [];
     for (var y = 0; y <= lat; y++) {
-      var v = y / lat;
-      var phi = v * Math.PI;
+      var phi = y / lat * Math.PI;
       for (var x = 0; x <= lon; x++) {
-        var u = x / lon;
-        var th = u * Math.PI * 2;
-        var sx = Math.sin(phi) * Math.cos(th);
-        var sy = Math.cos(phi);
-        var sz = Math.sin(phi) * Math.sin(th);
+        var th = x / lon * Math.PI * 2;
+        var sx = Math.sin(phi) * Math.cos(th), sy = Math.cos(phi), sz = Math.sin(phi) * Math.sin(th);
         p.push(sx, sy, sz);
         n.push(sx, sy, sz);
       }
@@ -70,179 +283,210 @@
     }
     return { pos: new Float32Array(p), nrm: new Float32Array(n), idx: new Uint16Array(ix) };
   }
-  function pushTri(dst, ax, ay, az, bx, by, bz, cx, cy, cz, col) {
-    var nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
-    var ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
-    var nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-    var l = Math.hypot(nx, ny, nz) || 1;
-    nx /= l; ny /= l; nz /= l;
-    dst.push(ax, ay, az, nx, ny, nz, col[0], col[1], col[2]);
-    dst.push(bx, by, bz, nx, ny, nz, col[0], col[1], col[2]);
-    dst.push(cx, cy, cz, nx, ny, nz, col[0], col[1], col[2]);
-  }
-  function pushQuad(dst, pts, col) {
-    pushTri(dst, pts[0], pts[1], pts[2], pts[3], pts[4], pts[5], pts[6], pts[7], pts[8], col);
-    pushTri(dst, pts[0], pts[1], pts[2], pts[6], pts[7], pts[8], pts[9], pts[10], pts[11], col);
-  }
-  function box(dst, x, y, z, w, h, d, col) {
-    var x0 = x - w, x1 = x + w, y0 = y, y1 = y + h, z0 = z - d, z1 = z + d;
-    pushQuad(dst, [x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1], col);
-    pushQuad(dst, [x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0], col);
-    pushQuad(dst, [x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0], col);
-    pushQuad(dst, [x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1], col);
-    pushQuad(dst, [x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0], col);
-    pushQuad(dst, [x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1], col);
-  }
-  function buildPark() {
-    var g = [0.16, 0.62, 0.28], g2 = [0.22, 0.72, 0.34];
-    var dirt = [0.72, 0.52, 0.32], mound = [0.62, 0.42, 0.24];
-    var wall = [0.08, 0.28, 0.16], sky = [0.55, 0.78, 0.95];
-    var dst = [];
-    for (var i = 0; i < 28; i++) {
-      var z0 = -80 + i * 18;
-      pushQuad(dst, [-260, 0, z0, 260, 0, z0, 260, 0, z0 + 18, -260, 0, z0 + 18], i % 2 ? g : g2);
-    }
-    pushTri(dst, 0, 0.04, 2, 78, 0.04, 78, 0, 0.04, 145, dirt);
-    pushTri(dst, 0, 0.04, 2, 0, 0.04, 145, -78, 0.04, 78, dirt);
-    pushQuad(dst, [-18, 0.05, -6, 18, 0.05, -6, 18, 0.05, 16, -18, 0.05, 16], dirt);
-    for (var a = 0; a < 16; a++) {
-      var t0 = a / 16 * Math.PI * 2, t1 = (a + 1) / 16 * Math.PI * 2;
-      pushTri(dst, 0, 1.15, 60, Math.cos(t0) * 9, 0.05, 60 + Math.sin(t0) * 9, Math.cos(t1) * 9, 0.05, 60 + Math.sin(t1) * 9, mound);
-    }
-    box(dst, 0, 0.05, 0, 1.1, 0.15, 1.1, [0.95, 0.95, 0.95]);
-    box(dst, 64, 0.05, 64, 1.2, 0.18, 1.2, [0.95, 0.95, 0.95]);
-    box(dst, 0, 0.05, 127, 1.2, 0.18, 1.2, [0.95, 0.95, 0.95]);
-    box(dst, -64, 0.05, 64, 1.2, 0.18, 1.2, [0.95, 0.95, 0.95]);
-    for (var w = 0; w < 24; w++) {
-      var u0 = -1 + w / 12, u1 = -1 + (w + 1) / 12;
-      var ang0 = u0 * 1.15, ang1 = u1 * 1.15;
-      var r = 250;
-      pushQuad(dst, [
-        Math.sin(ang0) * r, 0, 150 + Math.cos(ang0) * r,
-        Math.sin(ang1) * r, 0, 150 + Math.cos(ang1) * r,
-        Math.sin(ang1) * r, 18, 150 + Math.cos(ang1) * r,
-        Math.sin(ang0) * r, 18, 150 + Math.cos(ang0) * r
-      ], wall);
-    }
-    box(dst, -150, 0, 30, 16, 8, 8, [0.28, 0.18, 0.1]);
-    box(dst, 150, 0, 30, 16, 8, 8, [0.28, 0.18, 0.1]);
-    for (var row = 0; row < 5; row++) {
-      pushQuad(dst, [-230, 4 + row * 4, -70 - row * 8, 230, 4 + row * 4, -70 - row * 8, 230, 8 + row * 4, -78 - row * 8, -230, 8 + row * 4, -78 - row * 8], [0.35, 0.24, 0.14]);
-    }
-    box(dst, 0, 16, -108, 42, 16, 3, [0.08, 0.16, 0.32]);
-    [[-200, 28, 230], [210, 26, 240], [-120, 22, 270], [130, 24, 275]].forEach(function (t) {
-      box(dst, t[0], 0, t[2], 3, t[1], 3, [0.25, 0.45, 0.18]);
-      box(dst, t[0], t[1] * 0.7, t[2], 10, t[1] * 0.45, 10, [0.2, 0.55, 0.22]);
-    });
-    [[ -40, 70, -40], [30, 78, -20], [80, 64, 40]].forEach(function (c) {
-      box(dst, c[0], c[1], c[2], 18, 6, 8, [0.96, 0.97, 0.98]);
-    });
-    return new Float32Array(dst);
-  }
   function shader(kind, src) {
     var s = gl.createShader(kind);
     gl.shaderSource(s, src);
     gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) bootError = gl.getShaderInfoLog(s);
     return s;
   }
   function boot() {
-    if (gl) return true;
+    if (gl) return !bootError;
     if (!root.document) return false;
     var canvas = root.document.createElement("canvas");
-    canvas.width = 720;
-    canvas.height = 450;
+    canvas.width = 960;
+    canvas.height = 600;
     gl = canvas.getContext("webgl", { antialias: false, alpha: false, preserveDrawingBuffer: true });
-    if (!gl) return false;
+    if (!gl) { bootError = "no webgl"; return false; }
     ext = gl.getExtension("ANGLE_instanced_arrays");
     var vs = shader(gl.VERTEX_SHADER, [
       "attribute vec3 aPos; attribute vec3 aN; attribute vec3 aC;",
-      "uniform mat4 uVP;",
-      "varying vec3 vC; varying vec3 vN;",
-      "void main(){ gl_Position = uVP * vec4(aPos,1.0); vC=aC; vN=aN; }"
+      "uniform mat4 uVP; uniform vec3 uEye;",
+      "varying vec3 vC; varying vec3 vN; varying float vFog;",
+      "void main(){ gl_Position = uVP * vec4(aPos,1.0); vC=aC; vN=aN;",
+      "float dist=length(aPos-uEye); vFog=clamp((dist-150.0)/480.0,0.0,0.62); }"
     ].join("\n"));
     var fs = shader(gl.FRAGMENT_SHADER, [
-      "precision mediump float; varying vec3 vC; varying vec3 vN;",
-      "void main(){ vec3 L=normalize(vec3(0.3,0.9,0.2)); float d=0.48+0.52*max(0.0,dot(normalize(vN),L)); gl_FragColor=vec4(vC*d,1.0); }"
+      "precision mediump float; varying vec3 vC; varying vec3 vN; varying float vFog;",
+      "void main(){ vec3 L=normalize(vec3(-0.42,0.86,0.28)); vec3 n=normalize(vN);",
+      "float nd=abs(dot(n,L)); float d=0.52+0.48*nd;",
+      "float up=clamp(n.y,0.0,1.0); vec3 sky=vec3(0.56,0.78,0.96);",
+      "vec3 lit=vC*d + sky*up*0.06; gl_FragColor=vec4(mix(lit, sky, vFog),1.0); }"
     ].join("\n"));
     var ivs = shader(gl.VERTEX_SHADER, [
       "attribute vec3 aPos; attribute vec3 aN;",
-      "attribute vec3 iP; attribute vec3 iS; attribute vec3 iC;",
-      "uniform mat4 uVP;",
-      "varying vec3 vC; varying vec3 vN;",
-      "void main(){ vec3 w=aPos*iS+iP; gl_Position=uVP*vec4(w,1.0); vC=iC; vN=aN; }"
+      "attribute vec3 iP; attribute vec3 iS; attribute vec3 iC; attribute vec2 iA;",
+      "uniform mat4 uVP; uniform vec3 uEye;",
+      "varying vec3 vC; varying vec3 vN; varying float vFog;",
+      "void main(){",
+      "float cy=cos(iA.x), sy=sin(iA.x), cp=cos(iA.y), sp=sin(iA.y);",
+      "vec3 p=aPos*iS; vec3 p1=vec3(p.x, p.y*cp - p.z*sp, p.y*sp + p.z*cp);",
+      "vec3 r=vec3(p1.x*cy + p1.z*sy, p1.y, -p1.x*sy + p1.z*cy);",
+      "vec3 w=r+iP; gl_Position=uVP*vec4(w,1.0); vC=iC;",
+      "vec3 nn=normalize(aN); vec3 n1=vec3(nn.x, nn.y*cp - nn.z*sp, nn.y*sp + nn.z*cp);",
+      "vN=vec3(n1.x*cy + n1.z*sy, n1.y, -n1.x*sy + n1.z*cy);",
+      "float dist=length(w-uEye); vFog=clamp((dist-150.0)/480.0,0.0,0.62); }"
     ].join("\n"));
+    function link(p, a, b, names) {
+      gl.attachShader(p, a); gl.attachShader(p, b);
+      names.forEach(function (name, i) { gl.bindAttribLocation(p, i, name); });
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) bootError = gl.getProgramInfoLog(p);
+    }
     prog = { mesh: gl.createProgram(), inst: gl.createProgram() };
-    gl.attachShader(prog.mesh, vs); gl.attachShader(prog.mesh, fs);
-    gl.bindAttribLocation(prog.mesh, 0, "aPos");
-    gl.bindAttribLocation(prog.mesh, 1, "aN");
-    gl.bindAttribLocation(prog.mesh, 2, "aC");
-    gl.linkProgram(prog.mesh);
-    gl.attachShader(prog.inst, ivs); gl.attachShader(prog.inst, fs);
-    gl.bindAttribLocation(prog.inst, 0, "aPos");
-    gl.bindAttribLocation(prog.inst, 1, "aN");
-    gl.bindAttribLocation(prog.inst, 2, "iP");
-    gl.bindAttribLocation(prog.inst, 3, "iS");
-    gl.bindAttribLocation(prog.inst, 4, "iC");
-    gl.linkProgram(prog.inst);
+    link(prog.mesh, vs, fs, ["aPos", "aN", "aC"]);
+    link(prog.inst, ivs, fs, ["aPos", "aN", "iP", "iS", "iC", "iA"]);
+    if (bootError) return false;
     var park = buildPark();
-    bufs = { park: gl.createBuffer(), parkN: park.length / 9, idx: gl.createBuffer(), pos: gl.createBuffer(), nrm: gl.createBuffer() };
+    bufs = {
+      park: gl.createBuffer(), parkN: park.length / 9,
+      boxPos: gl.createBuffer(), boxNrm: gl.createBuffer(), boxIdx: gl.createBuffer(),
+      sphPos: gl.createBuffer(), sphNrm: gl.createBuffer(), sphIdx: gl.createBuffer()
+    };
     gl.bindBuffer(gl.ARRAY_BUFFER, bufs.park);
     gl.bufferData(gl.ARRAY_BUFFER, park, gl.STATIC_DRAW);
-    sphere = sphereMesh(5, 8);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufs.pos);
-    gl.bufferData(gl.ARRAY_BUFFER, sphere.pos, gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufs.nrm);
-    gl.bufferData(gl.ARRAY_BUFFER, sphere.nrm, gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufs.idx);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, sphere.idx, gl.STATIC_DRAW);
-    sphere.count = sphere.idx.length;
-    inst = { buf: gl.createBuffer(), data: new Float32Array(MAX * 9), n: 0 };
-    trailBuf = gl.createBuffer();
+    meshes = { box: unitBox(), sph: sphereMesh(5, 8) };
+    function upload(mesh, pos, nrm, idx) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, pos);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.pos, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, nrm);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.nrm, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idx);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.idx, gl.STATIC_DRAW);
+    }
+    upload(meshes.box, bufs.boxPos, bufs.boxNrm, bufs.boxIdx);
+    upload(meshes.sph, bufs.sphPos, bufs.sphNrm, bufs.sphIdx);
+    meshes.box.count = meshes.box.idx.length;
+    meshes.sph.count = meshes.sph.idx.length;
+    buckets = {
+      box: { buf: gl.createBuffer(), data: new Float32Array(MAX * STRIDE), n: 0 },
+      sph: { buf: gl.createBuffer(), data: new Float32Array(MAX * STRIDE), n: 0 }
+    };
     gl.enable(gl.DEPTH_TEST);
-    gl.clearColor(0.53, 0.78, 0.95, 1);
+    gl.clearColor(0.53, 0.76, 0.96, 1);
     return true;
   }
-  function addInst(x, y, z, sx, sy, sz, col) {
-    if (inst.n >= MAX) return;
-    var o = inst.n * 9;
-    inst.data[o] = x; inst.data[o + 1] = y; inst.data[o + 2] = z;
-    inst.data[o + 3] = sx; inst.data[o + 4] = sy; inst.data[o + 5] = sz;
-    inst.data[o + 6] = col[0]; inst.data[o + 7] = col[1]; inst.data[o + 8] = col[2];
-    inst.n++;
+  function add(kind, x, y, z, sx, sy, sz, col, yaw, pitch) {
+    var b = buckets[kind];
+    if (!b || b.n >= MAX || !col) return;
+    var o = b.n * STRIDE;
+    b.data[o] = x; b.data[o + 1] = y; b.data[o + 2] = z;
+    b.data[o + 3] = sx; b.data[o + 4] = sy; b.data[o + 5] = sz;
+    b.data[o + 6] = col[0]; b.data[o + 7] = col[1]; b.data[o + 8] = col[2];
+    b.data[o + 9] = yaw || 0; b.data[o + 10] = pitch || 0;
+    b.n++;
   }
-  function player(x, z, col, pants, anim, pose, marked) {
-    var bob = pose === "run" ? Math.sin(anim * 8) * 0.15 : 0;
-    var swing = pose === "run" ? Math.sin(anim * 8) : pose === "wind" ? -0.8 + anim : pose === "swing" ? 1.4 : 0.2;
-    addInst(x, 3.3 + bob, z, 1.45, 1.7, 0.95, col);
-    addInst(x, 5.5 + bob, z, 0.9, 0.9, 0.9, [0.93, 0.76, 0.62]);
-    addInst(x, 6.05 + bob, z + 0.15, 0.95, 0.42, 0.95, col);
-    addInst(x - 0.2, 1.5, z - 0.25 + swing * 0.3, 0.32, 1.15, 0.32, pants);
-    addInst(x + 0.2, 1.5, z + 0.25 - swing * 0.3, 0.32, 1.15, 0.32, pants);
-    addInst(x - 1.15, 3.3 + swing * 0.4, z, 0.28, 0.9, 0.28, [0.93, 0.76, 0.62]);
-    addInst(x + 1.15, 3.4 - swing * 0.2, z + (pose === "swing" ? 1.2 : 0.2), 0.28, 0.85, 0.28, [0.93, 0.76, 0.62]);
-    if (pose === "swing" || pose === "bat") addInst(x + 1.5, 4.2, z + 1.4, 0.12, 0.12, 1.5, [0.42, 0.24, 0.1]);
-    if (marked) addInst(x, 0.15, z, 2.4, 0.08, 2.4, [1, 0.82, 0.25]);
+  function put(kind, x, z, yaw, lx, ly, lz, sx, sy, sz, col, extraYaw, pitch) {
+    var cya = Math.cos(yaw), sya = Math.sin(yaw);
+    add(kind, x + lx * cya + lz * sya, ly, z - lx * sya + lz * cya, sx, sy, sz, col, yaw + (extraYaw || 0), pitch || 0);
   }
-  function seatFans(count) {
-    var shirts = [[0.12, 0.37, 0.66], [0.95, 0.82, 0.25], [0.77, 0.29, 0.2], [0.95, 0.94, 0.9], [0.12, 0.43, 0.36], [0.2, 0.25, 0.32]];
-    var rng = function (n) { var x = Math.sin(n * 127.1) * 43758.5; return x - Math.floor(x); };
-    for (var i = 0; i < count; i++) {
-      var row = i % 4;
-      var col = (i / 4) | 0;
-      var x = -150 + (col % 16) * 20;
-      var z = -62 - row * 9;
-      var y = 6.4 + row * 3.6;
-      addInst(x, y, z, 1.5, 2.1, 1.2, shirts[i % shirts.length]);
-      addInst(x, y + 2.5, z + 0.2, 0.95, 0.95, 0.95, [0.93, 0.76, 0.62]);
+  function player(x, z, col, pants, anim, pose, marked, yaw) {
+    var skin = [0.97, 0.78, 0.62];
+    var belt = [0.95, 0.76, 0.18];
+    var shoe = [0.1, 0.1, 0.12];
+    var sock = [0.94, 0.94, 0.96];
+    var gloveC = [0.58, 0.34, 0.14];
+    var wood = [0.62, 0.38, 0.16];
+    var bob = pose === "run" ? Math.abs(Math.sin(anim * 8)) * 0.28 : 0;
+    var stride = pose === "run" ? Math.sin(anim * 8) * 1.15 : 0;
+    var drop = pose === "crouch" ? 1.25 : 0;
+    var yLift = bob - drop + (pose === "wind" ? 1.35 : 0);
+    add("sph", x, 0.12, z, marked ? 2.4 : 1.7, 0.05, marked ? 1.45 : 1.2, [0.03, 0.1, 0.04], 0, 0);
+    if (marked) {
+      for (var k = 0; k < 16; k++) {
+        var a = k / 16 * Math.PI * 2;
+        add("box", x + Math.cos(a) * 2.6, 0.2, z + Math.sin(a) * 2.6, 0.42, 0.08, 0.16, [1, 0.84, 0.2], a, 0);
+      }
     }
+    function part(kind, lx, ly, lz, sx, sy, sz, c, ey, ep) {
+      put(kind, x, z, yaw, lx, ly + yLift, lz, sx, sy, sz, c, ey, ep);
+    }
+    part("sph", -0.42, 0.22, stride * 0.25, 0.28, 0.18, 0.46, shoe);
+    part("sph", 0.42, 0.22, -stride * 0.25, 0.28, 0.18, 0.46, shoe);
+    part("sph", -0.38, 0.7, stride * 0.55, 0.26, 0.38, 0.26, pose === "crouch" ? [0.16, 0.2, 0.3] : sock);
+    part("sph", 0.38, 0.7, -stride * 0.55, 0.26, 0.38, 0.26, pose === "crouch" ? [0.16, 0.2, 0.3] : sock);
+    part("sph", -0.4, 1.85, stride * 0.7, 0.4, 0.78, 0.4, pants);
+    part("sph", 0.4, 1.85, -stride * 0.7, 0.4, 0.78, 0.4, pants);
+    part("sph", 0, 2.7, 0, pose === "crouch" ? 1.15 : 0.95, 0.18, 0.58, belt);
+    var chestY = pose === "crouch" ? 3.05 : 3.35;
+    part("sph", 0, chestY, 0, pose === "crouch" ? 1.2 : 0.95, pose === "crouch" ? 0.85 : 0.95, pose === "crouch" ? 0.7 : 0.58, col);
+    part("box", -0.9, chestY, 0, 0.08, 0.55, 0.1, belt);
+    part("box", 0.9, chestY, 0, 0.08, 0.55, 0.1, belt);
+    var wind = pose === "wind" ? anim : 0;
+    var lift = pose === "wind" ? Math.sin(Math.min(1, wind) * Math.PI) * 0.75 : 0;
+    if (pose === "bat" || pose === "swing") {
+      var batPitch = pose === "swing" ? -0.25 : 0.95;
+      part("sph", 0.85, chestY + 0.1, 0.2, 0.2, 0.5, 0.2, skin);
+      part("sph", -0.2, chestY + 0.25, 0.15, 0.18, 0.46, 0.18, skin);
+      part("box", 0.2, chestY + 0.55, 0.2, 0.09, 0.09, 1.55, wood, 0.25, batPitch);
+    } else if (pose !== "ump") {
+      part("sph", -1.02, chestY + 0.05 + lift, 0.12, 0.2, 0.5, 0.2, skin);
+      part("sph", -1.15, chestY + 0.15 + lift, 0.42, 0.34, 0.28, 0.32, gloveC);
+      part("sph", 1.02, chestY + 0.05, pose === "wind" ? -0.25 : 0.1, 0.2, 0.48, 0.2, col);
+      if (pose === "wind" && wind < 0.78) part("sph", -1.15, chestY + 0.28 + lift, 0.62, 0.22, 0.22, 0.22, [0.97, 0.97, 0.98]);
+    } else {
+      part("sph", -1.05, chestY - 0.15, 0.15, 0.2, 0.55, 0.2, [0.06, 0.06, 0.08]);
+      part("sph", 1.05, chestY - 0.15, 0.15, 0.2, 0.55, 0.2, [0.06, 0.06, 0.08]);
+    }
+    var headY = chestY + 1.55;
+    part("sph", 0, headY, 0, 0.68, 0.66, 0.64, skin);
+    part("sph", 0.18, headY + 0.06, 0.52, 0.11, 0.12, 0.08, [0.12, 0.1, 0.08]);
+    part("sph", -0.18, headY + 0.06, 0.52, 0.11, 0.12, 0.08, [0.12, 0.1, 0.08]);
+    part("sph", 0, headY + 0.32, -0.04, 0.72, 0.4, 0.68, col);
+    part("box", 0, headY + 0.02, 0.7, 0.52, 0.07, 0.32, col);
+    if (pose === "crouch") {
+      part("sph", 0, headY + 0.02, 0.55, 0.58, 0.42, 0.24, [0.1, 0.14, 0.2]);
+      part("box", 0, chestY, 0.55, 0.7, 0.55, 0.12, [0.08, 0.12, 0.22]);
+    }
+  }
+  function seatFans() {
+    var shirts = [[0.12, 0.36, 0.66], [0.95, 0.75, 0.2], [0.8, 0.25, 0.18], [0.95, 0.94, 0.9], [0.15, 0.5, 0.35], [0.45, 0.28, 0.62], [0.2, 0.25, 0.32], [0.9, 0.45, 0.2]];
+    var skins = [[0.96, 0.78, 0.62], [0.8, 0.58, 0.4], [0.62, 0.42, 0.3], [0.93, 0.74, 0.58]];
+    function fan(x, y, z, c, face) {
+      add("box", x, y + 0.85, z, 0.7, 0.7, 0.5, c, face, 0);
+      add("sph", x, y + 1.85, z, 0.42, 0.4, 0.4, skins[(Math.abs(x * 3 + z) | 0) % skins.length], face, 0);
+    }
+    var n = 0;
+    for (var row = 0; row < 7; row++) {
+      for (var col = 0; col < 16; col++) {
+        var x = -75 + col * 10;
+        var z = -18 - row * 5.2;
+        var y = 1.2 + row * 2.05;
+        fan(x, y, z, shirts[(row * 3 + col) % shirts.length], 0);
+        n++;
+      }
+    }
+    for (var side = -1; side <= 1; side += 2) {
+      for (var lr = 0; lr < 5; lr++) {
+        for (var k = 0; k < 9; k++) {
+          var x = side * (74 + lr * 4.8);
+          var z = 10 + k * 16;
+          var y = 1.15 + lr * 1.9;
+          fan(x, y, z, shirts[(lr + k + (side < 0 ? 3 : 0)) % shirts.length], side > 0 ? -1.57 : 1.57);
+        }
+      }
+    }
+    for (var orow = 0; orow < 5; orow++) {
+      for (var seg = 0; seg < 14; seg++) {
+        var a = -0.7 + seg * (1.4 / 13);
+        if (Math.abs(a + 0.22) < 0.12 && orow < 3) continue;
+        var r = 348 + orow * 6.2;
+        var x = Math.sin(a) * r, z = Math.cos(a) * r;
+        fan(x, 1.05 + orow * 1.7, z, shirts[(orow + seg) % shirts.length], a + Math.PI);
+      }
+    }
+    return n;
   }
   function cameraFor(st) {
-    var follow = st.cam === "follow" || st.phase === "live" || st.phase === "replay";
-    if (!follow) {
-      if (st.phase === "bat") return { eye: [20, 7.5, -14], at: [0, 4, 46] };
-      return { eye: [0, 8.2, 86], at: [0, 4.6, 18] };
+    if (st.phase === "replay" || st.cam === "replay") return { eye: [52, 16, -28], at: [4, 5, 78], fov: 0.8 };
+    if (st.cam === "follow" || st.phase === "live") {
+      var you = st.fielders && st.fielders[st.you];
+      var u = st.ball && st.ball.ft ? Math.min(1, st.ball.t / st.ball.ft) : 0.45;
+      var bx = st.land ? st.land.x * u : (st.ball ? st.ball.x : (you ? you.x : 0));
+      var bz = st.land ? st.land.y * u : (st.ball ? st.ball.y : (you ? you.y : 120));
+      return { eye: [bx - 38, 12, Math.max(18, bz - 52)], at: [bx + 10, 5, bz + 14], fov: 0.66 };
     }
-    return { eye: [-46, 8, 16], at: [16, 5, 100] };
+    return { eye: [0, 7.2, 73], at: [1.4, 3.6, 10], fov: 0.68 };
   }
   function project(vp, x, y, z) {
     var cx = vp[0] * x + vp[4] * y + vp[8] * z + vp[12];
@@ -255,87 +499,119 @@
     if (!boot()) return false;
     draws = 0;
     youScreen = null;
-    inst.n = 0;
-    var lod = 32;
-    seatFans(lod);
-    var skin = [0.93, 0.76, 0.62];
+    buckets.box.n = 0;
+    buckets.sph.n = 0;
+    seatFans();
     var white = [0.95, 0.95, 0.96];
-    var def = hex((st.half === "bot" ? (st.oppColor || "#c44b32") : (st.clubColor || "#1e5fa8")));
-    var off = hex((st.half === "bot" ? (st.clubColor || "#1e5fa8") : (st.oppColor || "#c44b32")));
-    if (st.fielders && (st.phase === "live" || st.phase === "replay" || st.cam === "follow")) {
+    var def = hex(st.half === "bot" ? (st.oppColor || "#c44b32") : (st.clubColor || "#1e5fa8"));
+    var off = hex(st.half === "bot" ? (st.clubColor || "#1e5fa8") : (st.oppColor || "#c44b32"));
+    var cam = cameraFor(st);
+    var vp = mul(perspective(cam.fov || 0.7, gl.canvas.width / gl.canvas.height, 0.4, 980), lookAt(cam.eye, cam.at));
+    if (st.phase === "replay" || st.cam === "replay") {
+      player(4.4, 1.2, off, white, 0.2, "swing", false, 2.55);
+    } else if (st.fielders && (st.phase === "live" || st.cam === "follow")) {
+      var ball = st.ball || { x: 0, y: 80 };
       st.fielders.forEach(function (f, i) {
-        player(f.x, f.y, def, white, st.anim || 0, "run", i === st.you);
-        if (i === st.you) {
-          var cam = cameraFor(st);
-          var vp = mul(perspective(0.72, gl.canvas.width / gl.canvas.height, 0.5, 900), lookAt(cam.eye, cam.at));
-          youScreen = project(vp, f.x, 6, f.y);
-        }
+        var yaw = Math.atan2(ball.x - f.x, ball.y - f.y);
+        player(f.x, f.y, def, white, (st.anim || 0) + i, i === st.you ? "run" : "ready", i === st.you, yaw);
+        if (i === st.you) youScreen = project(vp, f.x, 6.2, f.y);
       });
       if (st.bases) {
-        var bags = [[64, 64], [0, 127], [-64, 64]];
-        st.bases.forEach(function (on, i) { if (on) player(bags[i][0], bags[i][1], off, white, (st.anim || 0) + 1, "run", false); });
+        var bags = [FIRST, SECOND, THIRD];
+        var nxt = [SECOND, THIRD, HOME];
+        st.bases.forEach(function (on, i) {
+          if (!on) return;
+          var yaw = Math.atan2(nxt[i][0] - bags[i][0], nxt[i][1] - bags[i][1]);
+          player(bags[i][0] + (i === 0 ? 6 : 0), bags[i][1] + (i === 0 ? -4 : 4), off, white, (st.anim || 0) + 1, "run", false, yaw);
+        });
       }
-      player(-8, 6, off, white, st.anim || 0, "bat", false);
+      player(-6, 6, off, white, st.anim || 0, "bat", false, 2.4);
     } else {
       var wind = Math.min(1, (st.windT || 0) / 0.42);
       var pitching = st.phase === "pitch";
-      player(0, 60, pitching ? hex(st.clubColor || "#1e5fa8") : hex(st.oppColor || "#c44b32"), white, st.pitchT > 0 ? st.u : wind, "wind", false);
-      player(8, 2, pitching ? hex(st.oppColor || "#c44b32") : hex(st.clubColor || "#1e5fa8"), white, st.swung ? 1 : 0.1, st.swung ? "swing" : "bat", false);
-      addInst(0, 2.2, -4, 0.7, 1.1, 0.7, [0.15, 0.16, 0.2]);
-      addInst(0, 4.1, -4, 0.55, 0.55, 0.55, skin);
+      var pColor = pitching ? hex(st.clubColor || "#1e5fa8") : hex(st.oppColor || "#c44b32");
+      var bColor = pitching ? hex(st.oppColor || "#c44b32") : hex(st.clubColor || "#1e5fa8");
+      player(0, 60.5, pColor, white, st.pitchT > 0 ? st.u : wind, "wind", false, Math.PI);
+      player(4.6, 1.5, bColor, white, st.swung ? 1 : 0.2, st.swung ? "swing" : "bat", false, 2.45);
+      player(-0.2, -3.4, [0.1, 0.18, 0.36], [0.9, 0.91, 0.93], 0, "crouch", false, 0.05);
+      player(0.6, -7.4, [0.07, 0.07, 0.09], [0.62, 0.63, 0.66], 0, "ump", false, 0.1);
     }
-    if (st.trail && st.trail.length && (st.phase === "live" || st.phase === "replay")) {
-      st.trail.forEach(function (p, i) {
-        var along = i / Math.max(1, st.trail.length - 1);
-        addInst(p.x, 2 + Math.sin(along * Math.PI) * 18, p.y, 0.55, 0.55, 0.55, [1, 0.84, 0.2]);
+    var apex = (st.playKind === "hr" || st.phase === "replay") ? 46 : 24;
+    if (st.phase === "replay") {
+      var land = st.land || (st.replay && st.replay.land) || { x: 20, y: 300 };
+      var ballU = st.ball && st.ball.ft && st.ball.t > 0 ? Math.min(0.92, st.ball.t / st.ball.ft) : Math.min(0.88, 0.2 + (st.replayT || 0) / 1.7);
+      var spots = st.trail && st.trail.length ? st.trail : [];
+      if (!spots.length) {
+        for (var ti = 0; ti < 12; ti++) spots.push({ x: land.x * ti / 11, y: land.y * ti / 11 });
+      }
+      spots.forEach(function (p, i) {
+        var along = spots.length < 2 ? ballU : i / (spots.length - 1);
+        if (along > ballU + 0.02) return;
+        add("sph", p.x, 2.2 + Math.sin(along * Math.PI) * apex, p.y, 1.7, 1.7, 1.7, [1, 0.82, 0.15], 0, 0);
       });
+      add("sph", land.x * ballU, 3.4 + Math.sin(ballU * Math.PI) * apex, land.y * ballU, 2.1, 2.1, 2.1, [0.97, 0.97, 0.98], 0, 0);
+    } else if (st.phase === "live" && st.ball) {
+      var liveU = st.ball.ft ? Math.min(1, st.ball.t / st.ball.ft) : 0.5;
+      var liveX = st.land ? st.land.x * liveU : st.ball.x;
+      var liveZ = st.land ? st.land.y * liveU : st.ball.y;
+      var spots = st.trail && st.trail.length ? st.trail : [];
+      spots.forEach(function (p, i) {
+        var along = spots.length < 2 ? liveU : i / (spots.length - 1);
+        if (along > liveU + 0.04) return;
+        add("sph", p.x, 2 + Math.sin(along * Math.PI) * apex, p.y, 1.35, 1.35, 1.35, [1, 0.84, 0.18], 0, 0);
+      });
+      add("sph", liveX, 3.2 + Math.sin(liveU * Math.PI) * apex, liveZ, 1.25, 1.25, 1.25, [0.97, 0.97, 0.98], 0, 0);
     }
-    if (st.ball && (st.phase === "live" || st.phase === "replay" || st.phase === "pitch" || st.phase === "bat")) {
-      var hop2 = st.ball.air && st.ball.ft ? Math.sin(Math.min(1, st.ball.t / st.ball.ft) * Math.PI) * 30 : 4;
-      var bx = st.phase === "pitch" || st.phase === "bat" ? st.locX * 4 : st.ball.x;
-      var bz = st.phase === "pitch" || st.phase === "bat" ? 60 - (st.u || 0) * 58 : st.ball.y;
-      addInst(bx, 3 + hop2, bz, 0.55, 0.55, 0.55, [0.96, 0.96, 0.96]);
+    if ((st.phase === "pitch" || st.phase === "bat") && st.pitchT > 0) {
+      var bx = (st.locX || 0) * 5;
+      var bz = 60.5 - (st.u || 0) * 58;
+      add("sph", bx, 3.6, bz, 0.36, 0.36, 0.36, [0.97, 0.97, 0.98], 0, 0);
     }
-    var cam = cameraFor(st);
-    var vp = mul(perspective(0.72, gl.canvas.width / gl.canvas.height, 0.5, 900), lookAt(cam.eye, cam.at));
     gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.disableVertexAttribArray(3);
-    gl.disableVertexAttribArray(4);
+    for (var a = 3; a <= 5; a++) gl.disableVertexAttribArray(a);
     gl.useProgram(prog.mesh);
     gl.uniformMatrix4fv(gl.getUniformLocation(prog.mesh, "uVP"), false, vp);
+    gl.uniform3f(gl.getUniformLocation(prog.mesh, "uEye"), cam.eye[0], cam.eye[1], cam.eye[2]);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufs.park);
-    var stride = 36;
     gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
-    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, stride, 24);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 36, 12);
+    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 36, 24);
     gl.drawArrays(gl.TRIANGLES, 0, bufs.parkN);
     draws++;
-    if (ext && inst.n) {
+    if (ext) {
       gl.useProgram(prog.inst);
       gl.uniformMatrix4fv(gl.getUniformLocation(prog.inst, "uVP"), false, vp);
-      gl.bindBuffer(gl.ARRAY_BUFFER, bufs.pos);
-      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
-      gl.enableVertexAttribArray(0);
-      gl.bindBuffer(gl.ARRAY_BUFFER, bufs.nrm);
-      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
-      gl.enableVertexAttribArray(1);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufs.idx);
-      gl.bindBuffer(gl.ARRAY_BUFFER, inst.buf);
-      gl.bufferData(gl.ARRAY_BUFFER, inst.data.subarray(0, inst.n * 9), gl.DYNAMIC_DRAW);
-      gl.enableVertexAttribArray(2); gl.enableVertexAttribArray(3); gl.enableVertexAttribArray(4);
-      gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 36, 0);
-      gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 36, 12);
-      gl.vertexAttribPointer(4, 3, gl.FLOAT, false, 36, 24);
-      ext.vertexAttribDivisorANGLE(2, 1);
-      ext.vertexAttribDivisorANGLE(3, 1);
-      ext.vertexAttribDivisorANGLE(4, 1);
-      ext.drawElementsInstancedANGLE(gl.TRIANGLES, sphere.count, gl.UNSIGNED_SHORT, 0, inst.n);
-      draws++;
+      gl.uniform3f(gl.getUniformLocation(prog.inst, "uEye"), cam.eye[0], cam.eye[1], cam.eye[2]);
+      [["box", bufs.boxPos, bufs.boxNrm, bufs.boxIdx, meshes.box.count], ["sph", bufs.sphPos, bufs.sphNrm, bufs.sphIdx, meshes.sph.count]].forEach(function (slot) {
+        var b = buckets[slot[0]];
+        if (!b.n) return;
+        gl.bindBuffer(gl.ARRAY_BUFFER, slot[1]);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+        gl.enableVertexAttribArray(0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, slot[2]);
+        gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+        gl.enableVertexAttribArray(1);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, slot[3]);
+        gl.bindBuffer(gl.ARRAY_BUFFER, b.buf);
+        gl.bufferData(gl.ARRAY_BUFFER, b.data.subarray(0, b.n * STRIDE), gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(2); gl.enableVertexAttribArray(3); gl.enableVertexAttribArray(4); gl.enableVertexAttribArray(5);
+        gl.vertexAttribPointer(2, 3, gl.FLOAT, false, STRIDE * 4, 0);
+        gl.vertexAttribPointer(3, 3, gl.FLOAT, false, STRIDE * 4, 12);
+        gl.vertexAttribPointer(4, 3, gl.FLOAT, false, STRIDE * 4, 24);
+        gl.vertexAttribPointer(5, 2, gl.FLOAT, false, STRIDE * 4, 36);
+        ext.vertexAttribDivisorANGLE(2, 1);
+        ext.vertexAttribDivisorANGLE(3, 1);
+        ext.vertexAttribDivisorANGLE(4, 1);
+        ext.vertexAttribDivisorANGLE(5, 1);
+        ext.drawElementsInstancedANGLE(gl.TRIANGLES, slot[4], gl.UNSIGNED_SHORT, 0, b.n);
+        draws++;
+      });
       ext.vertexAttribDivisorANGLE(2, 0);
       ext.vertexAttribDivisorANGLE(3, 0);
       ext.vertexAttribDivisorANGLE(4, 0);
+      ext.vertexAttribDivisorANGLE(5, 0);
     }
     if (ctx) ctx.drawImage(gl.canvas, 0, 0, 960, 600);
     return true;
@@ -344,6 +620,7 @@
     render: render,
     you: function () { return youScreen; },
     draws: function () { return draws || 0; },
-    dispose: function () { gl = null; }
+    error: function () { return bootError || ""; },
+    dispose: function () { gl = null; bootError = null; }
   };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -136,6 +136,137 @@
     dst.push(b[0], b[1], b[2], b[3], b[4], b[5], col[0], col[1], col[2], 0);
     dst.push(c[0], c[1], c[2], c[3], c[4], c[5], col[0], col[1], col[2], 0);
   }
+  function shellPark(dst, wall, pad, lip, dirt, seat, seatB, railC) {
+    /* 1 unit is 1.414 ft. A 3 m wall is 7 units. A 4 m warning track is 9.3. */
+    var H = 7, TRACK = 9.3, LOW = 3.3, YELLOW = [0.95, 0.8, 0.12], POLE = [0.96, 0.86, 0.18];
+    var GREEN = [0.07, 0.30, 0.13], PAD = [0.11, 0.40, 0.18], NET = [0.12, 0.14, 0.16];
+    var segs = 16, a0 = -0.82, a1 = 0.82;
+    for (var w = 0; w < segs; w++) {
+      var t0 = a0 + w / segs * (a1 - a0), t1 = a0 + (w + 1) / segs * (a1 - a0);
+      var x0 = Math.sin(t0) * WALL_R, z0 = Math.cos(t0) * WALL_R;
+      var x1 = Math.sin(t1) * WALL_R, z1 = Math.cos(t1) * WALL_R;
+      var ox0 = Math.sin(t0) * (WALL_R + 1.8), oz0 = Math.cos(t0) * (WALL_R + 1.8);
+      var ox1 = Math.sin(t1) * (WALL_R + 1.8), oz1 = Math.cos(t1) * (WALL_R + 1.8);
+      pushQuad(dst, [x0, 0, z0, x1, 0, z1, x1, H, z1, x0, H, z0], PAD);
+      pushQuad(dst, [ox0, 0, oz0, x0, 0, z0, x0, H, z0, ox0, H, oz0], GREEN);
+      pushQuad(dst, [x0, H - 0.7, z0, x1, H - 0.7, z1, x1, H + 0.15, z1, x0, H + 0.15, z0], YELLOW);
+      var in0x = Math.sin(t0) * (WALL_R - TRACK), in0z = Math.cos(t0) * (WALL_R - TRACK);
+      var in1x = Math.sin(t1) * (WALL_R - TRACK), in1z = Math.cos(t1) * (WALL_R - TRACK);
+      var e0x = Math.sin(t0) * (WALL_R - 0.6), e0z = Math.cos(t0) * (WALL_R - 0.6);
+      var e1x = Math.sin(t1) * (WALL_R - 0.6), e1z = Math.cos(t1) * (WALL_R - 0.6);
+      pushTri(dst, in0x, 0.06, in0z, e0x, 0.06, e0z, in1x, 0.06, in1z, dirt);
+      pushTri(dst, in1x, 0.06, in1z, e0x, 0.06, e0z, e1x, 0.06, e1z, dirt);
+    }
+    [-0.785, 0.785].forEach(function (ang) {
+      box(dst, Math.sin(ang) * WALL_R, 0, Math.cos(ang) * WALL_R, 0.85, 42, 0.85, POLE);
+    });
+    var DIG = {
+      "0": "1111110", "1": "0110000", "3": "1111001", "4": "0110011", "8": "1111111"
+    };
+    function paintDigits(ang, text) {
+      var nx = Math.sin(ang), nz = Math.cos(ang);
+      var tx = nz, tz = -nx;
+      var cx = nx * (WALL_R - 0.8), cz = nz * (WALL_R - 0.8);
+      var gw = 2.4, gh = 5.2;
+      for (var i = 0; i < text.length; i++) {
+        var bits = DIG[text.charAt(i)] || "0000000";
+        var ox = (i - (text.length - 1) / 2) * (gw * 1.7);
+        var segs = [
+          [0, gh * 0.42, gw * 0.62, 0.28],
+          [gw * 0.34, gh * 0.2, 0.22, gh * 0.2],
+          [gw * 0.34, -gh * 0.2, 0.22, gh * 0.2],
+          [0, -gh * 0.42, gw * 0.62, 0.28],
+          [-gw * 0.34, -gh * 0.2, 0.22, gh * 0.2],
+          [-gw * 0.34, gh * 0.2, 0.22, gh * 0.2],
+          [0, 0, gw * 0.62, 0.28]
+        ];
+        for (var s = 0; s < 7; s++) {
+          if (bits.charAt(s) !== "1") continue;
+          var px = cx + tx * (ox + segs[s][0]) - nx * 0.2;
+          var pz = cz + tz * (ox + segs[s][0]) - nz * 0.2;
+          box(dst, px, 3.3 + segs[s][1], pz, Math.abs(tx) * segs[s][2] + Math.abs(nx) * 0.08, segs[s][3], Math.abs(tz) * segs[s][2] + Math.abs(nz) * 0.08, [0.96, 0.95, 0.9]);
+        }
+      }
+    }
+    paintDigits(0, "410");
+    function lineWall(sign) {
+      var d = sign > 0 ? [0.7071, 0.7071] : [-0.7071, 0.7071];
+      var out = sign > 0 ? [0.7071, -0.7071] : [-0.7071, -0.7071];
+      var parts = 8;
+      for (var i = 0; i < parts; i++) {
+        var tA = 28 + i / parts * (WALL_R - 36);
+        var tB = 28 + (i + 1) / parts * (WALL_R - 36);
+        var dug = tA > 55 && tB < 92;
+        var off = dug ? 11 : 7;
+        var ax = d[0] * tA + out[0] * off, az = d[1] * tA + out[1] * off;
+        var bx = d[0] * tB + out[0] * off, bz = d[1] * tB + out[1] * off;
+        var h = dug ? 2.2 : LOW;
+        pushQuad(dst, [ax, 0, az, bx, 0, bz, bx, h, bz, ax, h, az], GREEN);
+        pushQuad(dst, [ax, h - 0.28, az, bx, h - 0.28, bz, bx, h, bz, ax, h, az], YELLOW);
+        if (dug) {
+          var mx = (ax + bx) / 2, mz = (az + bz) / 2;
+          box(dst, mx + out[0] * 4, 0, mz + out[1] * 4, 7, 2.3, 3.4, [0.04, 0.05, 0.06]);
+          box(dst, mx + out[0] * 2, 2.45, mz + out[1] * 2, 8, 0.26, 4, [0.1, 0.28, 0.14]);
+        }
+      }
+    }
+    lineWall(1);
+    lineWall(-1);
+    var bx0 = -42, bx1 = 42, bz = -18;
+    pushQuad(dst, [bx0, 0, bz, bx1, 0, bz, bx1, LOW, bz, bx0, LOW, bz], GREEN);
+    pushQuad(dst, [bx0, LOW - 0.28, bz, bx1, LOW - 0.28, bz, bx1, LOW, bz, bx0, LOW, bz], YELLOW);
+    for (var post = 0; post <= 4; post++) {
+      var px = bx0 + post / 4 * (bx1 - bx0);
+      box(dst, px, LOW, bz, 0.07, 5.5, 0.07, NET);
+    }
+    box(dst, 0, LOW + 2.6, bz, 42, 0.045, 0.045, NET);
+    box(dst, 0, LOW + 5.0, bz, 42, 0.045, 0.045, NET);
+    for (var brow = 0; brow < 4; brow++) {
+      var span = 1.7, rad = 46 + brow * 6.2, y = 1.4 + brow * 1.8, n = 4;
+      for (var s = 0; s < n; s++) {
+        var a = Math.PI - span / 2 + (s + 0.5) / n * span;
+        box(dst, Math.sin(a) * rad, y, Math.cos(a) * rad, 4.2, 0.9, 2.2, brow % 2 ? seatB : seat);
+      }
+    }
+    function lineSeats(sign) {
+      var d = sign > 0 ? [0.7071, 0.7071] : [-0.7071, 0.7071];
+      var out = sign > 0 ? [0.7071, -0.7071] : [-0.7071, -0.7071];
+      for (var tier = 0; tier < 4; tier++) {
+        var off = 18 + tier * 4.6;
+        for (var k = 0; k < 4; k++) {
+          var t = 50 + (k + 0.5) * 28;
+          box(dst, d[0] * t + out[0] * off, tier * 1.55, d[1] * t + out[1] * off, 2.4, 0.85, 8, tier % 2 ? seatB : seat);
+        }
+      }
+    }
+    lineSeats(1);
+    lineSeats(-1);
+    for (var orow = 0; orow < 4; orow++) {
+      for (var seg = 0; seg < 5; seg++) {
+        var a = -0.66 + seg * (1.32 / 7);
+        if (Math.abs(a) < 0.2 && orow < 3) continue;
+        var r = WALL_R + 12 + orow * 5.4;
+        box(dst, Math.sin(a) * r, H - 0.4 + orow * 1.7, Math.cos(a) * r, 6.5, 0.9, 2.4, orow % 2 ? seatB : seat);
+      }
+    }
+    var sbz = WALL_R + 6;
+    box(dst, 0, 2, sbz, 16, 14, 1.4, [0.95, 0.96, 0.97]);
+    box(dst, 0, 2, sbz + 1.6, 16.6, 14.6, 0.35, [0.1, 0.26, 0.5]);
+    box(dst, 0, 16.2, sbz, 18, 1.2, 2.2, [0.12, 0.32, 0.58]);
+    [[11.2, 0.7, [0.16, 0.45, 0.28]], [8.2, 0.7, [0.75, 0.22, 0.16]], [5.2, 0.65, [0.14, 0.28, 0.55]]].forEach(function (rowC) {
+      box(dst, 0, rowC[0], sbz - 1.5, 12, rowC[1], 0.16, rowC[2]);
+    });
+    [[-210, 360], [210, 360], [-150, -30], [150, -30]].forEach(function (p) {
+      box(dst, p[0], 0, p[1], 0.7, 46, 0.7, [0.75, 0.78, 0.8]);
+      box(dst, p[0], 44, p[1], 3.2, 0.35, 1.4, [0.2, 0.22, 0.24]);
+      for (var L = -1; L <= 1; L++) box(dst, p[0] + L * 1.5, 43.2, p[1], 0.55, 0.7, 0.4, [0.95, 0.93, 0.75]);
+    });
+    [[-180, 400], [190, 390], [-230, 300], [240, 280]].forEach(function (t, n) {
+      var h = 9 + (n % 3) * 2;
+      box(dst, t[0], 0, t[1], 0.7, h, 0.7, [0.38, 0.26, 0.14]);
+      expandSphere(dst, t[0], h + 4.5, t[1], 7 + (n % 3), 5.5, 7 + (n % 2), [0.18, 0.52, 0.24], 4, 6);
+    });
+  }
   function buildPark() {
     var gA = [0.20, 0.58, 0.25], gB = [0.33, 0.73, 0.33];
     var dirt = [0.76, 0.55, 0.32], lip = [0.64, 0.44, 0.24];
@@ -178,67 +309,7 @@
     [HOME, FIRST, SECOND, THIRD].forEach(function (b, n) {
       box(dst, b[0], 0.12, b[1], 0.72, 0.16, 0.72, n === 0 ? chalk : [0.97, 0.97, 0.98]);
     });
-    for (var w = 0; w < 28; w++) {
-      var t0 = -0.8 + w / 28 * 1.6, t1 = -0.8 + (w + 1) / 28 * 1.6;
-      var x0 = Math.sin(t0) * WALL_R, z0w = Math.cos(t0) * WALL_R;
-      var x1 = Math.sin(t1) * WALL_R, z1w = Math.cos(t1) * WALL_R;
-      var o0x = Math.sin(t0) * (WALL_R + 1.6), o0z = Math.cos(t0) * (WALL_R + 1.6);
-      var o1x = Math.sin(t1) * (WALL_R + 1.6), o1z = Math.cos(t1) * (WALL_R + 1.6);
-      pushQuad(dst, [x0, 0, z0w, x1, 0, z1w, x1, 8.5, z1w, x0, 8.5, z0w], pad);
-      pushQuad(dst, [o0x, 0, o0z, x0, 0, z0w, x0, 8.5, z0w, o0x, 8.5, o0z], wall);
-      pushQuad(dst, [x0, 8.5, z0w, x1, 8.5, z1w, o1x, 8.5, o1z, o0x, 8.5, o0z], railC);
-      var in0x = Math.sin(t0) * (WALL_R - 8), in0z = Math.cos(t0) * (WALL_R - 8);
-      var in1x = Math.sin(t1) * (WALL_R - 8), in1z = Math.cos(t1) * (WALL_R - 8);
-      var e0x = Math.sin(t0) * (WALL_R - 1.2), e0z = Math.cos(t0) * (WALL_R - 1.2);
-      var e1x = Math.sin(t1) * (WALL_R - 1.2), e1z = Math.cos(t1) * (WALL_R - 1.2);
-      pushTri(dst, in0x, 0.05, in0z, e0x, 0.05, e0z, in1x, 0.05, in1z, lip);
-      pushTri(dst, in1x, 0.05, in1z, e0x, 0.05, e0z, e1x, 0.05, e1z, lip);
-    }
-    box(dst, Math.sin(-0.8) * WALL_R, 0, Math.cos(-0.8) * WALL_R, 0.35, 26, 0.35, [0.95, 0.82, 0.2]);
-    box(dst, Math.sin(0.8) * WALL_R, 0, Math.cos(0.8) * WALL_R, 0.35, 26, 0.35, [0.95, 0.82, 0.2]);
-    for (var row = 0; row < 7; row++) {
-      var z = -18 - row * 5.2, y = row * 2.05;
-      box(dst, 0, y, z, 86, 1.15, 2.35, row % 2 ? seatB : seat);
-      box(dst, 0, y + 1.15, z - 2.15, 86, 0.22, 0.14, railC);
-    }
-    box(dst, 0, 0, -15.5, 88, 2.2, 1.3, [0.12, 0.32, 0.22]);
-    for (var side = -1; side <= 1; side += 2) {
-      for (var lr = 0; lr < 5; lr++) {
-        var x = side * (74 + lr * 4.8);
-        box(dst, x, lr * 1.9, 78, 2.05, 1.15, 76, lr % 2 ? seatB : seat);
-        box(dst, x - side * 1.8, lr * 1.9 + 1.15, 78, 0.12, 0.2, 76, railC);
-      }
-    }
-    for (var orow = 0; orow < 5; orow++) {
-      for (var seg = 0; seg < 14; seg++) {
-        var a = -0.7 + seg * (1.4 / 13);
-        var r = 348 + orow * 6.2;
-        if (Math.abs(a + 0.22) < 0.12 && orow < 3) continue;
-        box(dst, Math.sin(a) * r, orow * 1.7, Math.cos(a) * r, 6.5, 1.05, 2.4, orow % 2 ? seatB : seat);
-      }
-    }
-    var sbx = -72, sbz = 286;
-    box(dst, sbx, 2, sbz, 18, 16, 1.5, [0.95, 0.96, 0.97]);
-    box(dst, sbx, 2, sbz + 1.7, 18.8, 16.6, 0.35, [0.12, 0.28, 0.55]);
-    box(dst, sbx, 18.2, sbz, 20, 1.3, 2.4, [0.14, 0.34, 0.62]);
-    [[12.2, 0.75, [0.2, 0.55, 0.32]], [8.6, 0.75, [0.78, 0.24, 0.18]], [5.0, 0.7, [0.16, 0.32, 0.62]]].forEach(function (rowC) {
-      box(dst, sbx, rowC[0], sbz - 1.55, 14, rowC[1], 0.18, rowC[2]);
-    });
-    var flags = [[0.86, 0.22, 0.18], [0.16, 0.38, 0.75], [0.95, 0.78, 0.18], [0.22, 0.62, 0.32]];
-    for (var f = 0; f < 18; f++) {
-      var fx = -80 + f * 9.2;
-      pushTri(dst, fx, 16.2, -52, fx + 3.6, 15.2, -52, fx, 13.4, -52, flags[f % 4]);
-    }
-    for (var bf = 0; bf < 8; bf++) {
-      var bx = sbx - 16 + bf * 4.6;
-      pushTri(dst, bx, 19.2, sbz - 2, bx + 2.4, 18.4, sbz - 2, bx, 16.6, sbz - 2, flags[bf % 4]);
-    }
-    [[-150, 390], [40, 410], [-40, 430], [130, 400], [200, 370], [-220, 360], [90, 450], [-250, 300]].forEach(function (t, n) {
-      var h = 8 + (n % 3) * 2;
-      box(dst, t[0], 0, t[1], 0.7, h, 0.7, [0.38, 0.26, 0.14]);
-      expandSphere(dst, t[0], h + 4.5, t[1], 7 + (n % 3), 5.5, 7 + (n % 2), [0.18, 0.52, 0.24], 4, 6);
-      expandSphere(dst, t[0] + 1.5, h + 7, t[1], 5, 4, 5, [0.26, 0.64, 0.3], 4, 6);
-    });
+    shellPark(dst, wall, pad, lip, dirt, seat, seatB, railC);
     [[-120, 92, -30], [70, 86, 80], [-20, 100, 160], [150, 78, -80], [-180, 88, 120]].forEach(function (c) {
       expandSphere(dst, c[0], c[1], c[2], 22, 8, 14, [0.97, 0.98, 0.99], 4, 6);
     });
@@ -553,25 +624,36 @@
       var flags = ((id % 3) === 0 ? 1 : 0) + ((id % 5) === 1 ? 2 : 0) + ((id % 7) === 2 ? 4 : 0) + (team ? 8 : 0);
       list.push(x, y, z, yaw, shirt[0], shirt[1], shirt[2], (id * 0.73) % 6.3, skin[0], skin[1], skin[2], flags, hair[0], hair[1], hair[2], scale);
     }
-    for (var row = 0; row < HOME_ROWS; row++) {
-      var hz = -18 - row * 5.2, hy = row * 2.05 + 1.12;
-      var gap = 160 / HOME_COLS;
-      var sc = row < 2 ? 1.05 : 0.92;
-      for (var col = 0; col < HOME_COLS; col++) seat(-80 + (col + 0.5) * gap, hy, hz, 0, row * HOME_COLS + col, sc);
+    for (var brow = 0; brow < 4; brow++) {
+      var span = 1.7, rad = 46 + brow * 6.2, hy = 1.4 + brow * 1.8 + 0.95, n = 12;
+      for (var s = 0; s < n; s++) {
+        var a = Math.PI - span / 2 + (s + 0.5) / n * span;
+        seat(Math.sin(a) * rad, hy, Math.cos(a) * rad, a + Math.PI, brow * n + s, brow < 2 ? 1.05 : 0.92);
+      }
     }
     for (var side = -1; side <= 1; side += 2) {
-      for (var lr = 0; lr < LINE_TIERS; lr++) {
-        var lx = side * (74 + lr * 4.8), ly = lr * 1.9 + 1.12, face = side > 0 ? -1.57 : 1.57;
-        var lgap = 140 / LINE_SEATS;
-        for (var k = 0; k < LINE_SEATS; k++) seat(lx, ly, 10 + (k + 0.5) * lgap, face, 800 + (side < 0 ? 0 : 400) + lr * LINE_SEATS + k, lr === 0 ? 1.12 : 1);
+      var d = side > 0 ? [0.7071, 0.7071] : [-0.7071, 0.7071];
+      var out = side > 0 ? [0.7071, -0.7071] : [-0.7071, -0.7071];
+      var face = side > 0 ? -0.785 : 0.785;
+      for (var tier = 0; tier < 4; tier++) {
+        var off = 18 + tier * 4.6;
+        for (var k = 0; k < 10; k++) {
+          [-4.8, -1.6, 1.6, 4.8].forEach(function (along, ui) {
+            var t = 46 + (k + 0.5) * 18 + along;
+            seat(d[0] * t + out[0] * off, tier * 1.55 + 1.05, d[1] * t + out[1] * off, face, 900 + (side < 0 ? 0 : 800) + tier * 80 + k * 4 + ui, 0.9);
+          });
+        }
       }
     }
     for (var orow = 0; orow < 4; orow++) {
-      for (var seg = 0; seg < 14; seg++) {
-        var a = -0.7 + seg * (1.4 / 13);
-        if (Math.abs(a + 0.22) < 0.12 && orow < 3) continue;
-        var rad = 348 + orow * 6.2;
-        seat(Math.sin(a) * rad, orow * 1.7 + 1.12, Math.cos(a) * rad, a + Math.PI, 1600 + orow * 14 + seg, 1.4);
+      for (var seg = 0; seg < 18; seg++) {
+        var oa = -0.7 + seg * (1.4 / 17);
+        if (Math.abs(oa) < 0.18 && orow < 3) continue;
+        var orad = WALL_R + 10 + orow * 5.4;
+        var tx = Math.cos(oa), tz = -Math.sin(oa);
+        for (var u = -1; u <= 1; u++) {
+          seat(Math.sin(oa) * orad + tx * u * 2.1, 7.6 + orow * 1.7, Math.cos(oa) * orad + tz * u * 2.1, oa + Math.PI, 1700 + orow * 40 + seg * 2 + (u > 0 ? 1 : 0), 1.15);
+        }
       }
     }
     fanSeatN = list.length / FAN_STRIDE;
@@ -716,6 +798,7 @@
     gl.disableVertexAttribArray(6);
   }
   function cameraFor(st) {
+    if (st.cam === "park" || st.phase === "park") return { eye: [250, 64, 40], at: [-30, 8, 200], fov: 0.9 };
     if (st.cam === "crowd" || st.phase === "crowd") return { eye: [-2, 4.8, -10], at: [26, 3.4, -20], fov: 0.62 };
     if (st.phase === "replay" || st.cam === "replay") return { eye: [-20, 15, -38], at: [20, 6, 150], fov: 0.84 };
     if (st.cam === "follow" || st.phase === "live") {

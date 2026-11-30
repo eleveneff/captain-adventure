@@ -1133,6 +1133,15 @@
       syncTouchPad(st);
       return st;
     }
+    if (kind === "park") {
+      st.half = "top";
+      st.phase = "park";
+      st.cam = "park";
+      st.msgT = 0;
+      st.poseFreeze = true;
+      syncTouchPad(st);
+      return st;
+    }
     if (kind === "crowd") {
       st.half = "top";
       st.phase = "crowd";

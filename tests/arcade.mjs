@@ -198,8 +198,57 @@ function lined(id) {
 }
 for (const id of ["blitz", "man", "zone", "prevent"]) {
   const count = lined(id).players.filter((p) => p.side === "d").length;
-  check(id + " lines up 11 defenders", count === 11, String(count));
+  check(id + " lines up 9 defenders", count === 9, String(count));
 }
+function sideCount(st) {
+  return {
+    o: st.players.filter((p) => p.side === "o").length,
+    d: st.players.filter((p) => p.side === "d").length
+  };
+}
+function nine(st) {
+  const n = sideCount(st);
+  return n.o === 9 && n.d === 9;
+}
+const playerSnap = CAGridiron.create({ diff: "easy", seed: 2 });
+check("a player snap is 9 on 9", nine(playerSnap), JSON.stringify(sideCount(playerSnap)));
+const cpuSnap = CAGridiron.create({ diff: "easy", seed: 2 });
+CAGridiron.armDefense(cpuSnap);
+check("a cpu snap is 9 on 9", nine(cpuSnap), JSON.stringify(sideCount(cpuSnap)));
+for (const id of ["blitz", "man", "zone", "prevent"]) {
+  check(id + " keeps 9 on 9", nine(lined(id)));
+}
+const kickSnap = { sim: CAGridiron.create({ diff: "easy", seed: 2 }) };
+CAGridiron.pose(kickSnap, "kick");
+check("a field goal lines up 9 on 9", nine(kickSnap.sim), JSON.stringify(sideCount(kickSnap.sim)));
+const puntSnap = { sim: CAGridiron.create({ diff: "easy", seed: 2 }) };
+puntSnap.sim.los = 40;
+CAGridiron.pose(puntSnap, "fourth");
+check("a punt choice lines up 9 on 9", nine(puntSnap.sim));
+const offRoles = playerSnap.players.filter((p) => p.side === "o");
+check(
+  "offense is 4 linemen, a quarterback, a back, a tight end, and 2 receivers",
+  offRoles.filter((p) => p.role === "ol").length === 4 &&
+    offRoles.filter((p) => p.role === "qb").length === 1 &&
+    offRoles.filter((p) => p.role === "rb").length === 1 &&
+    offRoles.filter((p) => p.role === "te").length === 1 &&
+    offRoles.filter((p) => p.role === "wr").length === 2
+);
+const defRoles = playerSnap.players.filter((p) => p.side === "d");
+check(
+  "defense is 3 linemen, 2 linebackers, 2 corners, and 2 safeties",
+  defRoles.filter((p) => p.role === "dl").length === 3 &&
+    defRoles.filter((p) => p.role === "lb").length === 2 &&
+    defRoles.filter((p) => p.role === "cb").length === 2 &&
+    defRoles.filter((p) => p.role === "s").length === 2
+);
+let snapGap = 99;
+for (let a = 0; a < playerSnap.players.length; a++) {
+  for (let b = a + 1; b < playerSnap.players.length; b++) {
+    snapGap = Math.min(snapGap, Math.hypot(playerSnap.players[a].x - playerSnap.players[b].x, playerSnap.players[a].y - playerSnap.players[b].y));
+  }
+}
+check("nobody stacks at the snap", snapGap > 0.8, snapGap.toFixed(2));
 const blitz = lined("blitz");
 const bdefs = blitz.players.filter((p) => p.side === "d");
 const bman = bdefs.filter((p) => p.job === "man");

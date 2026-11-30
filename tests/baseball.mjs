@@ -154,8 +154,8 @@ check(
 const batFrame = CABallpark3D.plateFrame(CABallgame.pose({ sim: CABallgame.create({ seed: 4 }) }, "bat"));
 const replayFrame = CABallpark3D.plateFrame(CABallgame.pose({ sim: CABallgame.create({ seed: 4 }) }, "replay"));
 check(
-  "the stands hold at least three times the old crowd",
-  CABallpark3D.fans() >= 166 * 3 && CABallpark3D.fans() <= 166 * 8,
+  "the stands hold a few thousand fans",
+  CABallpark3D.fans() >= 2000 && CABallpark3D.fans() <= 4500,
   String(CABallpark3D.fans())
 );
 check(

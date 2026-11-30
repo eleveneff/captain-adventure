@@ -139,7 +139,7 @@
   function shellPark(dst, wall, pad, lip, dirt, seat, seatB, railC) {
     /* 1 unit is 1.414 ft. A 3 m wall is 7 units. A 4 m warning track is 9.3. */
     var H = 7, TRACK = 9.3, LOW = 3.3, YELLOW = [0.95, 0.8, 0.12], POLE = [0.96, 0.86, 0.18];
-    var GREEN = [0.07, 0.30, 0.13], PAD = [0.11, 0.40, 0.18], NET = [0.12, 0.14, 0.16];
+    var GREEN = [0.05, 0.24, 0.11], PAD = [0.07, 0.30, 0.13], NET = [0.12, 0.14, 0.16];
     var segs = 16, a0 = -0.82, a1 = 0.82;
     for (var w = 0; w < segs; w++) {
       var t0 = a0 + w / segs * (a1 - a0), t1 = a0 + (w + 1) / segs * (a1 - a0);
@@ -149,7 +149,8 @@
       var ox1 = Math.sin(t1) * (WALL_R + 1.8), oz1 = Math.cos(t1) * (WALL_R + 1.8);
       pushQuad(dst, [x0, 0, z0, x1, 0, z1, x1, H, z1, x0, H, z0], PAD);
       pushQuad(dst, [ox0, 0, oz0, x0, 0, z0, x0, H, z0, ox0, H, oz0], GREEN);
-      pushQuad(dst, [x0, H - 0.7, z0, x1, H - 0.7, z1, x1, H + 0.15, z1, x0, H + 0.15, z0], YELLOW);
+      pushQuad(dst, [x0, H - 1.15, z0, x1, H - 1.15, z1, x1, H + 0.28, z1, x0, H + 0.28, z0], YELLOW);
+      box(dst, Math.sin(t0) * (WALL_R - 0.55), 0, Math.cos(t0) * (WALL_R - 0.55), 0.7, H + 0.2, 0.45, [0.03, 0.1, 0.05]);
       var in0x = Math.sin(t0) * (WALL_R - TRACK), in0z = Math.cos(t0) * (WALL_R - TRACK);
       var in1x = Math.sin(t1) * (WALL_R - TRACK), in1z = Math.cos(t1) * (WALL_R - TRACK);
       var e0x = Math.sin(t0) * (WALL_R - 0.6), e0z = Math.cos(t0) * (WALL_R - 0.6);
@@ -221,33 +222,74 @@
     }
     box(dst, 0, LOW + 2.6, bz, 42, 0.045, 0.045, NET);
     box(dst, 0, LOW + 5.0, bz, 42, 0.045, 0.045, NET);
-    for (var brow = 0; brow < 4; brow++) {
-      var span = 1.7, rad = 46 + brow * 6.2, y = 1.4 + brow * 1.8, n = 4;
-      for (var s = 0; s < n; s++) {
-        var a = Math.PI - span / 2 + (s + 0.5) / n * span;
-        box(dst, Math.sin(a) * rad, y, Math.cos(a) * rad, 4.2, 0.9, 2.2, brow % 2 ? seatB : seat);
+    var CON = [0.58, 0.56, 0.52], CON2 = [0.5, 0.48, 0.45], ROOF = [0.34, 0.4, 0.36];
+    var BSPAN = 1.9, BR0 = 40, BSTEP = 3.2, BRISE = 1.48, BROWS = 14;
+    var BA0 = Math.PI - BSPAN / 2, BA1 = Math.PI + BSPAN / 2;
+    function arcRiser(a0, a1, r, y0, y1, col) {
+      var n = 5;
+      for (var i = 0; i < n; i++) {
+        var u0 = a0 + (a1 - a0) * i / n, u1 = a0 + (a1 - a0) * (i + 1) / n;
+        pushQuad(dst, [Math.sin(u0) * r, y0, Math.cos(u0) * r, Math.sin(u1) * r, y0, Math.cos(u1) * r, Math.sin(u1) * r, y1, Math.cos(u1) * r, Math.sin(u0) * r, y1, Math.cos(u0) * r], col);
       }
     }
-    function lineSeats(sign) {
+    function arcTread(a0, a1, r0, r1, y, col) {
+      var n = 5;
+      for (var i = 0; i < n; i++) {
+        var u0 = a0 + (a1 - a0) * i / n, u1 = a0 + (a1 - a0) * (i + 1) / n;
+        pushQuad(dst, [Math.sin(u0) * r0, y, Math.cos(u0) * r0, Math.sin(u1) * r0, y, Math.cos(u1) * r0, Math.sin(u1) * r1, y, Math.cos(u1) * r1, Math.sin(u0) * r1, y, Math.cos(u0) * r1], col);
+      }
+    }
+    for (var brow = 0; brow < BROWS; brow++) {
+      var r0 = BR0 + brow * BSTEP, r1 = r0 + BSTEP, y1 = (brow + 1) * BRISE, y0 = brow === 0 ? 0 : brow * BRISE;
+      arcRiser(BA0, BA1, r0, y0, y1, brow % 2 ? CON2 : CON);
+      arcTread(BA0, BA1, r0, r1, y1, brow % 2 ? CON2 : CON);
+    }
+    var bTop = BROWS * BRISE, bBack = BR0 + BROWS * BSTEP;
+    arcRiser(BA0, BA1, bBack, bTop, bTop + 7, [0.46, 0.45, 0.42]);
+    arcTread(BA0, BA1, BR0 + 8 * BSTEP, bBack + 1.2, bTop + 5.2, ROOF);
+    for (var post = 0; post < 5; post++) {
+      var pa = BA0 + (post + 0.5) / 5 * BSPAN;
+      box(dst, Math.sin(pa) * (bBack - 1.2), bTop, Math.cos(pa) * (bBack - 1.2), 0.55, 5.2, 0.55, [0.3, 0.32, 0.3]);
+    }
+    [0.33, 0.67].forEach(function (c) {
+      var ang = BA0 + c * BSPAN;
+      for (var step = 0; step < BROWS; step++) {
+        var r0 = BR0 + step * BSTEP, r1 = r0 + BSTEP, y1 = (step + 1) * BRISE;
+        arcTread(ang - 0.05, ang + 0.05, r0 + 0.2, r1 - 0.15, y1 + 0.05, [0.4, 0.39, 0.36]);
+        arcRiser(ang - 0.05, ang + 0.05, r0 + 0.35, y1 + 0.05, y1 + 0.22, [0.7, 0.68, 0.62]);
+      }
+    });
+    [BA0, BA1].forEach(function (ang) {
+      var x0 = Math.sin(ang) * BR0, z0 = Math.cos(ang) * BR0;
+      var x1 = Math.sin(ang) * bBack, z1 = Math.cos(ang) * bBack;
+      pushQuad(dst, [x0, 0, z0, x1, 0, z1, x1, bTop + 5, z1, x0, bTop, z0], CON2);
+    });
+    function lineBowl(sign) {
       var d = sign > 0 ? [0.7071, 0.7071] : [-0.7071, 0.7071];
       var out = sign > 0 ? [0.7071, -0.7071] : [-0.7071, -0.7071];
-      for (var tier = 0; tier < 4; tier++) {
-        var off = 18 + tier * 4.6;
-        for (var k = 0; k < 4; k++) {
-          var t = 50 + (k + 0.5) * 28;
-          box(dst, d[0] * t + out[0] * off, tier * 1.55, d[1] * t + out[1] * off, 2.4, 0.85, 8, tier % 2 ? seatB : seat);
-        }
+      var t0 = 44, t1 = 210;
+      for (var tier = 0; tier < 12; tier++) {
+        var o0 = 13 + tier * 2.9, o1 = o0 + 2.7;
+        var y0 = tier === 0 ? 0 : tier * 1.32, y1 = (tier + 1) * 1.32;
+        var ax = d[0] * t0 + out[0] * o0, az = d[1] * t0 + out[1] * o0;
+        var bx = d[0] * t1 + out[0] * o0, bz = d[1] * t1 + out[1] * o0;
+        var cx = d[0] * t1 + out[0] * o1, cz = d[1] * t1 + out[1] * o1;
+        var dx = d[0] * t0 + out[0] * o1, dz = d[1] * t0 + out[1] * o1;
+        pushQuad(dst, [ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y1, az], tier % 2 ? CON2 : CON);
+        pushQuad(dst, [ax, y1, az, bx, y1, bz, cx, y1, cz, dx, y1, dz], tier % 2 ? CON : CON2);
       }
+      var top = 12 * 1.32, oBack = 13 + 12 * 2.9;
+      pushQuad(dst, [d[0] * t0 + out[0] * oBack, 0, d[1] * t0 + out[1] * oBack, d[0] * t1 + out[0] * oBack, 0, d[1] * t1 + out[1] * oBack, d[0] * t1 + out[0] * oBack, top + 3, d[1] * t1 + out[1] * oBack, d[0] * t0 + out[0] * oBack, top + 3, d[1] * t0 + out[1] * oBack], [0.46, 0.45, 0.42]);
     }
-    lineSeats(1);
-    lineSeats(-1);
-    for (var orow = 0; orow < 4; orow++) {
-      for (var seg = 0; seg < 5; seg++) {
-        var a = -0.66 + seg * (1.32 / 7);
-        if (Math.abs(a) < 0.2 && orow < 3) continue;
-        var r = WALL_R + 12 + orow * 5.4;
-        box(dst, Math.sin(a) * r, H - 0.4 + orow * 1.7, Math.cos(a) * r, 6.5, 0.9, 2.4, orow % 2 ? seatB : seat);
-      }
+    lineBowl(1);
+    lineBowl(-1);
+    for (var orow = 0; orow < 6; orow++) {
+      var r0 = WALL_R + 8 + orow * 4.8, r1 = r0 + 4.6;
+      var y0 = orow === 0 ? H - 1.2 : H - 1.2 + orow * 1.45;
+      var y1 = H - 1.2 + (orow + 1) * 1.45;
+      var oa0 = -0.62, oa1 = 0.62;
+      arcRiser(oa0, oa1, r0, y0, y1, orow % 2 ? CON2 : CON);
+      arcTread(oa0, oa1, r0, r1, y1, orow % 2 ? CON : CON2);
     }
     var sbz = WALL_R + 6;
     box(dst, 0, 2, sbz, 16, 14, 1.4, [0.95, 0.96, 0.97]);
@@ -525,7 +567,7 @@
   }
   var HOME_ROWS = 7, HOME_COLS = 20, LINE_TIERS = 5, LINE_SEATS = 32;
   var FAN_STRIDE = 16;
-  var fanSeats = null, fanSeatN = 0, fanProg = null, fanMesh = null, fanBucket = null;
+  var fanSeats = null, fanSeatN = 0, seatSeats = null, seatSeatN = 0, fanProg = null, fanMesh = null, fanBucket = null, seatProg = null, pointProg = null, pointBuf = null, seatMesh = null, seatBucket = null;
   function buildFanMesh(detailed) {
     var pos = [], nrm = [], part = [], idx = [];
     function vert(x, y, z, nx, ny, nz, p) {
@@ -624,40 +666,58 @@
       var flags = ((id % 3) === 0 ? 1 : 0) + ((id % 5) === 1 ? 2 : 0) + ((id % 7) === 2 ? 4 : 0) + (team ? 8 : 0);
       list.push(x, y, z, yaw, shirt[0], shirt[1], shirt[2], (id * 0.73) % 6.3, skin[0], skin[1], skin[2], flags, hair[0], hair[1], hair[2], scale);
     }
-    for (var brow = 0; brow < 4; brow++) {
-      var span = 1.7, rad = 46 + brow * 6.2, hy = 1.4 + brow * 1.8 + 0.95, n = 12;
-      for (var s = 0; s < n; s++) {
-        var a = Math.PI - span / 2 + (s + 0.5) / n * span;
-        seat(Math.sin(a) * rad, hy, Math.cos(a) * rad, a + Math.PI, brow * n + s, brow < 2 ? 1.05 : 0.92);
+    var seatList = [];
+    function addSeat(x, y, z, yaw, id, home) {
+      var green = (id % 11) < 7;
+      var col = green ? [0.16, 0.42, 0.26] : ((id % 2) ? [0.15, 0.34, 0.62] : [0.62, 0.24, 0.18]);
+      seatList.push(x, y, z, yaw, col[0], col[1], col[2], 0);
+      if ((id % 20) < (home ? 17 : 14)) seat(x, y + 0.12, z, yaw, id, 0.68);
+    }
+    var BSPAN = 1.9, BR0 = 40, BSTEP = 3.2, BRISE = 1.48, BROWS = 14;
+    var BA0 = Math.PI - BSPAN / 2;
+    var seatId = 0;
+    for (var brow = 0; brow < BROWS; brow++) {
+      var rad = BR0 + brow * BSTEP + BSTEP * 0.42;
+      var hy = (brow + 1) * BRISE;
+      var count = Math.max(12, Math.floor(rad * BSPAN / 1.55));
+      for (var s = 0; s < count; s++) {
+        var u = (s + 0.5) / count;
+        if (Math.abs(u - 0.33) < 0.032 || Math.abs(u - 0.67) < 0.032) continue;
+        var a = BA0 + u * BSPAN;
+        addSeat(Math.sin(a) * rad, hy, Math.cos(a) * rad, a + Math.PI, seatId++, true);
       }
     }
     for (var side = -1; side <= 1; side += 2) {
       var d = side > 0 ? [0.7071, 0.7071] : [-0.7071, 0.7071];
       var out = side > 0 ? [0.7071, -0.7071] : [-0.7071, -0.7071];
       var face = side > 0 ? -0.785 : 0.785;
-      for (var tier = 0; tier < 4; tier++) {
-        var off = 18 + tier * 4.6;
-        for (var k = 0; k < 10; k++) {
-          [-4.8, -1.6, 1.6, 4.8].forEach(function (along, ui) {
-            var t = 46 + (k + 0.5) * 18 + along;
-            seat(d[0] * t + out[0] * off, tier * 1.55 + 1.05, d[1] * t + out[1] * off, face, 900 + (side < 0 ? 0 : 800) + tier * 80 + k * 4 + ui, 0.9);
-          });
+      for (var tier = 0; tier < 12; tier++) {
+        var off = 13 + tier * 2.9 + 1.35;
+        var hy = (tier + 1) * 1.32;
+        var count = 78;
+        for (var k = 0; k < count; k++) {
+          if (k % 18 === 0) continue;
+          var t = 48 + (k + 0.5) * ((205 - 48) / count);
+          if (t > 54 && t < 98 && tier < 2) continue;
+          addSeat(d[0] * t + out[0] * off, hy, d[1] * t + out[1] * off, face, seatId++, true);
         }
       }
     }
-    for (var orow = 0; orow < 4; orow++) {
-      for (var seg = 0; seg < 18; seg++) {
-        var oa = -0.7 + seg * (1.4 / 17);
-        if (Math.abs(oa) < 0.18 && orow < 3) continue;
-        var orad = WALL_R + 10 + orow * 5.4;
-        var tx = Math.cos(oa), tz = -Math.sin(oa);
-        for (var u = -1; u <= 1; u++) {
-          seat(Math.sin(oa) * orad + tx * u * 2.1, 7.6 + orow * 1.7, Math.cos(oa) * orad + tz * u * 2.1, oa + Math.PI, 1700 + orow * 40 + seg * 2 + (u > 0 ? 1 : 0), 1.15);
-        }
+    for (var orow = 0; orow < 6; orow++) {
+      var orad = WALL_R + 8 + orow * 4.8 + 2.1;
+      var hy = 7.25 + orow * 1.45;
+      var count = Math.floor(orad * 1.24 / 3.1);
+      for (var seg = 0; seg < count; seg++) {
+        var u = (seg + 0.5) / count;
+        var oa = -0.62 + u * 1.24;
+        if (Math.abs(oa) < 0.14) continue;
+        addSeat(Math.sin(oa) * orad, hy, Math.cos(oa) * orad, oa + Math.PI, seatId++, false);
       }
     }
     fanSeatN = list.length / FAN_STRIDE;
     fanSeats = new Float32Array(list);
+    seatSeatN = seatList.length / 8;
+    seatSeats = new Float32Array(seatList);
   }
   buildFanSeats();
   function crowdSize() { return fanSeatN; }
@@ -679,7 +739,7 @@
       var s = gl.createShader(kind);
       gl.shaderSource(s, src);
       gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) return null;
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(s)); return null; }
       return s;
     }
     var vs = compile(gl.VERTEX_SHADER, [
@@ -732,8 +792,72 @@
     var cap = Math.max(fanSeatN, 8);
     fanBucket = {
       near: { buf: gl.createBuffer(), data: new Float32Array(cap * FAN_STRIDE), n: 0 },
-      far: { buf: gl.createBuffer(), data: new Float32Array(cap * FAN_STRIDE), n: 0 }
+      far: { buf: gl.createBuffer(), data: new Float32Array(8 * FAN_STRIDE), n: 0 }
     };
+    pointBuf = { buf: gl.createBuffer(), data: new Float32Array(cap * 7), n: 0, max: cap };
+    var pvs = compile(gl.VERTEX_SHADER, [
+      "attribute vec3 aPos; attribute vec3 aC; attribute float aS;",
+      "uniform mat4 uVP;",
+      "varying vec3 vC;",
+      "void main(){ gl_Position=uVP*vec4(aPos,1.0); gl_PointSize=aS; vC=aC; }"
+    ].join("\n"));
+    var pfs = compile(gl.FRAGMENT_SHADER, [
+      "precision mediump float; varying vec3 vC;",
+      "void main(){ gl_FragColor=vec4(vC*0.92+vec3(0.04),1.0); }"
+    ].join("\n"));
+    if (pvs && pfs) {
+      pointProg = gl.createProgram();
+      gl.attachShader(pointProg, pvs); gl.attachShader(pointProg, pfs);
+      gl.bindAttribLocation(pointProg, 0, "aPos");
+      gl.bindAttribLocation(pointProg, 1, "aC");
+      gl.bindAttribLocation(pointProg, 2, "aS");
+      gl.linkProgram(pointProg);
+      if (!gl.getProgramParameter(pointProg, gl.LINK_STATUS)) pointProg = null;
+    }
+    var svs = compile(gl.VERTEX_SHADER, [
+      "attribute vec3 aPos; attribute vec4 iP; attribute vec3 iC;",
+      "uniform mat4 uVP;",
+      "varying vec3 vC;",
+      "void main(){",
+      "float cy=cos(iP.w), sy=sin(iP.w);",
+      "vec3 r=vec3(aPos.x*cy+aPos.z*sy, aPos.y, -aPos.x*sy+aPos.z*cy);",
+      "gl_Position=uVP*vec4(iP.xyz+r,1.0); vC=iC;",
+      "}"
+    ].join("\n"));
+    var sfs = compile(gl.FRAGMENT_SHADER, [
+      "precision mediump float; varying vec3 vC;",
+      "void main(){ gl_FragColor=vec4(vC*0.86+vec3(0.03),1.0); }"
+    ].join("\n"));
+    if (svs && sfs) {
+      seatProg = gl.createProgram();
+      gl.attachShader(seatProg, svs); gl.attachShader(seatProg, sfs);
+      gl.bindAttribLocation(seatProg, 0, "aPos");
+      gl.bindAttribLocation(seatProg, 3, "iP");
+      gl.bindAttribLocation(seatProg, 4, "iC");
+      gl.linkProgram(seatProg);
+      if (!gl.getProgramParameter(seatProg, gl.LINK_STATUS)) seatProg = null;
+    }
+    if (seatProg) {
+      var cpos = [], cidx = [];
+      function cquad(pts) {
+        var b = cpos.length / 3;
+        for (var i = 0; i < 4; i++) cpos.push(pts[i][0], pts[i][1], pts[i][2]);
+        cidx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      }
+      cquad([[-0.32, 0.26, 0.26], [0.32, 0.26, 0.26], [0.32, 0.26, -0.22], [-0.32, 0.26, -0.22]]);
+      cquad([[-0.32, 0.08, 0.26], [0.32, 0.08, 0.26], [0.32, 0.26, 0.26], [-0.32, 0.26, 0.26]]);
+      cquad([[-0.32, 0.08, -0.22], [-0.32, 0.08, 0.26], [-0.32, 0.26, 0.26], [-0.32, 0.26, -0.22]]);
+      cquad([[0.32, 0.08, 0.26], [0.32, 0.08, -0.22], [0.32, 0.26, -0.22], [0.32, 0.26, 0.26]]);
+      cquad([[-0.3, 0.26, -0.2], [0.3, 0.26, -0.2], [0.3, 0.92, -0.16], [-0.3, 0.92, -0.16]]);
+      cquad([[-0.3, 0.26, -0.16], [-0.3, 0.92, -0.12], [0.3, 0.92, -0.12], [0.3, 0.26, -0.16]]);
+      var cp = gl.createBuffer(), ci = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, cp);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(cpos), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ci);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(cidx), gl.STATIC_DRAW);
+      seatMesh = { pos: cp, idx: ci, count: cidx.length };
+      seatBucket = { buf: gl.createBuffer(), data: new Float32Array(Math.max(seatSeatN, 8) * 8), n: 0 };
+    }
   }
   function drawFans(cam, st) {
     if (!ext) return;
@@ -747,22 +871,36 @@
     var limit = Math.cos(half);
     fanBucket.near.n = 0;
     fanBucket.far.n = 0;
+    if (pointBuf) pointBuf.n = 0;
     for (var i = 0; i < fanSeatN; i++) {
       var o = i * FAN_STRIDE;
       var x = fanSeats[o], y = fanSeats[o + 1], z = fanSeats[o + 2];
       var dx = x - eye[0], dy = y + 1.2 - eye[1], dz = z - eye[2];
       var dist = Math.hypot(dx, dy, dz) || 1;
       if ((dx * lx + dy * ly + dz * lz) / (dist * llen) < limit) continue;
-      var bucket = dist < 36 ? fanBucket.near : fanBucket.far;
-      if (bucket.n * FAN_STRIDE + FAN_STRIDE > bucket.data.length) continue;
-      bucket.data.set(fanSeats.subarray(o, o + FAN_STRIDE), bucket.n * FAN_STRIDE);
-      bucket.n++;
+      if (dist < 42 && fanBucket.near.n < 70) {
+        fanBucket.near.data.set(fanSeats.subarray(o, o + FAN_STRIDE), fanBucket.near.n * FAN_STRIDE);
+        fanBucket.near.n++;
+      } else if (pointBuf && pointBuf.n < pointBuf.max) {
+        var p = pointBuf.n * 7;
+        var pxScale = (fov < 0.4 ? 0.45 : 1.15) / dist / (2 * Math.tan(fov * 0.5)) * gl.canvas.height;
+        pointBuf.data[p] = x;
+        pointBuf.data[p + 1] = y + 0.7;
+        pointBuf.data[p + 2] = z;
+        pointBuf.data[p + 3] = fanSeats[o + 4];
+        pointBuf.data[p + 4] = fanSeats[o + 5];
+        pointBuf.data[p + 5] = fanSeats[o + 6];
+        var capPx = fov < 0.4 ? 4 : 14;
+        pointBuf.data[p + 6] = pxScale < 2 ? 2 : pxScale > capPx ? capPx : pxScale;
+        pointBuf.n++;
+      }
     }
+    var vp = mul(perspective(fov, gl.canvas.width / gl.canvas.height, 0.4, 980), lookAt(eye, at));
     gl.useProgram(fanProg);
-    gl.uniformMatrix4fv(gl.getUniformLocation(fanProg, "uVP"), false, mul(perspective(fov, gl.canvas.width / gl.canvas.height, 0.4, 980), lookAt(eye, at)));
+    gl.uniformMatrix4fv(gl.getUniformLocation(fanProg, "uVP"), false, vp);
     gl.uniform1f(gl.getUniformLocation(fanProg, "uTime"), (st.anim || 0) * (cheer ? 3.2 : 1));
     gl.uniform1f(gl.getUniformLocation(fanProg, "uAmp"), cheer ? 0.22 : 0.06);
-    [["near", fanMesh.near], ["far", fanMesh.far]].forEach(function (slot) {
+    [["near", fanMesh.near]].forEach(function (slot) {
       var b = fanBucket[slot[0]];
       if (!b.n) return;
       var mesh = slot[1];
@@ -791,20 +929,72 @@
       ext.drawElementsInstancedANGLE(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0, b.n);
       draws++;
     });
+    if (pointProg && pointBuf && pointBuf.n) {
+      gl.useProgram(pointProg);
+      gl.uniformMatrix4fv(gl.getUniformLocation(pointProg, "uVP"), false, vp);
+      gl.bindBuffer(gl.ARRAY_BUFFER, pointBuf.buf);
+      gl.bufferData(gl.ARRAY_BUFFER, pointBuf.data.subarray(0, pointBuf.n * 7), gl.DYNAMIC_DRAW);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 12);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 28, 24);
+      gl.enableVertexAttribArray(2);
+      ext.vertexAttribDivisorANGLE(0, 0);
+      ext.vertexAttribDivisorANGLE(1, 0);
+      ext.vertexAttribDivisorANGLE(2, 0);
+      gl.drawArrays(gl.POINTS, 0, pointBuf.n);
+      draws++;
+      gl.disableVertexAttribArray(1);
+    }
+    if (seatProg && seatMesh && seatSeats) {
+      seatBucket.n = 0;
+      var capS = seatBucket.data.length / 8;
+      for (var si = 0; si < seatSeatN && seatBucket.n < capS; si++) {
+        var so = si * 8;
+        var sx = seatSeats[so], sy = seatSeats[so + 1], sz = seatSeats[so + 2];
+        var sdx = sx - eye[0], sdy = sy - eye[1], sdz = sz - eye[2];
+        var sd = Math.hypot(sdx, sdy, sdz) || 1;
+        if ((sdx * lx + sdy * ly + sdz * lz) / (sd * llen) < limit) continue;
+        if (sd > 72) continue;
+        seatBucket.data.set(seatSeats.subarray(so, so + 8), seatBucket.n * 8);
+        seatBucket.n++;
+      }
+      if (seatBucket.n) {
+        gl.useProgram(seatProg);
+        gl.uniformMatrix4fv(gl.getUniformLocation(seatProg, "uVP"), false, vp);
+        gl.bindBuffer(gl.ARRAY_BUFFER, seatMesh.pos);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+        gl.enableVertexAttribArray(0);
+        ext.vertexAttribDivisorANGLE(0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, seatBucket.buf);
+        gl.bufferData(gl.ARRAY_BUFFER, seatBucket.data.subarray(0, seatBucket.n * 8), gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(3); gl.enableVertexAttribArray(4);
+        gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 32, 0);
+        gl.vertexAttribPointer(4, 3, gl.FLOAT, false, 32, 16);
+        ext.vertexAttribDivisorANGLE(3, 1);
+        ext.vertexAttribDivisorANGLE(4, 1);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, seatMesh.idx);
+        ext.drawElementsInstancedANGLE(gl.TRIANGLES, seatMesh.count, gl.UNSIGNED_SHORT, 0, seatBucket.n);
+        draws++;
+      }
+    }
     ext.vertexAttribDivisorANGLE(3, 0);
     ext.vertexAttribDivisorANGLE(4, 0);
     ext.vertexAttribDivisorANGLE(5, 0);
     ext.vertexAttribDivisorANGLE(6, 0);
+    gl.disableVertexAttribArray(4);
+    gl.disableVertexAttribArray(5);
     gl.disableVertexAttribArray(6);
   }
   function cameraFor(st) {
-    if (st.cam === "park" || st.phase === "park") return { eye: [250, 64, 40], at: [-30, 8, 200], fov: 0.9 };
-    if (st.cam === "crowd" || st.phase === "crowd") return { eye: [-2, 4.8, -10], at: [26, 3.4, -20], fov: 0.62 };
-    if (st.phase === "replay" || st.cam === "replay") return { eye: [-20, 15, -38], at: [20, 6, 150], fov: 0.84 };
+    if (st.cam === "park" || st.phase === "park") return { eye: [0, 36, -46], at: [0, 4, 210], fov: 1.02 };
+    if (st.cam === "crowd" || st.phase === "crowd") return { eye: [10, 5.2, -28], at: [-8, 2.8, -58], fov: 0.5 };
+    if (st.phase === "replay" || st.cam === "replay") return { eye: [2, 20, -48], at: [0, 5, 260], fov: 0.68 };
     if (st.cam === "follow" || st.phase === "live") {
-      return { eye: [-46, 24, 8], at: [12, 8, 150], fov: 0.66 };
+      return { eye: [55, 20, 230], at: [-8, 8, 340], fov: 0.7 };
     }
-    if (st.phase === "bat") return { eye: [2, 16, -40], at: [1, 6, 58], fov: 0.84 };
+    if (st.phase === "bat") return { eye: [72, 7.8, 6], at: [-2, 4.2, -4], fov: 0.54 };
     return { eye: [0.5, 42, 180], at: [1.5, 4, 20], fov: 0.28 };
   }
   function actorBox(vp, x, z, y0, y1, hx) {
@@ -937,9 +1127,11 @@
     var cheer = st.phase === "live" || st.phase === "replay" || st.playKind === "hr";
     gl.uniform1f(gl.getUniformLocation(prog.mesh, "uTime"), (st.anim || 0) * (cheer ? 3.4 : 1));
     gl.uniform1f(gl.getUniformLocation(prog.mesh, "uAmp"), cheer ? 0.28 : 0.08);
+    gl.disable(gl.CULL_FACE);
     gl.drawArrays(gl.TRIANGLES, 0, bufs.parkN);
     draws++;
     if (ext) {
+      gl.enable(gl.CULL_FACE);
       gl.useProgram(prog.inst);
       gl.uniformMatrix4fv(gl.getUniformLocation(prog.inst, "uVP"), false, vp);
       gl.uniform3f(gl.getUniformLocation(prog.inst, "uEye"), cam.eye[0], cam.eye[1], cam.eye[2]);
@@ -971,6 +1163,7 @@
       ext.vertexAttribDivisorANGLE(3, 0);
       ext.vertexAttribDivisorANGLE(4, 0);
       ext.vertexAttribDivisorANGLE(5, 0);
+      gl.disable(gl.CULL_FACE);
       drawFans(cam, st);
     }
     if (ctx) ctx.drawImage(gl.canvas, 0, 0, 960, 600);

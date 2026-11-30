@@ -1378,30 +1378,6 @@
     ctx.font = "700 20px Trebuchet MS, sans-serif";
     ctx.fillText("One badge. A second cup today pays 0.", 480, 400);
   }
-  function prepareCanvas(ctx, st, zoom) {
-    var canvas = ctx && ctx.canvas;
-    if (!canvas) return;
-    var bw = 960, bh = 600, s = 1;
-    if (zoom && portraitView() && canvas.parentElement && canvas.parentElement.getBoundingClientRect) {
-      var stage = canvas.parentElement.getBoundingClientRect();
-      if (stage.width > 40 && stage.height > stage.width * 0.92) {
-        s = Math.min(1.42, Math.max(1, (stage.height / stage.width) / (600 / 960)));
-        bw = Math.round(960 * s);
-        bh = Math.round(bw * stage.height / stage.width);
-        bh = Math.max(Math.round(600 * s), Math.min(1700, bh));
-      }
-    }
-    if (canvas.width !== bw || canvas.height !== bh) {
-      canvas.width = bw;
-      canvas.height = bh;
-    }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (s <= 1.01) return;
-    ctx.fillStyle = "#1f8f3a";
-    ctx.fillRect(0, 0, bw, bh);
-    var ty = Math.max(0, (bh - 600 * s) / 2);
-    ctx.setTransform(s, 0, 0, s, 0, ty);
-  }
   function chainTag(ctx, text, x, y, fill, ink) {
     ctx.font = "800 18px Trebuchet MS, sans-serif";
     ctx.textAlign = "center";
@@ -1412,8 +1388,6 @@
     ctx.fillText(text, x, y);
   }
   function draw(st, ctx) {
-    var fieldPhase = st.phase !== "teams" && st.phase !== "half" && st.phase !== "final";
-    prepareCanvas(ctx, st, fieldPhase);
     if (st.phase === "teams") { drawTeams(st, ctx); return; }
     if (st.phase === "half") { drawHalf(st, ctx); return; }
     if (st.phase === "final") { drawFinal(st, ctx); return; }

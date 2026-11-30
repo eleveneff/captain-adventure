@@ -26,7 +26,18 @@ check("a game is three innings", CABallgame.INNINGS === 3);
 check("eight clubs have baseball ratings", Object.keys(CABallgame.RATINGS).length === 8);
 check("explorers make more contact than outlaws", CABallgame.RATINGS.explorers.contact > CABallgame.RATINGS.outlaws.contact);
 check("rockets are faster than gladiators", CABallgame.RATINGS.rockets.speed > CABallgame.RATINGS.gladiators.speed);
-check("coconuts pitch better than gladiators", CABallgame.RATINGS.coconuts.pitch > CABallgame.RATINGS.gladiators.pitch);
+check("gladiators hit harder than coconuts", CABallgame.RATINGS.gladiators.power > CABallgame.RATINGS.coconuts.power);
+check(
+  "overall is the rounded share of 25",
+  CABallgame.overall("gladiators") === 76 && CABallgame.overall("minutemen") === 72 && CABallgame.overall("rockets") === 68 && CABallgame.overall("torches") === 64 && CABallgame.overall("gulls") === 60 && CABallgame.overall("explorers") === 60 && CABallgame.overall("outlaws") === 56 && CABallgame.overall("coconuts") === 56
+);
+check(
+  "the cpu club is within four overall points",
+  Object.keys(CABallgame.RATINGS).every(function (id) {
+    var opp = CABallgame.nearestOpp(id);
+    return opp !== id && Math.abs(CABallgame.overall(opp) - CABallgame.overall(id)) <= 4;
+  })
+);
 check("minutemen field better than rockets", CABallgame.RATINGS.minutemen.def > CABallgame.RATINGS.rockets.def);
 check("derby still exports the pitch book", CAHomeRun.KINDS.length === 4 && CAHomeRun.DURS.fastball > 0);
 

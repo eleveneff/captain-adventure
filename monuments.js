@@ -168,21 +168,8 @@
     c.height = img ? img.height : 512;
     const g = c.getContext("2d");
     if (img) g.drawImage(img, 0, 0);
-    else { g.fillStyle = "#b7a48c"; g.fillRect(0, 0, c.width, c.height); }
-    g.fillStyle = "rgba(90, 62, 40, 0.28)";
-    g.fillRect(0, 0, c.width, c.height);
-    const ao = g.createRadialGradient(c.width * 0.5, c.height * 0.45, c.width * 0.15, c.width * 0.5, c.height * 0.5, c.width * 0.72);
-    ao.addColorStop(0, "rgba(255, 236, 210, 0.18)");
-    ao.addColorStop(0.55, "rgba(0, 0, 0, 0)");
-    ao.addColorStop(1, "rgba(40, 24, 12, 0.55)");
-    g.fillStyle = ao;
-    g.fillRect(0, 0, c.width, c.height);
-    const edge = g.createLinearGradient(0, 0, 0, c.height);
-    edge.addColorStop(0, "rgba(30, 18, 8, 0.45)");
-    edge.addColorStop(0.18, "rgba(0, 0, 0, 0)");
-    edge.addColorStop(0.82, "rgba(0, 0, 0, 0)");
-    edge.addColorStop(1, "rgba(20, 12, 6, 0.5)");
-    g.fillStyle = edge;
+    else { g.fillStyle = "#f4efe6"; g.fillRect(0, 0, c.width, c.height); }
+    g.fillStyle = "rgba(255, 250, 242, 0.45)";
     g.fillRect(0, 0, c.width, c.height);
     const tex = new K.CanvasTex(c);
     tex.colorSpace = "srgb";
@@ -352,6 +339,34 @@
     return tex;
   }
 
+  function paintChecks() {
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 512;
+    const g = c.getContext("2d");
+    const n = 8;
+    const cell = 512 / n;
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        g.fillStyle = (x + y) % 2 ? "#f4efe4" : "#cfc4b2";
+        g.fillRect(x * cell, y * cell, cell + 1, cell + 1);
+      }
+    }
+    const sheen = g.createLinearGradient(0, 0, 512, 512);
+    sheen.addColorStop(0, "rgba(255,255,255,0.28)");
+    sheen.addColorStop(0.45, "rgba(255,255,255,0)");
+    sheen.addColorStop(1, "rgba(255,255,255,0.12)");
+    g.fillStyle = sheen;
+    g.fillRect(0, 0, 512, 512);
+    const tex = new K.CanvasTex(c);
+    tex.colorSpace = "srgb";
+    tex.wrapS = 1000;
+    tex.wrapT = 1000;
+    tex.repeat.set(8, 12);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
   function paintRug() {
     const c = document.createElement("canvas");
     c.width = 256;
@@ -412,7 +427,7 @@
     const vest = add(new K.Cyl(0.22, 0.26, 0.78, 10), mats.buff, 0, 1.16, 0.2, g, "mon-guide");
     vest.scale.set(0.72, 1, 0.42);
     add(new K.Sphere(0.3, 14, 12), mats.skin, 0, 1.86, 0, g, "mon-guide");
-    add(new K.Sphere(0.33, 12, 10), mats.wig, 0, 2.02, -0.03, g, "mon-guide").scale.set(1.08, 0.58, 1.08);
+    add(new K.Sphere(0.36, 12, 10), mats.wig, 0, 2.04, -0.02, g, "mon-guide").scale.set(1.16, 0.62, 1.12);
     const queue = add(new K.Cyl(0.06, 0.045, 0.62, 8), mats.wig, -0.16, 1.58, -0.16, g, "mon-guide");
     queue.rotation.x = 0.9;
     queue.rotation.z = 0.35;
@@ -460,21 +475,21 @@
     const stoneMap = bakeStone(mats.plaster);
     const marble = std({
       map: stoneMap,
-      roughness: 0.55,
-      metalness: 0.04,
-      color: 0xc4b39a
+      roughness: 0.42,
+      metalness: 0.08,
+      color: 0xfff7ee
     });
     const marbleDark = std({
       map: stoneMap,
-      roughness: 0.72,
-      metalness: 0.02,
-      color: 0x8d7760
+      roughness: 0.5,
+      metalness: 0.06,
+      color: 0xe7dccb
     });
     const floorMat = std({
-      map: stoneMap,
-      roughness: 0.22,
-      metalness: 0.46,
-      color: 0xe6d2b4
+      map: paintChecks(),
+      roughness: 0.16,
+      metalness: 0.52,
+      color: 0xffffff
     });
     const wood = std({
       map: mats.wood,
@@ -488,10 +503,17 @@
       roughness: 0.28,
       metalness: 0.72,
       emissive: 0x8a5a10,
-      emissiveIntensity: 0.35
+      emissiveIntensity: 0.22
+    });
+    const bronze = std({
+      color: 0x6e4a2e,
+      roughness: 0.42,
+      metalness: 0.7,
+      emissive: 0x1a0c06,
+      emissiveIntensity: 0.06
     });
     const cloth = {
-      coat: std({ color: 0x1c3f86, roughness: 0.62, metalness: 0.02 }),
+      coat: std({ color: 0x16357a, roughness: 0.58, metalness: 0.04 }),
       buff: std({ color: 0xe2c27a, roughness: 0.55, metalness: 0.04 }),
       skin: std({ color: 0xf0c9a0, roughness: 0.58, metalness: 0 }),
       wig: std({ color: 0xf7f4ee, roughness: 0.5, metalness: 0 }),
@@ -549,8 +571,14 @@
     solid(marbleDark, HW * 2, 0.38, 0.55, 0, CEIL - 0.35, NEAR - 0.4);
     solid(marbleDark, 1, 0.38, NEAR - FAR, -HW + 0.4, CEIL - 0.35, (NEAR + FAR) / 2);
     solid(marbleDark, 1, 0.38, NEAR - FAR, HW - 0.4, CEIL - 0.35, (NEAR + FAR) / 2);
-    for (let z = -2; z <= 6; z += 2.4) solid(marble, 16, 0.1, 0.14, 0.4, 5.35, z);
-    for (let x = -6; x <= 6; x += 3) solid(marble, 0.12, 0.1, 9, x, 5.35, 2);
+    for (let z = -2; z <= 6; z += 2.4) {
+      solid(marble, 16, 0.1, 0.14, 0.4, 5.35, z);
+      solid(brass, 16.3, 0.035, 0.05, 0.4, 5.26, z);
+    }
+    for (let x = -6; x <= 6; x += 3) {
+      solid(marble, 0.12, 0.1, 9, x, 5.35, 2);
+      solid(brass, 0.045, 0.035, 9.1, x, 5.26, 2);
+    }
     for (let z = -1; z <= 5; z += 2.4) {
       for (let x = -4; x <= 5; x += 3) solid(marbleDark, 2.2, 0.06, 1.6, x, 5.22, z);
     }
@@ -635,19 +663,18 @@
     });
 
     const candles = instances(new K.Sphere(0.12, 8, 6), new K.Basic({ color: 0xfff1c2 }), 16, interior, "mon-candles");
-    const rings = instances(new K.Torus(0.7, 0.05, 6, 14), brass, 2, interior, "mon-chandeliers");
-    [4.2, -6].forEach((z, i) => {
-      placeInstance(rings, i, 0, 4.35, z, 1.15, 1.15, 1.15, Math.PI / 2);
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * Math.PI * 2;
-        placeInstance(candles, i * 6 + k, Math.cos(a) * 0.62, 4.22, z + Math.sin(a) * 0.62, 1.15, 1.15, 1.15);
-      }
+    const rings = instances(new K.Torus(0.55, 0.045, 8, 18), brass, 1, interior, "mon-chandeliers");
+    placeInstance(rings, 0, 0.2, 4.55, 3.7, 1, 1, 1, Math.PI / 2);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      placeInstance(candles, k, 0.2 + Math.cos(a) * 0.5, 4.15, 3.7 + Math.sin(a) * 0.5, 0.55, 0.9, 0.55);
+    }
+    [[-12, 3.6, 2], [-12, 3.6, 6], [12, 3.6, 1], [12, 3.6, 5]].forEach((p, i) => {
+      placeInstance(candles, 8 + i, p[0], p[1], p[2], 0.55, 0.55, 0.55);
     });
-    [[-12, 3.2, 2], [-12, 3.2, 6], [12, 3.2, 1], [12, 3.2, 5]].forEach((p, i) => {
-      placeInstance(candles, 12 + i, p[0], p[1], p[2], 0.7, 0.7, 0.7);
-    });
+    rings.count = 1;
     rings.instanceMatrix.needsUpdate = true;
-    candles.count = 16;
+    candles.count = 12;
     candles.instanceMatrix.needsUpdate = true;
 
     function paintFlag(stripes) {
@@ -749,8 +776,10 @@
     posts.instanceMatrix.needsUpdate = true;
     ropes.instanceMatrix.needsUpdate = true;
 
-    const guide = washington(interior, -2.15, 0, 5.1, cloth, { name: "mon-guide" });
-    guide.rotation.y = 0.05;
+    const guide = washington(interior, -3.1, 0, 4.6, cloth, { name: "mon-guide" });
+    guide.rotation.y = 0.15;
+    solid(brass, 0.28, 0.07, 0.16, -3.52, 1.5, 4.68);
+    solid(brass, 0.28, 0.07, 0.16, -2.68, 1.5, 4.68);
 
     const rug = add(new K.Plane(6.4, 4.6), new K.Lambert({ map: paintRug() }), 0.2, 0.27, 4.1, interior, "mon-rug");
     rug.rotation.x = -Math.PI / 2;
@@ -758,10 +787,12 @@
     solid(wood, 1.5, 0.42, 0.42, 3.5, 0.4, 6.1);
 
     const tableY = 0.78;
-    const table = instances(new K.Cyl(1, 1, 1, 16), wood, 2, interior, "mon-sign-table");
-    placeInstance(table, 0, 0.15, tableY, 3.5, 1.55, 0.16, 1.55);
-    placeInstance(table, 1, 0.15, 0.42, 3.5, 0.46, 0.62, 0.46);
-    table.instanceMatrix.needsUpdate = true;
+    solid(wood, 5.2, 0.1, 1.45, 0.1, tableY, 3.55);
+    [[-2.35, 2.95], [2.55, 2.95], [-2.35, 4.15], [2.55, 4.15]].forEach((p) => {
+      solid(wood, 0.12, 0.68, 0.12, p[0], 0.34, p[1]);
+    });
+    const baize = add(new K.Plane(4.7, 1.15), new K.Lambert({ color: 0x1e6b45 }), 0.1, tableY + 0.07, 3.55, interior, "mon-baize");
+    baize.rotation.x = -Math.PI / 2;
     function paintDoc() {
       const c = document.createElement("canvas");
       c.width = 512;
@@ -787,42 +818,42 @@
       tex.needsUpdate = true;
       return tex;
     }
-    const doc = add(new K.Plane(1.35, 0.9), new K.Lambert({ map: paintDoc() }), 0.2, tableY + 0.1, 3.55, interior, "mon-declaration");
+    const doc = add(new K.Plane(1.15, 0.78), new K.Lambert({ map: paintDoc() }), -0.35, tableY + 0.1, 3.55, interior, "mon-declaration");
     doc.rotation.x = -Math.PI / 2;
-    const quill = add(new K.Cone(0.035, 0.72, 7), std({ color: 0xf7f4ee, roughness: 0.45, metalness: 0 }), 0.7, tableY + 0.42, 3.7, interior, "mon-quill");
+    const quill = add(new K.Cone(0.035, 0.72, 7), std({ color: 0xf7f4ee, roughness: 0.45, metalness: 0 }), 1.15, tableY + 0.4, 3.75, interior, "mon-quill");
     quill.rotation.z = -0.9;
     quill.userData.dress = 1;
     quill.userData.rad = 0.2;
-    const ink = add(new K.Sphere(0.09, 8, 6), std({ color: 0x14213d, roughness: 0.28, metalness: 0.25 }), 0.42, tableY + 0.16, 3.35, interior, "mon-ink");
+    const ink = add(new K.Sphere(0.09, 8, 6), std({ color: 0x14213d, roughness: 0.28, metalness: 0.25 }), 0.85, tableY + 0.14, 3.35, interior, "mon-ink");
     ink.userData.dress = 1;
     ink.userData.rad = 0.1;
 
-    const chairs = instances(new K.Cyl(0.22, 0.22, 0.85, 10), wood, 5, interior, "mon-chairs");
-    [[-1.5, 3.7], [1.8, 3.7], [-0.7, 2.15], [1.1, 2.15], [0.15, 4.9]].forEach((p, i) => {
-      placeInstance(chairs, i, p[0], 0.5, p[1], 1, 1, 1);
+    const chairs = instances(new K.Cyl(0.22, 0.22, 0.85, 10), wood, 6, interior, "mon-chairs");
+    [[-1.6, 2.55], [0.1, 2.55], [1.7, 2.55], [-1.6, 4.55], [0.1, 4.55], [1.7, 4.55]].forEach((p, i) => {
+      placeInstance(chairs, i, p[0], 0.48, p[1], 1, 1, 1);
     });
     chairs.instanceMatrix.needsUpdate = true;
 
     bellPivot = new K.Group();
-    bellPivot.position.set(2.55, 0, 4.15);
-    bellPivot.scale.set(1.15, 1.15, 1.15);
+    bellPivot.position.set(2.7, 0, 3.15);
+    bellPivot.scale.set(1.55, 1.55, 1.55);
     bellPivot.name = "mon-bell";
     interior.add(bellPivot);
     const yoke = std({ color: 0x6a4328, roughness: 0.72, metalness: 0.02 });
-    const bellPosts = instances(new K.Box(0.14, 2.15, 0.14), yoke, 2, bellPivot, "mon-bell");
-    placeInstance(bellPosts, 0, -0.72, 1.15, 0, 1, 1, 1);
-    placeInstance(bellPosts, 1, 0.72, 1.15, 0, 1, 1, 1);
+    const bellPosts = instances(new K.Box(0.12, 1.55, 0.12), yoke, 2, bellPivot, "mon-bell");
+    placeInstance(bellPosts, 0, -0.55, 0.95, 0, 1, 1, 1);
+    placeInstance(bellPosts, 1, 0.55, 0.95, 0, 1, 1, 1);
     bellPosts.instanceMatrix.needsUpdate = true;
-    add(new K.Box(1.7, 0.16, 0.18), yoke, 0, 2.2, 0, bellPivot, "mon-bell");
-    add(new K.Box(1.15, 0.12, 0.7), yoke, 0, 0.1, 0, bellPivot, "mon-bell");
-    const profile = instances(new K.Cyl(1, 1, 1, 16), brass, 6, bellPivot, "mon-bell");
-    [[0.22, 0.16, 1.58], [0.36, 0.22, 1.38], [0.48, 0.28, 1.12], [0.55, 0.3, 0.82], [0.72, 0.26, 0.52], [1.05, 0.18, 0.28]].forEach((ring, i) => {
+    add(new K.Box(1.35, 0.12, 0.16), yoke, 0, 1.68, 0, bellPivot, "mon-bell");
+    add(new K.Box(1.2, 0.1, 0.55), yoke, 0, 0.08, 0, bellPivot, "mon-bell");
+    const profile = instances(new K.Cyl(1, 1, 1, 20), bronze, 4, bellPivot, "mon-bell");
+    [[0.16, 0.16, 1.42], [0.4, 0.2, 1.2], [0.46, 0.62, 0.78], [0.74, 0.14, 0.32]].forEach((ring, i) => {
       placeInstance(profile, i, 0, ring[2], 0, ring[0], ring[1], ring[0]);
     });
     profile.instanceMatrix.needsUpdate = true;
-    const crack = add(new K.Box(0.035, 0.7, 0.02), std({ color: 0x2a140c, roughness: 0.9, metalness: 0 }), 0.12, 0.7, 0.96, bellPivot, "mon-bell");
-    crack.rotation.z = -0.18;
-    plaque("Liberty Bell\nPhiladelphia, 1753", interior, 2.55, 0.72, 5.45, 1.35);
+    const crack = add(new K.Box(0.03, 0.55, 0.015), std({ color: 0x1a0c08, roughness: 0.95, metalness: 0 }), 0.06, 0.48, 0.72, bellPivot, "mon-bell");
+    crack.rotation.z = -0.08;
+    plaque("Liberty Bell\nPhiladelphia, 1753", interior, 2.7, 0.55, 4.35, 1.35);
 
     solid(marbleDark, 8.6, 0.7, 5.2, 0, 0.45, -16);
     solid(wood, 8.2, 0.16, 4.8, 0, 0.86, -16);
@@ -837,21 +868,24 @@
     pins.instanceMatrix.needsUpdate = true;
 
     const deckY = 16;
-    solid(floorMat, 18, 0.3, 18, 0, deckY, 4);
-    solid(marble, 18, 0.28, 18, 0, deckY + 10.2, 4);
-    solid(marble, 0.4, 10, 18, -8.8, deckY + 5, 4);
-    solid(marble, 0.4, 10, 18, 8.8, deckY + 5, 4);
-    solid(marble, 18, 10, 0.4, 0, deckY + 5, 12.8);
-    solid(marble, 4.2, 10, 0.4, -6.6, deckY + 5, -4.6);
-    solid(marble, 4.2, 10, 0.4, 6.6, deckY + 5, -4.6);
-    solid(marble, 10, 2.2, 0.4, 0, deckY + 8.6, -4.6);
-    solid(marble, 10, 1.3, 0.45, 0, deckY + 0.9, -4.2);
-    const deckGlass = add(new K.Plane(8.6, 4.6), glass, 0, deckY + 4.2, -4.85, interior, "mon-glass");
-    deckGlass.userData.packKeep = 1;
-    const screen = add(new K.Plane(16, 9), new K.Basic({ color: 0x8ec6ea, side: 2 }), 0, 14.85, -5.6, interior, "mon-view");
-    screen.name = "mon-panorama";
-    panorama = screen;
-    plaque("Harbor lookout\nMonument, palms, and the sea", interior, 0, deckY + 1.15, -3.85, 3.2);
+    solid(floorMat, 16, 0.3, 14, 0, deckY, 7);
+    solid(marble, 18, 0.28, 18, 0, deckY + 8, 4);
+    solid(marble, 0.45, 8, 16, -8.6, deckY + 4, 5);
+    solid(marble, 0.45, 8, 16, 8.6, deckY + 4, 5);
+    solid(marble, 18, 8, 0.4, 0, deckY + 4, 12.6);
+    solid(marble, 2.2, 8, 0.4, -6.4, deckY + 4, -4.7);
+    solid(marble, 2.2, 8, 0.4, 6.4, deckY + 4, -4.7);
+    solid(marble, 0.28, 5.2, 0.4, -2.15, 14.8, -4.7);
+    solid(marble, 0.28, 5.2, 0.4, 2.15, 14.8, -4.7);
+    solid(marble, 10.6, 1.6, 0.4, 0, 18.2, -4.7);
+    solid(marble, 10.6, 1.1, 0.4, 0, 12.6, -4.7);
+    const viewMat = new K.Basic({ color: 0xffffff, side: 2 });
+    const screens = instances(new K.Plane(3.6, 4.6), viewMat, 3, interior, "mon-view");
+    [-4.2, 0, 4.2].forEach((x, i) => placeInstance(screens, i, x, 15.2, -5.35, 1, 1, 1));
+    screens.instanceMatrix.needsUpdate = true;
+    screens.name = "mon-panorama";
+    panorama = screens;
+    plaque("Harbor lookout\nIsland, sea, and boats", interior, 0, 12.15, -4.15, 2.6);
 
     solid(marbleDark, 1.6, 2.4, 0.2, -14.8, 1.3, 12);
 
@@ -937,15 +971,15 @@
     CA.scene.children.forEach((o) => {
       if (!o.isLight) return;
       savedLights.push({ o: o, i: o.intensity });
-      o.intensity = o.intensity * 0.42;
+      o.intensity = o.intensity * 0.88;
     });
     if (CA.renderer) {
       savedExposure = CA.renderer.toneMappingExposure;
-      CA.renderer.toneMappingExposure = 0.96;
+      CA.renderer.toneMappingExposure = 1.05;
     }
-    if (washLight) washLight.intensity = 3.6;
+    if (washLight) washLight.intensity = 2.4;
     const fill = interior.getObjectByName("mon-fill");
-    if (fill) fill.intensity = 0.85;
+    if (fill) fill.intensity = 1.55;
     const deckLamp = interior.getObjectByName("mon-deck-light");
     if (deckLamp) deckLamp.intensity = 1.5;
     const win = interior.children.filter((o) => o.isLight && o !== washLight && o.name !== "mon-fill" && o.name !== "mon-deck-light");
@@ -1004,7 +1038,7 @@
     if (CA.renderer.setRenderTarget) CA.renderer.setRenderTarget(null);
     cam.fov = 55;
     const lookX = src.x + away.x * 240;
-    const lookY = top - 1;
+    const lookY = top - 14;
     const lookZ = src.z + away.z * 240;
     cam.position.set(src.x + away.x * 10, top, src.z + away.z * 10);
     cam.lookAt(lookX, lookY, lookZ);
@@ -1098,9 +1132,21 @@
     stand(IX - 12, 0, IZ + 12, 0);
     return true;
   }
+  function stillBell() {
+    bellUntil = 0;
+    if (bellPivot) bellPivot.rotation.z = 0;
+  }
+  function goBell() {
+    if (!inside) return false;
+    onDeck = false;
+    stillBell();
+    stand(IX + 2.7, 0, IZ + 1.85, Math.PI);
+    return true;
+  }
   function goSigning() {
     if (!inside) return false;
     onDeck = false;
+    stillBell();
     stand(IX, 0, IZ + 6.8, Math.PI);
     return true;
   }
@@ -1363,6 +1409,7 @@
     goDeck: goDeck,
     goDown: goDown,
     goSigning: goSigning,
+    goBell: goBell,
     goMap: goMap,
     openReading: openReading,
     answer: (i) => { if (session) choose(i); },

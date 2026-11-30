@@ -214,10 +214,11 @@ await page.evaluate(() => {
   if (done) done.click();
   const intro = document.getElementById("intro");
   if (intro) intro.classList.add("hidden");
-  window.Monuments.ring();
   window.Monuments.goSigning();
 });
 await shot("signing");
+await page.evaluate(() => window.Monuments.goBell());
+await shot("bell");
 await page.evaluate(() => window.Monuments.goMap());
 await shot("map");
 await page.evaluate(() => window.Monuments.goDeck());

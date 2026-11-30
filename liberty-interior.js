@@ -214,6 +214,20 @@
         idx.push(a, b, a + 1, b, b + 1, a + 1);
       }
     }
+    function cap(end, y) {
+      if (end <= 0.02) return;
+      const center = pos.length / 3;
+      pos.push(0, y, 0);
+      const row = end === profile[0][0] ? 0 : rows - 1;
+      for (let i = 0; i < seg; i++) {
+        const a = i * rows + row;
+        const b = ((i + 1) % seg) * rows + row;
+        if (row === 0) idx.push(center, b, a);
+        else idx.push(center, a, b);
+      }
+    }
+    cap(profile[0][0], profile[0][1]);
+    cap(profile[profile.length - 1][0], profile[profile.length - 1][1]);
     const geo = new K.Geo();
     geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
     geo.setIndex(idx);
@@ -334,11 +348,15 @@
     for (let i = 0; i <= slices; i++) {
       const t = i / slices;
       const z = (t - 0.5) * 3.1;
-      const beam = Math.sin(Math.PI * t) * 0.62 + 0.05;
-      const keel = 0.02 + Math.sin(Math.PI * t) * 0.06;
-      pos.push(0, keel, z, -beam, 0.58, z, beam, 0.58, z);
-      const shade = 0.75 + 0.25 * Math.sin(Math.PI * t);
-      for (let k = 0; k < 3; k++) col.push(0.45 * shade, 0.26 * shade, 0.12 * shade);
+      const beam = Math.sin(Math.PI * t) * 0.72;
+      const rise = Math.sin(Math.PI * t);
+      const keel = 0.04;
+      const gunwale = 0.16 + rise * 0.5;
+      pos.push(0, keel, z, -beam, gunwale, z, beam, gunwale, z);
+      const shade = 0.7 + 0.3 * rise;
+      col.push(0.28 * shade, 0.14 * shade, 0.06 * shade);
+      col.push(0.52 * shade, 0.3 * shade, 0.14 * shade);
+      col.push(0.62 * shade, 0.38 * shade, 0.18 * shade);
     }
     for (let i = 0; i < slices; i++) {
       const a = i * 3;
@@ -479,9 +497,9 @@
     torch.name = "lib-torch";
     hall.add(torch);
     const cup = lathe([
-      [0.001, 0.02], [0.3, 0.08], [0.24, 0.32], [0.2, 0.55], [0.2, 1.85],
-      [0.32, 2.05], [0.78, 2.18], [0.8, 2.32], [0.5, 2.42]
-    ], 20);
+      [0.22, 0], [0.24, 0.1], [0.22, 1.85],
+      [0.34, 2.05], [0.78, 2.18], [0.82, 2.32], [0.5, 2.44]
+    ], 28);
     add(cup, std({ color: 0xc4843c, roughness: 0.38, metalness: 0.62, emissive: 0x6a3810, emissiveIntensity: 0.12 }), 0, 0, 0, torch, "lib-torch");
     const flameRibs = instances(new K.Cyl(0.035, 0.018, 1.15, 6), std({ color: 0xd4924a, roughness: 0.34, metalness: 0.5, emissive: 0x8a3c10, emissiveIntensity: 0.25 }), 8, torch, "lib-flame");
     for (let i = 0; i < 8; i++) {
@@ -853,7 +871,7 @@
     deckPivot.userData.packKeep = 1;
     deckPivot.userData.libertyKeep = 1;
     deckPivot.position.set(LX, CROWN_Y - 12, LZ - 18);
-    deckPivot.rotation.y = Math.atan2(dx, -dz) + 1.35;
+    deckPivot.rotation.y = Math.atan2(dx, -dz) + 2.15;
     deckPivot.scale.setScalar(0.7);
     CA.scene.add(deckPivot);
     isleMount = {
@@ -1285,9 +1303,9 @@
       torch: { x: LX - 0.2, y: 1.8, z: LZ + 10.2, lx: LX + 0.15, ly: 2.1, lz: LZ + 6.2, hideCaptain: true },
       iron: { x: LX - 1.6, y: 1.7, z: LZ - 0.2, lx: LX + 0.2, ly: 2.05, lz: LZ - 4.6, hideCaptain: true },
       copper: { x: LX, y: 1.85, z: LZ - 12.55, lx: LX, ly: 1.35, lz: LZ - 15.5, hideCaptain: true },
-      ellis: { x: LX + 3.8, y: 1.25, z: LZ - 23.1, lx: LX, ly: 0.62, lz: LZ - 25.5, hideCaptain: true },
+      ellis: { x: LX + 4.4, y: 0.78, z: LZ - 24.4, lx: LX + 0.15, ly: 0.48, lz: LZ - 25.6, hideCaptain: true },
       guide: { x: LX - 3.15, y: 1.52, z: LZ + 9.1, lx: LX - 3.15, ly: 1.62, lz: LZ + 6.2, hideCaptain: true },
-      crown: { x: LX - 0.2, y: CROWN_Y + 2.05, z: LZ - 2.2, lx: LX + 2, ly: CROWN_Y - 14, lz: LZ - 28, hideCaptain: true }
+      crown: { x: LX - 0.4, y: CROWN_Y + 2.15, z: LZ - 2.15, lx: LX - 6, ly: CROWN_Y - 12, lz: LZ - 26, hideCaptain: true }
     };
     return shots[name] || null;
   }

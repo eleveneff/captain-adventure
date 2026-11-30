@@ -118,6 +118,42 @@ await shot("ellis-gallery", "ellis");
 await page.evaluate(() => window.LibertyInterior.goGuide());
 await shot("bartholdi", "guide");
 
+const stops = [];
+for (const [label, poseName, go] of [
+  ["torch hall", "torch", "goTorch"],
+  ["iron gallery", "iron", "goIron"],
+  ["copper table", "copper", "goCopper"],
+  ["Ellis gallery", "ellis", "goEllis"],
+  ["Bartholdi", "guide", "goGuide"],
+  ["crown", "crown", "goCrown"]
+]) {
+  const row = await page.evaluate(async (label, poseName, go) => {
+    const C = window.CaptainAdventure;
+    const M = window.LibertyInterior;
+    M[go]();
+    const pose = M.pose(poseName);
+    window.__libertyShot = poseName === "crown" ? pose : null;
+    window.__libertyCam = pose;
+    C.camera.position.set(pose.x, pose.y, pose.z);
+    C.camera.lookAt(pose.lx, pose.ly, pose.lz);
+    for (let i = 0; i < 4; i++) C.renderer.render(C.scene, C.camera);
+    const samples = [];
+    for (let i = 0; i < 8; i++) {
+      const a = performance.now();
+      C.renderer.render(C.scene, C.camera);
+      samples.push(performance.now() - a);
+    }
+    samples.sort((x, y) => x - y);
+    const ms = samples[3];
+    return { stop: label, draws: C.renderer.info.render.calls, ms: +ms.toFixed(2), fps: Math.round(1000 / Math.max(ms, 0.01)) };
+  }, label, poseName, go);
+  stops.push(row);
+  console.log(`STOP ${row.stop} — ${row.fps} fps, ${row.draws} draws, ${row.ms} ms`);
+}
+check("each museum stop stays within 200 draws", stops.filter((s) => s.stop !== "crown").every((s) => s.draws <= 200), JSON.stringify(stops));
+check("the crown stop stays within 400 draws", stops.find((s) => s.stop === "crown").draws <= 400, JSON.stringify(stops));
+check("each stop clears 50 fps", stops.every((s) => s.fps >= 50), JSON.stringify(stops));
+
 const fps = await page.evaluate(() => new Promise((resolve) => {
   const C = window.CaptainAdventure;
   window.__libertyCam = null;
@@ -305,7 +341,7 @@ check("the on-screen E button enters the door", act === true);
 check("no page errors", errors.length === 0, errors.slice(0, 4).join(" | "));
 
 const failed = failures.filter((f) => !f.ok).length;
-console.log(JSON.stringify({ passed: failures.length - failed, failed, fps, draws, crown, words: entered.words }, null, 2));
+console.log(JSON.stringify({ passed: failures.length - failed, failed, fps, draws, crown, stops, words: entered.words }, null, 2));
 await browser.close();
 await new Promise((r) => server.close(r));
 process.exit(failed ? 1 : 0);

@@ -1252,14 +1252,16 @@
       ctx.fillText(c.short, x + 110, y + 86);
       ctx.font = "800 14px Trebuchet MS, sans-serif";
       ctx.fillStyle = on ? "#1e5fa8" : "#ffd23f";
-      ctx.fillText(strengthWord(c), x + 110, y + 108);
+      ctx.fillText(strengthWord(c), x + 110, y + 106);
       var ovr = "OVR " + S.overall(c);
-      round(ctx, x + 62, y + 122, 96, 26, 13, on ? "#0d2748" : "#ffd23f");
+      round(ctx, x + 62, y + 114, 96, 24, 12, on ? "#0d2748" : "#ffd23f");
       ctx.fillStyle = on ? "#ffd23f" : "#0d2748";
       ctx.font = "800 14px Trebuchet MS, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(ovr, x + 110, y + 140);
-      pipRow(ctx, x + 20, y + 178, c, on);
+      ctx.textBaseline = "middle";
+      ctx.fillText(ovr, x + 110, y + 126);
+      ctx.textBaseline = "alphabetic";
+      pipRow(ctx, x + 20, y + 190, c, on);
     });
   }
   function drawHalf(st, ctx) {

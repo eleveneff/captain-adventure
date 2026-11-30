@@ -895,30 +895,31 @@
         var x = 24 + col * 234, y = 170 + row * 180;
         var on = i === st.cursor;
         round(ctx, x, y, 220, 160, 16, on ? "#ffd23f" : "#0d2748");
-        ctx.fillStyle = on ? "#0d2748" : "#ffd23f";
-        ctx.font = "800 18px Trebuchet MS, sans-serif";
         ctx.textAlign = "left";
-        ctx.fillText(c.short, x + 14, y + 36);
-        var ovr = "OVR " + overall(c.id);
-        round(ctx, x + 128, y + 16, 78, 26, 13, on ? "#0d2748" : "#ffd23f");
-        ctx.fillStyle = on ? "#ffd23f" : "#0d2748";
-        ctx.font = "800 13px Trebuchet MS, sans-serif";
-        ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(ovr, x + 167, y + 29);
-        ctx.textAlign = "left";
-        ctx.textBaseline = "alphabetic";
+        ctx.fillStyle = on ? "#0d2748" : "#fff";
+        ctx.font = "800 14px Trebuchet MS, sans-serif";
+        ctx.fillText(c.short, x + 14, y + 20);
+        round(ctx, x + 14, y + 34, 70, 22, 11, on ? "#0d2748" : "#ffd23f");
+        ctx.fillStyle = on ? "#ffd23f" : "#0d2748";
+        ctx.font = "800 12px Trebuchet MS, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("OVR " + overall(c.id), x + 49, y + 45);
         var r = rate(c.id);
-        ctx.font = "700 13px Trebuchet MS, sans-serif";
+        ctx.font = "700 12px Trebuchet MS, sans-serif";
+        ctx.textAlign = "left";
         ["power", "contact", "speed", "pitch", "def"].forEach(function (k, n) {
-          ctx.fillText(k.toUpperCase(), x + 14, y + 62 + n * 18);
+          var cy = y + 72 + n * 16;
+          ctx.fillStyle = on ? "#1e5fa8" : "#f4efe2";
+          ctx.fillText(k.toUpperCase(), x + 12, cy);
           for (var p = 0; p < 5; p++) {
             ctx.beginPath();
-            ctx.arc(x + 110 + p * 16, y + 58 + n * 18, 5, 0, 6.3);
-            ctx.fillStyle = p < r[k] ? (on ? "#1e5fa8" : "#ffd23f") : "rgba(255,255,255,.25)";
+            ctx.arc(x + 112 + p * 16, cy, 4.6, 0, 6.3);
+            ctx.fillStyle = p < r[k] ? (on ? "#1e5fa8" : "#ffd23f") : (on ? "rgba(13,39,72,.28)" : "rgba(255,255,255,.35)");
             ctx.fill();
           }
         });
+        ctx.textBaseline = "alphabetic";
       });
     } else if (st.cam === "follow" || st.phase === "live" || st.phase === "replay") {
       var park = paintOnce(fieldSlot, drawFieldFollow, st);

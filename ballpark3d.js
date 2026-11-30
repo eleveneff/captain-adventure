@@ -345,7 +345,7 @@
     };
     gl.bindBuffer(gl.ARRAY_BUFFER, bufs.park);
     gl.bufferData(gl.ARRAY_BUFFER, park, gl.STATIC_DRAW);
-    meshes = { box: unitBox(), sph: sphereMesh(5, 8) };
+    meshes = { box: unitBox(), sph: sphereMesh(4, 6) };
     function upload(mesh, pos, nrm, idx) {
       gl.bindBuffer(gl.ARRAY_BUFFER, pos);
       gl.bufferData(gl.ARRAY_BUFFER, mesh.pos, gl.STATIC_DRAW);
@@ -366,7 +366,13 @@
     gl.clearColor(0.53, 0.76, 0.96, 1);
     return true;
   }
+  var camNow = null;
   function add(kind, x, y, z, sx, sy, sz, col, yaw, pitch) {
+    if (camNow) {
+      var dx = x - camNow.eye[0], dy = y - camNow.eye[1], dz = z - camNow.eye[2];
+      var lx = camNow.at[0] - camNow.eye[0], ly = camNow.at[1] - camNow.eye[1], lz = camNow.at[2] - camNow.eye[2];
+      if (dx * lx + dy * ly + dz * lz < -120) return;
+    }
     var b = buckets[kind];
     if (!b || b.n >= MAX || !col) return;
     var o = b.n * STRIDE;
@@ -380,7 +386,7 @@
     var cya = Math.cos(yaw), sya = Math.sin(yaw);
     add(kind, x + lx * cya + lz * sya, ly, z - lx * sya + lz * cya, sx, sy, sz, col, yaw + (extraYaw || 0), pitch || 0);
   }
-  function player(x, z, col, pants, anim, pose, marked, yaw) {
+  function player(x, z, col, pants, anim, pose, marked, yaw, far) {
     var skin = [0.97, 0.78, 0.62];
     var belt = [0.95, 0.76, 0.18];
     var shoe = [0.1, 0.1, 0.12];
@@ -410,8 +416,10 @@
     part("sph", 0, 2.7, 0, pose === "crouch" ? 1.15 : 0.95, 0.18, 0.58, belt);
     var chestY = pose === "crouch" ? 3.05 : 3.35;
     part("sph", 0, chestY, 0, pose === "crouch" ? 1.2 : 0.95, pose === "crouch" ? 0.85 : 0.95, pose === "crouch" ? 0.7 : 0.58, col);
-    part("box", -0.9, chestY, 0, 0.08, 0.55, 0.1, belt);
-    part("box", 0.9, chestY, 0, 0.08, 0.55, 0.1, belt);
+    if (!far) {
+      part("box", -0.9, chestY, 0, 0.08, 0.55, 0.1, belt);
+      part("box", 0.9, chestY, 0, 0.08, 0.55, 0.1, belt);
+    }
     var wind = pose === "wind" ? anim : 0;
     var lift = pose === "wind" ? Math.sin(Math.min(1, wind) * Math.PI) * 0.75 : 0;
     if (pose === "bat" || pose === "swing") {
@@ -430,8 +438,10 @@
     }
     var headY = chestY + 1.55;
     part("sph", 0, headY, 0, 0.68, 0.66, 0.64, skin);
-    part("sph", 0.18, headY + 0.06, 0.52, 0.11, 0.12, 0.08, [0.12, 0.1, 0.08]);
-    part("sph", -0.18, headY + 0.06, 0.52, 0.11, 0.12, 0.08, [0.12, 0.1, 0.08]);
+    if (!far) {
+      part("sph", 0.18, headY + 0.06, 0.52, 0.11, 0.12, 0.08, [0.12, 0.1, 0.08]);
+      part("sph", -0.18, headY + 0.06, 0.52, 0.11, 0.12, 0.08, [0.12, 0.1, 0.08]);
+    }
     part("sph", 0, headY + 0.32, -0.04, 0.72, 0.4, 0.68, col);
     part("box", 0, headY + 0.02, 0.7, 0.52, 0.07, 0.32, col);
     if (pose === "crouch") {
@@ -447,9 +457,9 @@
       add("sph", x, y + 1.85, z, 0.42, 0.4, 0.4, skins[(Math.abs(x * 3 + z) | 0) % skins.length], face, 0);
     }
     var n = 0;
-    for (var row = 0; row < 7; row++) {
-      for (var col = 0; col < 16; col++) {
-        var x = -75 + col * 10;
+    for (var row = 0; row < 6; row++) {
+      for (var col = 0; col < 12; col++) {
+        var x = -72 + col * 13;
         var z = -18 - row * 5.2;
         var y = 1.2 + row * 2.05;
         fan(x, y, z, shirts[(row * 3 + col) % shirts.length], 0);
@@ -457,20 +467,20 @@
       }
     }
     for (var side = -1; side <= 1; side += 2) {
-      for (var lr = 0; lr < 5; lr++) {
-        for (var k = 0; k < 9; k++) {
+      for (var lr = 0; lr < 4; lr++) {
+        for (var k = 0; k < 7; k++) {
           var x = side * (74 + lr * 4.8);
-          var z = 10 + k * 16;
+          var z = 14 + k * 20;
           var y = 1.15 + lr * 1.9;
           fan(x, y, z, shirts[(lr + k + (side < 0 ? 3 : 0)) % shirts.length], side > 0 ? -1.57 : 1.57);
         }
       }
     }
-    for (var orow = 0; orow < 5; orow++) {
-      for (var seg = 0; seg < 14; seg++) {
-        var a = -0.7 + seg * (1.4 / 13);
-        if (Math.abs(a + 0.22) < 0.12 && orow < 3) continue;
-        var r = 348 + orow * 6.2;
+    for (var orow = 0; orow < 4; orow++) {
+      for (var seg = 0; seg < 10; seg++) {
+        var a = -0.66 + seg * (1.32 / 9);
+        if (Math.abs(a + 0.22) < 0.14 && orow < 2) continue;
+        var r = 348 + orow * 7;
         var x = Math.sin(a) * r, z = Math.cos(a) * r;
         fan(x, 1.05 + orow * 1.7, z, shirts[(orow + seg) % shirts.length], a + Math.PI);
       }
@@ -480,11 +490,7 @@
   function cameraFor(st) {
     if (st.phase === "replay" || st.cam === "replay") return { eye: [52, 16, -28], at: [4, 5, 78], fov: 0.8 };
     if (st.cam === "follow" || st.phase === "live") {
-      var you = st.fielders && st.fielders[st.you];
-      var u = st.ball && st.ball.ft ? Math.min(1, st.ball.t / st.ball.ft) : 0.45;
-      var bx = st.land ? st.land.x * u : (st.ball ? st.ball.x : (you ? you.x : 0));
-      var bz = st.land ? st.land.y * u : (st.ball ? st.ball.y : (you ? you.y : 120));
-      return { eye: [bx - 38, 12, Math.max(18, bz - 52)], at: [bx + 10, 5, bz + 14], fov: 0.66 };
+      return { eye: [-32, 15, 34], at: [14, 6, 128], fov: 0.7 };
     }
     return { eye: [0, 7.2, 73], at: [1.4, 3.6, 10], fov: 0.68 };
   }
@@ -501,11 +507,12 @@
     youScreen = null;
     buckets.box.n = 0;
     buckets.sph.n = 0;
+    var cam = cameraFor(st);
+    camNow = cam;
     seatFans();
     var white = [0.95, 0.95, 0.96];
     var def = hex(st.half === "bot" ? (st.oppColor || "#c44b32") : (st.clubColor || "#1e5fa8"));
     var off = hex(st.half === "bot" ? (st.clubColor || "#1e5fa8") : (st.oppColor || "#c44b32"));
-    var cam = cameraFor(st);
     var vp = mul(perspective(cam.fov || 0.7, gl.canvas.width / gl.canvas.height, 0.4, 980), lookAt(cam.eye, cam.at));
     if (st.phase === "replay" || st.cam === "replay") {
       player(4.4, 1.2, off, white, 0.2, "swing", false, 2.55);
@@ -513,7 +520,7 @@
       var ball = st.ball || { x: 0, y: 80 };
       st.fielders.forEach(function (f, i) {
         var yaw = Math.atan2(ball.x - f.x, ball.y - f.y);
-        player(f.x, f.y, def, white, (st.anim || 0) + i, i === st.you ? "run" : "ready", i === st.you, yaw);
+        player(f.x, f.y, def, white, (st.anim || 0) + i, i === st.you ? "run" : "ready", i === st.you, yaw, i !== st.you);
         if (i === st.you) youScreen = project(vp, f.x, 6.2, f.y);
       });
       if (st.bases) {
@@ -547,7 +554,7 @@
       spots.forEach(function (p, i) {
         var along = spots.length < 2 ? ballU : i / (spots.length - 1);
         if (along > ballU + 0.02) return;
-        add("sph", p.x, 2.2 + Math.sin(along * Math.PI) * apex, p.y, 1.7, 1.7, 1.7, [1, 0.82, 0.15], 0, 0);
+        add("sph", p.x, 2.2 + Math.sin(along * Math.PI) * apex, p.y, 1.15, 1.15, 1.15, [1, 0.82, 0.15], 0, 0);
       });
       add("sph", land.x * ballU, 3.4 + Math.sin(ballU * Math.PI) * apex, land.y * ballU, 2.1, 2.1, 2.1, [0.97, 0.97, 0.98], 0, 0);
     } else if (st.phase === "live" && st.ball) {
@@ -558,7 +565,7 @@
       spots.forEach(function (p, i) {
         var along = spots.length < 2 ? liveU : i / (spots.length - 1);
         if (along > liveU + 0.04) return;
-        add("sph", p.x, 2 + Math.sin(along * Math.PI) * apex, p.y, 1.35, 1.35, 1.35, [1, 0.84, 0.18], 0, 0);
+        add("sph", p.x, 2 + Math.sin(along * Math.PI) * apex, p.y, 0.85, 0.85, 0.85, [1, 0.84, 0.18], 0, 0);
       });
       add("sph", liveX, 3.2 + Math.sin(liveU * Math.PI) * apex, liveZ, 1.25, 1.25, 1.25, [0.97, 0.97, 0.98], 0, 0);
     }

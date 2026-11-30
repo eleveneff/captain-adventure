@@ -17,10 +17,10 @@ const context = { Math, console, Date, setTimeout, clearTimeout, performance };
 context.globalThis = context;
 context.window = context;
 vm.createContext(context);
-for (const file of ["sports-feel.js", "homerun.js", "ballgame.js"]) {
+for (const file of ["sports-feel.js", "homerun.js", "ballgame.js", "ballpark3d.js"]) {
   vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
 }
-const { CASports, CAHomeRun, CABallgame } = context;
+const { CASports, CAHomeRun, CABallgame, CABallpark3D } = context;
 
 check("a game is three innings", CABallgame.INNINGS === 3);
 check("eight clubs have baseball ratings", Object.keys(CABallgame.RATINGS).length === 8);
@@ -126,6 +126,20 @@ check("switch hands you the fielder nearest the ball", fly.you !== before);
 const replay = CABallgame.create({ seed: 1 });
 CABallgame.pose({ sim: replay }, "replay");
 check("the home run replay does not say press B", replay.phase === "replay" && replay.msg === "HOME RUN");
+
+const pitchView = CABallgame.pose({ sim: CABallgame.create({ seed: 4, team: "gulls", visitor: "gladiators" }) }, "pitch");
+const frame = CABallpark3D.plateFrame(pitchView);
+function onScreen(box) {
+  return box && box.left > 0 && box.right < frame.w && box.top > 0 && box.bottom < frame.h;
+}
+function overlaps(a, b) {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+check(
+  "the pitcher stays under 30% of the frame and clear of the batter",
+  frame.pitcher.h <= frame.h * 0.3 && !overlaps(frame.pitcher, frame.batter) && onScreen(frame.pitcher) && onScreen(frame.batter) && onScreen(frame.catcher) && onScreen(frame.umpire),
+  "pitcher " + Math.round(frame.pitcher.h) + " batter " + Math.round(frame.batter.left) + "," + Math.round(frame.batter.top)
+);
 
 const failed = failures.filter((f) => !f.ok);
 console.log(`\n${failures.length - failed.length} passed, ${failed.length} failed`);

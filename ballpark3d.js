@@ -488,11 +488,46 @@
     return n;
   }
   function cameraFor(st) {
-    if (st.phase === "replay" || st.cam === "replay") return { eye: [52, 16, -28], at: [4, 5, 78], fov: 0.8 };
+    if (st.phase === "replay" || st.cam === "replay") return { eye: [-8, 12, -36], at: [2, 4, 70], fov: 0.8 };
     if (st.cam === "follow" || st.phase === "live") {
       return { eye: [-32, 15, 34], at: [14, 6, 128], fov: 0.7 };
     }
-    return { eye: [0, 7.2, 73], at: [1.4, 3.6, 10], fov: 0.68 };
+    if (st.phase === "bat") return { eye: [18, 16, -42], at: [0, 4.6, 58], fov: 0.7 };
+    return { eye: [26, 20, 148], at: [10, 1.2, -6], fov: 0.28 };
+  }
+  function actorBox(vp, x, z, y0, y1, hx) {
+    var minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9, n = 0;
+    var ys = [y0, (y0 + y1) * 0.5, y1];
+    var offs = [-hx, 0, hx];
+    for (var yi = 0; yi < ys.length; yi++) {
+      for (var xi = 0; xi < offs.length; xi++) {
+        for (var zi = 0; zi < offs.length; zi++) {
+          var p = project(vp, x + offs[xi], ys[yi], z + offs[zi] * 0.65);
+          if (!p) continue;
+          n++;
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.y > maxY) maxY = p.y;
+        }
+      }
+    }
+    if (!n) return null;
+    return { left: minX, right: maxX, top: minY, bottom: maxY, h: maxY - minY, w: maxX - minX };
+  }
+  function plateFrame(st) {
+    st = st || { phase: "pitch" };
+    var cam = cameraFor(st);
+    var vp = mul(perspective(cam.fov || 0.7, 960 / 600, 0.4, 980), lookAt(cam.eye, cam.at));
+    return {
+      pitcher: actorBox(vp, 0, 60.5, 1.2, 7.15, 1.45),
+      batter: actorBox(vp, 4.6, 1.5, 0, 5.9, 1.35),
+      catcher: actorBox(vp, -0.2, -3.4, 0, 4.4, 1.15),
+      umpire: actorBox(vp, 0.6, -7.4, 0, 5.9, 1.05),
+      ball: actorBox(vp, 12, 180, 42, 50, 2.2),
+      w: 960,
+      h: 600
+    };
   }
   function project(vp, x, y, z) {
     var cx = vp[0] * x + vp[4] * y + vp[8] * z + vp[12];
@@ -627,6 +662,7 @@
     render: render,
     you: function () { return youScreen; },
     draws: function () { return draws || 0; },
+    plateFrame: plateFrame,
     error: function () { return bootError || ""; },
     dispose: function () { gl = null; bootError = null; }
   };

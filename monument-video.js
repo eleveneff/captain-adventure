@@ -88,6 +88,17 @@
     return "https://www.youtube-nocookie.com/embed/" + id + "?rel=0&modestbranding=1&enablejsapi=1&origin=" + origin;
   }
 
+  function playbackSpeed() {
+    if (document.body && document.body.classList.contains("ca-reduce-motion")) return 1;
+    if (window.CAReduceMotion) return 1;
+    try {
+      const game = window.CaptainAdventure;
+      const save = game && game.state && game.state();
+      if (save && save.reduceMotion) return 1;
+    } catch (err) { /* the save is not ready yet */ }
+    return SPEED;
+  }
+
   function applyPlaybackRate(target) {
     let rates = [];
     try {
@@ -96,7 +107,8 @@
         if (Array.isArray(got)) rates = got;
       }
     } catch (err) { rates = []; }
-    const rate = rates.indexOf(SPEED) >= 0 ? SPEED : 1;
+    const want = playbackSpeed();
+    const rate = rates.indexOf(want) >= 0 ? want : 1;
     try {
       if (target && typeof target.setPlaybackRate === "function") target.setPlaybackRate(rate);
     } catch (err) { /* the player can reject a rate before the clip is ready */ }

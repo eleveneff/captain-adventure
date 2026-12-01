@@ -115,6 +115,22 @@ const rate = await page.evaluate(() => {
   return { calls, fell };
 });
 check("the player is asked for 1.25x, then 1x if that rate is missing", rate.calls[0] === 1.25 && rate.calls[1] === 1.25 && rate.calls.length === 3 && rate.calls[2] === 1 && rate.fell === 1, JSON.stringify(rate));
+const comfort = await page.evaluate(() => {
+  const calls = [];
+  const stub = {
+    getAvailablePlaybackRates: () => [0.25, 0.5, 1, 1.25, 1.5, 2],
+    setPlaybackRate: (n) => calls.push(n)
+  };
+  document.body.classList.add("ca-reduce-motion");
+  const calm = window.MonumentVideo.applyPlaybackRate(stub);
+  document.body.classList.remove("ca-reduce-motion");
+  document.body.classList.add("ca-big-text");
+  const zoom = getComputedStyle(document.getElementById("vid-card")).zoom;
+  document.body.classList.remove("ca-big-text");
+  const covered = window.CAWorldCovered && CAWorldCovered();
+  return { calm, calls, zoom, covered };
+});
+check("reduce motion stays at 1x and bigger text zooms the video card", comfort.calm === 1 && comfort.calls[0] === 1 && Number(comfort.zoom) > 1 && comfort.covered === true, JSON.stringify(comfort));
 check("the close button is big and the card fits an iPad", paused.closeH >= 56 && paused.cardRight <= paused.view.w && paused.cardBottom <= paused.view.h && paused.wide > 1.5, JSON.stringify(paused));
 await page.screenshot({ path: path.join(outDir, "watch-modal.png") });
 

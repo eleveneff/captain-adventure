@@ -40,9 +40,11 @@ No flat beige boxes. Granite or steel textures come from maps already in the rep
 
 ## 3. The view
 
-John picked a **painted** backdrop. Not the live island, and not a snapshot baked from the game world.
+John picked a **painted** backdrop. Not the live island, and not a snapshot baked from the game world. He then added what the picture shows: the West as it looked during the Lewis and Clark expedition, 1804 to 1806.
 
-One inverted sphere, or a curved window card, painted as a riverfront from about 630 feet up. The Mississippi is wide below. The far bank is low and hazy. A western road and a few rounded trees read as westward expansion. Boats are small. The arch legs are only a hint at the sides, so the player is not staring at the outdoor mesh. No Liberty Isle monuments in this picture. That is the point of leaving the live world unloaded.
+One inverted sphere, or a curved window card, painted from about 630 feet up. Below is the confluence of the Mississippi and the Missouri. The banks are untouched: prairie, wooded bluffs, and forest, with no modern city, no bridges, no roads, and no Liberty Isle monuments. A bison herd is on the prairie. A keelboat or a few canoes may sit on the water, the kind the Corps used, not a steamboat from later decades. The arch legs are only a hint at the sides of the glass, so the player is not staring at the outdoor mesh. The card still says many nations already lived on this river. Check the animals, the boat, and the tree line against a period account before the picture ships. NPS and Library of Congress notes are the sources. Do not invent a skyline.
+
+Paint it once, 1024 px wide, and credit it in `CREDITS.md`. It is not a hotlinked photo. The window then costs one draw. The lobby stays near the hall budget, and an iPad sample should clear 50 fps easily because the island is not in the glass.
 
 Paint it once, 1024 px wide, and credit the painter in `CREDITS.md`. It is not a hotlinked photo. The window then costs one draw. The lobby stays near the hall budget, and an iPad sample should clear 50 fps easily because the island is not in the glass.
 
@@ -105,7 +107,7 @@ Tests to write with the build, not now:
 
 John answered on Dec 1.
 
-1. **View.** C. A painted riverfront panorama from about 630 feet. Not the live island. Not a snapshot of the game.
+1. **View.** C. A painted panorama from about 630 feet, of the West in 1804–1806. The Mississippi and Missouri meet below. Prairie, bluffs, and forest. Bison. A keelboat or canoes are allowed. No modern city. Not the live island. Not a snapshot of the game.
 2. **Balcony.** A. A window wall, low sill, leaning steel frames. The floor stays level.
 3. **Trip.** B. A fade only. No sparkle.
 4. **Guide.** A. Sacagawea.
@@ -119,7 +121,7 @@ The swan rides a ribbon. Position is a distance `u` along the centerline plus a 
 
 The Arch canoe is that ride, faster, on its own course. It does not steer a boat around Liberty Isle.
 
-**River.** The painted course is the Mississippi at St. Louis, wide under the Arch, bending into the Missouri the way the Corps left in 1804. Banks, a few rounded trees, a hazy west. The card says the river was already a road for many nations. Sacagawea can speak one line at the dock. She is not a prize for "discovering" the water.
+**River.** The ride uses the same 1804–1806 wilderness as the window: the Mississippi meeting the Missouri, prairie and bluffs, no modern city. Banks, rounded trees, a hazy west. The card says the river was already a road for many nations. Sacagawea can speak one line at the dock. She is not a prize for "discovering" the water.
 
 **Speed and steering.** Same axes as the swan, plus big touch buttons on iPad: Forward, Back, Left, Right, each at least 64 px, sitting clear of the close control. Keys stay W, Z, A, S and the arrows. D does nothing. Cruise eases the same way, toward a faster top speed so the ride feels quick. A hit still shoves the canoe sideways and cuts speed, it does not spin the camera. The chase camera stays behind and above and looks forward down the river, tighter than the swan's 7.6 / 3.7 because this boat is faster. Reduced motion turns the lag off and skips splash.
 

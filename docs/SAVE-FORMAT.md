@@ -37,7 +37,7 @@ A raw save object, the value stored under `captain-adventure-save-v1` with no en
 
 Other keys (`pos`, `fuel`, `mg`, `streak`) travel with the file. Leave them in place.
 
-The import confirm screen shows the item's name, such as Garden Sun Hat, not the stored id.
+The import confirm screen shows Captain's own name for the item, such as Captain's Hat or Huge Yacht, not the stored id.
 
 ## Rejected files
 

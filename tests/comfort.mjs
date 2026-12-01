@@ -31,12 +31,13 @@ context.window = context;
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(root, "saveport.js"), "utf8"), context);
 const port = context.CASavePort;
-const good = { score: 88, shop: { owned: { "hat-sun": true }, equip: { hat: "hat-sun" } }, badges: { volcano: true }, prizes: ["yacht"], fuel: { yacht: 0.8 } };
+const good = { score: 88, shop: { owned: { "hat-captain": true }, equip: { hat: "hat-captain" } }, badges: { volcano: true }, prizes: ["yacht"], fuel: { yacht: 0.8 } };
 const text = port.exportSave(good);
 const parsed = JSON.parse(text);
 check("the envelope name matches the shared format", parsed.format === "princess-explorer-save" && parsed.formatVersion === 1 && parsed.game === "captain-adventure" && parsed.save.score === 88);
 const read = port.readImport(text);
-check("a good file keeps coins and uses a friendly item name", read.ok && read.summary.coins === 88 && read.summary.items[0] === "Garden Sun Hat" && !/hat-sun/.test(read.summary.items.join(" ")));
+check("a good file keeps coins and uses Captain's names", read.ok && read.summary.coins === 88 && read.summary.items[0] === "Captain's Hat" && read.summary.outfits[0] === "Captain's Hat" && read.summary.stamps.indexOf("Huge Yacht") >= 0 && !/hat-captain|Garden Sun Hat/.test(read.summary.items.concat(read.summary.outfits, read.summary.stamps).join(" ")));
+check("a name from outside Captain's catalog is not used", port.friendly("hat-sun") === "Saved item" && port.friendly("hat-captain") === "Captain's Hat");
 check("a bad coin count is rejected", port.readImport(JSON.stringify({ format: "princess-explorer-save", formatVersion: 1, save: { score: -1 } })).ok === false);
 check("a wrong envelope is rejected", port.readImport(JSON.stringify({ format: "other", formatVersion: 1, save: good })).ok === false);
 store["captain-adventure-save-v1"] = JSON.stringify({ score: 40, shop: { owned: {} } });
@@ -93,14 +94,18 @@ check("sound on plays a cue", sound.after === 1, JSON.stringify(sound));
 const how = await page.evaluate(() => {
   const layer = document.getElementById("howto");
   const text = layer ? layer.innerText : "";
+  const word = document.querySelector("#howto .walk b");
+  const key = document.querySelector("#howto .walk kbd");
+  const same = word && key && Math.abs(word.getBoundingClientRect().top - key.getBoundingClientRect().top) < 8;
   return {
     shown: !!(layer && layer.classList.contains("show")),
     walk: /Walk/.test(text) && /W/.test(text) && /Z/.test(text) && /A/.test(text) && /S/.test(text),
+    sameLine: !!same,
     glow: /glow/.test(text) && /E/.test(text),
     flag: window.CaptainAdventure.state().howPlayed === 1
   };
 });
-check("the iPad how-to shows walk keys and the glow", how.shown && how.walk && how.glow && how.flag, JSON.stringify(how));
+check("the iPad how-to shows walk keys and the glow", how.shown && how.walk && how.sameLine && how.glow && how.flag, JSON.stringify(how));
 const outDir = "/opt/cursor/artifacts";
 fs.mkdirSync(outDir, { recursive: true });
 await page.screenshot({ path: path.join(outDir, "qw-howto.png") });
@@ -182,14 +187,29 @@ const imported = await page.evaluate(() => {
     formatVersion: 1,
     game: "captain-adventure",
     exportedAt: "2026-12-01T12:00:00.000Z",
-    save: { score: 88, shop: { owned: { "hat-sun": true }, equip: { hat: "hat-sun" } }, badges: { yacht: true } }
+    save: { score: 88, shop: { owned: { "hat-captain": true }, equip: { hat: "hat-captain" } }, badges: { volcano: true }, prizes: ["yacht"], fuel: { yacht: 0.8 } }
   };
-  document.getElementById("save-in").value = JSON.stringify(sample);
+  document.getElementById("save-in").value = JSON.stringify(sample, null, 2);
   document.getElementById("save-check").click();
-  const box = document.getElementById("save-confirm").innerText;
-  return { box, raw: /hat-sun/.test(box), friendly: /Garden Sun Hat/.test(box), coins: /88 coins/.test(box) };
+  const box = document.getElementById("save-confirm");
+  const text = box.innerText;
+  const yes = document.getElementById("save-yes").getBoundingClientRect();
+  const keep = document.getElementById("save-no").getBoundingClientRect();
+  const exp = document.getElementById("save-export").getBoundingClientRect();
+  return {
+    text,
+    raw: /hat-captain/.test(text),
+    hat: /Captain's Hat/.test(text),
+    yacht: /Huge Yacht/.test(text),
+    coins: /88 coins/.test(text),
+    princess: /Garden Sun Hat/.test(text),
+    yesH: Math.round(yes.height),
+    keepH: Math.round(keep.height),
+    expH: Math.round(exp.height),
+    onScreen: yes.top >= 8 && yes.bottom <= window.innerHeight - 8 && keep.bottom <= window.innerHeight - 8
+  };
 });
-check("import confirm uses the item name", imported.friendly && imported.coins && !imported.raw, imported.box.slice(0, 240));
+check("import confirm uses Captain's hat and the yacht", imported.hat && imported.yacht && imported.coins && !imported.raw && !imported.princess && imported.yesH >= 44 && imported.keepH >= 44 && imported.expH >= 44 && imported.onScreen, JSON.stringify({ yesH: imported.yesH, keepH: imported.keepH, expH: imported.expH, onScreen: imported.onScreen, text: imported.text.slice(0, 180) }));
 await page.screenshot({ path: path.join(outDir, "qw-grown-import.png") });
 await page.evaluate(() => document.getElementById("grown-x").click());
 

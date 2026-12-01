@@ -75,11 +75,13 @@
   let rushmoreTint = { r: 179 / 255, g: 174 / 255, b: 179 / 255 };
   const GROW = 1.275;
   const SHORE = 1.112;
-  const LIBERTY_F = 46;
-  const LIBERTY_S = -8;
+  const LIBERTY_F = 16;
+  const LIBERTY_S = 50;
   const LIBERTY_R = 7.2;
-  const BRIDGE_A = [37.2, -0.4];
-  const BRIDGE_B = [41.4, -4.4];
+  const BRIDGE_A = [12, 30];
+  const BRIDGE_B = [14.8, 44];
+  const PIER_A = [17.8, 55.7];
+  const PIER_B = [19.4, 60.5];
   let libertyDock = null;
   const CHAN = { s: 17.4, half: 1.65, f0: 16, f1: 34 };
   const CAVE = { f: 6.4, s: 0.3 };
@@ -1427,7 +1429,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     if (df * df + ds * ds <= LIBERTY_R * LIBERTY_R) return grassY;
     const spans = [
       [BRIDGE_A[0], BRIDGE_A[1], BRIDGE_B[0], BRIDGE_B[1], dockY, grassY],
-      [LIBERTY_F, LIBERTY_S, LIBERTY_F + 9.2, LIBERTY_S - 1.6, grassY, dockY]
+      [PIER_A[0], PIER_A[1], PIER_B[0], PIER_B[1], grassY, dockY]
     ];
     for (let i = 0; i < spans.length; i++) {
       const seg = spans[i];
@@ -3258,8 +3260,8 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
         const w = worldFS(f, 0);
         CA.walkCircles.push({ x: host.x + w.x, z: host.z + w.z, r: 2.15 });
       }
-      for (let i = 0; i <= 6; i++) {
-        const t = i / 6;
+      for (let i = 0; i <= 8; i++) {
+        const t = i / 8;
         const w = worldFS(BRIDGE_A[0] + (BRIDGE_B[0] - BRIDGE_A[0]) * t, BRIDGE_A[1] + (BRIDGE_B[1] - BRIDGE_A[1]) * t);
         CA.walkCircles.push({ x: host.x + w.x, z: host.z + w.z, r: 1.7 });
       }
@@ -3271,7 +3273,8 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       const mid = worldFS(LIBERTY_F, LIBERTY_S);
       CA.walkCircles.push({ x: host.x + mid.x, z: host.z + mid.z, r: 3.4 });
       for (let i = 0; i <= 4; i++) {
-        const w = worldFS(LIBERTY_F + i * 1.8, LIBERTY_S - i * 0.32);
+        const t = i / 4;
+        const w = worldFS(PIER_A[0] + (PIER_B[0] - PIER_A[0]) * t, PIER_A[1] + (PIER_B[1] - PIER_A[1]) * t);
         CA.walkCircles.push({ x: host.x + w.x, z: host.z + w.z, r: 1.6 });
       }
       if (bridgeWalk) {
@@ -4082,12 +4085,14 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
         box(host.x + wa.x + dx * t, y, host.z + wa.z + dz * t, wide, 0.1, len / n * 1.05, yaw);
       }
     }
-    spanBoxes(BRIDGE_A[0], BRIDGE_A[1], BRIDGE_B[0], BRIDGE_B[1], dockY, grassY, 6, 1.7);
-    spanBoxes(LIBERTY_F + 5.4, LIBERTY_S - 0.9, LIBERTY_F + 9.2, LIBERTY_S - 1.6, grassY - 0.08, dockY, 3, 1.35);
-    const end = worldFS(LIBERTY_F + 9.2, LIBERTY_S - 1.6);
+    spanBoxes(BRIDGE_A[0], BRIDGE_A[1], BRIDGE_B[0], BRIDGE_B[1], dockY, grassY, 10, 1.7);
+    spanBoxes(PIER_A[0], PIER_A[1], PIER_B[0], PIER_B[1], grassY - 0.08, dockY, 4, 1.35);
+    const end = worldFS(PIER_B[0], PIER_B[1]);
     libertyDock = { x: host.x + end.x, z: host.z + end.z };
-    [-1, 1].forEach((side) => {
-      const pile = worldFS(LIBERTY_F + 7.4, LIBERTY_S - 1.2 + side * 0.7);
+    const midF = (PIER_A[0] + PIER_B[0]) / 2;
+    const midS = (PIER_A[1] + PIER_B[1]) / 2;
+    [-0.7, 0.7].forEach((side) => {
+      const pile = worldFS(midF - side * 0.95, midS + side * 0.3);
       box(host.x + pile.x, dockY - 0.45, host.z + pile.z, 0.16, 1.1, 0.16, 0);
     });
     const geo = new K.Geo();

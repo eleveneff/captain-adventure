@@ -35,6 +35,7 @@
     if (!Array.isArray(v.seen.states)) v.seen.states = [];
     if (!Array.isArray(v.seen.eras)) v.seen.eras = [];
     if (!Array.isArray(v.seen.landmarks)) v.seen.landmarks = [];
+    if (v.landmarks["Statue of Liberty"] && !v.landmarks.liberty) v.landmarks.liberty = 1;
     if (v.pennant == null) v.pennant = 0;
     if (v.quiz.streak == null) v.quiz.streak = 0;
     if (v.quiz.bestStreak == null) v.quiz.bestStreak = 0;
@@ -74,6 +75,12 @@
   let rushmoreTint = { r: 179 / 255, g: 174 / 255, b: 179 / 255 };
   const GROW = 1.275;
   const SHORE = 1.112;
+  const LIBERTY_F = 46;
+  const LIBERTY_S = -8;
+  const LIBERTY_R = 7.2;
+  const BRIDGE_A = [37.2, -0.4];
+  const BRIDGE_B = [41.4, -4.4];
+  let libertyDock = null;
   const CHAN = { s: 17.4, half: 1.65, f0: 16, f1: 34 };
   const CAVE = { f: 6.4, s: 0.3 };
   const LAYOUT = {
@@ -1412,9 +1419,36 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
   function heightFS(f, s) {
     return lowland(f, s);
   }
+  function libertyGroundFS(f, s) {
+    const df = f - LIBERTY_F;
+    const ds = s - LIBERTY_S;
+    const dockY = 0.52 * GROW;
+    const grassY = 0.92 * GROW;
+    if (df * df + ds * ds <= LIBERTY_R * LIBERTY_R) return grassY;
+    const spans = [
+      [BRIDGE_A[0], BRIDGE_A[1], BRIDGE_B[0], BRIDGE_B[1], dockY, grassY],
+      [LIBERTY_F, LIBERTY_S, LIBERTY_F + 9.2, LIBERTY_S - 1.6, grassY, dockY]
+    ];
+    for (let i = 0; i < spans.length; i++) {
+      const seg = spans[i];
+      const vx = seg[2] - seg[0];
+      const vz = seg[3] - seg[1];
+      const len2 = vx * vx + vz * vz || 1;
+      const t = ((f - seg[0]) * vx + (s - seg[1]) * vz) / len2;
+      if (t < -0.02 || t > 1.02) continue;
+      const px = seg[0] + vx * t;
+      const pz = seg[1] + vz * t;
+      if (Math.hypot(f - px, s - pz) > 1.15) continue;
+      const u = t < 0 ? 0 : t > 1 ? 1 : t;
+      return seg[4] + (seg[5] - seg[4]) * u;
+    }
+    return null;
+  }
   function sampleGround(dx, dz) {
     if (!lay) return null;
     const q = toFS(dx, dz);
+    const pad = libertyGroundFS(q.f, q.s);
+    if (pad != null) return pad;
     if (q.f > 24.2 && q.f < 37.4 && Math.abs(q.s) < 1.45) return 0.52 * GROW;
     if (inRoomFS(q.f, q.s)) return 1.22 * GROW;
     return heightFS(q.f, q.s);
@@ -3224,6 +3258,22 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
         const w = worldFS(f, 0);
         CA.walkCircles.push({ x: host.x + w.x, z: host.z + w.z, r: 2.15 });
       }
+      for (let i = 0; i <= 6; i++) {
+        const t = i / 6;
+        const w = worldFS(BRIDGE_A[0] + (BRIDGE_B[0] - BRIDGE_A[0]) * t, BRIDGE_A[1] + (BRIDGE_B[1] - BRIDGE_A[1]) * t);
+        CA.walkCircles.push({ x: host.x + w.x, z: host.z + w.z, r: 1.7 });
+      }
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const w = worldFS(LIBERTY_F + Math.cos(a) * 3.4, LIBERTY_S + Math.sin(a) * 3.4);
+        CA.walkCircles.push({ x: host.x + w.x, z: host.z + w.z, r: 2.6 });
+      }
+      const mid = worldFS(LIBERTY_F, LIBERTY_S);
+      CA.walkCircles.push({ x: host.x + mid.x, z: host.z + mid.z, r: 3.4 });
+      for (let i = 0; i <= 4; i++) {
+        const w = worldFS(LIBERTY_F + i * 1.8, LIBERTY_S - i * 0.32);
+        CA.walkCircles.push({ x: host.x + w.x, z: host.z + w.z, r: 1.6 });
+      }
       if (bridgeWalk) {
         const lead = bridgeWalk.lead || 0;
         for (let t = -lead; t <= bridgeWalk.len + lead; t += 1.2) {
@@ -3271,13 +3321,22 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       const hit = origCan(pos);
       if (hit) return hit;
       if (pos && Math.hypot(pos.x - host.dock.x, pos.z - host.dock.z) < 12) return proxy;
+      if (pos && libertyDock && Math.hypot(pos.x - libertyDock.x, pos.z - libertyDock.z) < 9) return proxy;
       return null;
     };
     CA.isl.land = (j) => {
       if (j && j.id === "liberty-mount") {
+        const boat = CA.captain ? { x: CA.captain.position.x, z: CA.captain.position.z } : null;
         if (CA.exitVehicle && CA.mode !== "walk") CA.exitVehicle();
-        const gy = window.__libertyGround(host.land.x, host.land.z);
-        CA.captain.position.set(host.land.x, gy == null ? 0.6 : gy, host.land.z);
+        let sx = host.land.x;
+        let sz = host.land.z;
+        if (boat && libertyDock && Math.hypot(boat.x - libertyDock.x, boat.z - libertyDock.z) < 10) {
+          const w = worldFS(LIBERTY_F - 1.2, LIBERTY_S + 1.2);
+          sx = host.x + w.x;
+          sz = host.z + w.z;
+        }
+        const gy = window.__libertyGround(sx, sz);
+        CA.captain.position.set(sx, gy == null ? 0.6 : gy, sz);
         CA.captain.rotation.y = Math.atan2(host.x - host.land.x, host.z - host.land.z);
         if (CA.snapCamera) CA.snapCamera();
         return;
@@ -3908,7 +3967,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       gate: () => bridgeMesh(K, lamb)
     };
     const spots = {
-      liberty: [30.2, -8.2, 0],
+      liberty: [LIBERTY_F, LIBERTY_S, 0],
       arch: [24.2, 0.2, 0],
       bell: [20.4, 3.2, 0],
       alamo: [9.4, 21.2, 0],
@@ -3933,7 +3992,11 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
         mesh.userData.role = "arch";
       }
       if (lm.id === "needle") mesh.scale.setScalar(2.2);
-      if (lm.id === "washington") mesh.scale.setScalar(1.5);
+      if (lm.id === "washington") mesh.scale.setScalar(2.78);
+      if (lm.id === "liberty") {
+        mesh.scale.setScalar(1.594);
+        mesh.userData.role = "liberty";
+      }
       if (lm.id === "alamo") {
         mesh.scale.setScalar(2.28);
         const side = lay.rx * 6.4 + lay.fx * 5.6;
@@ -3966,11 +4029,75 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       shade.position.set(mesh.position.x, mesh.position.y + 0.03, mesh.position.z);
       shade.visible = mesh.visible && lm.id !== "rushmore";
       shade.userData.nofade = 1;
+      if (lm.id === "liberty") shade.scale.setScalar(2.4);
       if (lm.id !== "rushmore") {
         root.add(shade);
         mesh.userData.shade = shade;
       }
     });
+    dressLibertyIslet(K, root, lamb);
+  }
+  function dressLibertyIslet(K, root, lamb) {
+    const grassY = 0.92 * GROW;
+    const dockY = 0.52 * GROW;
+    const center = worldFS(LIBERTY_F, LIBERTY_S);
+    const grass = new K.Mesh(new K.Circle(LIBERTY_R * GROW, 22), lamb(0x3c8f46));
+    grass.rotation.x = -Math.PI / 2;
+    grass.position.set(host.x + center.x, grassY + 0.02, host.z + center.z);
+    grass.name = "v51-liberty-islet";
+    grass.userData.nofade = 1;
+    root.add(grass);
+    const pos = [];
+    const idx = [];
+    function quad(a, b, c, d) {
+      const o = pos.length / 3;
+      [a, b, c, d].forEach((p) => pos.push(p[0], p[1], p[2]));
+      idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    }
+    function box(cx, cy, cz, w, h, d, yaw) {
+      const c = Math.cos(yaw);
+      const s = Math.sin(yaw);
+      const hx = w / 2;
+      const hy = h / 2;
+      const hz = d / 2;
+      const p = (x, y, z) => [cx + x * c - z * s, cy + y, cz + x * s + z * c];
+      const v = [
+        p(-hx, -hy, -hz), p(hx, -hy, -hz), p(hx, hy, -hz), p(-hx, hy, -hz),
+        p(-hx, -hy, hz), p(hx, -hy, hz), p(hx, hy, hz), p(-hx, hy, hz)
+      ];
+      [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [3, 2, 6, 7], [4, 5, 1, 0]].forEach((f) => {
+        quad(v[f[0]], v[f[1]], v[f[2]], v[f[3]]);
+      });
+    }
+    function spanBoxes(ax, az, bx, bz, y0, y1, n, wide) {
+      const wa = worldFS(ax, az);
+      const wb = worldFS(bx, bz);
+      const dx = wb.x - wa.x;
+      const dz = wb.z - wa.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const yaw = Math.atan2(-dx / len, dz / len);
+      for (let i = 0; i <= n; i++) {
+        const t = i / n;
+        const y = y0 + (y1 - y0) * t;
+        box(host.x + wa.x + dx * t, y, host.z + wa.z + dz * t, wide, 0.1, len / n * 1.05, yaw);
+      }
+    }
+    spanBoxes(BRIDGE_A[0], BRIDGE_A[1], BRIDGE_B[0], BRIDGE_B[1], dockY, grassY, 6, 1.7);
+    spanBoxes(LIBERTY_F + 5.4, LIBERTY_S - 0.9, LIBERTY_F + 9.2, LIBERTY_S - 1.6, grassY - 0.08, dockY, 3, 1.35);
+    const end = worldFS(LIBERTY_F + 9.2, LIBERTY_S - 1.6);
+    libertyDock = { x: host.x + end.x, z: host.z + end.z };
+    [-1, 1].forEach((side) => {
+      const pile = worldFS(LIBERTY_F + 7.4, LIBERTY_S - 1.2 + side * 0.7);
+      box(host.x + pile.x, dockY - 0.45, host.z + pile.z, 0.16, 1.1, 0.16, 0);
+    });
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const deck = new K.Mesh(geo, lamb(0xb57a3a));
+    deck.name = "v51-liberty-bridge";
+    deck.userData.nofade = 1;
+    root.add(deck);
   }
   function bellMesh(K, lamb) {
     const g = new K.Group();
@@ -4140,7 +4267,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
   function archMesh(K, lamb) {
     const g = new K.Group();
     const steel = new K.Lambert({ color: 0xe7eef2, emissive: 0xb7c4ce, emissiveIntensity: 0.35, side: 2 });
-    const span = 8.2;
+    const span = 7.78;
     const height = 8.4;
     const n = 40;
     const a = span / 2.35;
@@ -4199,6 +4326,30 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     const copperDeep = lamb(0x2f7d52);
     const stone = lamb(0xd4cdc2);
     const stoneDark = lamb(0xb7b1a6);
+    const fort = new K.Geo();
+    const fp = [];
+    const fi = [];
+    const starN = 11;
+    const starIn = 2.35;
+    const starOut = 5.7;
+    for (let i = 0; i < starN; i++) {
+      const a0 = (i / starN) * Math.PI * 2;
+      const a1 = ((i + 0.5) / starN) * Math.PI * 2;
+      const a2 = ((i + 1) / starN) * Math.PI * 2;
+      const b = fp.length / 3;
+      [[0, 0], [Math.cos(a0) * starIn, Math.sin(a0) * starIn], [Math.cos(a1) * starOut, Math.sin(a1) * starOut], [Math.cos(a2) * starIn, Math.sin(a2) * starIn]].forEach((p) => {
+        fp.push(p[0], 0.22, p[1]);
+      });
+      fi.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    }
+    fort.setAttribute("position", new K.Attr(new Float32Array(fp), 3));
+    fort.setIndex(fi);
+    fort.computeVertexNormals();
+    const fortMat = lamb(0x9a9186);
+    fortMat.side = 2;
+    const fortMesh = new K.Mesh(fort, fortMat);
+    fortMesh.castShadow = true;
+    g.add(fortMesh);
     let y = 0;
     [[3.5, 0.34], [2.9, 0.28], [2.4, 0.24], [1.55, 0.18], [1.22, 1.9], [1.55, 0.18], [1.18, 0.16]].forEach((step, i) => {
       const block = new K.Mesh(new K.Box(step[0], step[1], step[0] * 0.92), i % 2 ? stoneDark : stone);

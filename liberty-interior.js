@@ -314,6 +314,55 @@
     return geo;
   }
 
+  function portraitGeo() {
+    const pos = [];
+    const col = [];
+    const idx = [];
+    const skin = [0.84, 0.6, 0.44];
+    const hair = [0.14, 0.08, 0.05];
+    const white = [0.96, 0.95, 0.92];
+    const pupil = [0.1, 0.07, 0.05];
+    const collar = [0.95, 0.93, 0.88];
+    function take(geo, x, y, z, rgb) {
+      const base = pos.length / 3;
+      const arr = geo.attributes.position.array;
+      for (let i = 0; i < arr.length; i += 3) {
+        pos.push(arr[i] + x, arr[i + 1] + y, arr[i + 2] + z);
+        col.push(rgb[0], rgb[1], rgb[2]);
+      }
+      geo.index.array.forEach((n) => idx.push(n + base));
+    }
+    take(ell(0.145, 0.165, 0.135, 12, 10), 0, 0.22, 0, skin);
+    take(ell(0.028, 0.048, 0.02, 8, 6), -0.15, 0.2, 0.01, skin);
+    take(ell(0.028, 0.048, 0.02, 8, 6), 0.15, 0.2, 0.01, skin);
+    take(ell(0.034, 0.055, 0.062, 8, 6), 0, 0.19, 0.16, skin);
+    take(ell(0.012, 0.008, 0.01, 5, 4), -0.016, 0.155, 0.2, [0.62, 0.38, 0.28]);
+    take(ell(0.012, 0.008, 0.01, 5, 4), 0.016, 0.155, 0.2, [0.62, 0.38, 0.28]);
+    take(ell(0.04, 0.046, 0.022, 8, 6), -0.055, 0.25, 0.105, white);
+    take(ell(0.04, 0.046, 0.022, 8, 6), 0.055, 0.25, 0.105, white);
+    take(ell(0.016, 0.02, 0.012, 6, 5), -0.055, 0.245, 0.122, pupil);
+    take(ell(0.016, 0.02, 0.012, 6, 5), 0.055, 0.245, 0.122, pupil);
+    take(ell(0.042, 0.012, 0.014, 6, 4), -0.055, 0.305, 0.09, hair);
+    take(ell(0.042, 0.012, 0.014, 6, 4), 0.055, 0.305, 0.09, hair);
+    take(ell(0.09, 0.032, 0.045, 8, 6), 0, 0.04, 0.05, hair);
+    take(ell(0.035, 0.07, 0.035, 8, 6), -0.1, 0.09, 0.03, hair);
+    take(ell(0.035, 0.07, 0.035, 8, 6), 0.1, 0.09, 0.03, hair);
+    take(ell(0.055, 0.014, 0.02, 8, 4), 0, 0.145, 0.15, hair);
+    take(ell(0.02, 0.016, 0.014, 6, 4), -0.045, 0.128, 0.135, hair);
+    take(ell(0.02, 0.016, 0.014, 6, 4), 0.045, 0.128, 0.135, hair);
+    take(ell(0.028, 0.008, 0.008, 6, 4), 0, 0.112, 0.145, [0.62, 0.34, 0.28]);
+    take(ell(0.15, 0.07, 0.14, 10, 8), 0, 0.34, -0.02, hair);
+    take(ell(0.04, 0.09, 0.055, 8, 6), -0.12, 0.28, -0.01, hair);
+    take(ell(0.04, 0.09, 0.055, 8, 6), 0.12, 0.28, -0.01, hair);
+    take(lathe([[0.09, 0], [0.105, 0.02], [0.09, 0.04]], 10), 0, -0.02, 0.02, collar);
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
   function limb(topR, botR, len, seg) {
     const p = [];
     for (let m = 0; m <= 6; m++) {
@@ -687,15 +736,81 @@
         box((ax + bx) / 2, yb + 0.7, (az + bz) / 2, 0.04, 1.2, 0.04, ironC);
       });
     }
-    const tread = [0.45, 0.38, 0.28];
+    const tread = [0.62, 0.5, 0.36];
+    const railC = [0.2, 0.16, 0.13];
+    const bolt = [0.04, 0.035, 0.03];
+    const sx0 = 0;
+    const sz0 = 0.15;
+    const colR = 0.22;
+    for (let i = 0; i < 14; i++) {
+      const a0 = (i / 14) * Math.PI * 2;
+      const a1 = ((i + 1) / 14) * Math.PI * 2;
+      quad([
+        [sx0 + Math.cos(a0) * colR, 0.02, sz0 + Math.sin(a0) * colR],
+        [sx0 + Math.cos(a1) * colR, 0.02, sz0 + Math.sin(a1) * colR],
+        [sx0 + Math.cos(a1) * colR, 4.15, sz0 + Math.sin(a1) * colR],
+        [sx0 + Math.cos(a0) * colR, 4.15, sz0 + Math.sin(a0) * colR]
+      ], ironC);
+    }
+    function oriented(ox, oy, oz, rx, rz, fx, fy, fz, hw, hh, hd, rgb) {
+      function p(sx, sy, sz) {
+        return [
+          ox + rx * sx * hw + fx * sz * hd,
+          oy + sy * hh + fy * sz * hd,
+          oz + rz * sx * hw + fz * sz * hd
+        ];
+      }
+      const v = [
+        p(-1, -1, -1), p(1, -1, -1), p(1, 1, -1), p(-1, 1, -1),
+        p(-1, -1, 1), p(1, -1, 1), p(1, 1, 1), p(-1, 1, 1)
+      ];
+      [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [3, 2, 6, 7], [4, 5, 1, 0]].forEach((f) => {
+        quad([v[f[0]], v[f[1]], v[f[2]], v[f[3]]], rgb);
+      });
+    }
     function helix(phase) {
-      for (let i = 0; i < 16; i++) {
-        const a = i * 0.52 + phase;
-        const y = 0.22 + i * 0.28;
-        const x = Math.cos(a) * 0.82;
-        const z = 0.15 + Math.sin(a) * 0.82;
-        box(x, y, z, 0.4, 0.045, 0.18, tread);
-        box(x, y - 0.28, z, 0.08, 0.32, 0.08, ironC);
+      const n = 14;
+      const rise = 0.22;
+      const spin = 0.46;
+      const rIn = 0.08;
+      const rOut = 0.92;
+      const steps = [];
+      for (let i = 0; i < n; i++) {
+        const a = i * spin + phase;
+        const y = 0.18 + i * rise;
+        const c = Math.cos(a);
+        const s = Math.sin(a);
+        const tx = -s;
+        const tz = c;
+        const midR = (rIn + rOut) / 2;
+        oriented(sx0 + c * midR, y + 0.022, sz0 + s * midR, tx, tz, c, 0, s, 0.16, 0.022, (rOut - rIn) / 2, tread);
+        oriented(sx0 + c * (colR - 0.02), y + 0.022, sz0 + s * (colR - 0.02), tx, tz, c, 0, s, 0.04, 0.018, 0.05, bolt);
+        steps.push({ c: c, s: s, y: y });
+      }
+      for (let i = 0; i < steps.length - 1; i++) {
+        const p = steps[i];
+        const q = steps[i + 1];
+        const x0 = sx0 + p.c * rOut;
+        const z0 = sz0 + p.s * rOut;
+        const x1 = sx0 + q.c * rOut;
+        const z1 = sz0 + q.s * rOut;
+        const y0 = p.y + 0.02;
+        const y1 = q.y + 0.02;
+        const dx = x1 - x0;
+        const dy = y1 - y0;
+        const dz = z1 - z0;
+        const len = Math.hypot(dx, dy, dz) || 1;
+        const fx = dx / len;
+        const fy = dy / len;
+        const fz = dz / len;
+        let rx = -fz;
+        let rz = fx;
+        const rl = Math.hypot(rx, rz) || 1;
+        rx /= rl;
+        rz /= rl;
+        oriented((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, rx, rz, fx, fy, fz, 0.05, 0.055, len / 2, ironC);
+        oriented((x0 + x1) / 2, (y0 + y1) / 2 + 0.72, (z0 + z1) / 2, rx, rz, fx, fy, fz, 0.028, 0.024, len / 2 + 0.02, railC);
+        box(x0, y0, z0, 0.04, 0.72, 0.04, railC);
       }
     }
     helix(0);
@@ -1069,29 +1184,8 @@
           }
         }
       }
-      const beardGeo = new K.Geo();
-      const bp = [];
-      const bi = [];
-      const bc = [];
-      function pushPart(geo, x, y, z, rgb) {
-        const base = bp.length / 3;
-        const arr = geo.attributes.position.array;
-        for (let i = 0; i < arr.length; i += 3) {
-          bp.push(arr[i] + x, arr[i + 1] + y, arr[i + 2] + z);
-          bc.push(rgb[0], rgb[1], rgb[2]);
-        }
-        const id = geo.index.array;
-        for (let i = 0; i < id.length; i++) bi.push(id[i] + base);
-      }
-      pushPart(ell(0.09, 0.03, 0.035, 10, 6), 0, 0, 0, [1, 1, 1]);
-      beardGeo.setAttribute("position", new K.Attr(new Float32Array(bp), 3));
-      beardGeo.setIndex(bi);
-      beardGeo.computeVertexNormals();
-      beard = add(beardGeo, new K.Lambert({ color: 0x3a2416 }), 0, 1.22, 0.12, guide, "lib-beard");
-      add(faceHead(), new K.Basic({ map: facePaint(), side: 2 }), 0, 1.18, 0.02, guide, "lib-head");
-      add(lathe([[0.04, 0.32], [0.12, 0.35], [0.11, 0.4], [0.03, 0.44]], 12), new K.Lambert({ color: 0x24160e, emissive: 0x140c08, emissiveIntensity: 0.45 }), 0, 1.18, 0.01, guide, "lib-hair");
-      add(lathe([[0.075, 0], [0.085, 0.018], [0.075, 0.036]], 8), new K.Lambert({ color: 0xf4f1ea }), 0, 1.16, 0.03, guide, "lib-collar");
-      beard.position.set(0, 1.22, 0.12);
+      add(portraitGeo(), new K.Basic({ vertexColors: true }), 0, 1.16, 0.02, guide, "lib-head");
+      beard = null;
     }
 
     const ironShow = new K.Group();

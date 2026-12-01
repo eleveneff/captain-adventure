@@ -29,7 +29,7 @@
     "#grown-panel .save-confirm{margin-top:6px;padding:10px 14px;background:#f4f7fb;border:3px solid #1e5fa8;border-radius:16px}",
     "#grown-panel .save-confirm h3{margin:0 0 8px;font-size:24px;color:#12306a}",
     "#grown-panel .save-note{min-height:1.2em;font-size:18px}",
-    "body.ca-big-text #panel .card,body.ca-big-text #mg,body.ca-big-text #howto .card,body.ca-big-text .grown-card{zoom:1.15}",
+    "body.ca-big-text #panel .card,body.ca-big-text #mg,body.ca-big-text #howto .card,body.ca-big-text .grown-card,body.ca-big-text #vid-card{zoom:1.15}",
     "#settings{width:320px}",
     "body.ca-reduce-motion,body.ca-reduce-motion *{animation:none !important;transition:none !important;scroll-behavior:auto !important}",
     "@media (min-width:1000px) and (min-height:700px){",
@@ -128,6 +128,8 @@
     if (how && how.classList.contains("show")) return true;
     const grown = document.getElementById("grown-panel");
     if (grown && grown.classList.contains("show")) return true;
+    const video = document.getElementById("vid-modal");
+    if (video && video.classList.contains("show")) return true;
     return false;
   };
 

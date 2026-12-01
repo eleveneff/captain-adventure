@@ -79,6 +79,10 @@
 
   function blip(freq, dur, type, env) {
     if (!soundOn(env)) return false;
+    if (!env && root.CASfx && root.CASfx.play) {
+      var cue = freq >= 720 ? "right" : freq <= 300 ? "wrong" : "hit";
+      if (root.CASfx.play(cue)) return true;
+    }
     try {
       var audio = ac();
       if (!audio) return false;

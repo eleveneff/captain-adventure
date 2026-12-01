@@ -34,6 +34,18 @@ The Alamo facade uses one albedo, tinted to the chapel's cream limestone.
 - File: `assets/textures/limestone-plaster001.jpg` (1024 px, JPEG)
 - License: CC0 1.0.
 
+## Sound cues
+
+Short cues in `assets/sfx/` are CC0 from Kenney Interface Sounds (kenney.nl). Each file is under 30 KB.
+
+| File | Used for |
+| --- | --- |
+| `right.ogg` | a right answer |
+| `wrong.ogg` | a miss |
+| `coin.ogg` | coins earned |
+| `hit.ogg` | a hit in a sport |
+| `door.ogg` | a door or a mini-game opening |
+
 ## Baseball park
 
 The 3-inning game and the derby share an original painted park: mowed grass stripes, a dirt diamond, chalk, and a pooled crowd. No league mark and no downloaded stadium model. Spectator colors are painted in the game.

@@ -1620,6 +1620,10 @@
       ctx.textAlign = "center";
       ctx.fillText(calling ? "DEFENDING COACH  ·  PICK A SCHEME, THEN CALL" : (st.page === "run" ? "RUN PAGE" : "PASS PAGE") + "   ·   GULLS vs " + (st.oppName || "VISITOR"), 480, 448);
     }
+    if (root.sportPill) {
+      if (st.msg && st.msgT > 0 && st.phase !== "pick") root.sportPill(st.msg, "🏈", st.msg === "TOUCHDOWN" ? "#c9a227" : "#1d3557");
+      else root.sportPill("");
+    }
     if (st.msg && st.msgT > 0 && st.phase !== "pick") {
       ctx.font = "800 36px Trebuchet MS, sans-serif";
       ctx.textAlign = "center";

@@ -728,6 +728,7 @@
     }
   }
   function pill(ctx, text) {
+    if (root.sportPill) root.sportPill(text, /OUT|FOUL/.test(text) ? "✖" : "⚾", /OUT|FOUL/.test(text) ? "#c44b32" : "#1e5fa8");
     ctx.font = "800 26px Trebuchet MS, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -846,6 +847,7 @@
     cells.forEach(function (t, i) { ctx.fillText(t, innerLeft + (i + 0.5) * innerW / cells.length, hud.top + 14 + (hud.bottom - hud.top - 22) / 2); });
     if (st.phase === "pitch") drawPitchCards(st, ctx);
     if (st.msg && st.msgT > 0 && st.phase !== "final" && st.phase !== "replay") pill(ctx, st.msg);
+    else if (root.sportPill) root.sportPill("");
     var you = root.CABallpark3D && root.CABallpark3D.you && root.CABallpark3D.you();
     if (you && st.phase === "live") {
       round(ctx, you.x - 28, you.y - 46, 56, 24, 12, "#0d2748");

@@ -52,13 +52,13 @@ Paint it once, 1024 px wide, and credit the painter in `CREDITS.md`. It is not a
 
 One visit, one set, then the exit. Do not call `payout()` in `v51.js`. That pays 30.
 
-Three ISEE Lower Level questions, about a 300-word passage that scrolls on a phone. Text only. No read-aloud.
+One set of three ISEE Lower Level questions, split across the lobby and the canoe. A short passage scrolls on a phone. Text only. No read-aloud.
 
-1. Main idea. The Arch remembers westward expansion. The land was already home to many nations. "Discovery" is the Corps' word.
-2. Detail. Construction ran from 1963 to 1965. It is 630 feet tall and 630 feet wide.
-3. Vocabulary. A catenary is the curve of a hanging chain. Saarinen used that curve, in stainless steel.
+1. In the lobby, before the dock. Main idea. The Arch remembers westward expansion. The land was already home to many nations. "Discovery" is the Corps' word.
+2. First canoe checkpoint. Detail. The Arch was built from 1963 to 1965 and is 630 feet tall and 630 feet wide.
+3. Second canoe checkpoint. Vocabulary. A catenary is the curve of a hanging chain. Saarinen used that curve, in stainless steel.
 
-A miss opens the teach-it (the fact, 0 coins) and one **different** practice question (0 coins). A perfect first try pays 20 once. A set finished after practice pays 10 once. A replay pays 0. The stamp, if the passport object exists, is `state.v53.stamps.arch = 1`. Create `v53` only when the first stamp is written. Do not rewrite `score`, `v51`, `v52`, fuel, prizes, or `mg`. An old save that already owns the arch (`v51.landmarks.arch`) still owns it. The builder price stays 35.
+A miss opens the teach-it (the fact, 0 coins) and one **different** practice question (0 coins). A perfect first try on all three pays 20 once, when the second checkpoint is done. If any of the three needed practice, the set pays 10 once. A replay pays 0. Leaving before the second checkpoint pays nothing yet. The stamp, if the passport object exists, is `state.v53.stamps.arch = 1`. Create `v53` only when the first stamp is written. Do not rewrite `score`, `v51`, `v52`, fuel, prizes, or `mg`. An old save that already owns the arch (`v51.landmarks.arch`) still owns it. The builder price stays 35.
 
 Plaques on posts, in the room, not in the window:
 
@@ -71,7 +71,7 @@ Plaques on posts, in the room, not in the window:
 
 The Watch a video button is the one already shipped. Implementing `ArchInterior.enter` and `ArchInterior.door` is what makes it show, indoors and at the outdoor door. Same 1.25x rule. Reduce motion still asks for 1x. The video pays nothing.
 
-Sacagawea is the guide. She does not block the window ray. After the set, a dock plaque in the lobby offers the canoe. That ride is section 8. It is not a second paying gate.
+Sacagawea is the guide. She does not block the window ray. After question 1, a dock plaque in the lobby offers the canoe. Questions 2 and 3 are on the river. That ride is section 8. It is the same gate, not a second purse.
 
 ## 5. Exit
 
@@ -111,7 +111,7 @@ John answered on Dec 1.
 2. **Balcony.** A. A window wall, low sill, leaning steel frames. The floor stays level.
 3. **Trip.** B. A fade only. No sparkle.
 4. **Guide.** A. Sacagawea.
-5. **Canoe.** A fast ride in the spirit of the Princess Explorer swan boat. Planned below. Not built on this branch.
+5. **Canoe.** Missouri only, twice the swan cruise, started from the lobby dock. One set of three questions: one in the lobby, two on the river. Not built on this branch.
 
 ## 8. The canoe
 
@@ -121,44 +121,27 @@ The swan rides a ribbon. Position is a distance `u` along the centerline plus a 
 
 The Arch canoe is that ride, faster, on its own course. It does not steer a boat around Liberty Isle.
 
-**River.** The ride uses the same 1804–1806 wilderness as the window: the Mississippi meeting the Missouri, prairie and bluffs, no modern city. Banks, rounded trees, a hazy west. The card says the river was already a road for many nations. Sacagawea can speak one line at the dock. She is not a prize for "discovering" the water.
+**River.** John picked the Missouri only. The Arch is offstage for the ride. The course is the Corps' route in 1804–1806: prairie, bluffs, forest, no modern city, no St. Louis skyline. The window painting may still show the confluence. The canoe does not. The card says the river was already a road for many nations. Sacagawea can speak one line at the dock. She is not a prize for "discovering" the water.
 
-**Speed and steering.** Same axes as the swan, plus big touch buttons on iPad: Forward, Back, Left, Right, each at least 64 px, sitting clear of the close control. Keys stay W, Z, A, S and the arrows. D does nothing. Cruise eases the same way, toward a faster top speed so the ride feels quick. A hit still shoves the canoe sideways and cuts speed, it does not spin the camera. The chase camera stays behind and above and looks forward down the river, tighter than the swan's 7.6 / 3.7 because this boat is faster. Reduced motion turns the lag off and skips splash.
+**Speed and steering.** Cruise eases toward about **22.5**, twice the swan's 11.25. Same axes, plus big touch buttons on iPad: Forward, Back, Left, Right, each at least 64 px, clear of the close control. Keys stay W, Z, A, S and the arrows. D does nothing. A hit still shoves the canoe sideways and cuts speed. It does not spin the camera. At this speed the swan's look-ahead (about 10 units) would hide the next rock until the turn is late, so the chase camera looks about **20** units ahead, sits about **9** back and **4.5** up, and the next rock is placed inside that look-ahead and at least one second of cruise apart (about 22 units). Reduced motion turns the lag off and skips splash.
 
-**Course.** One ribbon, instanced rocks and logs, a short rapids stretch that adds speed while you are in it, and floating pickups (a journal page, a feather). A pickup adds 0 coins. Three checkpoints along `u`. Each stop is one ISEE question. A miss opens teach-it and one different practice question. Practice pays 0. The world stays paused for the whole ride (`__MG_OPEN`, same as the other mini-games). Leaving the ride, or finishing it, returns Captain to the lobby dock with the outdoor island still unloaded.
+**Course.** One ribbon, instanced rocks and logs, a short rapids stretch that adds speed while you are in it, and floating pickups (a journal page, a feather). A pickup adds 0 coins. Two checkpoints along `u`, questions 2 and 3. A miss opens the teach-it and one different practice question as a card **over the paused canoe**. The boat stays where it stopped. Coins do not change. The world stays paused for the whole ride (`__MG_OPEN`). The tradeoff: the card covers the river, so Captain cannot steer during the question, which keeps a rock from hitting a boat that is busy reading. Sending him back to the lobby would drop his place on the river and feel like a fail. Leaving the ride, or finishing it, returns him to the lobby dock with the outdoor island still unloaded.
 
-**Coins.** One gate for the whole visit, 20 total, not 20 for the lobby and 20 again for the canoe. A set is at least 3 questions. A perfect first try pays 20 once. After practice, 10 once. Replay pays 0. Pickups, rocks, and rapids pay nothing. Do not call `payout()`.
+**Coins.** One set of three, split 1 in the lobby and 2 on the river. Perfect first try pays 20 once, when question 3 is done. If any question needed practice, the set pays 10 once. Replay pays 0. Stopping before question 3 pays nothing yet. Pickups, rocks, and rapids pay nothing. Do not call `payout()`.
 
-**Launch.** A dock plaque in the lobby, after the reading set: E · Take the canoe. The course is the mini-game, not the outdoor sea.
+**Launch.** A dock plaque in the lobby, after question 1: E · Take the canoe. The course is the mini-game, not the outdoor sea. There is no second door on the outdoor leg.
 
 **Budgets.** The island is not drawn. One water ribbon, one canoe (a big rounded silhouette, or it vanishes the way a thin swan did), instanced hazards. Fail the ride under 50 fps on iPad. Tests, before art polish: the four keys and the four touch buttons steer, D does nothing, a rock slows the boat and does not charge coins, a pickup pays 0, a missed checkpoint teaches and the practice pays 0, the visit pays 20 only once, the world does not render during the ride, reduced motion skips splash, and an old save is unchanged.
 
-### Open questions for the canoe
+### Canoe decisions
 
-**1. Which river is named on the course?**
+John answered on Dec 1.
 
-- A. The Mississippi under the Arch, bending into the Missouri. Recommended. Both the view and the 1804 trip are true.
-- B. The Mississippi only. Simplest picture from the top of the Arch.
-- C. The Missouri only. The Corps' route, and the Arch is offstage.
-
-**2. Which questions pay the 20?**
-
-- A. The lobby set of three pays 20 once. The three canoe checkpoints teach on a miss and pay 0. Recommended. One gate, no second purse.
-- B. The canoe checkpoints are the only set, and they pay 20 once. The lobby is plaques and the video only.
-- C. Lobby and canoe are one set of three, split across the room and the river. Fewer questions, and a miss in the boat sends you back to a lobby card.
-
-**3. How fast is fast?**
-
-- A. About 1.6 times the swan cruise (swan cruise is 11.25). Recommended. Quicker, and the chase camera can still show the next rock.
-- B. About 2 times the swan cruise. Closer to a race, and checkpoints arrive fast.
-- C. The same cruise as the swan, on a shorter course. Easiest to steer, and it may not feel fast.
-
-**4. Where does the ride start?**
-
-- A. A dock plaque in the lobby, after the reading set. Recommended. One visit, then the river, then the exit.
-- B. A second door at the outdoor arch leg, so the canoe can start without the lobby.
-- C. Both doors. More ways in, and two places to test.
+1. **River.** C. The Missouri only. The Arch is offstage during the ride.
+2. **Coins.** C. One set of three, split 1 in the lobby and 2 at canoe checkpoints. 20 once if every answer is right the first time, 10 once if practice was needed, 0 on a replay.
+3. **Speed.** B. About twice the swan cruise, near 22.5. The chase camera and the rocks are retuned so the next rock is readable on iPad.
+4. **Start.** A. The lobby dock only.
 
 ## Not in this round
 
-No tram, no second floor, no change to the outdoor arch scale, no change to builder prices, no edit to the video player's 1.25x rule, no Rushmore interior, no Alamo interior. This branch is still the plan only. The graybox and the canoe wait for John's canoe letters, then their own draft PR.
+No tram, no second floor, no change to the outdoor arch scale, no change to builder prices, no edit to the video player's 1.25x rule, no Rushmore interior, no Alamo interior. This branch is still the plan only. The graybox and the canoe wait for John's go, then their own draft PR.

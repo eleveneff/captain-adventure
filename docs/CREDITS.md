@@ -61,6 +61,12 @@ Round 1 dresses the archive with CC0 maps. The light and the dark corners are pa
 - Plants: Poly Haven, [potted plant 04](https://polyhaven.com/a/potted_plant_04), 1K, baked to `assets/monuments/plant.bin`. License: CC0.
 - Chandelier: Poly Haven, [Chandelier 01](https://polyhaven.com/a/Chandelier_01), 1K, baked to `assets/monuments/chandelier.bin`. License: CC0.
 
+## Statue of Liberty interior
+
+The pedestal uses the repo's granite and limestone plaster, the Washington wood floor, and the same KayKit Adventurers rig. Bartholdi is that baked Idle clip, recolored to a dark 1880s coat, a cream cravat, and brown hair, with a beard on the jaw. The hall reuses the Washington chandelier bake as room lighting, not as an exhibit. The Ellis steamer and the two steamer trunks are built for this visit. The Poly Haven pinnace and vintage suitcase stay in `assets/monuments/` and are not shown here: a pinnace is a sailing ship's boat, and that suitcase is a later hard case. The date check is `docs/accuracy-statue-of-liberty.md`.
+
+- Bench: Poly Haven, [painted wooden bench](https://polyhaven.com/a/painted_wooden_bench), CC0, the same bake as the Washington hall. It is museum seating, not luggage.
+
 ## Reference photos
 
 Saved under `docs/refs/` for silhouette checks. They are not drawn in the game.

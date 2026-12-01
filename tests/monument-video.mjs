@@ -53,7 +53,7 @@ await page.evaluateOnNewDocument((raw) => {
 await page.setViewport({ width: 1180, height: 820 });
 await page.goto("http://127.0.0.1:8822/index.html?quiet=1", { waitUntil: "domcontentloaded", timeout: 60000 });
 await page.evaluate(() => document.getElementById("intro")?.classList.add("hidden"));
-await page.waitForFunction(() => window.LibertyInterior && window.LibertyInterior.door && window.MonumentVideo, { timeout: 30000 });
+await page.waitForFunction(() => window.LibertyInterior && window.LibertyInterior.door && window.LibertyInterior.door() && window.MonumentVideo, { timeout: 30000 });
 
 const entered = await page.evaluate(() => window.LibertyInterior.enter());
 check("the liberty door still opens", entered);
@@ -97,7 +97,24 @@ const paused = await page.evaluate(() => {
 check("opening the video pauses the world", paused.pause && paused.frames <= 1, JSON.stringify({ pause: paused.pause, frames: paused.frames }));
 check("opening the video does not change coins", paused.score === paused.before && paused.score === 80, String(paused.score));
 check("the modal names the Statue of Liberty", paused.title === "Statue of Liberty" && paused.shown);
-check("the embed uses the nocookie player", paused.src.indexOf("https://www.youtube-nocookie.com/embed/H5tncvdWyeU") === 0, paused.src);
+check("the embed uses the nocookie player", paused.src.indexOf("https://www.youtube-nocookie.com/embed/H5tncvdWyeU") === 0 && paused.src.indexOf("enablejsapi=1") >= 0, paused.src);
+const rate = await page.evaluate(() => {
+  const calls = [];
+  const stub = {
+    getAvailablePlaybackRates: () => [0.25, 0.5, 1, 1.25, 1.5, 2],
+    setPlaybackRate: (n) => calls.push(n)
+  };
+  window.MonumentVideo.onReady({ target: stub });
+  window.MonumentVideo.onState({ data: 1, target: stub });
+  window.MonumentVideo.onState({ data: 1, target: stub });
+  const missing = {
+    getAvailablePlaybackRates: () => [1, 1.5],
+    setPlaybackRate: (n) => calls.push(n)
+  };
+  const fell = window.MonumentVideo.applyPlaybackRate(missing);
+  return { calls, fell };
+});
+check("the player is asked for 1.25x, then 1x if that rate is missing", rate.calls[0] === 1.25 && rate.calls[1] === 1.25 && rate.calls.length === 3 && rate.calls[2] === 1 && rate.fell === 1, JSON.stringify(rate));
 check("the close button is big and the card fits an iPad", paused.closeH >= 56 && paused.cardRight <= paused.view.w && paused.cardBottom <= paused.view.h && paused.wide > 1.5, JSON.stringify(paused));
 await page.screenshot({ path: path.join(outDir, "watch-modal.png") });
 

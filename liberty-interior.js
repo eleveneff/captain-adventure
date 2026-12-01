@@ -241,6 +241,79 @@
     return geo;
   }
 
+  function facePaint() {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 256;
+    const g = c.getContext("2d");
+    g.fillStyle = "#c9865c";
+    g.fillRect(0, 0, 256, 256);
+    const front = 0.25 * 256;
+    function eye(u) {
+      g.fillStyle = "#f7f3ee";
+      g.beginPath();
+      g.ellipse(u, 108, 11, 13, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#2a211c";
+      g.beginPath();
+      g.ellipse(u, 110, 5, 6, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    eye(front - 18);
+    eye(front + 18);
+    g.strokeStyle = "#3a2416";
+    g.lineWidth = 3;
+    g.lineCap = "round";
+    g.beginPath();
+    g.moveTo(front - 28, 92);
+    g.quadraticCurveTo(front - 18, 86, front - 8, 92);
+    g.moveTo(front + 8, 92);
+    g.quadraticCurveTo(front + 18, 86, front + 28, 92);
+    g.stroke();
+    g.fillStyle = "#b5784e";
+    g.beginPath();
+    g.ellipse(front, 128, 4, 6, 0, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = "#6e4030";
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(front, 152, 10, 0.2 * Math.PI, 0.8 * Math.PI);
+    g.stroke();
+    const tex = new K.CanvasTex(c);
+    tex.colorSpace = "srgb";
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function faceHead() {
+    const profile = [[0.02, 0], [0.11, 0.05], [0.15, 0.16], [0.15, 0.26], [0.1, 0.34], [0.03, 0.4]];
+    const seg = 16;
+    const rows = profile.length;
+    const pos = [];
+    const uv = [];
+    const idx = [];
+    for (let i = 0; i <= seg; i++) {
+      const a = (i / seg) * Math.PI * 2;
+      profile.forEach((p) => {
+        pos.push(Math.cos(a) * p[0], p[1], Math.sin(a) * p[0]);
+        uv.push(i / seg, p[1] / 0.4);
+      });
+    }
+    for (let i = 0; i < seg; i++) {
+      for (let j = 0; j < rows - 1; j++) {
+        const a = i * rows + j;
+        const b = (i + 1) * rows + j;
+        idx.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    }
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setAttribute("uv", new K.Attr(new Float32Array(uv), 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
   function limb(topR, botR, len, seg) {
     const p = [];
     for (let m = 0; m <= 6; m++) {
@@ -615,16 +688,14 @@
       });
     }
     const tread = [0.45, 0.38, 0.28];
-    const rail = [0.16, 0.14, 0.12];
     function helix(phase) {
-      for (let i = 0; i < 18; i++) {
-        const a = i * 0.48 + phase;
-        const y = 0.2 + i * 0.26;
-        const x = Math.cos(a) * 0.72;
-        const z = 0.15 + Math.sin(a) * 0.72;
-        box(x, y, z, 0.34, 0.035, 0.16, tread);
-        box(x * 0.55, y - 0.16, z * 0.55, 0.06, 0.42, 0.06, ironC);
-        box(x * 1.18, y + 0.02, z * 1.18, 0.035, 0.38, 0.035, rail);
+      for (let i = 0; i < 16; i++) {
+        const a = i * 0.52 + phase;
+        const y = 0.22 + i * 0.28;
+        const x = Math.cos(a) * 0.82;
+        const z = 0.15 + Math.sin(a) * 0.82;
+        box(x, y, z, 0.4, 0.045, 0.18, tread);
+        box(x, y - 0.28, z, 0.08, 0.32, 0.08, ironC);
       }
     }
     helix(0);
@@ -660,7 +731,7 @@
       tri([p(0, 0.35, -0.2), p(0, 1.15, -0.15), p(0, 0.4, 0.45)], sail);
     });
     const star = [0.55, 0.58, 0.5];
-    const haze = [0.62, 0.7, 0.78];
+    const haze = [0.5, 0.58, 0.66];
     for (let i = 0; i < 11; i++) {
       const a0 = (i / 11) * Math.PI * 2;
       const a1 = ((i + 0.5) / 11) * Math.PI * 2;
@@ -668,16 +739,14 @@
       tri([[0, 0.55, 0], [Math.cos(a0) * 10, 0.55, Math.sin(a0) * 10], [Math.cos(a1) * 24, 0.55, Math.sin(a1) * 24]], star);
       tri([[0, 0.55, 0], [Math.cos(a1) * 24, 0.55, Math.sin(a1) * 24], [Math.cos(a2) * 10, 0.55, Math.sin(a2) * 10]], star);
     }
-    tri([[-40, 0.02, -90], [40, 0.02, -90], [40, 0.02, -96]], haze);
-    tri([[-40, 0.02, -90], [40, 0.02, -96], [-40, 0.02, -96]], haze);
-    for (let i = 0; i < 16; i++) {
-      const x = -36 + i * 4.6;
-      const bh = 2.2 + (i % 5) * 1.1;
-      tri([[x, 0.02, -90], [x + 4.4, 0.02, -90], [x + 4.4, bh, -90]], haze);
-      tri([[x, 0.02, -90], [x + 4.4, bh, -90], [x, bh, -90]], haze);
+    tri([[-42, 0, -88], [42, 0, -88], [42, 0, -94]], haze);
+    tri([[-42, 0, -88], [42, 0, -94], [-42, 0, -94]], haze);
+    for (let i = 0; i < 18; i++) {
+      const x = -40 + i * 4.4;
+      const bh = 1.6 + (i % 5) * 0.9;
+      tri([[x, 0, -88], [x + 4.5, 0, -88], [x + 4.5, bh, -88]], haze);
+      tri([[x, 0, -88], [x + 4.5, bh, -88], [x, bh, -88]], haze);
     }
-    tri([[-1.2, 0.4, 0], [1.2, 0.4, 0], [1.2, 2.4, 0]], [0.62, 0.55, 0.45]);
-    tri([[-1.2, 0.4, 0], [1.2, 2.4, 0], [-1.2, 2.4, 0]], [0.62, 0.55, 0.45]);
     const geo = new K.Geo();
     geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
     geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
@@ -864,10 +933,10 @@
     floorMap.minFilter = 1008;
     floorMap.generateMipmaps = true;
     floorMap.needsUpdate = true;
-    const floorMat = std({ map: floorMap, color: 0xfff6ee, roughness: 0.7, metalness: 0.02 });
-    const granite = std({ map: graniteMap, color: 0xfff3e6, roughness: 0.78, metalness: 0.04 });
-    const plaster = std({ map: plasterMap, color: 0xfffaf6, roughness: 0.62, metalness: 0.02 });
-    const ceiling = std({ map: plasterMap, color: 0xfff8f2, roughness: 0.55, metalness: 0.01 });
+    const floorMat = std({ map: floorMap, color: 0xe4d4c0, roughness: 0.7, metalness: 0.02 });
+    const granite = std({ map: graniteMap, color: 0xe7d7c4, roughness: 0.78, metalness: 0.04 });
+    const plaster = std({ map: plasterMap, color: 0xd9c4a6, roughness: 0.62, metalness: 0.02 });
+    const ceiling = std({ map: plasterMap, color: 0xe6d3b8, roughness: 0.55, metalness: 0.01 });
     const stone = plaster;
     const stoneDark = granite;
     const brass = std({ color: 0xf0c36a, roughness: 0.28, metalness: 0.82, emissive: 0x8a5a12, emissiveIntensity: 0.22 });
@@ -993,10 +1062,10 @@
           const x = rig.positions[base + i * 3];
           const y = rig.positions[base + i * 3 + 1];
           const z = rig.positions[base + i * 3 + 2];
-          if (y > 1.36) {
-            rig.positions[base + i * 3] = 0;
-            rig.positions[base + i * 3 + 1] = 1.28;
-            rig.positions[base + i * 3 + 2] = 0.02;
+          if (y > 1.18) {
+            rig.positions[base + i * 3] = x * 0.08;
+            rig.positions[base + i * 3 + 1] = 1.18;
+            rig.positions[base + i * 3 + 2] = z * 0.08;
           }
         }
       }
@@ -1014,18 +1083,15 @@
         const id = geo.index.array;
         for (let i = 0; i < id.length; i++) bi.push(id[i] + base);
       }
-      pushPart(ell(0.13, 0.07, 0.06, 12, 8), 0, 0, 0.04, [1, 1, 1]);
-      pushPart(ell(0.11, 0.05, 0.05, 10, 8), -0.07, -0.01, 0.02, [1, 1, 1]);
-      pushPart(ell(0.11, 0.05, 0.05, 10, 8), 0.07, -0.01, 0.02, [1, 1, 1]);
+      pushPart(ell(0.09, 0.03, 0.035, 10, 6), 0, 0, 0, [1, 1, 1]);
       beardGeo.setAttribute("position", new K.Attr(new Float32Array(bp), 3));
       beardGeo.setIndex(bi);
       beardGeo.computeVertexNormals();
-      beard = add(beardGeo, new K.Lambert({ color: 0x3a2416 }), 0, 1.46, 0.05, guide, "lib-beard");
-      const skinMat = new K.Lambert({ color: 0xc48a62, emissive: 0xb07a56, emissiveIntensity: 0.85 });
-      add(lathe([[0.02, 0], [0.12, 0.05], [0.16, 0.16], [0.15, 0.28], [0.08, 0.36], [0.02, 0.4]], 14), skinMat, 0, 1.38, 0.03, guide, "lib-head");
-      add(lathe([[0.04, 0.22], [0.15, 0.26], [0.16, 0.34], [0.06, 0.4]], 12), new K.Lambert({ color: 0x24160e, emissive: 0x140c08, emissiveIntensity: 0.5 }), 0, 1.38, 0.03, guide, "lib-hair");
-      add(lathe([[0.11, 0], [0.125, 0.025], [0.11, 0.05]], 10), new K.Lambert({ color: 0xf4f1ea, emissive: 0xe8e4dc, emissiveIntensity: 0.4 }), 0, 1.34, 0.04, guide, "lib-collar");
-      beard.position.set(0, 1.42, 0.08);
+      beard = add(beardGeo, new K.Lambert({ color: 0x3a2416 }), 0, 1.22, 0.12, guide, "lib-beard");
+      add(faceHead(), new K.Basic({ map: facePaint(), side: 2 }), 0, 1.18, 0.02, guide, "lib-head");
+      add(lathe([[0.04, 0.32], [0.12, 0.35], [0.11, 0.4], [0.03, 0.44]], 12), new K.Lambert({ color: 0x24160e, emissive: 0x140c08, emissiveIntensity: 0.45 }), 0, 1.18, 0.01, guide, "lib-hair");
+      add(lathe([[0.075, 0], [0.085, 0.018], [0.075, 0.036]], 8), new K.Lambert({ color: 0xf4f1ea }), 0, 1.16, 0.03, guide, "lib-collar");
+      beard.position.set(0, 1.22, 0.12);
     }
 
     const ironShow = new K.Group();
@@ -1831,7 +1897,7 @@
       const B = i1 * nv3;
       for (let i = 0; i < dst.length; i++) dst[i] = src[A + i] * (1 - a) + src[B + i] * a;
       guideMesh.geometry.attributes.position.needsUpdate = true;
-      if (beard) beard.position.set(0, 1.42, 0.08);
+      if (beard) beard.position.set(0, 1.22, 0.12);
       if (guide && inside && !onCrown) {
         const gx = LX + guide.position.x;
         const gz = LZ + guide.position.z;

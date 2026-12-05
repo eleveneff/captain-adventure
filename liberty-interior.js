@@ -2315,7 +2315,7 @@
       ellis: { x: LX + 2.15, y: 1.48, z: LZ - 23.15, lx: LX - 0.15, ly: 0.75, lz: LZ - 25.35, hideCaptain: true },
       guide: { x: LX - 1.25, y: 1.5, z: LZ + 8.55, lx: LX + PEOPLE[0].x, ly: 1.62, lz: LZ + PEOPLE[0].z, hideCaptain: true },
       face: { x: LX + PEOPLE[0].x + 0.55, y: 1.72, z: LZ + PEOPLE[0].z + 0.95, lx: LX + PEOPLE[0].x, ly: 1.7, lz: LZ + PEOPLE[0].z, hideCaptain: true },
-      crown: { x: LX, y: CROWN_Y + 1.05, z: LZ - 0.55, lx: LX, ly: CROWN_Y - 4, lz: LZ - 18, hideCaptain: true }
+      crown: { x: LX + 0.1, y: CROWN_Y + 1.27, z: LZ - 1.06, lx: LX + 0.1, ly: CROWN_Y - 4.13, lz: LZ - 18, hideCaptain: true }
     };
     const shot = shots[name];
     return shot ? clearColumns(shot) : null;

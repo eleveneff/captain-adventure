@@ -93,6 +93,7 @@
   let guideBake = null;
   let guideSea = null;
   let propBakes = null;
+  let humanBake = null;
   let deckView = null;
   let deckPivot = null;
   let isleMount = null;
@@ -509,7 +510,7 @@
       [Math.PI / 2, Math.PI * 1.15, -Math.PI / 2.4].forEach((a) => {
         let d = Math.abs(ang - a);
         if (d > Math.PI) d = Math.PI * 2 - d;
-        lift = Math.max(lift, Math.exp(-d * d * 5.5) * Math.max(0, rad - 0.08) * 0.85);
+        lift = Math.max(lift, Math.exp(-d * d * 6.5) * Math.max(0, rad - 0.1) * 0.42);
       });
       h.setY(i, y + lift);
     }
@@ -614,90 +615,188 @@
     return geo;
   }
 
+  function seatHat(x, y, z) {
+    const py = 1.63;
+    const pz = 0.03;
+    const ay = y - py;
+    const az = z - pz;
+    const c = Math.cos(0.1);
+    const s = Math.sin(0.1);
+    return [x, py + ay * c - az * s, pz + ay * s + az * c];
+  }
+
+  function pushSeated(pos, x, y, z) {
+    const p = seatHat(x, y, z);
+    pos.push(p[0], p[1], p[2]);
+  }
+
+  function hatGeo(pos, idx) {
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function snugCrown() {
+    const pos = [];
+    const idx = [];
+    const rows = 7;
+    const seg = 14;
+    const stride = seg + 1;
+    for (let j = 0; j <= rows; j++) {
+      const t = j / rows;
+      const y = 1.62 + Math.sin(t * Math.PI * 0.5) * 0.12;
+      const shrink = Math.cos(t * Math.PI * 0.5);
+      const rx = 0.118 * shrink + 0.008;
+      const rz = 0.128 * shrink + 0.008;
+      for (let i = 0; i <= seg; i++) {
+        const a = (i / seg) * Math.PI * 2;
+        pushSeated(pos, Math.cos(a) * rx, y, 0.02 + Math.sin(a) * rz);
+      }
+    }
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < seg; i++) {
+        const a = j * stride + i;
+        idx.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);
+        idx.push(a, a + 1, a + stride, a + 1, a + stride + 1, a + stride);
+      }
+    }
+    return hatGeo(pos, idx);
+  }
+
+  function brimEdge(a, b, t) {
+    const ox = a[0] + (b[0] - a[0]) * t;
+    const oz = a[1] + (b[1] - a[1]) * t;
+    const len = Math.hypot(ox, oz) || 1;
+    const bow = Math.sin(t * Math.PI) * 0.018;
+    const bx = ox + (ox / len) * bow;
+    const bz = oz + (oz / len) * bow;
+    const bl = Math.hypot(bx, bz) || 1;
+    return { bx: bx, bz: bz, ix: bx / bl * 0.124, iz: bz / bl * 0.124, ux: bx / bl, uz: bz / bl };
+  }
+
+  function brimPanel(a, b) {
+    const pos = [];
+    const idx = [];
+    const n = 5;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const e = brimEdge(a, b, t);
+      const lift = 0.04 + Math.sin(t * Math.PI) * 0.11;
+      pushSeated(pos, e.ix, 1.625, e.iz);
+      pushSeated(pos, e.bx, 1.63 + lift, e.bz);
+    }
+    for (let i = 0; i < n; i++) {
+      const k = i * 2;
+      idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+    }
+    return hatGeo(pos, idx);
+  }
+
+  function brimTrim(a, b) {
+    const pos = [];
+    const idx = [];
+    const n = 4;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const e = brimEdge(a, b, t);
+      const lift = 0.04 + Math.sin(t * Math.PI) * 0.11;
+      const y = 1.636 + lift;
+      pushSeated(pos, e.bx - e.ux * 0.01, y, e.bz - e.uz * 0.01);
+      pushSeated(pos, e.bx + e.ux * 0.004, y + 0.006, e.bz + e.uz * 0.004);
+    }
+    for (let i = 0; i < n; i++) {
+      const k = i * 2;
+      idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+    }
+    return hatGeo(pos, idx);
+  }
+
   function washington(parent, x, y, z, mats, opts) {
     const o = opts || {};
     const g = new K.Group();
     g.position.set(x, y, z);
     g.name = o.name || "mon-guide";
     g.scale.setScalar(o.scale || 1);
+    g.userData.role = "george-washington";
     parent.add(g);
-    const body = new K.Group();
-    g.add(body);
-    guideBreath = body;
-    const boot = [[0.001, 0], [0.09, 0.01], [0.1, 0.08], [0.08, 0.22], [0.09, 0.4], [0.11, 0.52], [0.08, 0.56], [0.001, 0.56]];
-    const coat = [[0.2, -0.46], [0.24, -0.32], [0.26, -0.12], [0.3, 0.12], [0.27, 0.3], [0.16, 0.4], [0.02, 0.44]];
-    bakeParts(body, [
-      { geo: limb(0.1, 0.12, 0.52, 12), mat: mats.buff, x: -0.13, y: 0.78 },
-      { geo: limb(0.1, 0.12, 0.52, 12), mat: mats.buff, x: 0.13, y: 0.78 },
-      { geo: lathe(boot, 14), mat: mats.shoe, x: -0.13, y: 0.02 },
-      { geo: lathe(boot, 14), mat: mats.shoe, x: 0.13, y: 0.02 },
-      { geo: lathe(coat, 18), mat: mats.coat, x: 0, y: 1.32 },
-      { geo: ell(0.11, 0.32, 0.045, 12, 10), mat: mats.coat, x: -0.12, y: 0.78, z: -0.2 },
-      { geo: ell(0.11, 0.32, 0.045, 12, 10), mat: mats.coat, x: 0.12, y: 0.78, z: -0.2 },
-      { geo: ell(0.13, 0.24, 0.07, 14, 10), mat: mats.buff, x: 0, y: 1.22, z: 0.16 },
-      { geo: ell(0.055, 0.2, 0.03, 10, 8), mat: mats.buff, x: -0.1, y: 1.28, z: 0.2, rz: 0.35 },
-      { geo: ell(0.055, 0.2, 0.03, 10, 8), mat: mats.buff, x: 0.1, y: 1.28, z: 0.2, rz: -0.35 },
-      { geo: ell(0.07, 0.05, 0.04, 10, 8), mat: mats.wig, x: 0, y: 1.52, z: 0.18 },
-      { geo: ell(0.16, 0.045, 0.1, 12, 8), mat: mats.brass || mats.gold, x: -0.34, y: 1.58, z: 0.02 },
-      { geo: ell(0.16, 0.045, 0.1, 12, 8), mat: mats.brass || mats.gold, x: 0.34, y: 1.58, z: 0.02 },
-      { geo: limb(0.02, 0.025, 0.7, 8), mat: mats.shoe, x: 0.28, y: 0.95, z: 0.12, rz: -0.15 }
-    ], "mon-guide");
-    const armL = new K.Group();
-    armL.position.set(-0.36, 1.5, 0.02);
-    armL.rotation.z = 0.35;
-    g.add(armL);
-    add(limb(0.055, 0.045, 0.46, 12), mats.coat, 0, -0.02, 0, armL, "mon-guide");
-    add(ell(0.05, 0.045, 0.04), mats.skin, 0, -0.5, 0.02, armL, "mon-guide");
-    const hat = new K.Group();
-    hat.position.set(-0.02, -0.42, 0.16);
-    hat.rotation.set(1.15, 0.4, 0.2);
-    hat.scale.setScalar(0.72);
-    armL.add(hat);
-    add(tricornGeo(), mats.shoe, 0, 0, 0, hat, "mon-guide");
-    const armR = new K.Group();
-    armR.position.set(0.36, 1.5, 0);
-    armR.rotation.z = -0.18;
-    g.add(armR);
-    add(limb(0.055, 0.045, 0.46, 12), mats.coat, 0, -0.02, 0, armR, "mon-guide");
-    add(ell(0.05, 0.045, 0.04), mats.skin, 0, -0.5, 0.02, armR, "mon-guide");
-    guideArms = [armL, armR];
-    const head = new K.Group();
-    head.position.set(0, 1.84, 0.02);
-    g.add(head);
-    guideHead = head;
-    bakeParts(head, [
-      { geo: headGeo(0.23), mat: mats.skin },
-      { geo: ell(0.05, 0.07, 0.03, 10, 8), mat: mats.skin, x: -0.22, y: -0.02, z: 0 },
-      { geo: ell(0.05, 0.07, 0.03, 10, 8), mat: mats.skin, x: 0.22, y: -0.02, z: 0 }
-    ], "mon-guide");
-    const eyes = instances(new K.Sphere(0.028, 8, 6), mats.eye, 4, head, "mon-guide");
-    placeInstance(eyes, 0, -0.08, 0.02, 0.2, 1, 1.15, 0.7);
-    placeInstance(eyes, 1, 0.08, 0.02, 0.2, 1, 1.15, 0.7);
-    placeInstance(eyes, 2, -0.08, 0.07, 0.19, 1.6, 0.35, 0.4);
-    placeInstance(eyes, 3, 0.08, 0.07, 0.19, 1.6, 0.35, 0.4);
-    eyes.instanceMatrix.needsUpdate = true;
-    bakeParts(head, [
-      { geo: ell(0.26, 0.12, 0.22, 14, 10), mat: mats.wig, y: 0.12, z: -0.02 },
-      { geo: ell(0.07, 0.12, 0.08, 12, 8), mat: mats.wig, x: -0.2, y: -0.02, z: 0.06 },
-      { geo: ell(0.07, 0.12, 0.08, 12, 8), mat: mats.wig, x: 0.2, y: -0.02, z: 0.06 }
-    ], "mon-guide");
-    const queue = new K.Group();
-    queue.position.set(0, -0.08, -0.2);
-    queue.rotation.x = 0.55;
-    head.add(queue);
-    guideQueue = queue;
-    const beads = [];
-    for (let i = 0; i < 6; i++) {
-      const t = i / 5;
-      beads.push({
-        geo: ell(0.045 - t * 0.012, 0.055, 0.04, 10, 8),
-        mat: mats.wig,
-        y: -t * 0.42,
-        z: -Math.sin(t * 1.2) * 0.08
-      });
+    if (humanBake) {
+      const body = add(geoFromBake(humanBake), new K.Lambert({ vertexColors: true, side: 2 }), 0, 0, 0, g, "gw-body");
+      body.userData.packKeep = 1;
+      const pos = body.geometry.attributes.position.array;
+      const col = body.geometry.attributes.color.array;
+      const navy = [28 / 255, 61 / 255, 128 / 255];
+      const skinCol = [230 / 255, 178 / 255, 140 / 255];
+      const buff = [219 / 255, 189 / 255, 133 / 255];
+      const cuff = [230 / 255, 199 / 255, 148 / 255];
+      const deep = [0x0c / 255, 0x16 / 255, 0x3e / 255];
+      const tan = [0xc8 / 255, 0xa8 / 255, 0x78 / 255];
+      const warm = [0xc4 / 255, 0x7a / 255, 0x48 / 255];
+      const near = (i, rgb) => Math.abs(col[i] - rgb[0]) < 0.02 && Math.abs(col[i + 1] - rgb[1]) < 0.02 && Math.abs(col[i + 2] - rgb[2]) < 0.02;
+      for (let i = 0; i < pos.length; i += 3) {
+        if (near(i, navy)) {
+          const facing = pos[i + 2] > 0.09 && Math.abs(pos[i]) < 0.06;
+          const dye = facing ? tan : deep;
+          col[i] = dye[0];
+          col[i + 1] = dye[1];
+          col[i + 2] = dye[2];
+        } else if (near(i, cuff) || near(i, buff)) {
+          col[i] = tan[0];
+          col[i + 1] = tan[1];
+          col[i + 2] = tan[2];
+        } else if (near(i, skinCol) && pos[i + 1] > 1.4) {
+          col[i] = warm[0];
+          col[i + 1] = warm[1];
+          col[i + 2] = warm[2];
+        }
+      }
+      body.geometry.attributes.color.needsUpdate = true;
     }
-    bakeParts(queue, beads, "mon-guide");
-    add(ell(0.03, 0.02, 0.025, 8, 6), mats.shoe, 0, -0.02, 0.02, queue, "mon-guide");
+    bakeParts(g, [
+      { geo: ell(0.018, 0.028, 0.03, 8, 6), mat: mats.skin, y: 1.55, z: 0.2 },
+      { geo: ell(0.012, 0.022, 0.01, 6, 4), mat: mats.skin, x: -0.09, y: 1.54, z: 0.08 },
+      { geo: ell(0.012, 0.022, 0.01, 6, 4), mat: mats.skin, x: 0.09, y: 1.54, z: 0.08 },
+      { geo: ell(0.028, 0.008, 0.01, 8, 4), mat: mats.smile, y: 1.48, z: 0.2 },
+      { geo: snugCrown(), mat: mats.shoe },
+      { geo: ell(0.14, 0.08, 0.12, 10, 8), mat: mats.wig, y: 1.6, z: -0.05 },
+      { geo: ell(0.06, 0.08, 0.05, 8, 6), mat: mats.wig, x: -0.11, y: 1.5, z: 0.02 },
+      { geo: ell(0.06, 0.08, 0.05, 8, 6), mat: mats.wig, x: 0.11, y: 1.5, z: 0.02 },
+      { geo: ell(0.02, 0.004, 0.005, 6, 3), mat: mats.brown, x: -0.046, y: 1.612, z: 0.21, rz: 0.18 },
+      { geo: ell(0.02, 0.004, 0.005, 6, 3), mat: mats.brown, x: 0.046, y: 1.612, z: 0.21, rz: -0.18 },
+      { geo: lathe([[0.02, 0], [0.028, 0.12], [0.016, 0.28]], 8), mat: mats.wig, y: 1.22, z: -0.16 },
+      { geo: ell(0.04, 0.022, 0.016, 8, 5), mat: mats.shoe, x: -0.035, y: 1.38, z: -0.14 },
+      { geo: ell(0.04, 0.022, 0.016, 8, 5), mat: mats.shoe, x: 0.035, y: 1.38, z: -0.14 },
+      { geo: ell(0.022, 0.014, 0.01, 8, 5), mat: mats.eye, x: -0.035, y: 1.57, z: 0.185 },
+      { geo: ell(0.022, 0.014, 0.01, 8, 5), mat: mats.eye, x: 0.035, y: 1.57, z: 0.185 },
+      { geo: ell(0.008, 0.008, 0.006, 6, 4), mat: mats.shoe, x: -0.035, y: 1.568, z: 0.194 },
+      { geo: ell(0.008, 0.008, 0.006, 6, 4), mat: mats.shoe, x: 0.035, y: 1.568, z: 0.194 },
+      { geo: ell(0.05, 0.07, 0.02, 8, 5), mat: mats.white, y: 1.32, z: 0.16 },
+      { geo: ell(0.035, 0.05, 0.016, 8, 5), mat: mats.white, y: 1.24, z: 0.155 },
+      { geo: ell(0.09, 0.28, 0.03, 8, 6), mat: mats.coat, x: -0.08, y: 0.72, z: -0.16 },
+      { geo: ell(0.09, 0.28, 0.03, 8, 6), mat: mats.coat, x: 0.08, y: 0.72, z: -0.16 },
+      { geo: ell(0.018, 0.018, 0.008, 8, 6), mat: mats.red, x: -0.14, y: 1.74, z: 0.1 },
+      { geo: ell(0.007, 0.007, 0.004, 6, 4), mat: mats.gold, x: -0.14, y: 1.74, z: 0.108 }
+    ].concat((() => {
+      const parts = [];
+      const corners = [[0, 0.26], [-0.24, 0.02], [0.24, 0.02]];
+      for (let s = 0; s < 3; s++) {
+        const a = corners[s];
+        const b = corners[(s + 1) % 3];
+        parts.push({ geo: brimPanel(a, b), mat: mats.shoe });
+        parts.push({ geo: brimTrim(a, b), mat: mats.gold });
+      }
+      for (let i = 0; i < 5; i++) {
+        parts.push({ geo: ell(0.012, 0.012, 0.008, 6, 4), mat: mats.gold, x: -0.035, y: 1.28 - i * 0.07, z: 0.16 });
+        parts.push({ geo: ell(0.012, 0.012, 0.008, 6, 4), mat: mats.gold, x: 0.035, y: 1.28 - i * 0.07, z: 0.16 });
+      }
+      return parts;
+    })()), "gw-dress");
+    const shade = add(new K.Circle(0.42, 12), new K.Basic({ color: 0x1a120c, transparent: true, opacity: 0.35, depthWrite: false }), 0, 0.02, 0.05, g, "gw-shadow");
+    shade.rotation.x = -Math.PI / 2;
+    shade.userData.occlude = "skip";
     return g;
   }
 
@@ -1022,18 +1121,30 @@
       g.fillRect(0, 0, 256, 320);
       g.fillStyle = "#f4efe4";
       g.fillRect(18, 18, 220, 284);
-      g.fillStyle = "#f0c9a0";
+      g.fillStyle = "#1c1614";
       g.beginPath();
-      g.ellipse(128, 168, 58, 72, 0, 0, Math.PI * 2);
+      g.ellipse(128, 108, 78, 28, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#c4342c";
+      g.beginPath();
+      g.arc(168, 100, 8, 0, Math.PI * 2);
       g.fill();
       g.fillStyle = "#f7f4ee";
       g.beginPath();
-      g.ellipse(128, 118, 70, 48, 0, 0, Math.PI * 2);
+      g.ellipse(128, 132, 62, 36, 0, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = "#16357a";
-      g.fillRect(78, 210, 100, 70);
-      g.fillStyle = "#e2c27a";
-      g.fillRect(108, 210, 40, 70);
+      g.fillStyle = "#f0c09a";
+      g.beginPath();
+      g.ellipse(128, 176, 46, 52, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#c46a58";
+      g.beginPath();
+      g.ellipse(128, 196, 16, 5, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#1a3f86";
+      g.fillRect(70, 220, 116, 70);
+      g.fillStyle = "#e6d2a8";
+      g.fillRect(108, 220, 40, 64);
       const tex = new K.CanvasTex(c);
       tex.colorSpace = "srgb";
       tex.needsUpdate = true;
@@ -1079,23 +1190,24 @@
     posts.instanceMatrix.needsUpdate = true;
     ropes.instanceMatrix.needsUpdate = true;
 
-    const guide = new K.Group();
-    guide.position.set(-3.1, 0, 4.6);
-    guide.scale.setScalar(1.22);
-    guide.name = "mon-guide";
-    interior.add(guide);
-    const w = propBakes.washington;
-    const wgeo = new K.Geo();
-    wgeo.setAttribute("position", new K.Attr(new Float32Array(w.positions.subarray(0, w.nv * 3)), 3));
-    wgeo.setAttribute("color", new K.Attr(w.colors, 3));
-    wgeo.setIndex(Array.from(w.indices));
-    wgeo.computeVertexNormals();
-    guideMesh = add(wgeo, new K.Lambert({ vertexColors: true }), 0, 0, 0, guide, "mon-guide");
-    guideHat = add(tricornGeo(), cloth.shoe, 0.56, 0.73, 0.05, guide, "mon-guide");
-    guideHat.scale.setScalar(0.38);
-    guideHat.rotation.set(0.9, 0.2, 0.6);
-    guideBake = w;
-    washingtonGuide = guide;
+    const gwMats = {
+      coat: new K.Lambert({ color: 0x0c163e, emissive: 0x0c163e, emissiveIntensity: 0.22 }),
+      buff: new K.Lambert({ color: 0xc8a878, emissive: 0x8a6840, emissiveIntensity: 0.16 }),
+      skin: new K.Lambert({ color: 0xc47a48, emissive: 0x8a4e30, emissiveIntensity: 0.16 }),
+      wig: new K.Lambert({ color: 0xf4f1ea, emissive: 0xb8b4ac, emissiveIntensity: 0.22 }),
+      shoe: new K.Lambert({ color: 0x1a1614, emissive: 0x0a0908, emissiveIntensity: 0.2 }),
+      brown: new K.Lambert({ color: 0x6b4228, emissive: 0x3a2414, emissiveIntensity: 0.18 }),
+      gold: new K.Lambert({ color: 0xe2b34a, emissive: 0x8a6818, emissiveIntensity: 0.4 }),
+      red: new K.Lambert({ color: 0xc4342c, emissive: 0x6a1a16, emissiveIntensity: 0.3 }),
+      white: new K.Lambert({ color: 0xf7f4ee, emissive: 0xc8c4bc, emissiveIntensity: 0.22 }),
+      eye: new K.Lambert({ color: 0xf7f4ee }),
+      pupil: new K.Lambert({ color: 0x5a3a1c }),
+      smile: new K.Lambert({ color: 0xc48b78, emissive: 0x8a5a48, emissiveIntensity: 0.16 })
+    };
+    washingtonGuide = washington(interior, -3.1, 0, 4.6, gwMats, { scale: 1.05 });
+    guideBake = null;
+    guideMesh = null;
+    guideHat = null;
 
     const rug = add(new K.Plane(6.4, 4.6), new K.Lambert({ map: paintRug() }), 0.2, 0.27, 4.1, interior, "mon-rug");
     rug.rotation.x = -Math.PI / 2;
@@ -1884,11 +1996,13 @@
         const hz = guideBake.hands[i0 * 3 + 2] * (1 - a) + guideBake.hands[i1 * 3 + 2] * a;
         guideHat.position.set(hx, hy - 0.05, hz + 0.12);
       }
+    }
+    if (washingtonGuide && !(guideBake && guideMesh)) {
       if (session && CA.captain && interior) {
         const gx = interior.position.x + washingtonGuide.position.x;
         const gz = interior.position.z + washingtonGuide.position.z;
         washingtonGuide.rotation.y = Math.atan2(CA.captain.position.x - gx, CA.captain.position.z - gz);
-      } else if (washingtonGuide) washingtonGuide.rotation.y = 0;
+      } else washingtonGuide.rotation.y = 0.5;
     }
     if (guideSea && onDeck && guideSea.userData.rest) {
       const t = performance.now() * 0.001;
@@ -1957,7 +2071,9 @@
     texFrom("assets/textures/metal-009-color.jpg", 2, 2),
     texFrom("assets/textures/metal-009-rough.jpg", 2, 2),
     texFrom("assets/textures/limestone-plaster001.jpg", 3, 3),
-    Promise.all(["washington", "chair", "bench", "plant", "chandelier"].map((name) => fetch("assets/monuments/" + name + ".bin").then((r) => r.arrayBuffer())))
+    Promise.all(["washington", "chair", "bench", "plant", "chandelier"].map((name) => fetch("assets/monuments/" + name + ".bin").then((r) => r.arrayBuffer())).concat([
+      fetch("assets/characters/kenney-washington.bin").then((r) => r.arrayBuffer())
+    ]))
   ])).then(([wood, woodRough, stone, metal, metalRough, plaster, bins]) => {
     propBakes = {
       washington: parseWashington(bins[0]),
@@ -1966,6 +2082,7 @@
       plant: parseProp(bins[3]),
       chandelier: parseProp(bins[4])
     };
+    humanBake = parseProp(bins[5]);
     const warm = bakeWarmth(wood);
     buildInterior({
       wood: warm,
@@ -1981,6 +2098,67 @@
       requestAnimationFrame(loop);
     });
   });
+
+  function partSpan(part) {
+    let min = 1e9;
+    let max = -1e9;
+    if (!washingtonGuide) return { min: 0, max: 0 };
+    washingtonGuide.updateWorldMatrix(true, true);
+    const inv = washingtonGuide.matrixWorld.clone().invert();
+    washingtonGuide.traverse((o) => {
+      if (!o.geometry || !o.geometry.attributes || !o.userData || o.userData.part !== part) return;
+      o.updateWorldMatrix(true, false);
+      const e = o.matrixWorld.elements;
+      const arr = o.geometry.attributes.position.array;
+      for (let i = 0; i < arr.length; i += 3) {
+        const x = arr[i];
+        const y = arr[i + 1];
+        const z = arr[i + 2];
+        const wy = e[1] * x + e[5] * y + e[9] * z + e[13];
+        const wx = e[0] * x + e[4] * y + e[8] * z + e[12];
+        const wz = e[2] * x + e[6] * y + e[10] * z + e[14];
+        const ly = inv.elements[1] * wx + inv.elements[5] * wy + inv.elements[9] * wz + inv.elements[13];
+        if (ly < min) min = ly;
+        if (ly > max) max = ly;
+      }
+    });
+    return { min: min, max: max };
+  }
+
+  function guideProportions() {
+    const head = partSpan("head");
+    const legs = partSpan("leg");
+    let min = 1e9;
+    let max = -1e9;
+    washingtonGuide.traverse((o) => {
+      if (!o.visible || !o.geometry || !o.geometry.attributes) return;
+      o.updateWorldMatrix(true, false);
+      const e = o.matrixWorld.elements;
+      const inv = washingtonGuide.matrixWorld.elements;
+      const arr = o.geometry.attributes.position.array;
+      const m = o.matrixWorld.clone();
+      const invM = washingtonGuide.matrixWorld.clone().invert();
+      for (let i = 1; i < arr.length; i += 3) {
+        const x = e[0] * arr[i - 1] + e[4] * arr[i] + e[8] * arr[i + 1] + e[12];
+        const y = e[1] * arr[i - 1] + e[5] * arr[i] + e[9] * arr[i + 1] + e[13];
+        const z = e[2] * arr[i - 1] + e[6] * arr[i] + e[10] * arr[i + 1] + e[14];
+        const ly = invM.elements[1] * x + invM.elements[5] * y + invM.elements[9] * z + invM.elements[13];
+        if (ly < min) min = ly;
+        if (ly > max) max = ly;
+      }
+      void m;
+      void inv;
+    });
+    const tot = Math.max(0.001, max - min);
+    const headH = head.max - head.min;
+    const legH = legs.max - legs.min;
+    return {
+      headH: headH, legH: legH, tot: tot,
+      headFrac: headH / tot, legFrac: legH / tot,
+      bigHead: headH / tot > 0.2,
+      stubby: legH / tot < 0.42
+    };
+  }
 
   window.Monuments = {
     ready: boot,
@@ -2003,6 +2181,7 @@
     door: () => doorWorld,
     exteriorHidden: exteriorHidden,
     words: () => PASSAGE.split(/\s+/).filter(Boolean).length,
-    spots: spots
+    spots: spots,
+    guideProportions: guideProportions
   };
 })();

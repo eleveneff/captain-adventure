@@ -624,15 +624,34 @@
     g.userData.role = "george-washington";
     parent.add(g);
     if (humanBake) {
-      const body = add(geoFromBake(humanBake), new K.Lambert({ vertexColors: true, side: 2, emissive: 0xffd2b8, emissiveIntensity: 0.12 }), 0, 0, 0, g, "gw-body");
+      const body = add(geoFromBake(humanBake), new K.Lambert({ vertexColors: true, side: 2 }), 0, 0, 0, g, "gw-body");
       body.userData.packKeep = 1;
       const pos = body.geometry.attributes.position.array;
       const col = body.geometry.attributes.color.array;
+      const navy = [28 / 255, 61 / 255, 128 / 255];
+      const skinCol = [230 / 255, 178 / 255, 140 / 255];
+      const buff = [219 / 255, 189 / 255, 133 / 255];
+      const cuff = [230 / 255, 199 / 255, 148 / 255];
+      const deep = [0x0c / 255, 0x16 / 255, 0x3e / 255];
+      const tan = [0xc8 / 255, 0xa8 / 255, 0x78 / 255];
+      const warm = [0xc4 / 255, 0x7a / 255, 0x48 / 255];
+      const near = (i, rgb) => Math.abs(col[i] - rgb[0]) < 0.02 && Math.abs(col[i + 1] - rgb[1]) < 0.02 && Math.abs(col[i + 2] - rgb[2]) < 0.02;
       for (let i = 0; i < pos.length; i += 3) {
-        if (pos[i + 1] < 1.46 || pos[i + 1] > 1.68 || pos[i + 2] < 0.04) continue;
-        col[i] = col[i] * 0.8 + 0.16;
-        col[i + 1] = col[i + 1] * 0.8 + 0.1;
-        col[i + 2] = col[i + 2] * 0.8 + 0.08;
+        if (near(i, navy)) {
+          const facing = pos[i + 2] > 0.09 && Math.abs(pos[i]) < 0.06;
+          const dye = facing ? tan : deep;
+          col[i] = dye[0];
+          col[i + 1] = dye[1];
+          col[i + 2] = dye[2];
+        } else if (near(i, cuff) || near(i, buff)) {
+          col[i] = tan[0];
+          col[i + 1] = tan[1];
+          col[i + 2] = tan[2];
+        } else if (near(i, skinCol) && pos[i + 1] > 1.4) {
+          col[i] = warm[0];
+          col[i + 1] = warm[1];
+          col[i + 2] = warm[2];
+        }
       }
       body.geometry.attributes.color.needsUpdate = true;
     }
@@ -1066,9 +1085,9 @@
     ropes.instanceMatrix.needsUpdate = true;
 
     const gwMats = {
-      coat: new K.Lambert({ color: 0x1a3f86, emissive: 0x102448, emissiveIntensity: 0.4 }),
-      buff: new K.Lambert({ color: 0xe6d2a8, emissive: 0x8a7040, emissiveIntensity: 0.18 }),
-      skin: new K.Lambert({ color: 0xf0c09a, emissive: 0xc48a62, emissiveIntensity: 0.32 }),
+      coat: new K.Lambert({ color: 0x0c163e, emissive: 0x0c163e, emissiveIntensity: 0.22 }),
+      buff: new K.Lambert({ color: 0xc8a878, emissive: 0x8a6840, emissiveIntensity: 0.16 }),
+      skin: new K.Lambert({ color: 0xc47a48, emissive: 0x8a4e30, emissiveIntensity: 0.16 }),
       wig: new K.Lambert({ color: 0xf4f1ea, emissive: 0xb8b4ac, emissiveIntensity: 0.22 }),
       shoe: new K.Lambert({ color: 0x1a1614, emissive: 0x0a0908, emissiveIntensity: 0.2 }),
       brown: new K.Lambert({ color: 0x6b4228, emissive: 0x3a2414, emissiveIntensity: 0.18 }),

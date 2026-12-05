@@ -737,8 +737,8 @@
       const facePos = humanBake.pos;
       const hideInk = [148 / 255, 102 / 255, 56 / 255];
       const skinInk = [140 / 255, 87 / 255, 51 / 255];
-      const buckskin = [0x6e / 255, 0x4a / 255, 0x2c / 255];
-      const warmSkin = [0xa0 / 255, 0x6a / 255, 0x48 / 255];
+      const buckskin = [0xa8 / 255, 0x7a / 255, 0x4f / 255];
+      const warmSkin = [0xc9 / 255, 0x95 / 255, 0x6e / 255];
       const nearInk = (i, rgb) => Math.abs(faceCol[i] - rgb[0]) < 0.02 && Math.abs(faceCol[i + 1] - rgb[1]) < 0.02 && Math.abs(faceCol[i + 2] - rgb[2]) < 0.02;
       for (let i = 0; i < facePos.length; i += 3) {
         if (nearInk(i, hideInk)) {
@@ -755,13 +755,25 @@
       geo.setAttribute("color", new K.Attr(faceCol, 3));
       geo.setIndex(Array.from(humanBake.indices));
       geo.computeVertexNormals();
-      add(geo, new K.Lambert({ vertexColors: true, side: 2 }), 0, 0, 0, guide, "arch-body");
+      const painted = geo.attributes.color;
+      const placed = geo.attributes.position;
+      for (let v = 0; v < placed.count; v++) {
+        const y = placed.getY(v);
+        const x = Math.abs(placed.getX(v));
+        if (y > 1.45) painted.setXYZ(v, warmSkin[0], warmSkin[1], warmSkin[2]);
+        else if (y >= 0.48 && y <= 1.4 && x < 0.2) painted.setXYZ(v, buckskin[0], buckskin[1], buckskin[2]);
+      }
+      painted.needsUpdate = true;
+      const bodyMat = new K.Lambert({ color: 0xffffff, side: 2 });
+      bodyMat.vertexColors = true;
+      add(geo, bodyMat, 0, 0, 0, guide, "arch-body");
       const leg = add(lathe([[0.08, 0], [0.09, 0.9]], 6), skin, 0, 0, 0, guide, "arch-leg");
       leg.visible = false;
       const head = add(ell(0.11, 0.12, 0.1), skin, 0, 1.6, 0.02, guide, "arch-head");
       head.visible = false;
-      const nose = new K.Lambert({ color: 0xa06a48, emissive: 0x6a4028, emissiveIntensity: 0.1 });
-      add(ell(0.016, 0.026, 0.028), nose, 0, 1.55, 0.2, guide, "arch-nose");
+      const skinTone = new K.Basic({ color: 0xc4845a });
+      add(ell(0.118, 0.13, 0.115), skinTone, 0, 1.58, 0.03, guide, "arch-face");
+      add(ell(0.016, 0.026, 0.028), skinTone, 0, 1.55, 0.2, guide, "arch-nose");
       add(ell(0.02, 0.012, 0.01), white, -0.032, 1.57, 0.185, guide, "arch-eye");
       add(ell(0.02, 0.012, 0.01), white, 0.032, 1.57, 0.185, guide, "arch-eye");
       add(ell(0.008, 0.008, 0.006), pupil, -0.032, 1.568, 0.194, guide, "arch-pupil");
@@ -769,9 +781,9 @@
       add(ell(0.026, 0.007, 0.008), hair, -0.032, 1.608, 0.205, guide, "arch-brow");
       add(ell(0.026, 0.007, 0.008), hair, 0.032, 1.608, 0.205, guide, "arch-brow");
       add(ell(0.03, 0.008, 0.01), lip, 0, 1.48, 0.205, guide, "arch-mouth");
-      const hairCap = new K.Lambert({ color: 0x1a100c, emissive: 0x0c0806, emissiveIntensity: 0.12 });
-      add(ell(0.048, 0.055, 0.08), hairCap, -0.055, 1.66, 0.03, guide, "arch-hair");
-      add(ell(0.048, 0.055, 0.08), hairCap, 0.055, 1.66, 0.03, guide, "arch-hair");
+      const hairCap = new K.Basic({ color: 0x1a100c });
+      add(ell(0.125, 0.07, 0.1), hairCap, 0, 1.69, 0.02, guide, "arch-hair");
+      add(new K.Box(0.014, 0.09, 0.14), skinTone, 0, 1.7, 0.05, guide, "arch-part");
       function taperedBraid(side) {
         const pos = [];
         const idx = [];
@@ -801,7 +813,8 @@
       }
       add(taperedBraid(-1), hairCap, 0, 0, 0, guide, "arch-braid");
       add(taperedBraid(1), hairCap, 0, 0, 0, guide, "arch-braid");
-      const darkFringe = new K.Lambert({ color: 0x6a4530, emissive: 0x3a2418, emissiveIntensity: 0.1 });
+      add(lathe([[0.17, 0.5], [0.21, 0.72], [0.2, 1.02], [0.17, 1.3]], 12), new K.Basic({ color: 0x8a5a32, side: 2 }), 0, 0, 0, guide, "arch-dress");
+      const darkFringe = new K.Basic({ color: 0x6a4530 });
       const fringePos = [];
       const fringeIdx = [];
       for (let i = 0; i < 12; i++) {

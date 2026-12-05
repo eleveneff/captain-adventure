@@ -13,7 +13,7 @@
   const CAM_BACK = 9;
   const CAM_UP = 4.5;
   const CAM_AHEAD = 20;
-  const GUIDE = { x: -5.15, z: 0.85, yaw: 0.7 };
+  const GUIDE = { x: -1.7, z: 0.85, yaw: 0.55 };
 
   const PASSAGE = [
     "The Gateway Arch rises beside the Mississippi in St. Louis, near the mouth of the Missouri. Eero Saarinen designed it. Crews started the stainless steel legs on February 12, 1963, and they fitted the last section on October 28, 1965. The finished arch is 630 feet tall and 630 feet wide. Its curve is a catenary, the curve a chain makes when it hangs from both ends. Saarinen stood that curve upright and covered it in stainless steel. The monument remembers westward expansion, the years when the United States moved west of the Mississippi.",
@@ -62,12 +62,12 @@
   ];
 
   const PLAQUES = [
-    { t: "Eero Saarinen\ndesigned the Arch", x: -7.35, z: -2.2, ry: Math.PI / 2 },
-    { t: "Built 1963 to 1965\nFeb 12 to Oct 28", x: -7.35, z: 0.4, ry: Math.PI / 2 },
-    { t: "630 feet tall\nand 630 feet wide", x: -7.35, z: 2.8, ry: Math.PI / 2 },
-    { t: "Stainless steel skin", x: 7.35, z: -2.2, ry: -Math.PI / 2 },
-    { t: "A catenary curve\nthe shape of a hanging chain", x: 7.35, z: 0.5, ry: -Math.PI / 2 },
-    { t: "Westward expansion\nNations already lived here", x: 7.35, z: 3.0, ry: -Math.PI / 2 }
+    { t: "Eero Saarinen\ndesigned the Arch", x: -3.15, z: -4.42, ry: 0, y: 2.95 },
+    { t: "Built 1963 to 1965\nFeb 12 to Oct 28", x: -1.55, z: -4.42, ry: 0, y: 2.95 },
+    { t: "630 feet tall\nand 630 feet wide", x: 1.55, z: -4.42, ry: 0, y: 2.95 },
+    { t: "Stainless steel skin", x: 3.15, z: -4.42, ry: 0, y: 2.95 },
+    { t: "A catenary curve\nthe shape of a hanging chain", x: -7.42, z: -0.4, ry: Math.PI / 2, y: 1.7 },
+    { t: "Westward expansion\nNations already lived here", x: 7.42, z: 1.4, ry: -Math.PI / 2, y: 1.7 }
   ];
 
   const HAZARDS = [];
@@ -96,6 +96,7 @@
   let mapsReady = null;
   let fillLight = null;
   let faceLight = null;
+  let warmLights = [];
   let session = null;
   let attempt = null;
   let card = null;
@@ -212,23 +213,26 @@
     c.width = 512;
     c.height = 512;
     const g = c.getContext("2d");
-    g.fillStyle = "#d5dee6";
+    g.fillStyle = "#c9d3db";
     g.fillRect(0, 0, 512, 512);
-    for (let x = 0; x < 512; x += 64) {
-      g.fillStyle = x % 128 === 0 ? "#b7c3ce" : "#e7eef3";
-      g.fillRect(x, 0, 3, 512);
+    for (let y = 0; y < 512; y++) {
+      const n = 186 + ((y * 13) % 34);
+      g.strokeStyle = "rgba(" + n + "," + (n + 6) + "," + (n + 12) + ",0.45)";
+      g.beginPath();
+      g.moveTo(0, y + 0.5);
+      g.lineTo(512, y + 0.5);
+      g.stroke();
     }
-    for (let i = 0; i < 1800; i++) {
-      const x = (i * 47) % 512;
-      const y = (i * 91) % 512;
-      g.fillStyle = i % 2 ? "rgba(255,255,255,0.18)" : "rgba(80,96,110,0.15)";
-      g.fillRect(x, y, 2, 1);
-    }
+    g.fillStyle = "#8e9ba6";
+    for (let x = 0; x < 512; x += 128) g.fillRect(x, 0, 3, 512);
+    for (let y = 0; y < 512; y += 128) g.fillRect(0, y, 512, 3);
+    g.fillStyle = "rgba(255,255,255,0.28)";
+    g.fillRect(6, 6, 116, 2);
     const tex = new K.CanvasTex(c);
     tex.colorSpace = "srgb";
     tex.wrapS = 1000;
     tex.wrapT = 1000;
-    tex.repeat.set(2, 2);
+    tex.repeat.set(3, 2);
     tex.needsUpdate = true;
     return tex;
   }
@@ -238,21 +242,33 @@
     c.width = 512;
     c.height = 512;
     const g = c.getContext("2d");
-    g.fillStyle = "#6e3b2e";
-    g.fillRect(0, 0, 512, 512);
-    for (let y = 0; y < 512; y += 8) {
-      for (let x = 0; x < 512; x += 4) {
-        const n = ((x * 13 + y * 7) % 17) / 17;
-        g.fillStyle = n > 0.7 ? "#8a4b38" : n < 0.2 ? "#4e2a22" : "#7a4032";
-        g.fillRect(x, y, 3, 2);
-      }
-    }
     void granite;
+    g.fillStyle = "#7a3a32";
+    g.fillRect(0, 0, 512, 512);
+    g.strokeStyle = "#5c241e";
+    g.lineWidth = 10;
+    g.strokeRect(16, 16, 480, 480);
+    g.strokeStyle = "#e4d2a4";
+    g.lineWidth = 4;
+    g.strokeRect(28, 28, 456, 456);
+    g.strokeStyle = "#c4a46a";
+    g.lineWidth = 3;
+    for (let i = -8; i <= 8; i++) {
+      g.beginPath();
+      g.moveTo(40, 256 + i * 28);
+      g.lineTo(256, 40 + i * 28);
+      g.lineTo(472, 256 + i * 28);
+      g.lineTo(256, 472 + i * 28);
+      g.closePath();
+      g.stroke();
+    }
+    g.fillStyle = "rgba(90,30,24,0.18)";
+    for (let y = 40; y < 470; y += 6) g.fillRect(36, y, 440, 1);
     const tex = new K.CanvasTex(c);
     tex.colorSpace = "srgb";
     tex.wrapS = 1000;
     tex.wrapT = 1000;
-    tex.repeat.set(6, 5);
+    tex.repeat.set(4, 3);
     const maxA = (CA.renderer && CA.renderer.capabilities && CA.renderer.capabilities.getMaxAnisotropy && CA.renderer.capabilities.getMaxAnisotropy()) || 8;
     tex.anisotropy = Math.max(8, maxA);
     tex.magFilter = 1006;
@@ -267,99 +283,163 @@
     c.width = 1024;
     c.height = 512;
     const g = c.getContext("2d");
-    const sky = g.createLinearGradient(0, 0, 0, 230);
-    sky.addColorStop(0, "#6ea4d4");
-    sky.addColorStop(0.55, "#c5d8ea");
-    sky.addColorStop(1, "#efe2c4");
+    const sky = g.createLinearGradient(0, 0, 0, 250);
+    sky.addColorStop(0, "#3c6ea8");
+    sky.addColorStop(0.45, "#8eb4d4");
+    sky.addColorStop(0.78, "#e7d7b4");
+    sky.addColorStop(1, "#f3e6c8");
     g.fillStyle = sky;
     g.fillRect(0, 0, 1024, 512);
-    g.fillStyle = "rgba(255,255,255,0.55)";
-    [[80, 40, 90], [220, 28, 70], [420, 55, 110], [640, 22, 80], [860, 48, 100]].forEach((cl) => {
-      g.beginPath();
-      g.ellipse(cl[0], cl[1], cl[2], 18, 0, 0, Math.PI * 2);
-      g.fill();
-    });
-    function ridge(y0, color, amp, phase) {
+    function cloud(x, y, s, a) {
+      g.fillStyle = "rgba(255,255,255," + a + ")";
+      [[0, 0, 1, 0.42], [-0.7, 0.12, 0.62, 0.36], [0.72, 0.08, 0.7, 0.34], [0.2, -0.28, 0.55, 0.32], [-0.25, -0.16, 0.48, 0.3]].forEach((p) => {
+        g.beginPath();
+        g.ellipse(x + p[0] * s, y + p[1] * s, p[2] * s, p[3] * s, 0, 0, Math.PI * 2);
+        g.fill();
+      });
+    }
+    cloud(120, 48, 70, 0.55);
+    cloud(300, 36, 90, 0.4);
+    cloud(520, 58, 80, 0.5);
+    cloud(760, 32, 100, 0.42);
+    cloud(940, 64, 60, 0.35);
+    cloud(180, 90, 40, 0.25);
+    function ridge(y0, color, amp, phase, haze) {
       g.fillStyle = color;
       g.beginPath();
       g.moveTo(0, 512);
-      for (let x = 0; x <= 1024; x += 8) {
-        const y = y0 + Math.sin(x * 0.01 + phase) * amp + Math.sin(x * 0.027 + phase) * amp * 0.35;
+      for (let x = 0; x <= 1024; x += 6) {
+        const y = y0 + Math.sin(x * 0.008 + phase) * amp + Math.sin(x * 0.021 + phase * 1.7) * amp * 0.45 + Math.sin(x * 0.05) * amp * 0.15;
         g.lineTo(x, y);
       }
       g.lineTo(1024, 512);
+      g.closePath();
       g.fill();
+      if (haze) {
+        g.fillStyle = haze;
+        g.fill();
+      }
     }
-    ridge(168, "#8aa0b0", 10, 1);
-    ridge(198, "#7d9468", 16, 0.4);
-    ridge(228, "#5f7a48", 22, 2.1);
-    ridge(268, "#3f5a34", 14, 0.2);
-    g.fillStyle = "#c6b48a";
-    g.fillRect(0, 300, 1024, 212);
-    const prairie = g.createLinearGradient(0, 300, 0, 512);
-    prairie.addColorStop(0, "#d2c094");
-    prairie.addColorStop(1, "#8f7344");
+    ridge(150, "#9aabba", 12, 0.4);
+    ridge(178, "#7f9484", 18, 1.2);
+    ridge(210, "#5f7348", 26, 2.1);
+    ridge(248, "#3d5234", 20, 0.6);
+    const prairie = g.createLinearGradient(0, 250, 0, 512);
+    prairie.addColorStop(0, "#d7c48a");
+    prairie.addColorStop(0.45, "#c6a85e");
+    prairie.addColorStop(1, "#8d7340");
     g.fillStyle = prairie;
-    g.fillRect(0, 310, 1024, 202);
-    function river(pts, width, color) {
-      g.strokeStyle = color;
-      g.lineWidth = width;
-      g.lineCap = "round";
-      g.lineJoin = "round";
+    g.fillRect(0, 250, 1024, 262);
+    g.strokeStyle = "rgba(90,70,30,0.18)";
+    g.lineWidth = 1;
+    for (let y = 270; y < 500; y += 5) {
+      g.beginPath();
+      g.moveTo(0, y);
+      for (let x = 0; x <= 1024; x += 16) g.lineTo(x, y + Math.sin(x * 0.05 + y) * 2);
+      g.stroke();
+    }
+    function ribbon(pts, half, fill, lite) {
+      const left = [];
+      const right = [];
+      for (let i = 0; i < pts.length; i++) {
+        const prev = pts[Math.max(0, i - 1)];
+        const next = pts[Math.min(pts.length - 1, i + 1)];
+        let dx = next[0] - prev[0];
+        let dy = next[1] - prev[1];
+        const len = Math.hypot(dx, dy) || 1;
+        dx /= len;
+        dy /= len;
+        const w = half[i];
+        left.push([pts[i][0] - dy * w, pts[i][1] + dx * w]);
+        right.push([pts[i][0] + dy * w, pts[i][1] - dx * w]);
+      }
+      g.fillStyle = fill;
+      g.beginPath();
+      g.moveTo(left[0][0], left[0][1]);
+      for (let i = 1; i < left.length; i++) g.lineTo(left[i][0], left[i][1]);
+      for (let i = right.length - 1; i >= 0; i--) g.lineTo(right[i][0], right[i][1]);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = lite;
+      g.lineWidth = 6;
       g.beginPath();
       g.moveTo(pts[0][0], pts[0][1]);
       for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
       g.stroke();
     }
-    river([[560, 80], [540, 180], [500, 280], [470, 380], [490, 510]], 78, "#3e6278");
-    river([[560, 80], [540, 180], [500, 280], [470, 380], [490, 510]], 36, "#7fa0b4");
-    river([[-20, 240], [140, 280], [280, 330], [420, 390], [490, 460]], 64, "#5c4a30");
-    river([[-20, 240], [140, 280], [280, 330], [420, 390], [490, 460]], 28, "#a08a58");
-    function canopy(x, y, r, color) {
+    const miss = [[640, 30], [600, 110], [560, 200], [520, 290], [545, 380], [500, 505]];
+    ribbon(miss, [48, 58, 66, 74, 82, 90], "#3e6274", "rgba(210,228,234,0.8)");
+    const mo = [[-20, 240], [110, 285], [250, 320], [390, 360], [520, 395]];
+    ribbon(mo, [40, 50, 58, 66, 74], "#a07c48", "rgba(230,210,160,0.8)");
+    ribbon([[500, 400], [530, 450], [515, 512]], [54, 60, 66], "#5c6848", "rgba(196,206,170,0.45)");
+    function grove(x, y, r, color, n) {
       g.fillStyle = color;
-      g.beginPath();
-      g.moveTo(x - r, y);
-      g.quadraticCurveTo(x - r * 0.2, y - r * 1.1, x + r * 0.15, y - r * 0.2);
-      g.quadraticCurveTo(x + r * 0.8, y - r * 0.9, x + r, y);
-      g.quadraticCurveTo(x, y + r * 0.25, x - r, y);
-      g.fill();
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + 0.4;
+        const rr = r * (0.55 + (i % 3) * 0.16);
+        const cx = x + Math.cos(a) * r * 0.42;
+        const cy = y + Math.sin(a) * r * 0.22;
+        g.beginPath();
+        g.moveTo(cx - rr, cy + rr * 0.15);
+        g.bezierCurveTo(cx - rr * 0.8, cy - rr * 0.9, cx - rr * 0.1, cy - rr * 1.25, cx + rr * 0.05, cy - rr * 0.55);
+        g.bezierCurveTo(cx + rr * 0.45, cy - rr * 1.35, cx + rr, cy - rr * 0.35, cx + rr * 0.72, cy + rr * 0.18);
+        g.quadraticCurveTo(cx + rr * 0.1, cy + rr * 0.42, cx - rr, cy + rr * 0.15);
+        g.fill();
+      }
+      g.fillStyle = "rgba(60,40,20,0.85)";
+      g.fillRect(x - 2, y + r * 0.15, 4, r * 0.35);
     }
-    for (let i = 0; i < 18; i++) {
-      const x = 40 + (i * 53) % 980;
-      const y = 250 + (i % 5) * 10;
-      canopy(x, y, 28 + (i % 3) * 8, i % 2 ? "#243c22" : "#35562c");
-    }
-    for (let i = 0; i < 9; i++) {
-      const x = 70 + i * 34;
-      const y = 392;
+    [[80, 230, 34, "#234028", 7], [160, 214, 28, "#3d5a30", 6], [250, 236, 40, "#1d3420", 8], [700, 228, 36, "#2a4630", 7], [820, 240, 46, "#1a301c", 8], [940, 220, 30, "#3a5534", 6], [400, 248, 22, "#4a6238", 5], [640, 242, 26, "#314a2c", 6]].forEach((t) => grove(t[0], t[1], t[2], t[3], t[4]));
+    [[90, 300, 22, "#6a8a48", 5], [200, 318, 18, "#7d9a52", 4], [860, 310, 24, "#688848", 5], [760, 330, 16, "#87a45c", 4]].forEach((t) => grove(t[0], t[1], t[2], t[3], t[4]));
+    function bison(x, y, s, flip) {
+      g.save();
+      g.translate(x, y);
+      if (flip) g.scale(-1, 1);
       g.fillStyle = "#4a3422";
       g.beginPath();
-      g.ellipse(x, y, 16, 8, -0.3, 0, Math.PI * 2);
+      g.ellipse(0, 0, 16 * s, 9 * s, 0, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = "#2a1c12";
       g.beginPath();
-      g.arc(x + 12, y - 3, 4, 0, Math.PI * 2);
+      g.ellipse(-2 * s, -7 * s, 9 * s, 7 * s, -0.5, 0, Math.PI * 2);
       g.fill();
+      g.beginPath();
+      g.ellipse(14 * s, -1 * s, 6 * s, 5 * s, 0.3, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = "#ead7a4";
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(16 * s, -5 * s);
+      g.quadraticCurveTo(22 * s, -11 * s, 15 * s, -7 * s);
+      g.stroke();
+      g.fillStyle = "#3a2818";
+      [-8, -2, 6, 11].forEach((lx) => g.fillRect(lx * s, 6 * s, 2.2 * s, 7 * s));
+      g.restore();
     }
-    g.fillStyle = "#5c3d28";
+    [[680, 340, 1.7, 0], [730, 358, 1.45, 0], [775, 336, 1.3, 1], [820, 368, 1.55, 0], [865, 344, 1.2, 1], [710, 392, 1.15, 1], [790, 400, 1.35, 0]].forEach((b) => bison(b[0], b[1], b[2], b[3]));
+    g.save();
+    g.translate(250, 330);
+    g.scale(1.45, 1.45);
+    g.fillStyle = "#6b4a2c";
     g.beginPath();
-    g.moveTo(300, 430);
-    g.quadraticCurveTo(360, 418, 420, 432);
-    g.lineTo(408, 444);
-    g.quadraticCurveTo(350, 434, 292, 446);
+    g.moveTo(-34, 8);
+    g.quadraticCurveTo(0, -6, 36, 6);
+    g.lineTo(30, 16);
+    g.quadraticCurveTo(0, 6, -28, 18);
     g.fill();
-    g.fillStyle = "#d9c7a2";
+    g.fillStyle = "#efe6d2";
+    g.fillRect(-2, -28, 3, 36);
     g.beginPath();
-    g.moveTo(348, 400);
-    g.quadraticCurveTo(390, 392, 400, 418);
-    g.lineTo(348, 424);
+    g.moveTo(-2, -28);
+    g.lineTo(-22, -6);
+    g.lineTo(-2, -4);
     g.fill();
-    g.strokeStyle = "rgba(255,255,255,0.18)";
-    g.lineWidth = 90;
-    g.beginPath();
-    g.moveTo(0, 190);
-    g.lineTo(1024, 210);
-    g.stroke();
+    g.fillStyle = "#8d6844";
+    g.fillRect(6, -2, 16, 8);
+    g.restore();
+    g.fillStyle = "rgba(214,224,230,0.28)";
+    g.fillRect(0, 140, 1024, 36);
+    g.fillStyle = "rgba(232,236,240,0.18)";
+    g.fillRect(0, 188, 1024, 28);
     const tex = new K.CanvasTex(c);
     tex.colorSpace = "srgb";
     tex.needsUpdate = true;
@@ -413,109 +493,301 @@
     });
   }
 
-  function shellMesh(mat) {
-    const pos = [];
-    const idx = [];
-    pushBox(pos, idx, 0, 2.4, 5.7, 15.6, 4.6, 0.22);
-    pushBox(pos, idx, -7.7, 2.2, 0.4, 0.22, 4.2, 10.6);
-    pushBox(pos, idx, 7.15, 2.2, -1.2, 0.22, 4.2, 7.2);
-    pushBox(pos, idx, 7.15, 2.2, 3.6, 0.22, 4.2, 3.4);
-    pushBox(pos, idx, 0, 0.12, 5.7, 15.4, 0.24, 0.18);
-    pushBox(pos, idx, -7.7, 0.12, 0, 0.16, 0.24, 11.4);
-    pushBox(pos, idx, 7.7, 0.12, 0, 0.16, 0.24, 11.4);
-    pushBox(pos, idx, 0, 1.05, 5.68, 15.2, 0.08, 0.1);
-    pushBox(pos, idx, -7.68, 1.05, 0, 0.1, 0.08, 11.2);
-    pushBox(pos, idx, 7.68, 1.05, 0, 0.1, 0.08, 11.2);
-    for (let i = 0; i < 6; i++) {
-      const x = -5.5 + i * 2.2;
-      pushBox(pos, idx, x - 0.95, 1.55, -5.35, 0.16, 2.5, 0.7);
-      pushBox(pos, idx, x + 0.95, 1.55, -5.35, 0.16, 2.5, 0.7);
-      pushBox(pos, idx, x, 0.48, -5.15, 1.75, 0.28, 0.85);
-      pushBox(pos, idx, x, 2.85, -5.45, 1.75, 0.16, 0.45);
-    }
+  function ceilY(x, z) {
+    const along = (5.4 - z) / 10.4;
+    const t = Math.max(0, Math.min(1, along));
+    return 3.05 + t * t * 1.7 * (1 - (x / 7.9) * (x / 7.9) * 0.42);
+  }
+
+  function meshOf(pos, idx, uv) {
     const geo = new K.Geo();
     geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    if (uv) geo.setAttribute("uv", new K.Attr(new Float32Array(uv), 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    add(geo, mat, 0, 0, 0, interior, "arch-shell");
-    const ribPos = [];
-    const ribUv = [];
-    const ribIdx = [];
-    const segX = 28;
-    const segZ = 18;
+    return geo;
+  }
+
+  function planarUv(pos) {
+    const uv = [];
+    for (let i = 0; i < pos.length; i += 3) uv.push(pos[i] * 0.18, pos[i + 1] * 0.18 + pos[i + 2] * 0.04);
+    return uv;
+  }
+
+  function archHeadZ(pos, idx, cx, z, y0, halfW, rise, thick, depth) {
+    const n = 8;
+    for (let i = 0; i < n; i++) {
+      const a0 = Math.PI * (i / n);
+      const a1 = Math.PI * ((i + 1) / n);
+      const base = pos.length / 3;
+      const ring = [halfW, halfW + thick];
+      ring.forEach((rad, k) => {
+        const lift = rise + thick * k;
+        pos.push(cx + Math.cos(a0) * rad, y0 + Math.sin(a0) * lift, z);
+        pos.push(cx + Math.cos(a1) * rad, y0 + Math.sin(a1) * lift, z);
+        pos.push(cx + Math.cos(a1) * rad, y0 + Math.sin(a1) * lift, z + depth);
+        pos.push(cx + Math.cos(a0) * rad, y0 + Math.sin(a0) * lift, z + depth);
+      });
+      idx.push(base, base + 1, base + 4, base + 1, base + 5, base + 4);
+      idx.push(base + 3, base + 7, base + 2, base + 2, base + 7, base + 6);
+    }
+  }
+
+  function archHeadX(pos, idx, cz, x, y0, halfW, rise, thick, depth) {
+    const n = 8;
+    for (let i = 0; i < n; i++) {
+      const a0 = Math.PI * (i / n);
+      const a1 = Math.PI * ((i + 1) / n);
+      const base = pos.length / 3;
+      [0, 1].forEach((k) => {
+        const rad = halfW + thick * k;
+        const lift = rise + thick * k;
+        pos.push(x, y0 + Math.sin(a0) * lift, cz + Math.cos(a0) * rad);
+        pos.push(x, y0 + Math.sin(a1) * lift, cz + Math.cos(a1) * rad);
+        pos.push(x + depth, y0 + Math.sin(a1) * lift, cz + Math.cos(a1) * rad);
+        pos.push(x + depth, y0 + Math.sin(a0) * lift, cz + Math.cos(a0) * rad);
+      });
+      idx.push(base, base + 1, base + 4, base + 1, base + 5, base + 4);
+      idx.push(base + 3, base + 7, base + 2, base + 2, base + 7, base + 6);
+    }
+  }
+
+  function shellMesh(mat, ribMat) {
+    const pos = [];
+    const idx = [];
+    const segX = 22;
+    const segZ = 16;
     const cols = segX + 1;
     for (let j = 0; j <= segZ; j++) {
-      const z = -5.2 + (9.6 * j) / segZ;
-      const along = j / segZ;
+      const z = 5.55 - (10.9 * j) / segZ;
       for (let i = 0; i <= segX; i++) {
-        const x = -7.4 + (14.8 * i) / segX;
-        const side = Math.pow(Math.abs(x) / 7.4, 2);
-        const y = 3.05 + Math.pow(along, 1.15) * 1.65 - side * 0.45;
-        ribPos.push(x, y, z);
-        ribUv.push((i / segX) * 4, (j / segZ) * 2);
+        const x = -7.85 + (15.7 * i) / segX;
+        pos.push(x, ceilY(x, z), z);
       }
     }
     for (let j = 0; j < segZ; j++) {
       for (let i = 0; i < segX; i++) {
         const a = j * cols + i;
-        ribIdx.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1);
+        idx.push(a, a + 1, a + cols, a + 1, a + cols + 1, a + cols);
       }
     }
-    const ribs = new K.Geo();
-    ribs.setAttribute("position", new K.Attr(new Float32Array(ribPos), 3));
-    ribs.setAttribute("uv", new K.Attr(new Float32Array(ribUv), 2));
-    ribs.setIndex(ribIdx);
-    ribs.computeVertexNormals();
-    return add(ribs, mat, 0, 0, 0, interior, "arch-ceiling");
+    function wall(x0, z0, x1, z1, y0, y1) {
+      pushBox(pos, idx, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0) || 0.08, Math.max(0.08, y1 - y0), Math.abs(z1 - z0) || 0.08);
+    }
+    wall(-7.9, 5.46, -1.15, 5.7, 0, 5.35);
+    wall(1.15, 5.46, 7.9, 5.7, 0, 5.35);
+    wall(-1.15, 5.46, 1.15, 5.7, 2.85, 5.35);
+    archHeadZ(pos, idx, 0, 5.46, 2.05, 1.15, 0.72, 0.14, 0.24);
+    wall(7.58, -5.35, 7.88, 3.05, 0, 5.35);
+    wall(7.58, 4.65, 7.88, 5.5, 0, 5.35);
+    wall(7.58, 3.05, 7.88, 4.65, 2.75, 5.35);
+    archHeadX(pos, idx, 3.85, 7.58, 2.0, 0.8, 0.62, 0.12, 0.28);
+    wall(-7.88, -5.35, -7.58, 5.5, 0, 5.35);
+    const bays = [];
+    for (let i = 0; i < 8; i++) bays.push(-5.6 + i * 1.6);
+    bays.forEach((cx) => {
+      const hw = 0.7;
+      const zFace = -4.58;
+      const zBack = -5.9;
+      const sill = 0.9;
+      const head = 2.46;
+      const t = 0.1;
+      const depth = zFace - zBack;
+      pushBox(pos, idx, cx - hw - t * 0.5, (sill + head) / 2, (zFace + zBack) / 2, t, head - sill, depth);
+      pushBox(pos, idx, cx + hw + t * 0.5, (sill + head) / 2, (zFace + zBack) / 2, t, head - sill, depth);
+      pushBox(pos, idx, cx, head + 0.07, (zFace + zBack) / 2, hw * 2 + t * 2, 0.14, depth);
+      pushBox(pos, idx, cx, 0.76, -4.22, hw * 2 + 0.36, 0.22, 1.25);
+      if (Math.abs(cx + 0.8) > 0.2) {
+        pushBox(pos, idx, cx, (sill + head) / 2, zFace + 0.02, 0.025, head - sill - 0.08, 0.04);
+      }
+    });
+    pushBox(pos, idx, 0, 0.38, -4.66, 14.8, 0.76, 0.24);
+    pushBox(pos, idx, 0, 3.7, -4.66, 14.8, 2.5, 0.24);
+    pushBox(pos, idx, -6.95, 2.3, -4.9, 1.5, 4.6, 0.55);
+    pushBox(pos, idx, 6.95, 2.3, -4.9, 1.5, 4.6, 0.55);
+    add(meshOf(pos, idx, planarUv(pos)), mat, 0, 0, 0, interior, "arch-shell");
+
+    const rpos = [];
+    const ridx = [];
+    for (let r = 0; r < 6; r++) {
+      const x = -6.1 + r * 2.44;
+      const steps = 16;
+      for (let j = 0; j < steps; j++) {
+        const z0 = 5.1 - (10.1 * j) / steps;
+        const z1 = 5.1 - (10.1 * (j + 1)) / steps;
+        const y0 = ceilY(x, z0) - 0.02;
+        const y1 = ceilY(x, z1) - 0.02;
+        pushBox(rpos, ridx, x, (y0 + y1) / 2 - 0.08, (z0 + z1) / 2, 0.14, 0.16, Math.abs(z1 - z0) + 0.02);
+      }
+    }
+    for (let r = 1; r < 7; r++) {
+      const z = 4.8 - r * 1.35;
+      pushBox(rpos, ridx, 0, ceilY(0, z) - 0.14, z, 14.2, 0.1, 0.12);
+    }
+    add(meshOf(rpos, ridx), ribMat, 0, 0, 0, interior, "arch-ribs");
+
+    const fpos = [];
+    const fidx = [];
+    PLAQUES.forEach((p) => {
+      const w = 1.02;
+      const h = 0.58;
+      const y = p.y || 1.7;
+      if (Math.abs(p.ry) > 1) pushBox(fpos, fidx, p.x, y, p.z, 0.05, h + 0.1, w + 0.1);
+      else pushBox(fpos, fidx, p.x, y, p.z - 0.03, w + 0.1, h + 0.1, 0.04);
+    });
+    add(meshOf(fpos, fidx), new K.Lambert({ color: 0x8d6a32, emissive: 0x4a3414, emissiveIntensity: 0.22 }), 0, 0, 0, interior, "arch-frames");
+    const dark = new K.Lambert({ color: 0x1a242c, emissive: 0x101820, emissiveIntensity: 0.25, side: 2 });
+    add(new K.Plane(2.15, 2.15), dark, 0, 1.12, 5.82, interior, "arch-exit-dark");
+    const dockPane = add(new K.Plane(1.35, 2.0), new K.Lambert({ color: 0x6d8f78, emissive: 0x244034, emissiveIntensity: 0.4, side: 2 }), 7.98, 1.08, 3.85, interior, "arch-dock-dark");
+    dockPane.rotation.y = -Math.PI / 2;
+  }
+
+  function headGeo(r) {
+    const g = new K.Sphere(r, 22, 16);
+    const h = g.attributes.position;
+    for (let i = 0; i < h.count; i++) {
+      let x = h.getX(i);
+      let y = h.getY(i);
+      let z = h.getZ(i);
+      const b = y / r;
+      if (b < 0) {
+        const m = Math.pow(-b, 1.15);
+        x *= 1 + 0.14 * m;
+        z *= z > 0 ? 1 + 0.05 * m : 1 - 0.08 * m;
+        y *= 1.04;
+      }
+      if (z > 0) {
+        const nx = Math.exp(-(x * x) / (r * r * 0.045));
+        const ny = Math.exp(-Math.pow((y + 0.015) / r, 2) / 0.11);
+        z += nx * ny * r * 0.26;
+      }
+      h.setXYZ(i, x, y, z);
+    }
+    g.computeVertexNormals();
+    return g;
+  }
+
+  function limb(topR, botR, len, seg) {
+    const p = [];
+    for (let m = 0; m <= 5; m++) {
+      const a = -Math.PI / 2 + (m / 5) * (Math.PI / 2);
+      p.push([Math.cos(a) * botR, -len + Math.sin(a) * botR]);
+    }
+    for (let m = 1; m <= 5; m++) {
+      const a = (m / 5) * (Math.PI / 2);
+      p.push([Math.cos(a) * topR, Math.sin(a) * topR]);
+    }
+    return lathe(p, seg || 10);
   }
 
   function buildGuide(parent) {
-    const skin = new K.Lambert({ color: 0xc68642, emissive: 0x8a5a2e, emissiveIntensity: 0.35 });
-    const hair = new K.Lambert({ color: 0x2a160c, emissive: 0x140a06, emissiveIntensity: 0.2 });
-    const hide = new K.Lambert({ color: 0xc4a06a, emissive: 0x6a4a28, emissiveIntensity: 0.18 });
-    const bead = new K.Lambert({ color: 0x1e4d6b, emissive: 0x0e2838, emissiveIntensity: 0.2 });
+    const skin = new K.Lambert({ color: 0xc68642, emissive: 0x8a5a30, emissiveIntensity: 0.32 });
+    const hair = new K.Lambert({ color: 0x2a160c, emissive: 0x140a06, emissiveIntensity: 0.22 });
+    const hide = new K.Lambert({ color: 0xc4a06a, emissive: 0x6a4a28, emissiveIntensity: 0.16 });
+    const fringeMat = new K.Lambert({ color: 0xa8844c, emissive: 0x5a4020, emissiveIntensity: 0.12 });
+    const beadMat = new K.Lambert({ color: 0x1e4d8a, emissive: 0x0e2848, emissiveIntensity: 0.25 });
+    const whiteBead = new K.Lambert({ color: 0xf4efe4, emissive: 0x8a8070, emissiveIntensity: 0.15 });
     const white = new K.Lambert({ color: 0xf7f4ee });
     const pupil = new K.Lambert({ color: 0x1a120c });
-    const lip = new K.Lambert({ color: 0xa15a48, emissive: 0x6a3830, emissiveIntensity: 0.2 });
+    const lip = new K.Lambert({ color: 0x9a6456, emissive: 0x5a3830, emissiveIntensity: 0.18 });
+    const moc = new K.Lambert({ color: 0x6b4228, emissive: 0x3a2414, emissiveIntensity: 0.14 });
     guide = new K.Group();
     guide.name = "arch-figure";
     guide.position.set(GUIDE.x, 0, GUIDE.z);
     guide.userData.packKeep = 1;
     parent.add(guide);
-    const legL = add(lathe([[0.07, 0.02], [0.08, 0.25], [0.085, 0.5], [0.09, 0.82]], 8), skin, -0.09, 0, 0, guide, "arch-leg");
-    const legR = add(lathe([[0.07, 0.02], [0.08, 0.25], [0.085, 0.5], [0.09, 0.82]], 8), skin, 0.09, 0, 0, guide, "arch-leg");
+    const legL = add(lathe([[0.075, 0.02], [0.086, 0.28], [0.09, 0.55], [0.08, 0.86]], 10), skin, -0.09, 0, 0, guide, "arch-leg");
+    const legR = add(lathe([[0.075, 0.02], [0.086, 0.28], [0.09, 0.55], [0.08, 0.86]], 10), skin, 0.09, 0, 0, guide, "arch-leg");
     legL.userData.part = "leg";
     legR.userData.part = "leg";
-    add(ell(0.07, 0.04, 0.13), new K.Lambert({ color: 0x6b4224, emissive: 0x3a2414, emissiveIntensity: 0.15 }), -0.09, 0.04, 0.06, guide, "arch-foot");
-    add(ell(0.07, 0.04, 0.13), new K.Lambert({ color: 0x6b4224, emissive: 0x3a2414, emissiveIntensity: 0.15 }), 0.09, 0.04, 0.06, guide, "arch-foot");
-    add(lathe([[0.16, 0.42], [0.32, 0.62], [0.34, 0.9], [0.22, 1.15], [0.14, 1.28]], 12), hide, 0, 0, 0, guide, "arch-dress");
-    add(lathe([[0.2, 1.05], [0.18, 1.12], [0.16, 1.2]], 8), bead, 0, 0, 0.04, guide, "arch-yoke");
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      add(ell(0.012, 0.06, 0.012), hide, Math.cos(a) * 0.3, 0.4, Math.sin(a) * 0.12, guide, "arch-fringe");
+    add(ell(0.075, 0.04, 0.13), moc, -0.09, 0.045, 0.06, guide, "arch-foot");
+    add(ell(0.075, 0.04, 0.13), moc, 0.09, 0.045, 0.06, guide, "arch-foot");
+    add(lathe([[0.2, 0.5], [0.34, 0.72], [0.32, 0.98], [0.22, 1.16], [0.16, 1.28]], 14), hide, 0, 0, 0, guide, "arch-dress");
+    const fringePos = [];
+    const fringeIdx = [];
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 2;
+      pushBox(fringePos, fringeIdx, Math.cos(a) * 0.2, 0.4, Math.sin(a) * 0.12, 0.012, 0.16, 0.012);
     }
-    add(lathe([[0.045, 0.95], [0.042, 1.1], [0.038, 1.22]], 6), skin, 0, 0, 0.02, guide, "arch-neck");
-    add(lathe([[0.05, 0], [0.055, 0.22], [0.042, 0.42]], 6), skin, -0.24, 0.78, 0.04, guide, "arch-arm");
-    add(lathe([[0.05, 0], [0.055, 0.22], [0.042, 0.42]], 6), skin, 0.24, 0.78, 0.04, guide, "arch-arm");
-    add(ell(0.04, 0.03, 0.03), skin, -0.26, 0.74, 0.06, guide, "arch-hand");
-    add(ell(0.04, 0.03, 0.03), skin, 0.26, 0.74, 0.06, guide, "arch-hand");
-    const head = add(ell(0.11, 0.125, 0.115), skin, 0, 1.52, 0.02, guide, "arch-head");
+    add(meshOf(fringePos, fringeIdx), fringeMat, 0, 0, 0, guide, "arch-fringe");
+    const beads = new K.Instanced(new K.Sphere(0.014, 6, 5), beadMat, 14);
+    beads.name = "arch-beads";
+    beads.userData.packKeep = 1;
+    guide.add(beads);
+    track(beads);
+    for (let i = 0; i < 10; i++) {
+      const a = -0.9 + (i / 9) * 1.8;
+      placeInstance(beads, i, Math.sin(a) * 0.15, 1.22, 0.1 + Math.cos(a) * 0.04, 1, 1, 1, 0);
+    }
+    for (let i = 0; i < 4; i++) placeInstance(beads, 10 + i, (i - 1.5) * 0.035, 1.05 - i * 0.04, 0.16, 1, 1, 1, 0);
+    beads.instanceMatrix.needsUpdate = true;
+    const whites = new K.Instanced(new K.Sphere(0.012, 6, 5), whiteBead, 8);
+    whites.name = "arch-beads-w";
+    whites.userData.packKeep = 1;
+    guide.add(whites);
+    track(whites);
+    for (let i = 0; i < 8; i++) {
+      const a = -0.7 + (i / 7) * 1.4;
+      placeInstance(whites, i, Math.sin(a) * 0.13, 1.2, 0.11, 1, 1, 1, 0);
+    }
+    whites.instanceMatrix.needsUpdate = true;
+    add(lathe([[0.055, 1.22], [0.05, 1.34], [0.046, 1.42]], 8), skin, 0, 0, 0.02, guide, "arch-neck");
+    function hangArm(side) {
+      const shoulder = new K.Group();
+      shoulder.position.set(side * 0.18, 1.3, 0.02);
+      shoulder.rotation.z = side * 0.28;
+      shoulder.rotation.x = 0.12;
+      guide.add(shoulder);
+      add(limb(0.05, 0.042, 0.26, 8), skin, 0, -0.02, 0, shoulder, "arch-arm");
+      const elbow = new K.Group();
+      elbow.position.set(side * 0.02, -0.28, 0.02);
+      elbow.rotation.z = side * -0.4;
+      shoulder.add(elbow);
+      add(limb(0.04, 0.034, 0.24, 8), skin, 0, -0.02, 0, elbow, "arch-arm");
+      const hand = new K.Group();
+      hand.position.set(0, -0.28, 0.02);
+      elbow.add(hand);
+      add(ell(0.034, 0.02, 0.026), skin, 0, 0, 0.01, hand, "arch-hand");
+      for (let f = 0; f < 3; f++) add(ell(0.008, 0.018, 0.008), skin, (f - 1) * 0.014, -0.028, 0.012, hand, "arch-finger");
+      const cuff = [];
+      const cidx = [];
+      for (let i = 0; i < 5; i++) pushBox(cuff, cidx, (i - 2) * 0.012, -0.02, 0.02, 0.008, 0.06, 0.008);
+      add(meshOf(cuff, cidx), fringeMat, 0, 0, 0, hand, "arch-cuff");
+    }
+    hangArm(-1);
+    hangArm(1);
+    const head = add(headGeo(0.115), skin, 0, 1.58, 0.02, guide, "arch-head");
     head.userData.part = "head";
-    add(ell(0.032, 0.04, 0.038), skin, 0, 1.5, 0.12, guide, "arch-nose");
-    add(ell(0.028, 0.045, 0.016), skin, -0.11, 1.5, 0.02, guide, "arch-ear");
-    add(ell(0.028, 0.045, 0.016), skin, 0.11, 1.5, 0.02, guide, "arch-ear");
-    add(ell(0.032, 0.02, 0.012), white, -0.04, 1.56, 0.11, guide, "arch-eye");
-    add(ell(0.032, 0.02, 0.012), white, 0.04, 1.56, 0.11, guide, "arch-eye");
-    add(ell(0.012, 0.014, 0.008), pupil, -0.04, 1.558, 0.12, guide, "arch-pupil");
-    add(ell(0.012, 0.014, 0.008), pupil, 0.04, 1.558, 0.12, guide, "arch-pupil");
-    add(ell(0.036, 0.008, 0.01), hair, -0.04, 1.6, 0.1, guide, "arch-brow");
-    add(ell(0.036, 0.008, 0.01), hair, 0.04, 1.6, 0.1, guide, "arch-brow");
-    add(ell(0.045, 0.012, 0.012), lip, 0, 1.46, 0.12, guide, "arch-mouth");
-    add(ell(0.12, 0.06, 0.12), hair, 0, 1.62, -0.01, guide, "arch-hair");
-    add(lathe([[0.028, 0], [0.032, 0.16], [0.02, 0.38]], 6), hair, -0.1, 1.18, -0.16, guide, "arch-braid");
-    add(lathe([[0.028, 0], [0.032, 0.16], [0.02, 0.38]], 6), hair, 0.1, 1.18, -0.16, guide, "arch-braid");
-    add(new K.Box(0.16, 0.28, 0.08), hide, 0, 1.15, -0.16, guide, "arch-board");
-    add(ell(0.06, 0.05, 0.05), skin, 0, 1.22, -0.18, guide, "arch-baby");
+    add(ell(0.02, 0.032, 0.028), skin, 0, 1.575, 0.145, guide, "arch-nose");
+    add(ell(0.016, 0.012, 0.014), skin, -0.1, 1.56, 0.02, guide, "arch-ear");
+    add(ell(0.016, 0.012, 0.014), skin, 0.1, 1.56, 0.02, guide, "arch-ear");
+    const eyes = new K.Instanced(new K.Sphere(0.02, 8, 6), white, 2);
+    eyes.name = "arch-eye";
+    eyes.userData.packKeep = 1;
+    guide.add(eyes);
+    track(eyes);
+    placeInstance(eyes, 0, -0.04, 1.618, 0.125, 1, 0.62, 0.45, 0);
+    placeInstance(eyes, 1, 0.04, 1.618, 0.125, 1, 0.62, 0.45, 0);
+    eyes.instanceMatrix.needsUpdate = true;
+    const pupils = new K.Instanced(new K.Sphere(0.008, 6, 5), pupil, 2);
+    pupils.name = "arch-pupil";
+    pupils.userData.packKeep = 1;
+    guide.add(pupils);
+    track(pupils);
+    placeInstance(pupils, 0, -0.04, 1.616, 0.142, 1, 1.1, 0.6, 0);
+    placeInstance(pupils, 1, 0.04, 1.616, 0.142, 1, 1.1, 0.6, 0);
+    pupils.instanceMatrix.needsUpdate = true;
+    add(ell(0.032, 0.009, 0.012), hair, -0.04, 1.655, 0.12, guide, "arch-brow");
+    add(ell(0.032, 0.009, 0.012), hair, 0.04, 1.655, 0.12, guide, "arch-brow");
+    add(ell(0.042, 0.011, 0.014), lip, 0, 1.508, 0.132, guide, "arch-mouth");
+    add(ell(0.12, 0.05, 0.11), hair, 0, 1.68, -0.02, guide, "arch-hair");
+    add(lathe([[0.024, 0], [0.03, 0.2], [0.022, 0.46], [0.014, 0.7]], 7), hair, -0.07, 0.82, -0.28, guide, "arch-braid");
+    add(lathe([[0.024, 0], [0.03, 0.2], [0.022, 0.46], [0.014, 0.7]], 7), hair, 0.07, 0.82, -0.28, guide, "arch-braid");
+    add(ell(0.014, 0.014, 0.014), beadMat, -0.07, 0.8, -0.28, guide, "arch-tie");
+    add(ell(0.014, 0.014, 0.014), beadMat, 0.07, 0.8, -0.28, guide, "arch-tie");
+    add(ell(0.1, 0.16, 0.035), hide, 0, 1.12, -0.2, guide, "arch-board");
+    add(ell(0.055, 0.06, 0.04), skin, 0, 1.18, -0.23, guide, "arch-baby");
+    add(lathe([[0.07, 1.05], [0.09, 1.12], [0.07, 1.2]], 8), fringeMat, 0, 0, -0.2, guide, "arch-board-wrap");
   }
 
   function buildLobby() {
@@ -528,54 +800,97 @@
     interior.userData.archKeep = 1;
     CA.scene.add(interior);
     const floorMat = new K.Lambert({ map: paintFloor(mapsReady), color: 0xffffff });
-    add(new K.Box(16, 0.16, 12), floorMat, 0, 0.08, 0, interior, "arch-floor");
-    const steel = std({ color: 0xffffff, map: paintSteel(), roughness: 0.35, metalness: 0.72, emissive: 0x9aabb8, emissiveIntensity: 0.22, side: 2 });
-    shellMesh(steel);
-    const frameMat = std({ color: 0xd5dee6, roughness: 0.28, metalness: 0.8, emissive: 0xaebcc8, emissiveIntensity: 0.25 });
+    add(new K.Box(16.2, 0.1, 12.2), floorMat, 0, 0.05, 0, interior, "arch-floor");
+    const steel = new K.Lambert({ map: paintSteel(), color: 0xfff3e8, emissive: 0x8d98a2, emissiveIntensity: 0.16, side: 2 });
+    const ribMat = new K.Lambert({ color: 0xe7eef3, emissive: 0xc5d0d8, emissiveIntensity: 0.35, side: 2 });
+    shellMesh(steel, ribMat);
     const west = paintWest();
-    const cardMesh = add(new K.Plane(14.6, 3.6), new K.Lambert({ map: west }), 0, 1.85, -6.35, interior, "arch-window");
+    const cardMesh = add(new K.Plane(15.2, 2.85), new K.Lambert({ map: west }), 0, 1.62, -6.32, interior, "arch-window");
     cardMesh.userData.hero = "window";
-    const kiosk = add(new K.Box(0.7, 1.15, 0.35), frameMat, 5.4, 0.7, 2.4, interior, "arch-kiosk");
-    add(new K.Plane(0.5, 0.32), new K.Lambert({ color: 0x14202a, emissive: 0x1a3040, emissiveIntensity: 0.4 }), 5.4, 1.15, 2.6, interior, "arch-screen");
-    plaque("Watch a video", interior, 5.4, 0.72, 2.6, 0.7, 0);
-    const rug = add(new K.Box(4.2, 0.02, 2.4), new K.Lambert({ color: 0x8c3b2a }), 0, 0.18, 1.4, interior, "arch-rug");
-    rug.userData.occlude = "skip";
-    add(new K.Plane(1.3, 1.8), new K.Lambert({ color: 0xc4a36a }), -7.55, 2.3, -3.4, interior, "arch-cloth").rotation.y = Math.PI / 2;
-    const bench = new K.Instanced(new K.Box(1.5, 0.42, 0.42), new K.Lambert({ color: 0x6d4c2f, emissive: 0x3a2414, emissiveIntensity: 0.12 }), 4);
+    const glass = add(new K.Plane(13.2, 1.7), new K.Lambert({ color: 0xd5e4f0, transparent: true, opacity: 0.16, depthWrite: false, side: 2 }), 0, 1.68, -5.15, interior, "arch-glass");
+    glass.userData.occlude = "skip";
+    const wood = new K.Lambert({ color: 0x6d4c32, emissive: 0x3a2816, emissiveIntensity: 0.12 });
+    const brass = new K.Lambert({ color: 0xc6a15a, emissive: 0x6a4e22, emissiveIntensity: 0.3 });
+    add(new K.Box(0.62, 0.92, 0.42), wood, 2.05, 0.52, 0.55, interior, "arch-kiosk");
+    add(new K.Box(0.78, 0.08, 0.5), brass, 2.05, 1.02, 0.55, interior, "arch-kiosk");
+    const screen = add(new K.Plane(0.46, 0.3), new K.Lambert({ color: 0x102030, emissive: 0x1a4068, emissiveIntensity: 0.65 }), 2.05, 1.28, 0.78, interior, "arch-screen");
+    screen.rotation.x = -0.42;
+    plaque("Watch a video", interior, 2.05, 0.78, 0.8, 0.62, 0);
+    const archMini = [];
+    const archIdx = [];
+    const nArc = 14;
+    for (let i = 0; i < nArc; i++) {
+      const t0 = i / nArc;
+      const t1 = (i + 1) / nArc;
+      const x0 = (t0 - 0.5) * 0.62;
+      const x1 = (t1 - 0.5) * 0.62;
+      const y0 = Math.sin(Math.PI * t0) * 0.48;
+      const y1 = Math.sin(Math.PI * t1) * 0.48;
+      pushBox(archMini, archIdx, (x0 + x1) / 2, (y0 + y1) / 2, 0, Math.abs(x1 - x0) + 0.03, 0.045, 0.03);
+    }
+    add(meshOf(archMini, archIdx), steel, 2.05, 1.12, 0.55, interior, "arch-model");
+    const benchGeoP = [];
+    const benchIdx = [];
+    pushBox(benchGeoP, benchIdx, 0, 0.42, 0, 1.35, 0.08, 0.42);
+    pushBox(benchGeoP, benchIdx, 0, 0.72, -0.16, 1.35, 0.5, 0.08);
+    [-0.55, 0.55].forEach((x) => {
+      pushBox(benchGeoP, benchIdx, x, 0.22, 0.12, 0.08, 0.36, 0.08);
+      pushBox(benchGeoP, benchIdx, x, 0.22, -0.12, 0.08, 0.36, 0.08);
+    });
+    const bench = new K.Instanced(meshOf(benchGeoP, benchIdx), wood, 4);
     bench.name = "arch-bench";
     bench.userData.packKeep = 1;
     interior.add(bench);
     track(bench);
-    placeInstance(bench, 0, -6.7, 0.4, -1.2, 1, 1, 1, 0);
-    placeInstance(bench, 1, -6.7, 0.4, 1.5, 1, 1, 1, 0);
-    placeInstance(bench, 2, 6.7, 0.4, -1.2, 1, 1, 1, 0);
-    placeInstance(bench, 3, 6.7, 0.4, 1.5, 1, 1, 1, 0);
+    placeInstance(bench, 0, -2.55, 0, -1.55, 1, 1, 1, 0);
+    placeInstance(bench, 1, 3.15, 0, -2.35, 1, 1, 1, 0);
+    placeInstance(bench, 2, -6.35, 0, 0.6, 1, 1, 1, 0);
+    placeInstance(bench, 3, 6.35, 0, 1.5, 1, 1, 1, 0);
     bench.instanceMatrix.needsUpdate = true;
-    PLAQUES.forEach((p) => plaque(p.t, interior, p.x, 1.55, p.z, 1.25, p.ry));
-    plaque("E · Read the passage", interior, 0, 1.15, 2.55, 1.15, 0);
-    plaque("E · Take the canoe\nThe Missouri only", interior, 6.15, 1.2, 4.55, 1.35, -Math.PI / 2);
-    plaque("E · Go back down", interior, 0, 1.35, 5.55, 1.4, Math.PI);
-    const model = add(lathe([[0.05, 0], [0.42, 0.15], [0.62, 0.55], [0.35, 0.95], [0.08, 1.15]], 8), frameMat, 3.4, 0.7, -1.1, interior, "arch-model");
-    model.scale.set(0.7, 0.55, 0.35);
+    PLAQUES.forEach((p) => plaque(p.t, interior, p.x, p.y || 1.7, p.z, 0.92, p.ry));
+    plaque("Gateway Arch", interior, 0, 3.15, -4.48, 1.7, 0);
+    plaque("E · Read the passage", interior, -3.4, 1.15, 2.4, 1.05, 0);
+    plaque("E · Take the canoe\nThe Missouri only", interior, 6.95, 1.55, 3.85, 1.15, -Math.PI / 2);
+    plaque("E · Go back down", interior, 0, 1.55, 5.15, 1.15, Math.PI);
     buildGuide(interior);
     guide.userData.hero = "guide";
-    shadows = new K.Instanced(new K.Circle(0.42, 12), new K.Basic({ color: 0x1a1c1e, transparent: true, opacity: 0.35, depthWrite: false }), 2);
+    shadows = new K.Instanced(new K.Circle(0.48, 14), new K.Basic({ color: 0x1a1c1e, transparent: true, opacity: 0.38, depthWrite: false }), 2);
     shadows.name = "arch-shadow";
     shadows.userData.packKeep = 1;
     shadows.userData.occlude = "skip";
     interior.add(shadows);
     track(shadows);
-    placeInstance(shadows, 0, GUIDE.x, 0.03, GUIDE.z, 1, 1, 1, -Math.PI / 2);
-    placeInstance(shadows, 1, 0, 0.03, 2.2, 1, 1, 1, -Math.PI / 2);
+    placeInstance(shadows, 0, GUIDE.x, 0.12, GUIDE.z, 1, 1, 1, -Math.PI / 2);
+    placeInstance(shadows, 1, 0, 0.12, 2.2, 1, 1, 1, -Math.PI / 2);
     shadows.instanceMatrix.needsUpdate = true;
-    fillLight = new K.PointLight(0xfff1dc, 0, 22);
-    fillLight.position.set(0, 3.4, 1.2);
+    const sconces = new K.Instanced(new K.Sphere(0.08, 8, 6), new K.Lambert({ color: 0xffe1b0, emissive: 0xffc27a, emissiveIntensity: 0.8 }), 6);
+    sconces.name = "arch-sconce";
+    sconces.userData.packKeep = 1;
+    interior.add(sconces);
+    track(sconces);
+    [[-6.8, 2.3, -1.2], [-6.8, 2.3, 2.2], [6.8, 2.3, -1.2], [6.8, 2.3, 2.4], [-2.4, 2.7, -4.2], [2.4, 2.7, -4.2]].forEach((p, i) => {
+      placeInstance(sconces, i, p[0], p[1], p[2], 1, 1.2, 0.7, 0);
+    });
+    sconces.instanceMatrix.needsUpdate = true;
+    fillLight = new K.PointLight(0xfff1dc, 0, 24);
+    fillLight.position.set(0, 3.5, 0.4);
     fillLight.name = "arch-fill";
     interior.add(fillLight);
-    faceLight = new K.PointLight(0xfff6ea, 0, 6);
-    faceLight.position.set(GUIDE.x + 1.1, 1.7, GUIDE.z + 1.2);
+    faceLight = new K.PointLight(0xfff6ea, 0, 7);
+    faceLight.position.set(GUIDE.x + 0.8, 1.75, GUIDE.z + 1.3);
     faceLight.name = "arch-face";
     interior.add(faceLight);
+    warmLights = [
+      [2.2, 2.4, 0.6],
+      [-2.2, 2.6, -2.4],
+      [0, 3.2, -3.6]
+    ].map((p, i) => {
+      const lamp = new K.PointLight(0xffe0b8, 0, 9);
+      lamp.position.set(p[0], p[1], p[2]);
+      lamp.name = "arch-warm";
+      interior.add(lamp);
+      return lamp;
+    });
     spots.length = 0;
     spots.push({ id: "read", x: AX, z: AZ + 2.15, label: "E · Read the passage" });
     spots.push({ id: "dock", x: AX + 5.7, z: AZ + 4.3, label: "E · Take the canoe" });
@@ -598,6 +913,7 @@
     shadows = null;
     fillLight = null;
     faceLight = null;
+    warmLights = [];
     if (canoe && canoe.scene) {
       canoe.alive = false;
       canoe = null;
@@ -689,8 +1005,9 @@
       CA.camera.fov = 55;
       if (CA.camera.updateProjectionMatrix) CA.camera.updateProjectionMatrix();
     }
-    if (fillLight) fillLight.intensity = 1.7;
-    if (faceLight) faceLight.intensity = 1.2;
+    if (fillLight) fillLight.intensity = 2.1;
+    if (faceLight) faceLight.intensity = 1.35;
+    warmLights.forEach((lamp) => { lamp.intensity = 1.55; });
   }
 
   function showWorld() {
@@ -715,6 +1032,7 @@
     }
     if (fillLight) fillLight.intensity = 0;
     if (faceLight) faceLight.intensity = 0;
+    warmLights.forEach((lamp) => { lamp.intensity = 0; });
   }
 
   function ensureDisk() {
@@ -794,9 +1112,9 @@
     if (card) return;
     card = document.createElement("div");
     card.id = "arch-card";
-    card.style.cssText = "display:none;position:fixed;left:50%;top:4vh;transform:translateX(-50%);width:min(560px,94vw);max-height:58vh;overflow:auto;background:#f7f1e6;color:#2b2118;border:4px solid #5c6b76;border-radius:16px;padding:14px;z-index:40;font:16px/1.4 Georgia,serif;box-shadow:0 12px 28px rgba(0,0,0,.28)";
+    card.style.cssText = "display:none;position:fixed;left:50%;top:3vh;transform:translateX(-50%);width:min(640px,92vw);max-height:70vh;overflow:auto;background:#f7f1e6;color:#2b2118;border:4px solid #12306a;border-radius:18px;padding:16px 18px;z-index:40;font:18px/1.35 Trebuchet MS,system-ui,sans-serif;box-shadow:0 12px 0 rgba(18,48,106,.18)";
     const css = document.createElement("style");
-    css.textContent = "#arch-pass{max-height:28vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#arch-card button{display:block;width:100%;min-height:72px;margin:8px 0;padding:14px 16px;border-radius:16px;border:0;background:#fff;text-align:left;font:800 18px/1.25 Georgia,serif;box-shadow:0 4px 0 rgba(0,0,0,.18)}#arch-card .arch-next{width:auto;min-height:64px;background:#1e3a5f;color:#fff}#arch-prompt{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:rgba(30,40,48,.9);color:#fff;padding:8px 14px;border-radius:14px;z-index:6;font:700 16px Georgia,serif;display:none}#arch-pad{position:fixed;left:0;right:0;bottom:0;z-index:32;display:none;pointer-events:none}#arch-pad button{pointer-events:auto;width:96px;height:84px;border-radius:18px;border:0;background:rgba(255,255,255,.94);color:#102033;font:900 18px/1.1 system-ui,sans-serif;box-shadow:0 6px 0 rgba(0,0,0,.35)}#arch-pad .arch-left{position:fixed;left:18px;bottom:18px;display:grid;grid-template-columns:96px 96px;grid-template-rows:84px 84px;gap:10px}#arch-pad .arch-left button[data-k=w]{grid-column:2;grid-row:1}#arch-pad .arch-left button[data-k=z]{grid-column:2;grid-row:2}#arch-pad .arch-right{position:fixed;right:18px;bottom:28px;display:flex;gap:12px}#arch-leave{position:fixed;top:14px;right:14px;z-index:33;display:none;min-width:120px;min-height:72px;border-radius:18px;border:0;background:rgba(255,255,255,.94);font:900 18px system-ui,sans-serif;box-shadow:0 6px 0 rgba(0,0,0,.35)}";
+    css.textContent = "#arch-pass{max-height:26vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#arch-card button{display:block;width:100%;min-height:96px;margin:10px 0;padding:16px 18px;border-radius:18px;border:4px solid #12306a;background:#fff;color:#10243f;text-align:left;font:900 22px/1.25 Trebuchet MS,system-ui,sans-serif;box-shadow:0 6px 0 rgba(18,48,106,.28)}#arch-card .arch-next{width:auto;min-height:88px;background:#12306a;color:#fff;border-color:#0c2248}#arch-prompt{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:rgba(16,36,63,.92);color:#fff;padding:12px 18px;border-radius:18px;border:4px solid #1a1028;z-index:6;font:800 22px/1.2 Trebuchet MS,system-ui,sans-serif;display:none}#arch-pad{position:fixed;left:0;right:0;bottom:0;z-index:32;display:none;pointer-events:none}#arch-pad button{pointer-events:auto;width:148px;height:128px;border-radius:22px;border:4px solid #1a1028;background:rgba(255,255,255,.96);color:#102033;font:900 26px/1.05 Trebuchet MS,system-ui,sans-serif;box-shadow:0 8px 0 rgba(0,0,0,.35)}#arch-pad .arch-left{position:fixed;left:16px;bottom:16px;display:grid;grid-template-columns:148px;grid-template-rows:128px 128px;gap:14px}#arch-pad .arch-right{position:fixed;right:16px;bottom:36px;display:flex;gap:14px}#arch-leave{position:fixed;top:14px;right:14px;z-index:33;display:none;min-width:160px;min-height:88px;border-radius:22px;border:4px solid #1a1028;background:rgba(255,255,255,.96);font:900 22px Trebuchet MS,system-ui,sans-serif;box-shadow:0 8px 0 rgba(0,0,0,.35)}";
     document.head.appendChild(css);
     document.body.appendChild(card);
     promptEl = document.createElement("div");
@@ -826,14 +1144,14 @@
     const pad = document.getElementById("arch-pad");
     pad.style.display = on ? "block" : "none";
     pad.querySelectorAll("button").forEach((b) => {
-      b.style.setProperty("width", "96px", "important");
-      b.style.setProperty("height", "84px", "important");
+      b.style.setProperty("width", "148px", "important");
+      b.style.setProperty("height", "128px", "important");
       b.style.setProperty("display", on ? "inline-block" : "none", "important");
     });
     const leave = document.getElementById("arch-leave");
     leave.style.setProperty("display", on ? "block" : "none", "important");
-    leave.style.setProperty("min-height", "64px", "important");
-    leave.style.setProperty("min-width", "88px", "important");
+    leave.style.setProperty("min-height", "88px", "important");
+    leave.style.setProperty("min-width", "160px", "important");
   }
   function showPrompt(text) {
     ensureCard();
@@ -1042,30 +1360,93 @@
   function buildCanoe() {
     const scene = new CA.scene.constructor();
     scene.name = "arch-canoe-scene";
-    const sun = new K.PointLight(0xfff6ea, 2.2, 0);
-    sun.position.set(40, 80, 20);
+    const sun = new K.PointLight(0xfff4e0, 2.4, 0);
+    sun.position.set(30, 70, 40);
     scene.add(sun);
-    const fill = new K.PointLight(0xd7e6f5, 0.8, 0);
-    fill.position.set(-30, 20, 80);
+    const fill = new K.PointLight(0xd7e6f5, 0.9, 0);
+    fill.position.set(-40, 24, 10);
     scene.add(fill);
-    scene.background = new K.Color(0x9ec6e4);
+    scene.background = new K.Color(0x9ec4de);
+    function skyGeo() {
+      const geo = new K.Sphere(1, 22, 14);
+      const pos = geo.attributes.position;
+      const col = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i);
+        const t = Math.max(0, Math.min(1, y * 0.5 + 0.5));
+        const cloud = Math.sin(pos.getX(i) * 7 + pos.getZ(i) * 4.5) * Math.cos(pos.getZ(i) * 3) > 0.45 && t > 0.52 && t < 0.88;
+        if (cloud) {
+          col[i * 3] = 0.96; col[i * 3 + 1] = 0.97; col[i * 3 + 2] = 0.98;
+        } else {
+          col[i * 3] = 0.4 + (1 - t) * 0.52;
+          col[i * 3 + 1] = 0.62 + (1 - t) * 0.26;
+          col[i * 3 + 2] = 0.8 + (1 - t) * 0.1;
+        }
+      }
+      geo.setAttribute("color", new K.Attr(col, 3));
+      return geo;
+    }
+    const sky = new K.Mesh(skyGeo(), new K.Basic({ vertexColors: true, side: 2 }));
+    sky.scale.setScalar(280);
+    sky.position.set(0, -24, 180);
+    sky.frustumCulled = false;
+    sky.name = "arch-sky";
+    scene.add(sky);
+    function paintCurrent() {
+      const c = document.createElement("canvas");
+      c.width = 512;
+      c.height = 512;
+      const g = c.getContext("2d");
+      const wash = g.createLinearGradient(0, 0, 0, 512);
+      wash.addColorStop(0, "#6e8a62");
+      wash.addColorStop(0.5, "#8aa07a");
+      wash.addColorStop(1, "#5e7a58");
+      g.fillStyle = wash;
+      g.fillRect(0, 0, 512, 512);
+      g.strokeStyle = "rgba(232,220,180,0.45)";
+      g.lineWidth = 3;
+      for (let x = 0; x < 512; x += 18) {
+        g.beginPath();
+        g.moveTo(x, 0);
+        for (let y = 0; y <= 512; y += 12) g.lineTo(x + Math.sin(y * 0.08 + x) * 6, y);
+        g.stroke();
+      }
+      g.strokeStyle = "rgba(255,255,255,0.28)";
+      g.lineWidth = 2;
+      for (let i = 0; i < 18; i++) {
+        const y = 20 + i * 28;
+        g.beginPath();
+        g.ellipse(80 + (i * 47) % 360, y, 36, 6, 0.2, 0, Math.PI * 2);
+        g.stroke();
+      }
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      tex.wrapS = 1000;
+      tex.wrapT = 1000;
+      tex.repeat.set(2, 10);
+      tex.needsUpdate = true;
+      return tex;
+    }
+    const flow = paintCurrent();
     const waterPos = [];
+    const waterUv = [];
     const waterCol = [];
     const waterIdx = [];
-    const steps = 70;
-    const across = 6;
+    const steps = 72;
+    const across = 8;
     for (let i = 0; i <= steps; i++) {
       const u = (i / steps) * FINISH;
       const f = riverFrame(u);
       const rapid = inRapids(u);
       for (let k = 0; k <= across; k++) {
         const t = k / across;
-        const side = (t - 0.5) * 16;
+        const side = (t - 0.5) * 15.2;
         const edge = Math.abs(t - 0.5) * 2;
-        const y = rapid ? Math.sin(u * 0.7 + k) * 0.12 : 0;
+        const y = (rapid ? Math.sin(u * 0.85 + k) * 0.16 : Math.sin(u * 0.15 + k) * 0.04);
         waterPos.push(f.x + f.rx * side, y, f.z + f.rz * side);
-        const foam = rapid && edge < 0.35 ? 0.35 : 0;
-        waterCol.push(0.28 + edge * 0.25 + foam, 0.4 + edge * 0.2 + foam, 0.28 + foam * 0.4);
+        waterUv.push(t * 2, i / 6);
+        const foam = rapid && edge < 0.45 ? 0.35 : 0;
+        waterCol.push(0.9 + foam, 0.92 + foam * 0.2, 0.78 + foam);
       }
     }
     const stride = across + 1;
@@ -1077,92 +1458,276 @@
     }
     const waterGeo = new K.Geo();
     waterGeo.setAttribute("position", new K.Attr(new Float32Array(waterPos), 3));
+    waterGeo.setAttribute("uv", new K.Attr(new Float32Array(waterUv), 2));
     waterGeo.setAttribute("color", new K.Attr(new Float32Array(waterCol), 3));
     waterGeo.setIndex(waterIdx);
     waterGeo.computeVertexNormals();
-    const water = new K.Mesh(waterGeo, new K.Basic({ vertexColors: true }));
+    const water = new K.Mesh(waterGeo, new K.Basic({ map: flow, vertexColors: true, side: 2 }));
     water.name = "arch-water";
+    water.frustumCulled = false;
     scene.add(water);
+    const foamPos = [];
+    const foamIdx = [];
+    for (let i = 0; i < 14; i++) {
+      const u0 = RAPIDS[0] + ((RAPIDS[1] - RAPIDS[0]) * i) / 14;
+      const u1 = RAPIDS[0] + ((RAPIDS[1] - RAPIDS[0]) * (i + 1)) / 14;
+      const a = riverFrame(u0);
+      const b = riverFrame(u1);
+      const w = 1.6 + (i % 3) * 0.25;
+      const base = foamPos.length / 3;
+      foamPos.push(a.x + a.rx * -w, 0.12, a.z + a.rz * -w, a.x + a.rx * w, 0.12, a.z + a.rz * w);
+      foamPos.push(b.x + b.rx * -w, 0.12, b.z + b.rz * -w, b.x + b.rx * w, 0.12, b.z + b.rz * w);
+      foamIdx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+    }
+    const foamGeo = new K.Geo();
+    foamGeo.setAttribute("position", new K.Attr(new Float32Array(foamPos), 3));
+    foamGeo.setIndex(foamIdx);
+    foamGeo.computeVertexNormals();
+    const foam = new K.Mesh(foamGeo, new K.Lambert({ color: 0xf4f7f2, emissive: 0xdfe8e4, emissiveIntensity: 0.4, transparent: true, opacity: 0.72, depthWrite: false, side: 2 }));
+    foam.name = "arch-foam";
+    foam.frustumCulled = false;
+    scene.add(foam);
     const bankPos = [];
     const bankCol = [];
     const bankIdx = [];
-    for (let i = 0; i <= 50; i++) {
-      const u = (i / 50) * FINISH;
-      const f = riverFrame(u);
-      const h = 5.5 + (i % 4) * 0.8;
-      [-1, 1].forEach((s, k) => {
-        const x0 = f.x + f.rx * s * 7.4;
-        const z0 = f.z + f.rz * s * 7.4;
-        bankPos.push(x0, 0, z0, x0, h, z0);
-        const g = 0.32 + (i % 3) * 0.05;
-        bankCol.push(0.42, g + 0.1, 0.16, 0.25, g, 0.12);
-        void k;
-      });
-    }
-    for (let i = 0; i < 50; i++) {
-      const a = i * 4;
-      bankIdx.push(a, a + 4, a + 1, a + 1, a + 4, a + 5);
-      bankIdx.push(a + 2, a + 3, a + 6, a + 3, a + 7, a + 6);
-    }
+    const profile = [
+      [6.2, 0.1, 0.76, 0.66, 0.4],
+      [9.2, 0.38, 0.34, 0.62, 0.22],
+      [13, 0.85, 0.24, 0.5, 0.16],
+      [18, 2.6, 0.62, 0.52, 0.36],
+      [24, 5.2, 0.72, 0.78, 0.74]
+    ];
+    const bankSteps = 56;
+    [-1, 1].forEach((s) => {
+      const origin = bankPos.length / 3;
+      for (let i = 0; i <= bankSteps; i++) {
+        const u = (i / bankSteps) * FINISH;
+        const f = riverFrame(u);
+        profile.forEach((p, k) => {
+          const wob = Math.sin(i * 0.65 + k) * (k >= 3 ? 0.7 : 0.12);
+          const side = s * (p[0] + Math.sin(i * 0.37) * 0.35);
+          bankPos.push(f.x + f.rx * side, p[1] + wob, f.z + f.rz * side);
+          const haze = k === 4 ? 0.55 : 1;
+          bankCol.push(p[2] * haze + (1 - haze) * 0.72, p[3] * haze + (1 - haze) * 0.8, p[4] * haze + (1 - haze) * 0.84);
+        });
+      }
+      const cols = profile.length;
+      for (let i = 0; i < bankSteps; i++) {
+        for (let k = 0; k < cols - 1; k++) {
+          const a = origin + i * cols + k;
+          if (s > 0) bankIdx.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1);
+          else bankIdx.push(a, a + 1, a + cols, a + 1, a + cols + 1, a + cols);
+        }
+      }
+    });
     const bankGeo = new K.Geo();
     bankGeo.setAttribute("position", new K.Attr(new Float32Array(bankPos), 3));
     bankGeo.setAttribute("color", new K.Attr(new Float32Array(bankCol), 3));
     bankGeo.setIndex(bankIdx);
     bankGeo.computeVertexNormals();
-    const bank = new K.Mesh(bankGeo, new K.Basic({ vertexColors: true }));
+    const bank = new K.Mesh(bankGeo, new K.Basic({ vertexColors: true, side: 2 }));
     bank.name = "arch-bank";
+    bank.frustumCulled = false;
     scene.add(bank);
-    const trees = new K.Instanced(new K.Sphere(1, 7, 5), new K.Basic({ color: 0x2f4a28 }), 36);
-    trees.name = "arch-trees";
-    scene.add(trees);
-    for (let i = 0; i < 36; i++) {
-      const u = 8 + i * 10;
-      const f = riverFrame(u);
-      const s = i % 2 ? 11 : -11;
-      placeInstance(trees, i, f.x + f.rx * s, 3.2 + (i % 4) * 0.4, f.z + f.rz * s, 1.6, 2.2, 1.6, 0);
+    function foliage(oak) {
+      const pos = [];
+      const col = [];
+      const idx = [];
+      const blobs = oak
+        ? [[0, 2.2, 0, 0.85, 0.6, 0.8], [0.4, 1.9, 0.15, 0.5, 0.4, 0.5], [-0.35, 2.0, -0.1, 0.48, 0.38, 0.48]]
+        : [[0, 3.1, 0, 0.7, 1.15, 0.7], [0.45, 2.7, 0.2, 0.45, 0.7, 0.45], [-0.4, 2.85, -0.15, 0.4, 0.65, 0.4]];
+      const green = oak ? [0.32, 0.5, 0.18] : [0.55, 0.72, 0.28];
+      blobs.forEach((p) => {
+        const g = new K.Sphere(1, 7, 5);
+        const h = g.attributes.position;
+        const base = pos.length / 3;
+        const index = g.index.array;
+        for (let i = 0; i < h.count; i++) {
+          pos.push(h.getX(i) * p[3] + p[0], h.getY(i) * p[4] + p[1], h.getZ(i) * p[5] + p[2]);
+          const shade = 0.72 + 0.28 * (h.getY(i) * 0.5 + 0.5);
+          col.push(green[0] * shade, green[1] * shade, green[2] * shade);
+        }
+        for (let i = 0; i < index.length; i++) idx.push(index[i] + base);
+      });
+      const trunk = new K.Cyl(0.07, 0.12, oak ? 1.5 : 2.2, 6);
+      const h = trunk.attributes.position;
+      const base = pos.length / 3;
+      const bark = [0.4, 0.26, 0.14];
+      for (let i = 0; i < h.count; i++) {
+        pos.push(h.getX(i), h.getY(i) + (oak ? 0.75 : 1.1), h.getZ(i));
+        col.push(bark[0], bark[1], bark[2]);
+      }
+      const index = trunk.index.array;
+      for (let i = 0; i < index.length; i++) idx.push(index[i] + base);
+      const geo = new K.Geo();
+      geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+      geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return geo;
     }
-    trees.instanceMatrix.needsUpdate = true;
-    const rocks = new K.Instanced(new K.Sphere(0.7, 7, 5), new K.Basic({ color: 0x8a8178 }), HAZARDS.length);
+    function plant(geo, count, spread, scaleBase, name) {
+      const mesh = new K.Instanced(geo, new K.Basic({ vertexColors: true }), count);
+      mesh.name = name;
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+      for (let i = 0; i < count; i++) {
+        const u = 6 + (i * (FINISH - 12)) / count;
+        const f = riverFrame(u);
+        const s = i % 2 ? spread : -spread;
+        const sc = scaleBase * (0.85 + (i % 5) * 0.08);
+        placeInstance(mesh, i, f.x + f.rx * s, 0, f.z + f.rz * s, sc, sc, sc, 0);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      return mesh;
+    }
+    plant(foliage(false), 28, 12.4, 1.7, "arch-cottonwood");
+    plant(foliage(true), 18, 15.5, 1.45, "arch-oak");
+    function rockGeo() {
+      const g = new K.Sphere(0.62, 8, 6);
+      const h = g.attributes.position;
+      for (let i = 0; i < h.count; i++) {
+        const x = h.getX(i);
+        const y = h.getY(i);
+        const z = h.getZ(i);
+        const n = 1 + 0.16 * Math.sin(x * 6 + z * 4) + 0.08 * Math.cos(y * 8);
+        h.setXYZ(i, x * n, y * n * 0.62, z * n);
+      }
+      g.computeVertexNormals();
+      return g;
+    }
+    function logGeo() {
+      const g = new K.Cyl(0.14, 0.18, 1.7, 6);
+      const h = g.attributes.position;
+      for (let i = 0; i < h.count; i++) {
+        const x = h.getX(i);
+        const y = h.getY(i);
+        const z = h.getZ(i);
+        h.setXYZ(i, x * (1 + 0.08 * Math.sin(y * 4)), -z, y);
+      }
+      g.computeVertexNormals();
+      return g;
+    }
+    function placeYaw(mesh, i, x, y, z, sx, sy, sz, yaw) {
+      const a = mesh.instanceMatrix.array;
+      const o = i * 16;
+      const c = Math.cos(yaw);
+      const s = Math.sin(yaw);
+      a[o] = sx * c; a[o + 1] = 0; a[o + 2] = -sx * s; a[o + 3] = 0;
+      a[o + 4] = 0; a[o + 5] = sy; a[o + 6] = 0; a[o + 7] = 0;
+      a[o + 8] = sz * s; a[o + 9] = 0; a[o + 10] = sz * c; a[o + 11] = 0;
+      a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1;
+    }
+    const rockList = HAZARDS.filter((h) => h.kind !== "log");
+    const logList = HAZARDS.filter((h) => h.kind === "log");
+    const rocks = new K.Instanced(rockGeo(), new K.Basic({ color: 0xb5aa9c }), rockList.length + 10);
     rocks.name = "arch-rocks";
+    rocks.frustumCulled = false;
     scene.add(rocks);
-    HAZARDS.forEach((h, i) => {
+    rockList.forEach((h, i) => {
       const f = riverFrame(h.u);
-      const s = h.kind === "log" ? 1.4 : 1;
-      placeInstance(rocks, i, f.x + f.rx * h.side, 0.25, f.z + f.rz * h.side, s, h.kind === "log" ? 0.35 : 0.7, h.kind === "log" ? 0.45 : 0.8, 0);
+      placeInstance(rocks, i, f.x + f.rx * h.side, 0.18, f.z + f.rz * h.side, 1.15, 0.7, 1, 0);
     });
+    for (let i = 0; i < 10; i++) {
+      const u = 20 + i * 34;
+      const f = riverFrame(u);
+      const s = i % 2 ? 5.8 : -5.6;
+      placeInstance(rocks, rockList.length + i, f.x + f.rx * s, 0.2, f.z + f.rz * s, 0.8 + (i % 3) * 0.2, 0.5, 0.9, 0);
+    }
     rocks.instanceMatrix.needsUpdate = true;
+    const logs = new K.Instanced(logGeo(), new K.Basic({ color: 0x8d5a32 }), logList.length + 8);
+    logs.name = "arch-logs";
+    logs.frustumCulled = false;
+    scene.add(logs);
+    logList.forEach((h, i) => {
+      const f = riverFrame(h.u);
+      placeYaw(logs, i, f.x + f.rx * h.side, 0.16, f.z + f.rz * h.side, 1, 1, 1, Math.atan2(f.fx, f.fz));
+    });
+    for (let i = 0; i < 8; i++) {
+      const u = 15 + i * 42;
+      const f = riverFrame(u);
+      const s = i % 2 ? 6.4 : -6.2;
+      placeYaw(logs, logList.length + i, f.x + f.rx * s, 0.22, f.z + f.rz * s, 1.1, 1, 1, Math.atan2(f.fx, f.fz) + 0.4);
+    }
+    logs.instanceMatrix.needsUpdate = true;
+    function birchHull() {
+      const pos = [];
+      const col = [];
+      const idx = [];
+      const slices = 16;
+      for (let i = 0; i <= slices; i++) {
+        const t = i / slices;
+        const z = (t - 0.5) * 3.5;
+        const beam = Math.sin(Math.PI * t) * 0.56;
+        const end = Math.sin(Math.PI * t);
+        const keel = 0.03 + (1 - end) * 0.12;
+        const gun = 0.26 + end * 0.24;
+        const seam = i % 3 === 0 ? 0.78 : 1;
+        pos.push(0, keel, z, -beam * 0.72, gun * 0.45, z, beam * 0.72, gun * 0.45, z, -beam, gun, z, beam, gun, z);
+        col.push(0.55 * seam, 0.42 * seam, 0.24 * seam);
+        col.push(0.78 * seam, 0.66 * seam, 0.4 * seam);
+        col.push(0.84 * seam, 0.72 * seam, 0.46 * seam);
+        col.push(0.28, 0.16, 0.08);
+        col.push(0.22, 0.12, 0.06);
+      }
+      const n = 5;
+      for (let i = 0; i < slices; i++) {
+        const a = i * n;
+        idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
+        idx.push(a, a + 2, a + n, a + 2, a + n + 2, a + n);
+        idx.push(a + 1, a + n + 1, a + 3, a + 3, a + n + 1, a + n + 3);
+        idx.push(a + 2, a + 4, a + n + 2, a + 4, a + n + 4, a + n + 2);
+      }
+      const geo = new K.Geo();
+      geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+      geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return geo;
+    }
     const boat = new K.Group();
     boat.name = "arch-canoe";
-    const hull = new K.Mesh(lathe([[0.02, 1.7], [0.28, 1.1], [0.46, 0.4], [0.5, 0], [0.46, -0.4], [0.28, -1.1], [0.02, -1.7]], 12), new K.Basic({ color: 0xd7c4a2 }));
-    hull.rotation.x = Math.PI / 2;
+    const hull = new K.Mesh(birchHull(), new K.Basic({ vertexColors: true, side: 2 }));
+    hull.name = "arch-hull";
     boat.add(hull);
-    const gunwale = new K.Mesh(lathe([[0.46, 0.35], [0.5, 0.42], [0.46, 0.5]], 10), new K.Basic({ color: 0x3a2416 }));
-    gunwale.rotation.x = Math.PI / 2;
-    boat.add(gunwale);
+    const seat = new K.Mesh(new K.Box(0.55, 0.04, 0.1), new K.Basic({ color: 0xd7c4a2 }));
+    seat.position.set(0, 0.32, 0.05);
+    boat.add(seat);
     const paddler = new K.Group();
     paddler.name = "arch-paddler";
-    const skin = new K.Basic({ color: 0xc68642 });
-    const body = new K.Mesh(ell(0.16, 0.22, 0.12), new K.Basic({ color: 0x1a3f86 }));
-    body.position.y = 0.48;
-    const head = new K.Mesh(ell(0.09, 0.1, 0.09), skin);
-    head.position.y = 0.82;
-    const hat = new K.Mesh(lathe([[0.02, 0.02], [0.11, 0.04], [0.12, 0.06]], 8), new K.Basic({ color: 0x1a1614 }));
-    hat.position.y = 0.9;
-    const paddle = new K.Mesh(new K.Box(0.04, 0.7, 0.08), new K.Basic({ color: 0x6b4224 }));
-    paddle.position.set(0.22, 0.55, 0.2);
-    paddle.rotation.z = 0.4;
+    paddler.position.set(0, 0.34, 0.02);
+    const skin = new K.Basic({ color: 0xe0a06a });
+    const coat = new K.Basic({ color: 0x2456b8 });
+    const body = new K.Mesh(lathe([[0.16, 0], [0.2, 0.16], [0.18, 0.32], [0.12, 0.42]], 10), coat);
+    body.position.y = 0.16;
+    const head = new K.Mesh(headGeo(0.11), skin);
+    head.position.y = 0.62;
+    const hat = new K.Mesh(lathe([[0.02, 0.02], [0.1, 0.05], [0.16, 0.02], [0.17, 0.045]], 10), new K.Basic({ color: 0x1a1614 }));
+    hat.position.y = 0.72;
+    const brim = new K.Mesh(lathe([[0.02, 0], [0.18, 0.015], [0.02, 0.03]], 10), new K.Basic({ color: 0xe6c56a }));
+    brim.position.y = 0.68;
     paddler.add(body);
     paddler.add(head);
     paddler.add(hat);
+    paddler.add(brim);
+    const paddle = new K.Group();
+    paddle.position.set(0.46, 0.36, 0.2);
+    paddle.rotation.z = -1.05;
+    paddle.rotation.x = 0.35;
+    const shaft = new K.Mesh(new K.Cyl(0.025, 0.025, 1.25, 6), new K.Basic({ color: 0xc48a4a }));
+    const blade = new K.Mesh(new K.Box(0.06, 0.42, 0.22), new K.Basic({ color: 0xe6c48a }));
+    blade.position.y = -0.68;
+    paddle.add(shaft);
+    paddle.add(blade);
     paddler.add(paddle);
     boat.add(paddler);
-    const shade = new K.Mesh(new K.Circle(0.55, 10), new K.Basic({ color: 0x1a1c1e, transparent: true, opacity: 0.35, depthWrite: false }));
+    const shade = new K.Mesh(new K.Circle(0.7, 12), new K.Basic({ color: 0x1a1c1e, transparent: true, opacity: 0.35, depthWrite: false }));
     shade.rotation.x = -Math.PI / 2;
-    shade.position.y = 0.02;
+    shade.position.y = 0.03;
     shade.name = "arch-canoe-shadow";
     shade.userData.occlude = "skip";
     boat.add(shade);
-    boat.scale.setScalar(1.8);
+    boat.scale.setScalar(2.05);
     scene.add(boat);
     const cam = CA.camera;
     canoe = {
@@ -1179,6 +1744,8 @@
       got: {},
       hit: 0,
       river: "missouri",
+      flow: flow,
+      paddle: paddle,
       spec: { cruise: CRUISE, back: CAM_BACK, up: CAM_UP, ahead: CAM_AHEAD }
     };
     canoe.prevAspect = cam.aspect;
@@ -1233,6 +1800,12 @@
     if (attempt && attempt.done[0] && !attempt.done[1] && before < CP[0] && canoe.u >= CP[0]) openCheckpoint(1);
     else if (attempt && attempt.done[1] && !attempt.done[2] && before < CP[1] && canoe.u >= CP[1]) openCheckpoint(2);
     else if (canoe.u >= FINISH && attempt && attempt.done[2]) stopCanoe(true);
+    if (canoe.flow) canoe.flow.offset.y = (canoe.flow.offset.y - dt * 0.15) % 1;
+    if (canoe.paddle) {
+      const swing = Math.sin(canoe.u * 0.42);
+      canoe.paddle.rotation.z = -0.45 - Math.max(0, swing) * 0.85;
+      canoe.paddle.rotation.x = swing * 0.2;
+    }
     placeBoat();
     aimCanoe();
   }
@@ -1252,7 +1825,7 @@
     if (CA.renderer && CA.renderer.setClearColor) {
       canoe.clear = new K.Color();
       if (CA.renderer.getClearColor) CA.renderer.getClearColor(canoe.clear);
-      CA.renderer.setClearColor(0x9ec8e6, 1);
+      CA.renderer.setClearColor(0xb7d0e4, 1);
     }
     showPad(true);
     closeCard();
@@ -1278,7 +1851,7 @@
     if (!shadows || !CA.captain) return;
     const lx = CA.captain.position.x - AX;
     const lz = CA.captain.position.z - AZ;
-    placeInstance(shadows, 1, lx, 0.03, lz, 1, 1, 1, -Math.PI / 2);
+    placeInstance(shadows, 1, lx, 0.12, lz, 1, 1, 1, -Math.PI / 2);
     shadows.instanceMatrix.needsUpdate = true;
   }
 
@@ -1372,10 +1945,10 @@
 
   function pose(name) {
     const shots = {
-      lobby: { x: AX, y: 1.62, z: AZ + 4.2, lx: AX, ly: 1.85, lz: AZ - 3.2, hideCaptain: true },
-      window: { x: AX - 0.6, y: 1.42, z: AZ - 2.2, lx: AX - 0.8, ly: 1.5, lz: AZ - 6.3, hideCaptain: true },
+      lobby: { x: AX, y: 1.6, z: AZ + 5.05, lx: AX, ly: 1.68, lz: AZ - 5.1, hideCaptain: true },
+      window: { x: AX - 0.55, y: 1.4, z: AZ - 2.05, lx: AX - 0.8, ly: 1.55, lz: AZ - 6.32, hideCaptain: true },
       guide: { x: AX - 3.55, y: 1.45, z: AZ + 2.35, lx: AX + GUIDE.x, ly: 1.35, lz: AZ + GUIDE.z, hideCaptain: true },
-      close: { x: AX + GUIDE.x + 0.35, y: 1.55, z: AZ + GUIDE.z + 1.05, lx: AX + GUIDE.x, ly: 1.52, lz: AZ + GUIDE.z, hideCaptain: true }
+      close: { x: AX + GUIDE.x + 0.78, y: 1.52, z: AZ + GUIDE.z + 0.82, lx: AX + GUIDE.x + 0.02, ly: 1.56, lz: AZ + GUIDE.z, hideCaptain: true }
     };
     const shot = shots[name];
     if (shot && guide && (name === "close" || name === "guide")) {

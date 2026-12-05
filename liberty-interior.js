@@ -1282,12 +1282,104 @@
       return tex;
     }
     paintArrival();
-    [-1.15, 0.05, 1.25].forEach((x) => {
-      solid(hall, brass, 0.72, 0.04, 0.04, x, 2.32, -27.35);
-      solid(hall, brass, 0.72, 0.04, 0.04, x, 1.78, -27.35);
-      solid(hall, brass, 0.04, 0.58, 0.04, x - 0.34, 2.05, -27.35);
-      solid(hall, brass, 0.04, 0.58, 0.04, x + 0.34, 2.05, -27.35);
+    [-2.2, -0.7, 0.8, 2.3].forEach((x) => {
+      const half = 0.42;
+      solid(hall, brass, 0.05, 1.15, 0.06, x - half, 2.15, -27.28);
+      solid(hall, brass, 0.05, 1.15, 0.06, x + half, 2.15, -27.28);
+      solid(hall, brass, half * 2.1, 0.05, 0.06, x, 1.58, -27.28);
+      for (let s = 0; s <= 5; s++) {
+        const ang = Math.PI * (s / 5);
+        solid(hall, brass, 0.07, 0.06, 0.06, x + Math.cos(ang) * half, 2.72 + Math.sin(ang) * 0.38, -27.28);
+      }
     });
+    function paintTiles(base, alt, grout, n) {
+      const c = document.createElement("canvas");
+      c.width = 512;
+      c.height = 512;
+      const g = c.getContext("2d");
+      g.fillStyle = grout;
+      g.fillRect(0, 0, 512, 512);
+      const cell = 512 / n;
+      for (let y = 0; y < n; y++) {
+        for (let x = 0; x < n; x++) {
+          g.fillStyle = (x + y) % 2 ? alt : base;
+          g.fillRect(x * cell + 4, y * cell + 4, cell - 8, cell - 8);
+        }
+      }
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      tex.wrapS = 1000;
+      tex.wrapT = 1000;
+      tex.repeat.set(3, 2);
+      tex.anisotropy = Math.max(8, maxA);
+      tex.needsUpdate = true;
+      return tex;
+    }
+    const redFloor = add(new K.Plane(14, 10), new K.Lambert({ map: paintTiles("#9a2e28", "#7d241f", "#e4d2b0", 8) }), 0, 0.26, -24.6, hall, "lib-registry-floor");
+    redFloor.rotation.x = -Math.PI / 2;
+    function vaultGeo() {
+      const rad = 4.2;
+      const len = 9;
+      const segA = 14;
+      const segL = 10;
+      const pos = [];
+      const uv = [];
+      const idx = [];
+      const cols = segA + 1;
+      for (let j = 0; j <= segL; j++) {
+        const z = -len / 2 + (len * j) / segL;
+        for (let i = 0; i <= segA; i++) {
+          const a = Math.PI * (i / segA);
+          pos.push(Math.cos(a) * rad, Math.sin(a) * rad, z);
+          uv.push((i / segA) * 6, (j / segL) * 4);
+        }
+      }
+      for (let j = 0; j < segL; j++) {
+        for (let i = 0; i < segA; i++) {
+          const a = j * cols + i;
+          idx.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1);
+        }
+      }
+      const geo = new K.Geo();
+      geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+      geo.setAttribute("uv", new K.Attr(new Float32Array(uv), 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return geo;
+    }
+    const vaultTex = paintTiles("#f0e2c8", "#e4d3b4", "#c3b190", 10);
+    vaultTex.repeat.set(1, 1);
+    const vault = add(vaultGeo(), new K.Lambert({ map: vaultTex, side: 2 }), 0, 2.55, -24.8, hall, "lib-registry-vault");
+    function flagGeo() {
+      const pos = [];
+      const col = [];
+      const idx = [];
+      function quad(x, y, z, w, h, rgb, yaw) {
+        const c = Math.cos(yaw);
+        const s = Math.sin(yaw);
+        const base = pos.length / 3;
+        [[0, 0], [w, 0], [w, h], [0, h]].forEach((p) => {
+          pos.push(x + p[0] * c, y + p[1], z + p[0] * s);
+          col.push(rgb[0], rgb[1], rgb[2]);
+        });
+        idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+      [[-8.8, -24.8, 1.2], [8.8, -24.8, -1.2]].forEach((p) => {
+        const yaw = p[0] < 0 ? Math.PI / 2 : -Math.PI / 2;
+        for (let i = 0; i < 7; i++) {
+          const rgb = i % 2 ? [0.95, 0.95, 0.93] : [0.7, 0.12, 0.14];
+          quad(p[0], 2.15 + i * 0.07, p[2], 0.7, 0.07, rgb, yaw);
+        }
+        quad(p[0], 2.15 + 0.28, p[2], 0.32, 0.21, [0.15, 0.25, 0.55], yaw);
+      });
+      const geo = new K.Geo();
+      geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+      geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return geo;
+    }
+    add(flagGeo(), new K.Lambert({ vertexColors: true, side: 2 }), 0, 0, 0, hall, "lib-registry-flags");
     plaque("Some were welcomed\nSome were turned away\nThe statue did not choose", ellis, -2.4, 1.55, 2.35, 1.7, 0.15);
 
     if (bins.chair) {
@@ -1384,15 +1476,17 @@
     solid(crown, plaster, 0.4, 3.4, 4, 3.1, floorY + 1.8, 1.6);
     solid(crown, plaster, 6.4, 3.4, 0.35, 0, floorY + 1.8, 3.5);
     const patinaFrame = std({ color: 0x6d8f78, roughness: 0.46, metalness: 0.62, emissive: 0x1c3a2c, emissiveIntensity: 0.08 });
-    for (let w = -2; w <= 2; w++) {
-      const cx = w * 0.78;
-      const wide = w === 0 ? 0.34 : 0.26;
-      solid(crown, patinaFrame, 0.07, 1.05, 0.12, cx - wide, floorY + 0.95, -1.18);
-      solid(crown, patinaFrame, 0.07, 1.05, 0.12, cx + wide, floorY + 0.95, -1.18);
-      solid(crown, patinaFrame, wide * 2.1, 0.07, 0.12, cx, floorY + 0.42, -1.18);
-      for (let s = 0; s <= 6; s++) {
-        const ang = Math.PI * (s / 6);
-        solid(crown, patinaFrame, 0.12, 0.1, 0.12, cx + Math.cos(ang) * wide, floorY + 1.15 + Math.sin(ang) * 0.28, -1.16);
+    const crownWindows = 25;
+    const crownSpan = 5.15;
+    for (let w = 0; w < crownWindows; w++) {
+      const cx = -crownSpan / 2 + (w + 0.5) * (crownSpan / crownWindows);
+      const half = 0.062;
+      solid(crown, patinaFrame, 0.014, 1.05, 0.045, cx - half, floorY + 0.95, -1.16);
+      solid(crown, patinaFrame, 0.014, 1.05, 0.045, cx + half, floorY + 0.95, -1.16);
+      solid(crown, patinaFrame, half * 2.15, 0.016, 0.045, cx, floorY + 0.4, -1.16);
+      for (let s = 1; s <= 4; s++) {
+        const ang = Math.PI * (s / 5);
+        solid(crown, patinaFrame, 0.018, 0.02, 0.04, cx + Math.cos(ang) * half, floorY + 1.48 + Math.sin(ang) * half, -1.16);
       }
     }
 
@@ -2105,7 +2199,7 @@
       ellis: { x: LX + 2.15, y: 1.48, z: LZ - 23.15, lx: LX - 0.15, ly: 0.75, lz: LZ - 25.35, hideCaptain: true },
       guide: { x: LX - 1.25, y: 1.5, z: LZ + 8.55, lx: LX + PEOPLE[0].x, ly: 1.62, lz: LZ + PEOPLE[0].z, hideCaptain: true },
       face: { x: LX + PEOPLE[0].x + 0.55, y: 1.72, z: LZ + PEOPLE[0].z + 0.95, lx: LX + PEOPLE[0].x, ly: 1.7, lz: LZ + PEOPLE[0].z, hideCaptain: true },
-      crown: { x: LX, y: CROWN_Y + 1.55, z: LZ - 0.15, lx: LX + 5, ly: CROWN_Y - 10, lz: LZ - 26, hideCaptain: true }
+      crown: { x: LX, y: CROWN_Y + 1.45, z: LZ - 0.88, lx: LX, ly: CROWN_Y - 4, lz: LZ - 18, hideCaptain: true }
     };
     const shot = shots[name];
     return shot ? clearColumns(shot) : null;

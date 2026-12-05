@@ -79,6 +79,13 @@ The pedestal uses the repo's granite and limestone plaster, the Washington wood 
 
 - Bench: Poly Haven, [painted wooden bench](https://polyhaven.com/a/painted_wooden_bench), CC0, the same bake as the Washington hall. It is museum seating, not luggage.
 
+## Gateway Arch window
+
+The observation window is an original painting made in the game, 1024 px wide, of the West in 1804–1806: the Mississippi and Missouri meeting, prairie, bluffs, forest, a bison herd, and a keelboat. It is not a photograph and not a snapshot of Liberty Isle. The date check is `docs/accuracy-gateway-arch.md`.
+
+- Floor granite: ambientCG, [Granite 001 A](https://ambientcg.com/view?id=Granite001A), the same CC0 file as the cliff, `assets/textures/granite-001a.jpg`.
+- Sacagawea is an original rounded figure in a hide dress and a braid, checked against National Park Service accounts of her role as a Shoshone interpreter. No war bonnet.
+
 ## Reference photos
 
 Saved under `docs/refs/` for silhouette checks. They are not drawn in the game.

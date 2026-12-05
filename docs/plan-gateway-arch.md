@@ -1,6 +1,6 @@
 # Plan: Gateway Arch observation lobby
 
-Planning only. No game code on this branch. Do not merge.
+Decisions below are locked. The build is `arch-interior.js` on the build branch. Do not merge.
 
 John un-paused the Arch for a plan, not a build. His concept replaces the tram in `docs/plan-interactive-monuments.md`: Captain is magically taken to the **top** of the Arch, into **one** observation lobby with a balcony-style view. No tram ride. No multi-floor building. The room does not have to match the outdoor arch's size. The outdoor mesh, the 35-coin builder price, and the walk up to the legs stay as they are.
 
@@ -144,4 +144,4 @@ John answered on Dec 1.
 
 ## Not in this round
 
-No tram, no second floor, no change to the outdoor arch scale, no change to builder prices, no edit to the video player's 1.25x rule, no Rushmore interior, no Alamo interior. This branch is still the plan only. The graybox and the canoe wait for John's go, then their own draft PR.
+No tram, no second floor, no change to the outdoor arch scale, no change to builder prices, no edit to the video player's 1.25x rule, no Rushmore interior, no Alamo interior. The lobby and the canoe are in `arch-interior.js`. Do not merge until John says so.

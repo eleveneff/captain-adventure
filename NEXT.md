@@ -1,6 +1,10 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/statue-of-liberty` (draft PR #25, do not merge)
+## Current: `cursor/gateway-arch-build-7899` (draft, do not merge)
+
+The Gateway Arch lobby and the Missouri canoe are in `arch-interior.js`. Fade only, painted 1804–1806 window, Sacagawea, one set of three (lobby, then two canoe checkpoints) paying 20 once or 10 once. Do not merge until John says so.
+
+## Previous: `cursor/statue-of-liberty` (merged as PR #25)
 
 The Statue of Liberty interior is in `liberty-interior.js`. One visit: the 1886 torch, Eiffel's iron frame, the copper patina, the Ellis gallery, and a crown that looks down on Liberty Isle. The hall follows the castle-room kit. The torch is a short handle under an amber flame, the iron stop is the brown inside of the skin with a pylon and stair, and the copper samples are small flat sheets. Prop dates are in `docs/accuracy-statue-of-liberty.md`. A ray test fails if an approach camera loses more than 10 percent of its hero. A perfect set pays 20 once, a set after practice pays 10 once, practice and replay pay 0. Stamp is `state.v53.stamps.liberty`. Do not merge until John says so.
 

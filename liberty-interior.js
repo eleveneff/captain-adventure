@@ -1250,16 +1250,6 @@
       solid(hall, wood, 0.05, 0.42, 0.05, p[0] - 0.52, 0.21, p[1] - 0.1);
       solid(hall, wood, 0.05, 0.42, 0.05, p[0] + 0.52, 0.21, p[1] - 0.1);
     });
-    function ellisWindow(z) {
-      solid(hall, plaster, 0.08, 2.6, 1.15, 10.45, 2.15, z);
-      solid(hall, brass, 0.08, 2.7, 0.08, 10.38, 2.1, z - 0.62);
-      solid(hall, brass, 0.08, 2.7, 0.08, 10.38, 2.1, z + 0.62);
-      for (let s = 0; s <= 6; s++) {
-        const ang = Math.PI * (s / 6);
-        solid(hall, brass, 0.1, 0.12, 0.16, 10.38, 3.35 + Math.sin(ang) * 0.55, z + Math.cos(ang) * 0.58);
-      }
-    }
-    ellisWindow(-25.2);
     function paintArrival() {
       const c = document.createElement("canvas");
       c.width = 384;
@@ -1282,16 +1272,121 @@
       return tex;
     }
     paintArrival();
-    [-2.2, -0.7, 0.8, 2.3].forEach((x) => {
-      const half = 0.42;
-      solid(hall, brass, 0.05, 1.15, 0.06, x - half, 2.15, -27.28);
-      solid(hall, brass, 0.05, 1.15, 0.06, x + half, 2.15, -27.28);
-      solid(hall, brass, half * 2.1, 0.05, 0.06, x, 1.58, -27.28);
-      for (let s = 0; s <= 5; s++) {
-        const ang = Math.PI * (s / 5);
-        solid(hall, brass, 0.07, 0.06, 0.06, x + Math.cos(ang) * half, 2.72 + Math.sin(ang) * 0.38, -27.28);
+    function openingPath(halfW, rise) {
+      const pts = [];
+      const nLeg = 4;
+      const nArch = 8;
+      for (let i = 0; i <= nLeg; i++) pts.push([-halfW, rise * (i / nLeg)]);
+      for (let i = 1; i < nArch; i++) {
+        const a = Math.PI * (1 - i / nArch);
+        pts.push([Math.cos(a) * halfW, rise + Math.sin(a) * halfW]);
       }
+      for (let i = nLeg; i >= 0; i--) pts.push([halfW, rise * (i / nLeg)]);
+      pts.push([-halfW, 0]);
+      return pts;
+    }
+    function offsetOut(pts, dist) {
+      const n = pts.length;
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        const prev = pts[(i - 1 + n) % n];
+        const next = pts[(i + 1) % n];
+        let dx = next[0] - prev[0];
+        let dy = next[1] - prev[1];
+        const len = Math.hypot(dx, dy) || 1;
+        dx /= len;
+        dy /= len;
+        out.push([pts[i][0] - dy * dist, pts[i][1] + dx * dist]);
+      }
+      return out;
+    }
+    function placeXZ(x, y, z, yaw) {
+      const c = Math.cos(yaw);
+      const s = Math.sin(yaw);
+      return [x * c + z * s, y, -x * s + z * c];
+    }
+    function pushFrame(pos, idx, col, rgb, cx, y0, cz, yaw, halfW, rise, thick, depth) {
+      const inner = openingPath(halfW, rise);
+      const outer = offsetOut(inner, thick);
+      const n = inner.length;
+      function v(p, z) {
+        const w = placeXZ(p[0], y0 + p[1], z, yaw);
+        pos.push(cx + w[0], w[1], cz + w[2]);
+        col.push(rgb[0], rgb[1], rgb[2]);
+      }
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const b = pos.length / 3;
+        v(inner[i], 0);
+        v(outer[i], 0);
+        v(outer[i], depth);
+        v(inner[i], depth);
+        v(inner[j], 0);
+        v(outer[j], 0);
+        v(outer[j], depth);
+        v(inner[j], depth);
+        idx.push(b, b + 4, b + 5, b, b + 5, b + 1);
+        idx.push(b + 3, b + 2, b + 6, b + 3, b + 6, b + 7);
+        idx.push(b + 1, b + 5, b + 6, b + 1, b + 6, b + 2);
+        idx.push(b, b + 3, b + 7, b, b + 7, b + 4);
+      }
+      function bar(x, y, w, h) {
+        const b = pos.length / 3;
+        [[-w, -h], [w, -h], [w, h], [-w, h]].forEach((p) => {
+          [depth * 0.35, depth * 0.65].forEach((z) => {
+            const q = placeXZ(x + p[0], y0 + y + p[1], z, yaw);
+            pos.push(cx + q[0], q[1], cz + q[2]);
+            col.push(rgb[0] * 0.42, rgb[1] * 0.42, rgb[2] * 0.42);
+          });
+        });
+        idx.push(b, b + 2, b + 4, b, b + 4, b + 6);
+        idx.push(b + 1, b + 5, b + 3, b + 1, b + 7, b + 5);
+      }
+      bar(0, rise * 0.48, thick * 0.22, rise * 0.48);
+      bar(0, rise * 0.62, halfW * 0.72, thick * 0.18);
+    }
+    function pushGlass(pos, idx, col, rgb, cx, y0, cz, yaw, halfW, rise, depth) {
+      const inner = openingPath(halfW * 0.92, rise * 0.98);
+      const b = pos.length / 3;
+      const mid = placeXZ(0, y0 + rise * 0.55, depth * 0.5, yaw);
+      pos.push(cx + mid[0], mid[1], cz + mid[2]);
+      col.push(rgb[0], rgb[1], rgb[2]);
+      inner.forEach((p) => {
+        const w = placeXZ(p[0], y0 + p[1], depth * 0.5, yaw);
+        pos.push(cx + w[0], w[1], cz + w[2]);
+        col.push(rgb[0], rgb[1], rgb[2]);
+      });
+      for (let i = 0; i < inner.length; i++) idx.push(b, b + 1 + i, b + 1 + ((i + 1) % inner.length));
+    }
+    function archSet(parent, frameRgb, glassRgb, wins, name) {
+      const pos = [];
+      const col = [];
+      const idx = [];
+      wins.forEach((w) => {
+        pushFrame(pos, idx, col, frameRgb, w.x, w.y, w.z, w.yaw || 0, w.half, w.rise, w.thick, w.depth);
+        pushGlass(pos, idx, col, glassRgb, w.x, w.y, w.z, w.yaw || 0, w.half, w.rise, w.depth);
+      });
+      const geo = new K.Geo();
+      geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+      geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      if (name === "lib-ellis-arch") {
+        ellisPack = { pos: pos, col: col, idx: idx };
+        return;
+      }
+      add(geo, new K.Lambert({ vertexColors: true, side: 2 }), 0, 0, 0, parent, name);
+    }
+    let ellisPack = null;
+    const ellisWins = [];
+    [-3.15, -1.05, 1.05, 3.15].forEach((x) => ellisWins.push({ x: x, y: 0.55, z: -27.05, yaw: 0, half: 0.46, rise: 1.55, thick: 0.07, depth: 0.42 }));
+    [-6.4, -4.2].forEach((z) => {
+      ellisWins.push({ x: -6.55, y: 0.7, z: z, yaw: Math.PI / 2, half: 0.38, rise: 1.35, thick: 0.06, depth: 0.28 });
+      ellisWins.push({ x: 6.55, y: 0.7, z: z, yaw: -Math.PI / 2, half: 0.38, rise: 1.35, thick: 0.06, depth: 0.28 });
     });
+    archSet(hall, [0.86, 0.78, 0.62], [0.72, 0.86, 0.95], ellisWins, "lib-ellis-arch");
+    for (let i = -7; i <= 7; i++) solid(hall, brass, 0.035, 0.55, 0.035, i * 0.7, 1.15, -26.72);
+    solid(hall, brass, 9.6, 0.05, 0.05, 0, 1.44, -26.72);
     function paintTiles(base, alt, grout, n) {
       const c = document.createElement("canvas");
       c.width = 512;
@@ -1364,13 +1459,12 @@
         });
         idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
       }
-      [[-8.8, -24.8, 1.2], [8.8, -24.8, -1.2]].forEach((p) => {
-        const yaw = p[0] < 0 ? Math.PI / 2 : -Math.PI / 2;
-        for (let i = 0; i < 7; i++) {
-          const rgb = i % 2 ? [0.95, 0.95, 0.93] : [0.7, 0.12, 0.14];
-          quad(p[0], 2.15 + i * 0.07, p[2], 0.7, 0.07, rgb, yaw);
+      [[-2.35, -26.2], [2.2, -26.35]].forEach((p) => {
+        for (let i = 0; i < 11; i++) {
+          const rgb = i % 2 ? [0.96, 0.95, 0.9] : [0.78, 0.12, 0.16];
+          quad(p[0], 1.05 + i * 0.13, p[1], 0.95, 0.13, rgb, 0.15);
         }
-        quad(p[0], 2.15 + 0.28, p[2], 0.32, 0.21, [0.15, 0.25, 0.55], yaw);
+        quad(p[0], 1.05 + 0.78, p[1], 0.42, 0.58, [0.12, 0.24, 0.55], 0.15);
       });
       const geo = new K.Geo();
       geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
@@ -1379,7 +1473,25 @@
       geo.computeVertexNormals();
       return geo;
     }
-    add(flagGeo(), new K.Lambert({ vertexColors: true, side: 2 }), 0, 0, 0, hall, "lib-registry-flags");
+    const flagMeshGeo = flagGeo();
+    if (ellisPack) {
+      const fp = flagMeshGeo.attributes.position.array;
+      const fc = flagMeshGeo.attributes.color.array;
+      const fi = Array.from(flagMeshGeo.index.array);
+      const base = fp.length / 3;
+      const pos = new Float32Array(fp.length + ellisPack.pos.length);
+      const col = new Float32Array(fc.length + ellisPack.col.length);
+      pos.set(fp);
+      pos.set(ellisPack.pos, fp.length);
+      col.set(fc);
+      col.set(ellisPack.col, fc.length);
+      ellisPack.idx.forEach((n) => fi.push(n + base));
+      flagMeshGeo.setAttribute("position", new K.Attr(pos, 3));
+      flagMeshGeo.setAttribute("color", new K.Attr(col, 3));
+      flagMeshGeo.setIndex(fi);
+      flagMeshGeo.computeVertexNormals();
+    }
+    add(flagMeshGeo, new K.Lambert({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0.12, side: 2 }), 0, 0, 0, hall, "lib-registry-flags");
     plaque("Some were welcomed\nSome were turned away\nThe statue did not choose", ellis, -2.4, 1.55, 2.35, 1.7, 0.15);
 
     if (bins.chair) {
@@ -1452,8 +1564,11 @@
     rug.rotation.x = -Math.PI / 2;
     paintHanging();
     if (bins.chandelier) {
-      const lamp = add(geoFromBake(bins.chandelier), new K.Lambert({ vertexColors: true }), 2.15, 3.85, 7.7, hall, "lib-lamp");
-      lamp.scale.setScalar(1.15);
+      const lamps = instances(geoFromBake(bins.chandelier), new K.Lambert({ vertexColors: true }), 3, hall, "lib-lamp");
+      placeInstance(lamps, 0, 2.15, 3.85, 7.7, 1.15, 1.15, 1.15);
+      placeInstance(lamps, 1, -1.5, 2.25, -25.5, 0.62, 0.62, 0.62);
+      placeInstance(lamps, 2, 1.7, 2.2, -25.7, 0.62, 0.62, 0.62);
+      lamps.instanceMatrix.needsUpdate = true;
     }
     const shaftMat = new K.Basic({ color: 0xffc56a, transparent: true, opacity: 0.16, depthWrite: false, side: 2 });
     const shafts = instances(new K.Cone(0.45, 3.6, 8, 1, true), shaftMat, 4, hall, "lib-shaft");
@@ -1475,20 +1590,21 @@
     solid(crown, plaster, 0.4, 3.4, 4, -3.1, floorY + 1.8, 1.6);
     solid(crown, plaster, 0.4, 3.4, 4, 3.1, floorY + 1.8, 1.6);
     solid(crown, plaster, 6.4, 3.4, 0.35, 0, floorY + 1.8, 3.5);
-    const patinaFrame = std({ color: 0x6d8f78, roughness: 0.46, metalness: 0.62, emissive: 0x1c3a2c, emissiveIntensity: 0.08 });
-    const crownWindows = 25;
-    const crownSpan = 5.15;
-    for (let w = 0; w < crownWindows; w++) {
-      const cx = -crownSpan / 2 + (w + 0.5) * (crownSpan / crownWindows);
-      const half = 0.062;
-      solid(crown, patinaFrame, 0.014, 1.05, 0.045, cx - half, floorY + 0.95, -1.16);
-      solid(crown, patinaFrame, 0.014, 1.05, 0.045, cx + half, floorY + 0.95, -1.16);
-      solid(crown, patinaFrame, half * 2.15, 0.016, 0.045, cx, floorY + 0.4, -1.16);
-      for (let s = 1; s <= 4; s++) {
-        const ang = Math.PI * (s / 5);
-        solid(crown, patinaFrame, 0.018, 0.02, 0.04, cx + Math.cos(ang) * half, floorY + 1.48 + Math.sin(ang) * half, -1.16);
-      }
+    const crownWins = [];
+    for (let w = 0; w < 25; w++) {
+      const t = (w + 0.5) / 25 - 0.5;
+      crownWins.push({
+        x: t * 5.05,
+        y: floorY + 0.38,
+        z: -1.22 - Math.cos(t * Math.PI) * 0.22,
+        yaw: -t * 0.42,
+        half: 0.062,
+        rise: 0.78,
+        thick: 0.016,
+        depth: 0.05
+      });
     }
+    archSet(crown, [0.18, 0.52, 0.36], [0.55, 0.82, 0.92], crownWins, "lib-crown-arch");
 
     flushSolids();
 

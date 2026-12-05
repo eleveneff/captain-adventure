@@ -624,21 +624,30 @@
     g.userData.role = "george-washington";
     parent.add(g);
     if (humanBake) {
-      const body = add(geoFromBake(humanBake), new K.Lambert({ vertexColors: true, side: 2 }), 0, 0, 0, g, "gw-body");
+      const body = add(geoFromBake(humanBake), new K.Lambert({ vertexColors: true, side: 2, emissive: 0xffd2b8, emissiveIntensity: 0.12 }), 0, 0, 0, g, "gw-body");
       body.userData.packKeep = 1;
+      const pos = body.geometry.attributes.position.array;
+      const col = body.geometry.attributes.color.array;
+      for (let i = 0; i < pos.length; i += 3) {
+        if (pos[i + 1] < 1.46 || pos[i + 1] > 1.68 || pos[i + 2] < 0.04) continue;
+        col[i] = col[i] * 0.8 + 0.16;
+        col[i + 1] = col[i + 1] * 0.8 + 0.1;
+        col[i + 2] = col[i + 2] * 0.8 + 0.08;
+      }
+      body.geometry.attributes.color.needsUpdate = true;
     }
     bakeParts(g, [
       { geo: ell(0.018, 0.028, 0.03, 8, 6), mat: mats.skin, y: 1.55, z: 0.2 },
       { geo: ell(0.012, 0.022, 0.01, 6, 4), mat: mats.skin, x: -0.09, y: 1.54, z: 0.08 },
       { geo: ell(0.012, 0.022, 0.01, 6, 4), mat: mats.skin, x: 0.09, y: 1.54, z: 0.08 },
-      { geo: ell(0.028, 0.008, 0.01, 8, 4), mat: mats.brown, y: 1.48, z: 0.19 },
+      { geo: ell(0.028, 0.008, 0.01, 8, 4), mat: mats.smile, y: 1.48, z: 0.2 },
       { geo: ell(0.11, 0.08, 0.11, 10, 8), mat: mats.shoe, y: 1.66, z: 0.02 },
       { geo: lathe([[0.06, 0.02], [0.16, 0.05], [0.28, 0.03], [0.32, 0.055], [0.2, 0.0]], 16), mat: mats.shoe, y: 1.6, z: 0.03, sx: 1, sy: 1, sz: 0.82 },
       { geo: ell(0.14, 0.08, 0.12, 10, 8), mat: mats.wig, y: 1.6, z: -0.05 },
       { geo: ell(0.06, 0.08, 0.05, 8, 6), mat: mats.wig, x: -0.11, y: 1.5, z: 0.02 },
       { geo: ell(0.06, 0.08, 0.05, 8, 6), mat: mats.wig, x: 0.11, y: 1.5, z: 0.02 },
-      { geo: ell(0.028, 0.008, 0.008, 6, 3), mat: mats.wig, x: -0.035, y: 1.6, z: 0.16 },
-      { geo: ell(0.028, 0.008, 0.008, 6, 3), mat: mats.wig, x: 0.035, y: 1.6, z: 0.16 },
+      { geo: ell(0.028, 0.008, 0.008, 6, 3), mat: mats.shoe, x: -0.035, y: 1.592, z: 0.208 },
+      { geo: ell(0.028, 0.008, 0.008, 6, 3), mat: mats.shoe, x: 0.035, y: 1.592, z: 0.208 },
       { geo: lathe([[0.02, 0], [0.028, 0.12], [0.016, 0.28]], 8), mat: mats.wig, y: 1.22, z: -0.16 },
       { geo: ell(0.04, 0.022, 0.016, 8, 5), mat: mats.shoe, x: -0.035, y: 1.38, z: -0.14 },
       { geo: ell(0.04, 0.022, 0.016, 8, 5), mat: mats.shoe, x: 0.035, y: 1.38, z: -0.14 },

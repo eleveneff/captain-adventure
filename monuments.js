@@ -509,7 +509,7 @@
       [Math.PI / 2, Math.PI * 1.15, -Math.PI / 2.4].forEach((a) => {
         let d = Math.abs(ang - a);
         if (d > Math.PI) d = Math.PI * 2 - d;
-        lift = Math.max(lift, Math.exp(-d * d * 5.5) * Math.max(0, rad - 0.08) * 0.85);
+        lift = Math.max(lift, Math.exp(-d * d * 6.5) * Math.max(0, rad - 0.1) * 0.42);
       });
       h.setY(i, y + lift);
     }
@@ -636,8 +636,10 @@
       { geo: lathe(coat, 12), mat: mats.coat },
       { geo: ell(0.11, 0.22, 0.04, 8, 6), mat: mats.buff, y: 1.18, z: 0.2 },
       { geo: lathe(waist, 10), mat: mats.buff },
-      { geo: ell(0.08, 0.28, 0.03, 6, 4), mat: mats.coat, x: -0.12, y: 0.78, z: -0.14 },
-      { geo: ell(0.08, 0.28, 0.03, 6, 4), mat: mats.coat, x: 0.12, y: 0.78, z: -0.14 },
+      { geo: ell(0.06, 0.24, 0.028, 8, 6), mat: mats.buff, x: -0.08, y: 1.28, z: 0.2, rz: 0.45 },
+      { geo: ell(0.06, 0.24, 0.028, 8, 6), mat: mats.buff, x: 0.08, y: 1.28, z: 0.2, rz: -0.45 },
+      { geo: ell(0.1, 0.4, 0.035, 8, 6), mat: mats.coat, x: -0.1, y: 0.58, z: -0.16 },
+      { geo: ell(0.1, 0.4, 0.035, 8, 6), mat: mats.coat, x: 0.1, y: 0.58, z: -0.16 },
       { geo: limb(0.055, 0.045, 0.48, 8), mat: mats.coat, x: -0.32, y: 1.02, rz: 0.12 },
       { geo: limb(0.055, 0.045, 0.48, 8), mat: mats.coat, x: 0.32, y: 1.02, rz: -0.12 },
       { geo: lathe([[0.055, 0], [0.06, 0.06], [0.04, 0.1]], 8), mat: mats.buff, x: -0.34, y: 0.52 },
@@ -650,28 +652,25 @@
       { geo: ell(0.06, 0.025, 0.018, 6, 4), mat: mats.white, y: 1.44, z: 0.12 },
       { geo: ell(0.045, 0.03, 0.016, 6, 4), mat: mats.white, y: 1.4, z: 0.13 },
       { geo: headGeo(0.125), mat: mats.skin, y: 1.68, z: 0.02 },
-      { geo: ell(0.032, 0.045, 0.04, 6, 5), mat: mats.skin, y: 1.67, z: 0.12 },
+      { geo: ell(0.026, 0.042, 0.05, 8, 6), mat: mats.skin, y: 1.685, z: 0.15 },
       { geo: ell(0.03, 0.045, 0.018, 6, 4), mat: mats.skin, x: -0.11, y: 1.67, z: 0.03 },
       { geo: ell(0.03, 0.045, 0.018, 6, 4), mat: mats.skin, x: 0.11, y: 1.67, z: 0.03 },
-      { geo: ell(0.05, 0.016, 0.018, 6, 4), mat: mats.red, y: 1.64, z: 0.14 },
+      { geo: ell(0.055, 0.01, 0.014, 8, 5), mat: mats.brown, y: 1.615, z: 0.162 },
       { geo: ell(0.135, 0.08, 0.125, 8, 6), mat: mats.wig, y: 1.75, z: 0.01 },
       { geo: ell(0.055, 0.07, 0.05, 6, 4), mat: mats.wig, x: -0.09, y: 1.68, z: 0.04 },
       { geo: ell(0.055, 0.07, 0.05, 6, 4), mat: mats.wig, x: 0.09, y: 1.68, z: 0.04 },
       { geo: ell(0.04, 0.01, 0.012, 5, 3), mat: mats.wig, x: -0.04, y: 1.715, z: 0.12 },
       { geo: ell(0.04, 0.01, 0.012, 5, 3), mat: mats.wig, x: 0.04, y: 1.715, z: 0.12 },
-      { geo: lathe([[0.03, 0], [0.034, 0.1], [0.022, 0.22]], 6), mat: mats.wig, y: 1.66, z: -0.08 },
-      { geo: ell(0.04, 0.018, 0.012, 6, 4), mat: mats.shoe, y: 1.68, z: -0.09 },
-      { geo: ell(0.016, 0.03, 0.01, 5, 3), mat: mats.shoe, x: -0.035, y: 1.69, z: -0.08 },
-      { geo: ell(0.016, 0.03, 0.01, 5, 3), mat: mats.shoe, x: 0.035, y: 1.69, z: -0.08 },
-      { geo: ell(0.022, 0.02, 0.012, 6, 4), mat: mats.eye, x: -0.04, y: 1.7, z: 0.14 },
-      { geo: ell(0.022, 0.02, 0.012, 6, 4), mat: mats.eye, x: 0.04, y: 1.7, z: 0.14 },
-      { geo: ell(0.01, 0.01, 0.008, 5, 4), mat: mats.shoe, x: -0.04, y: 1.698, z: 0.15 },
-      { geo: ell(0.01, 0.01, 0.008, 5, 4), mat: mats.shoe, x: 0.04, y: 1.698, z: 0.15 },
-      { geo: lathe([[0.08, 0], [0.1, 0.03], [0.07, 0.055]], 10), mat: mats.shoe, y: 1.76, z: 0.02 },
-      { geo: lathe([[0.1, 0.01], [0.16, 0.0], [0.17, 0.02]], 12), mat: mats.shoe, y: 1.75, z: 0.02 },
-      { geo: lathe([[0.15, 0.012], [0.175, 0.02]], 12), mat: mats.gold, y: 1.75, z: 0.02 },
-      { geo: ell(0.022, 0.022, 0.008, 8, 6), mat: mats.red, x: -0.09, y: 1.765, z: 0.1 },
-      { geo: ell(0.01, 0.01, 0.006, 6, 4), mat: mats.gold, x: -0.09, y: 1.765, z: 0.108 }
+      { geo: lathe([[0.03, 0], [0.036, 0.16], [0.022, 0.38]], 8), mat: mats.wig, y: 1.42, z: -0.18 },
+      { geo: ell(0.055, 0.032, 0.02, 8, 5), mat: mats.shoe, x: -0.045, y: 1.58, z: -0.16 },
+      { geo: ell(0.055, 0.032, 0.02, 8, 5), mat: mats.shoe, x: 0.045, y: 1.58, z: -0.16 },
+      { geo: ell(0.03, 0.02, 0.014, 8, 6), mat: mats.eye, x: -0.042, y: 1.71, z: 0.15 },
+      { geo: ell(0.03, 0.02, 0.014, 8, 6), mat: mats.eye, x: 0.042, y: 1.71, z: 0.15 },
+      { geo: ell(0.012, 0.012, 0.008, 6, 5), mat: mats.shoe, x: -0.042, y: 1.708, z: 0.162 },
+      { geo: ell(0.012, 0.012, 0.008, 6, 5), mat: mats.shoe, x: 0.042, y: 1.708, z: 0.162 },
+      { geo: tricornGeo(), mat: mats.shoe, y: 1.8, z: 0.03, sx: 0.78, sy: 0.62, sz: 0.78 },
+      { geo: ell(0.03, 0.03, 0.012, 8, 6), mat: mats.red, x: -0.12, y: 1.84, z: 0.16 },
+      { geo: ell(0.012, 0.012, 0.006, 6, 4), mat: mats.gold, x: -0.12, y: 1.84, z: 0.17 }
     ].concat((() => {
       const buttons = [];
       for (let i = 0; i < 6; i++) {
@@ -1098,7 +1097,7 @@
       white: new K.Lambert({ color: 0xf7f4ee, emissive: 0xc8c4bc, emissiveIntensity: 0.22 }),
       eye: new K.Lambert({ color: 0xf7f4ee }),
       pupil: new K.Lambert({ color: 0x5a3a1c }),
-      smile: new K.Lambert({ color: 0xc46a58, emissive: 0x8a4038, emissiveIntensity: 0.25 })
+      smile: new K.Lambert({ color: 0xc48b78, emissive: 0x8a5a48, emissiveIntensity: 0.16 })
     };
     washingtonGuide = washington(interior, -3.1, 0, 4.6, gwMats, { scale: 1.05 });
     guideBake = null;

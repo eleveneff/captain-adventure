@@ -615,6 +615,63 @@
     return geo;
   }
 
+  function brimPanel(a, b) {
+    const pos = [];
+    const idx = [];
+    const n = 5;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const ox = a[0] + (b[0] - a[0]) * t;
+      const oz = a[1] + (b[1] - a[1]) * t;
+      const len = Math.hypot(ox, oz) || 1;
+      const bow = Math.sin(t * Math.PI) * 0.03;
+      const bx = ox + (ox / len) * bow;
+      const bz = oz + (oz / len) * bow;
+      const lift = Math.sin(t * Math.PI) * 0.05;
+      pos.push(bx * 0.42, 0.01, bz * 0.42);
+      pos.push(bx, 0.012 + lift, bz);
+    }
+    for (let i = 0; i < n; i++) {
+      const k = i * 2;
+      idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+    }
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function brimTrim(a, b) {
+    const pos = [];
+    const idx = [];
+    const n = 4;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const ox = a[0] + (b[0] - a[0]) * t;
+      const oz = a[1] + (b[1] - a[1]) * t;
+      const len = Math.hypot(ox, oz) || 1;
+      const bow = Math.sin(t * Math.PI) * 0.03;
+      const bx = ox + (ox / len) * bow;
+      const bz = oz + (oz / len) * bow;
+      const lift = Math.sin(t * Math.PI) * 0.05;
+      const y = 0.016 + lift;
+      pos.push(bx - (bx / len) * 0.008, y, bz - (bz / len) * 0.008);
+      pos.push(bx + (bx / len) * 0.003, y + 0.006, bz + (bz / len) * 0.003);
+    }
+    for (let i = 0; i < n; i++) {
+      const k = i * 2;
+      idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+    }
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
   function washington(parent, x, y, z, mats, opts) {
     const o = opts || {};
     const g = new K.Group();
@@ -660,8 +717,7 @@
       { geo: ell(0.012, 0.022, 0.01, 6, 4), mat: mats.skin, x: -0.09, y: 1.54, z: 0.08 },
       { geo: ell(0.012, 0.022, 0.01, 6, 4), mat: mats.skin, x: 0.09, y: 1.54, z: 0.08 },
       { geo: ell(0.028, 0.008, 0.01, 8, 4), mat: mats.smile, y: 1.48, z: 0.2 },
-      { geo: ell(0.11, 0.08, 0.11, 10, 8), mat: mats.shoe, y: 1.66, z: 0.02 },
-      { geo: lathe([[0.06, 0.02], [0.16, 0.05], [0.28, 0.03], [0.32, 0.055], [0.2, 0.0]], 16), mat: mats.shoe, y: 1.6, z: 0.03, sx: 1, sy: 1, sz: 0.82 },
+      { geo: ell(0.1, 0.038, 0.1, 10, 8), mat: mats.shoe, y: 1.74, z: 0.0 },
       { geo: ell(0.14, 0.08, 0.12, 10, 8), mat: mats.wig, y: 1.6, z: -0.05 },
       { geo: ell(0.06, 0.08, 0.05, 8, 6), mat: mats.wig, x: -0.11, y: 1.5, z: 0.02 },
       { geo: ell(0.06, 0.08, 0.05, 8, 6), mat: mats.wig, x: 0.11, y: 1.5, z: 0.02 },
@@ -678,15 +734,22 @@
       { geo: ell(0.035, 0.05, 0.016, 8, 5), mat: mats.white, y: 1.24, z: 0.155 },
       { geo: ell(0.09, 0.28, 0.03, 8, 6), mat: mats.coat, x: -0.08, y: 0.72, z: -0.16 },
       { geo: ell(0.09, 0.28, 0.03, 8, 6), mat: mats.coat, x: 0.08, y: 0.72, z: -0.16 },
-      { geo: ell(0.032, 0.032, 0.014, 8, 6), mat: mats.red, x: -0.18, y: 1.64, z: 0.14 },
-      { geo: ell(0.012, 0.012, 0.006, 6, 4), mat: mats.gold, x: -0.18, y: 1.64, z: 0.15 }
+      { geo: ell(0.02, 0.02, 0.008, 8, 6), mat: mats.red, x: -0.1, y: 1.76, z: 0.05 },
+      { geo: ell(0.008, 0.008, 0.004, 6, 4), mat: mats.gold, x: -0.1, y: 1.76, z: 0.058 }
     ].concat((() => {
-      const buttons = [];
-      for (let i = 0; i < 5; i++) {
-        buttons.push({ geo: ell(0.012, 0.012, 0.008, 6, 4), mat: mats.gold, x: -0.035, y: 1.28 - i * 0.07, z: 0.16 });
-        buttons.push({ geo: ell(0.012, 0.012, 0.008, 6, 4), mat: mats.gold, x: 0.035, y: 1.28 - i * 0.07, z: 0.16 });
+      const parts = [];
+      const corners = [[0, 0.18], [-0.17, -0.03], [0.17, -0.03]];
+      for (let s = 0; s < 3; s++) {
+        const a = corners[s];
+        const b = corners[(s + 1) % 3];
+        parts.push({ geo: brimPanel(a, b), mat: mats.shoe, y: 1.7 });
+        parts.push({ geo: brimTrim(a, b), mat: mats.gold, y: 1.7 });
       }
-      return buttons;
+      for (let i = 0; i < 5; i++) {
+        parts.push({ geo: ell(0.012, 0.012, 0.008, 6, 4), mat: mats.gold, x: -0.035, y: 1.28 - i * 0.07, z: 0.16 });
+        parts.push({ geo: ell(0.012, 0.012, 0.008, 6, 4), mat: mats.gold, x: 0.035, y: 1.28 - i * 0.07, z: 0.16 });
+      }
+      return parts;
     })()), "gw-dress");
     const shade = add(new K.Circle(0.42, 12), new K.Basic({ color: 0x1a120c, transparent: true, opacity: 0.35, depthWrite: false }), 0, 0.02, 0.05, g, "gw-shadow");
     shade.rotation.x = -Math.PI / 2;

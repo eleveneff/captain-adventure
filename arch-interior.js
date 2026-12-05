@@ -724,7 +724,7 @@
     const whiteBead = new K.Lambert({ color: 0xf4efe4, emissive: 0x8a8070, emissiveIntensity: 0.15 });
     const white = new K.Lambert({ color: 0xf7f4ee });
     const pupil = new K.Lambert({ color: 0x1a120c });
-    const lip = new K.Lambert({ color: 0x9a6456, emissive: 0x5a3830, emissiveIntensity: 0.18 });
+    const lip = new K.Lambert({ color: 0x7a4a3c, emissive: 0x3a2420, emissiveIntensity: 0.12 });
     const moc = new K.Lambert({ color: 0x6b4228, emissive: 0x3a2414, emissiveIntensity: 0.14 });
     guide = new K.Group();
     guide.name = "arch-figure";
@@ -733,11 +733,19 @@
     parent.add(guide);
     if (humanBake) {
       const geo = new K.Geo();
+      const faceCol = humanBake.colors.slice();
+      const facePos = humanBake.pos;
+      for (let i = 0; i < facePos.length; i += 3) {
+        if (facePos[i + 1] < 1.46 || facePos[i + 1] > 1.68 || facePos[i + 2] < 0.04) continue;
+        faceCol[i] = faceCol[i] * 0.78 + 0.14;
+        faceCol[i + 1] = faceCol[i + 1] * 0.78 + 0.08;
+        faceCol[i + 2] = faceCol[i + 2] * 0.78 + 0.06;
+      }
       geo.setAttribute("position", new K.Attr(humanBake.pos.slice(), 3));
-      geo.setAttribute("color", new K.Attr(humanBake.colors, 3));
+      geo.setAttribute("color", new K.Attr(faceCol, 3));
       geo.setIndex(Array.from(humanBake.indices));
       geo.computeVertexNormals();
-      add(geo, new K.Lambert({ vertexColors: true, side: 2 }), 0, 0, 0, guide, "arch-body");
+      add(geo, new K.Lambert({ vertexColors: true, side: 2, emissive: 0xc49a78, emissiveIntensity: 0.1 }), 0, 0, 0, guide, "arch-body");
       const leg = add(lathe([[0.08, 0], [0.09, 0.9]], 6), skin, 0, 0, 0, guide, "arch-leg");
       leg.visible = false;
       const head = add(ell(0.11, 0.12, 0.1), skin, 0, 1.6, 0.02, guide, "arch-head");
@@ -747,9 +755,9 @@
       add(ell(0.02, 0.012, 0.01), white, 0.032, 1.57, 0.185, guide, "arch-eye");
       add(ell(0.008, 0.008, 0.006), pupil, -0.032, 1.568, 0.194, guide, "arch-pupil");
       add(ell(0.008, 0.008, 0.006), pupil, 0.032, 1.568, 0.194, guide, "arch-pupil");
-      add(ell(0.026, 0.007, 0.008), hair, -0.032, 1.6, 0.16, guide, "arch-brow");
-      add(ell(0.026, 0.007, 0.008), hair, 0.032, 1.6, 0.16, guide, "arch-brow");
-      add(ell(0.03, 0.008, 0.01), lip, 0, 1.48, 0.19, guide, "arch-mouth");
+      add(ell(0.026, 0.007, 0.008), hair, -0.032, 1.608, 0.205, guide, "arch-brow");
+      add(ell(0.026, 0.007, 0.008), hair, 0.032, 1.608, 0.205, guide, "arch-brow");
+      add(ell(0.03, 0.008, 0.01), lip, 0, 1.48, 0.205, guide, "arch-mouth");
       add(lathe([[0.02, 0], [0.028, 0.16], [0.016, 0.42]], 7), hair, -0.08, 1.05, -0.2, guide, "arch-braid");
       add(lathe([[0.02, 0], [0.028, 0.16], [0.016, 0.42]], 7), hair, 0.08, 1.05, -0.2, guide, "arch-braid");
       const fringePos = [];

@@ -84,7 +84,7 @@ The pedestal uses the repo's granite and limestone plaster, the Washington wood 
 The observation window is an original painting made in the game, 1024 px wide, of the West in 1804–1806: the Mississippi and Missouri meeting, prairie, bluffs, forest, a bison herd, and a keelboat. It is not a photograph and not a snapshot of Liberty Isle. The date check is `docs/accuracy-gateway-arch.md`.
 
 - Floor granite: ambientCG, [Granite 001 A](https://ambientcg.com/view?id=Granite001A), the same CC0 file as the cliff, `assets/textures/granite-001a.jpg`.
-- Sacagawea is an original rounded figure in a hide dress and a braid, checked against National Park Service accounts of her role as a Shoshone interpreter. No war bonnet.
+- Sacagawea starts from Kenney's Animated Characters Protagonists, the feminine rig, [kenney.nl/assets/animated-characters-protagonists](https://kenney.nl/assets/animated-characters-protagonists). License: CC0. The rig is `assets/characters/kenney-character-feminine.glb`. The posed hide dress, skin, and moccasins are `assets/characters/kenney-sacagawea.bin`. Braids, fringe, beads, and the face are dressed on that body. She is a Shoshone interpreter, with no war bonnet. The date check is `docs/accuracy-gateway-arch.md`.
 
 ## Reference photos
 

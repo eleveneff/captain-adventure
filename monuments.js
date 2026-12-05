@@ -615,32 +615,84 @@
     return geo;
   }
 
+  function seatHat(x, y, z) {
+    const py = 1.63;
+    const pz = 0.03;
+    const ay = y - py;
+    const az = z - pz;
+    const c = Math.cos(0.1);
+    const s = Math.sin(0.1);
+    return [x, py + ay * c - az * s, pz + ay * s + az * c];
+  }
+
+  function pushSeated(pos, x, y, z) {
+    const p = seatHat(x, y, z);
+    pos.push(p[0], p[1], p[2]);
+  }
+
+  function hatGeo(pos, idx) {
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function snugCrown() {
+    const pos = [];
+    const idx = [];
+    const rows = 7;
+    const seg = 14;
+    const stride = seg + 1;
+    for (let j = 0; j <= rows; j++) {
+      const t = j / rows;
+      const y = 1.62 + Math.sin(t * Math.PI * 0.5) * 0.12;
+      const shrink = Math.cos(t * Math.PI * 0.5);
+      const rx = 0.118 * shrink + 0.008;
+      const rz = 0.128 * shrink + 0.008;
+      for (let i = 0; i <= seg; i++) {
+        const a = (i / seg) * Math.PI * 2;
+        pushSeated(pos, Math.cos(a) * rx, y, 0.02 + Math.sin(a) * rz);
+      }
+    }
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < seg; i++) {
+        const a = j * stride + i;
+        idx.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);
+        idx.push(a, a + 1, a + stride, a + 1, a + stride + 1, a + stride);
+      }
+    }
+    return hatGeo(pos, idx);
+  }
+
+  function brimEdge(a, b, t) {
+    const ox = a[0] + (b[0] - a[0]) * t;
+    const oz = a[1] + (b[1] - a[1]) * t;
+    const len = Math.hypot(ox, oz) || 1;
+    const bow = Math.sin(t * Math.PI) * 0.018;
+    const bx = ox + (ox / len) * bow;
+    const bz = oz + (oz / len) * bow;
+    const bl = Math.hypot(bx, bz) || 1;
+    return { bx: bx, bz: bz, ix: bx / bl * 0.124, iz: bz / bl * 0.124, ux: bx / bl, uz: bz / bl };
+  }
+
   function brimPanel(a, b) {
     const pos = [];
     const idx = [];
     const n = 5;
     for (let i = 0; i <= n; i++) {
       const t = i / n;
-      const ox = a[0] + (b[0] - a[0]) * t;
-      const oz = a[1] + (b[1] - a[1]) * t;
-      const len = Math.hypot(ox, oz) || 1;
-      const bow = Math.sin(t * Math.PI) * 0.03;
-      const bx = ox + (ox / len) * bow;
-      const bz = oz + (oz / len) * bow;
-      const lift = Math.sin(t * Math.PI) * 0.05;
-      pos.push(bx * 0.42, 0.01, bz * 0.42);
-      pos.push(bx, 0.012 + lift, bz);
+      const e = brimEdge(a, b, t);
+      const lift = Math.sin(t * Math.PI) * 0.055;
+      pushSeated(pos, e.ix, 1.625, e.iz);
+      pushSeated(pos, e.bx, 1.63 + lift, e.bz);
     }
     for (let i = 0; i < n; i++) {
       const k = i * 2;
       idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
       idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
     }
-    const geo = new K.Geo();
-    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    return geo;
+    return hatGeo(pos, idx);
   }
 
   function brimTrim(a, b) {
@@ -649,27 +701,18 @@
     const n = 4;
     for (let i = 0; i <= n; i++) {
       const t = i / n;
-      const ox = a[0] + (b[0] - a[0]) * t;
-      const oz = a[1] + (b[1] - a[1]) * t;
-      const len = Math.hypot(ox, oz) || 1;
-      const bow = Math.sin(t * Math.PI) * 0.03;
-      const bx = ox + (ox / len) * bow;
-      const bz = oz + (oz / len) * bow;
-      const lift = Math.sin(t * Math.PI) * 0.05;
-      const y = 0.016 + lift;
-      pos.push(bx - (bx / len) * 0.008, y, bz - (bz / len) * 0.008);
-      pos.push(bx + (bx / len) * 0.003, y + 0.006, bz + (bz / len) * 0.003);
+      const e = brimEdge(a, b, t);
+      const lift = Math.sin(t * Math.PI) * 0.055;
+      const y = 1.636 + lift;
+      pushSeated(pos, e.bx - e.ux * 0.01, y, e.bz - e.uz * 0.01);
+      pushSeated(pos, e.bx + e.ux * 0.004, y + 0.006, e.bz + e.uz * 0.004);
     }
     for (let i = 0; i < n; i++) {
       const k = i * 2;
       idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
       idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
     }
-    const geo = new K.Geo();
-    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    return geo;
+    return hatGeo(pos, idx);
   }
 
   function washington(parent, x, y, z, mats, opts) {
@@ -717,7 +760,7 @@
       { geo: ell(0.012, 0.022, 0.01, 6, 4), mat: mats.skin, x: -0.09, y: 1.54, z: 0.08 },
       { geo: ell(0.012, 0.022, 0.01, 6, 4), mat: mats.skin, x: 0.09, y: 1.54, z: 0.08 },
       { geo: ell(0.028, 0.008, 0.01, 8, 4), mat: mats.smile, y: 1.48, z: 0.2 },
-      { geo: ell(0.1, 0.038, 0.1, 10, 8), mat: mats.shoe, y: 1.74, z: 0.0 },
+      { geo: snugCrown(), mat: mats.shoe },
       { geo: ell(0.14, 0.08, 0.12, 10, 8), mat: mats.wig, y: 1.6, z: -0.05 },
       { geo: ell(0.06, 0.08, 0.05, 8, 6), mat: mats.wig, x: -0.11, y: 1.5, z: 0.02 },
       { geo: ell(0.06, 0.08, 0.05, 8, 6), mat: mats.wig, x: 0.11, y: 1.5, z: 0.02 },
@@ -734,16 +777,16 @@
       { geo: ell(0.035, 0.05, 0.016, 8, 5), mat: mats.white, y: 1.24, z: 0.155 },
       { geo: ell(0.09, 0.28, 0.03, 8, 6), mat: mats.coat, x: -0.08, y: 0.72, z: -0.16 },
       { geo: ell(0.09, 0.28, 0.03, 8, 6), mat: mats.coat, x: 0.08, y: 0.72, z: -0.16 },
-      { geo: ell(0.02, 0.02, 0.008, 8, 6), mat: mats.red, x: -0.1, y: 1.76, z: 0.05 },
-      { geo: ell(0.008, 0.008, 0.004, 6, 4), mat: mats.gold, x: -0.1, y: 1.76, z: 0.058 }
+      { geo: ell(0.018, 0.018, 0.008, 8, 6), mat: mats.red, x: -0.1, y: 1.67, z: 0.07 },
+      { geo: ell(0.007, 0.007, 0.004, 6, 4), mat: mats.gold, x: -0.1, y: 1.67, z: 0.078 }
     ].concat((() => {
       const parts = [];
-      const corners = [[0, 0.18], [-0.17, -0.03], [0.17, -0.03]];
+      const corners = [[0, 0.2], [-0.16, -0.02], [0.16, -0.02]];
       for (let s = 0; s < 3; s++) {
         const a = corners[s];
         const b = corners[(s + 1) % 3];
-        parts.push({ geo: brimPanel(a, b), mat: mats.shoe, y: 1.7 });
-        parts.push({ geo: brimTrim(a, b), mat: mats.gold, y: 1.7 });
+        parts.push({ geo: brimPanel(a, b), mat: mats.shoe });
+        parts.push({ geo: brimTrim(a, b), mat: mats.gold });
       }
       for (let i = 0; i < 5; i++) {
         parts.push({ geo: ell(0.012, 0.012, 0.008, 6, 4), mat: mats.gold, x: -0.035, y: 1.28 - i * 0.07, z: 0.16 });

@@ -1342,8 +1342,8 @@
         idx.push(b, b + 2, b + 4, b, b + 4, b + 6);
         idx.push(b + 1, b + 5, b + 3, b + 1, b + 7, b + 5);
       }
-      bar(0, rise * 0.48, thick * 0.22, rise * 0.48);
-      bar(0, rise * 0.62, halfW * 0.72, thick * 0.18);
+      bar(0, rise * 0.46, Math.max(0.025, thick * 0.7), rise * 0.46);
+      bar(0, rise * 0.58, halfW * 0.78, Math.max(0.02, thick * 0.45));
     }
     function pushGlass(pos, idx, col, rgb, cx, y0, cz, yaw, halfW, rise, depth) {
       const inner = openingPath(halfW * 0.92, rise * 0.98);
@@ -1379,12 +1379,12 @@
     }
     let ellisPack = null;
     const ellisWins = [];
-    [-3.15, -1.05, 1.05, 3.15].forEach((x) => ellisWins.push({ x: x, y: 0.55, z: -27.05, yaw: 0, half: 0.46, rise: 1.55, thick: 0.07, depth: 0.42 }));
+    [-3.15, -1.05, 1.05, 3.15].forEach((x) => ellisWins.push({ x: x, y: 0.12, z: -27.05, yaw: 0, half: 0.52, rise: 1.05, thick: 0.09, depth: 0.48 }));
     [-6.4, -4.2].forEach((z) => {
       ellisWins.push({ x: -6.55, y: 0.7, z: z, yaw: Math.PI / 2, half: 0.38, rise: 1.35, thick: 0.06, depth: 0.28 });
       ellisWins.push({ x: 6.55, y: 0.7, z: z, yaw: -Math.PI / 2, half: 0.38, rise: 1.35, thick: 0.06, depth: 0.28 });
     });
-    archSet(hall, [0.86, 0.78, 0.62], [0.72, 0.86, 0.95], ellisWins, "lib-ellis-arch");
+    archSet(hall, [0.42, 0.28, 0.16], [0.92, 0.96, 1], ellisWins, "lib-ellis-arch");
     for (let i = -7; i <= 7; i++) solid(hall, brass, 0.035, 0.55, 0.035, i * 0.7, 1.15, -26.72);
     solid(hall, brass, 9.6, 0.05, 0.05, 0, 1.44, -26.72);
     function paintTiles(base, alt, grout, n) {
@@ -2315,7 +2315,7 @@
       ellis: { x: LX + 2.15, y: 1.48, z: LZ - 23.15, lx: LX - 0.15, ly: 0.75, lz: LZ - 25.35, hideCaptain: true },
       guide: { x: LX - 1.25, y: 1.5, z: LZ + 8.55, lx: LX + PEOPLE[0].x, ly: 1.62, lz: LZ + PEOPLE[0].z, hideCaptain: true },
       face: { x: LX + PEOPLE[0].x + 0.55, y: 1.72, z: LZ + PEOPLE[0].z + 0.95, lx: LX + PEOPLE[0].x, ly: 1.7, lz: LZ + PEOPLE[0].z, hideCaptain: true },
-      crown: { x: LX, y: CROWN_Y + 1.45, z: LZ - 0.88, lx: LX, ly: CROWN_Y - 4, lz: LZ - 18, hideCaptain: true }
+      crown: { x: LX, y: CROWN_Y + 0.85, z: LZ - 0.9, lx: LX, ly: CROWN_Y + 0.75, lz: LZ - 14, hideCaptain: true }
     };
     const shot = shots[name];
     return shot ? clearColumns(shot) : null;

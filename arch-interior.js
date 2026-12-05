@@ -735,34 +735,32 @@
       const geo = new K.Geo();
       const faceCol = humanBake.colors.slice();
       const facePos = humanBake.pos;
-      const hideR = 148 / 255;
-      const hideG = 102 / 255;
-      const hideB = 56 / 255;
+      const hideInk = [148 / 255, 102 / 255, 56 / 255];
+      const skinInk = [140 / 255, 87 / 255, 51 / 255];
+      const buckskin = [0x6e / 255, 0x4a / 255, 0x2c / 255];
+      const warmSkin = [0xa0 / 255, 0x6a / 255, 0x48 / 255];
+      const nearInk = (i, rgb) => Math.abs(faceCol[i] - rgb[0]) < 0.02 && Math.abs(faceCol[i + 1] - rgb[1]) < 0.02 && Math.abs(faceCol[i + 2] - rgb[2]) < 0.02;
       for (let i = 0; i < facePos.length; i += 3) {
-        const y = facePos[i + 1];
-        const z = facePos[i + 2];
-        if (y >= 1.46 && y <= 1.68 && z > 0.04) {
-          faceCol[i] = faceCol[i] * 0.78 + 0.14;
-          faceCol[i + 1] = faceCol[i + 1] * 0.78 + 0.08;
-          faceCol[i + 2] = faceCol[i + 2] * 0.78 + 0.06;
-          continue;
-        }
-        if (Math.abs(faceCol[i] - hideR) < 0.02 && Math.abs(faceCol[i + 1] - hideG) < 0.02 && Math.abs(faceCol[i + 2] - hideB) < 0.02) {
-          faceCol[i] = 0.80;
-          faceCol[i + 1] = 0.58;
-          faceCol[i + 2] = 0.32;
+        if (nearInk(i, hideInk)) {
+          faceCol[i] = buckskin[0];
+          faceCol[i + 1] = buckskin[1];
+          faceCol[i + 2] = buckskin[2];
+        } else if (nearInk(i, skinInk)) {
+          faceCol[i] = warmSkin[0];
+          faceCol[i + 1] = warmSkin[1];
+          faceCol[i + 2] = warmSkin[2];
         }
       }
       geo.setAttribute("position", new K.Attr(humanBake.pos.slice(), 3));
       geo.setAttribute("color", new K.Attr(faceCol, 3));
       geo.setIndex(Array.from(humanBake.indices));
       geo.computeVertexNormals();
-      add(geo, new K.Lambert({ vertexColors: true, side: 2, emissive: 0xc49a78, emissiveIntensity: 0.1 }), 0, 0, 0, guide, "arch-body");
+      add(geo, new K.Lambert({ vertexColors: true, side: 2 }), 0, 0, 0, guide, "arch-body");
       const leg = add(lathe([[0.08, 0], [0.09, 0.9]], 6), skin, 0, 0, 0, guide, "arch-leg");
       leg.visible = false;
       const head = add(ell(0.11, 0.12, 0.1), skin, 0, 1.6, 0.02, guide, "arch-head");
       head.visible = false;
-      const nose = new K.Lambert({ color: 0x915837, emissive: 0x6a4630, emissiveIntensity: 0.16 });
+      const nose = new K.Lambert({ color: 0xa06a48, emissive: 0x6a4028, emissiveIntensity: 0.1 });
       add(ell(0.016, 0.026, 0.028), nose, 0, 1.55, 0.2, guide, "arch-nose");
       add(ell(0.02, 0.012, 0.01), white, -0.032, 1.57, 0.185, guide, "arch-eye");
       add(ell(0.02, 0.012, 0.01), white, 0.032, 1.57, 0.185, guide, "arch-eye");
@@ -771,15 +769,49 @@
       add(ell(0.026, 0.007, 0.008), hair, -0.032, 1.608, 0.205, guide, "arch-brow");
       add(ell(0.026, 0.007, 0.008), hair, 0.032, 1.608, 0.205, guide, "arch-brow");
       add(ell(0.03, 0.008, 0.01), lip, 0, 1.48, 0.205, guide, "arch-mouth");
-      add(lathe([[0.022, 0], [0.03, 0.28], [0.018, 0.58]], 7), hair, -0.145, 0.92, 0.2, guide, "arch-braid");
-      add(lathe([[0.022, 0], [0.03, 0.28], [0.018, 0.58]], 7), hair, 0.145, 0.92, 0.2, guide, "arch-braid");
+      const hairCap = new K.Lambert({ color: 0x1a100c, emissive: 0x0c0806, emissiveIntensity: 0.12 });
+      add(ell(0.048, 0.055, 0.08), hairCap, -0.055, 1.66, 0.03, guide, "arch-hair");
+      add(ell(0.048, 0.055, 0.08), hairCap, 0.055, 1.66, 0.03, guide, "arch-hair");
+      function taperedBraid(side) {
+        const pos = [];
+        const idx = [];
+        const rings = 7;
+        const seg = 6;
+        for (let i = 0; i <= rings; i++) {
+          const t = i / rings;
+          const y = 1.6 - t * 0.62;
+          const x = side * (0.1 + t * 0.01);
+          const z = 0.02 + t * 0.12;
+          const rad = 0.032 * (1 - t * 0.62);
+          for (let k = 0; k < seg; k++) {
+            const a = (k / seg) * Math.PI * 2;
+            pos.push(x + Math.cos(a) * rad, y, z + Math.sin(a) * rad);
+          }
+        }
+        for (let i = 0; i < rings; i++) {
+          for (let k = 0; k < seg; k++) {
+            const a = i * seg + k;
+            const b = i * seg + ((k + 1) % seg);
+            const c = a + seg;
+            const d = b + seg;
+            idx.push(a, c, b, b, c, d);
+          }
+        }
+        return meshOf(pos, idx);
+      }
+      add(taperedBraid(-1), hairCap, 0, 0, 0, guide, "arch-braid");
+      add(taperedBraid(1), hairCap, 0, 0, 0, guide, "arch-braid");
+      const darkFringe = new K.Lambert({ color: 0x6a4530, emissive: 0x3a2418, emissiveIntensity: 0.1 });
       const fringePos = [];
       const fringeIdx = [];
-      for (let i = 0; i < 18; i++) {
-        const a = (i / 18) * Math.PI * 2;
-        pushBox(fringePos, fringeIdx, Math.cos(a) * 0.28, 0.38, Math.sin(a) * 0.18, 0.022, 0.3, 0.022);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        pushBox(fringePos, fringeIdx, Math.cos(a) * 0.22, 0.4, Math.sin(a) * 0.13, 0.016, 0.18, 0.016);
       }
-      add(meshOf(fringePos, fringeIdx), fringeMat, 0, 0, 0, guide, "arch-fringe");
+      [-1, 1].forEach((side) => {
+        for (let i = 0; i < 3; i++) pushBox(fringePos, fringeIdx, side * 0.24, 0.66, -0.04 + i * 0.03, 0.014, 0.12, 0.014);
+      });
+      add(meshOf(fringePos, fringeIdx), darkFringe, 0, 0, 0, guide, "arch-fringe");
       const beads = new K.Instanced(new K.Sphere(0.018, 6, 5), beadMat, 8);
       beads.name = "arch-beads";
       beads.userData.packKeep = 1;
@@ -787,7 +819,7 @@
       track(beads);
       for (let i = 0; i < 8; i++) {
         const a = -0.8 + (i / 7) * 1.6;
-        placeInstance(beads, i, Math.sin(a) * 0.09, 1.16, 0.2, 1, 1, 1, 0);
+        placeInstance(beads, i, Math.sin(a) * 0.07, 1.34, 0.14, 1, 1, 1, 0);
       }
       beads.instanceMatrix.needsUpdate = true;
       return;

@@ -735,11 +735,23 @@
       const geo = new K.Geo();
       const faceCol = humanBake.colors.slice();
       const facePos = humanBake.pos;
+      const hideR = 148 / 255;
+      const hideG = 102 / 255;
+      const hideB = 56 / 255;
       for (let i = 0; i < facePos.length; i += 3) {
-        if (facePos[i + 1] < 1.46 || facePos[i + 1] > 1.68 || facePos[i + 2] < 0.04) continue;
-        faceCol[i] = faceCol[i] * 0.78 + 0.14;
-        faceCol[i + 1] = faceCol[i + 1] * 0.78 + 0.08;
-        faceCol[i + 2] = faceCol[i + 2] * 0.78 + 0.06;
+        const y = facePos[i + 1];
+        const z = facePos[i + 2];
+        if (y >= 1.46 && y <= 1.68 && z > 0.04) {
+          faceCol[i] = faceCol[i] * 0.78 + 0.14;
+          faceCol[i + 1] = faceCol[i + 1] * 0.78 + 0.08;
+          faceCol[i + 2] = faceCol[i + 2] * 0.78 + 0.06;
+          continue;
+        }
+        if (Math.abs(faceCol[i] - hideR) < 0.02 && Math.abs(faceCol[i + 1] - hideG) < 0.02 && Math.abs(faceCol[i + 2] - hideB) < 0.02) {
+          faceCol[i] = 0.80;
+          faceCol[i + 1] = 0.58;
+          faceCol[i + 2] = 0.32;
+        }
       }
       geo.setAttribute("position", new K.Attr(humanBake.pos.slice(), 3));
       geo.setAttribute("color", new K.Attr(faceCol, 3));
@@ -750,7 +762,8 @@
       leg.visible = false;
       const head = add(ell(0.11, 0.12, 0.1), skin, 0, 1.6, 0.02, guide, "arch-head");
       head.visible = false;
-      add(ell(0.016, 0.026, 0.028), skin, 0, 1.55, 0.2, guide, "arch-nose");
+      const nose = new K.Lambert({ color: 0x915837, emissive: 0x6a4630, emissiveIntensity: 0.16 });
+      add(ell(0.016, 0.026, 0.028), nose, 0, 1.55, 0.2, guide, "arch-nose");
       add(ell(0.02, 0.012, 0.01), white, -0.032, 1.57, 0.185, guide, "arch-eye");
       add(ell(0.02, 0.012, 0.01), white, 0.032, 1.57, 0.185, guide, "arch-eye");
       add(ell(0.008, 0.008, 0.006), pupil, -0.032, 1.568, 0.194, guide, "arch-pupil");
@@ -758,23 +771,23 @@
       add(ell(0.026, 0.007, 0.008), hair, -0.032, 1.608, 0.205, guide, "arch-brow");
       add(ell(0.026, 0.007, 0.008), hair, 0.032, 1.608, 0.205, guide, "arch-brow");
       add(ell(0.03, 0.008, 0.01), lip, 0, 1.48, 0.205, guide, "arch-mouth");
-      add(lathe([[0.02, 0], [0.028, 0.16], [0.016, 0.42]], 7), hair, -0.08, 1.05, -0.2, guide, "arch-braid");
-      add(lathe([[0.02, 0], [0.028, 0.16], [0.016, 0.42]], 7), hair, 0.08, 1.05, -0.2, guide, "arch-braid");
+      add(lathe([[0.022, 0], [0.03, 0.28], [0.018, 0.58]], 7), hair, -0.145, 0.92, 0.2, guide, "arch-braid");
+      add(lathe([[0.022, 0], [0.03, 0.28], [0.018, 0.58]], 7), hair, 0.145, 0.92, 0.2, guide, "arch-braid");
       const fringePos = [];
       const fringeIdx = [];
       for (let i = 0; i < 18; i++) {
         const a = (i / 18) * Math.PI * 2;
-        pushBox(fringePos, fringeIdx, Math.cos(a) * 0.16, 0.62, Math.sin(a) * 0.1, 0.012, 0.16, 0.012);
+        pushBox(fringePos, fringeIdx, Math.cos(a) * 0.28, 0.38, Math.sin(a) * 0.18, 0.022, 0.3, 0.022);
       }
       add(meshOf(fringePos, fringeIdx), fringeMat, 0, 0, 0, guide, "arch-fringe");
-      const beads = new K.Instanced(new K.Sphere(0.012, 6, 5), beadMat, 8);
+      const beads = new K.Instanced(new K.Sphere(0.018, 6, 5), beadMat, 8);
       beads.name = "arch-beads";
       beads.userData.packKeep = 1;
       guide.add(beads);
       track(beads);
       for (let i = 0; i < 8; i++) {
         const a = -0.8 + (i / 7) * 1.6;
-        placeInstance(beads, i, Math.sin(a) * 0.08, 1.28, 0.12, 1, 1, 1, 0);
+        placeInstance(beads, i, Math.sin(a) * 0.09, 1.16, 0.2, 1, 1, 1, 0);
       }
       beads.instanceMatrix.needsUpdate = true;
       return;

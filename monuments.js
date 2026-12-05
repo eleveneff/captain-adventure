@@ -683,7 +683,7 @@
     for (let i = 0; i <= n; i++) {
       const t = i / n;
       const e = brimEdge(a, b, t);
-      const lift = Math.sin(t * Math.PI) * 0.055;
+      const lift = 0.04 + Math.sin(t * Math.PI) * 0.11;
       pushSeated(pos, e.ix, 1.625, e.iz);
       pushSeated(pos, e.bx, 1.63 + lift, e.bz);
     }
@@ -702,7 +702,7 @@
     for (let i = 0; i <= n; i++) {
       const t = i / n;
       const e = brimEdge(a, b, t);
-      const lift = Math.sin(t * Math.PI) * 0.055;
+      const lift = 0.04 + Math.sin(t * Math.PI) * 0.11;
       const y = 1.636 + lift;
       pushSeated(pos, e.bx - e.ux * 0.01, y, e.bz - e.uz * 0.01);
       pushSeated(pos, e.bx + e.ux * 0.004, y + 0.006, e.bz + e.uz * 0.004);
@@ -764,8 +764,8 @@
       { geo: ell(0.14, 0.08, 0.12, 10, 8), mat: mats.wig, y: 1.6, z: -0.05 },
       { geo: ell(0.06, 0.08, 0.05, 8, 6), mat: mats.wig, x: -0.11, y: 1.5, z: 0.02 },
       { geo: ell(0.06, 0.08, 0.05, 8, 6), mat: mats.wig, x: 0.11, y: 1.5, z: 0.02 },
-      { geo: ell(0.028, 0.008, 0.008, 6, 3), mat: mats.shoe, x: -0.035, y: 1.592, z: 0.208 },
-      { geo: ell(0.028, 0.008, 0.008, 6, 3), mat: mats.shoe, x: 0.035, y: 1.592, z: 0.208 },
+      { geo: ell(0.02, 0.004, 0.005, 6, 3), mat: mats.brown, x: -0.046, y: 1.612, z: 0.21, rz: 0.18 },
+      { geo: ell(0.02, 0.004, 0.005, 6, 3), mat: mats.brown, x: 0.046, y: 1.612, z: 0.21, rz: -0.18 },
       { geo: lathe([[0.02, 0], [0.028, 0.12], [0.016, 0.28]], 8), mat: mats.wig, y: 1.22, z: -0.16 },
       { geo: ell(0.04, 0.022, 0.016, 8, 5), mat: mats.shoe, x: -0.035, y: 1.38, z: -0.14 },
       { geo: ell(0.04, 0.022, 0.016, 8, 5), mat: mats.shoe, x: 0.035, y: 1.38, z: -0.14 },
@@ -777,11 +777,11 @@
       { geo: ell(0.035, 0.05, 0.016, 8, 5), mat: mats.white, y: 1.24, z: 0.155 },
       { geo: ell(0.09, 0.28, 0.03, 8, 6), mat: mats.coat, x: -0.08, y: 0.72, z: -0.16 },
       { geo: ell(0.09, 0.28, 0.03, 8, 6), mat: mats.coat, x: 0.08, y: 0.72, z: -0.16 },
-      { geo: ell(0.018, 0.018, 0.008, 8, 6), mat: mats.red, x: -0.1, y: 1.67, z: 0.07 },
-      { geo: ell(0.007, 0.007, 0.004, 6, 4), mat: mats.gold, x: -0.1, y: 1.67, z: 0.078 }
+      { geo: ell(0.018, 0.018, 0.008, 8, 6), mat: mats.red, x: -0.14, y: 1.74, z: 0.1 },
+      { geo: ell(0.007, 0.007, 0.004, 6, 4), mat: mats.gold, x: -0.14, y: 1.74, z: 0.108 }
     ].concat((() => {
       const parts = [];
-      const corners = [[0, 0.2], [-0.16, -0.02], [0.16, -0.02]];
+      const corners = [[0, 0.26], [-0.24, 0.02], [0.24, 0.02]];
       for (let s = 0; s < 3; s++) {
         const a = corners[s];
         const b = corners[(s + 1) % 3];

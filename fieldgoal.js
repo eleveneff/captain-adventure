@@ -31,8 +31,69 @@
       over: false,
       flight: 0,
       openNormal: false,
-      openHard: false
+      openHard: false,
+      arcT: 0,
+      cheer: 0,
+      groan: 0,
+      longBest: 0,
+      replayT: 0,
+      replayDist: 0,
+      kickDist: 0,
+      didClear: false,
+      hold: false
     };
+  }
+
+  function rememberLong(yards) {
+    try {
+      var save = root.CaptainAdventure && root.CaptainAdventure.state && root.CaptainAdventure.state();
+      if (!save) return;
+      var a = S.ensureArcade(save);
+      if (typeof a.longKick !== "number" || yards > a.longKick) a.longKick = yards;
+    } catch (e) {}
+  }
+
+  function rig(st) {
+    var dist = st.phase === "replay" && st.replayDist ? st.replayDist : st.dist;
+    var scale = 1.4 - (dist - 20) / 35 * 0.8;
+    var half = 130 * scale * 0.36 / 0.42;
+    var aimScale = 1.6 * 0.42 / 0.36;
+    var base = 225;
+    var need = 0.35 + (dist - 20) / 35 * 0.5;
+    return { dist: dist, scale: scale, half: half, aimScale: aimScale, base: base, need: need };
+  }
+
+  function ballPoint(st, along) {
+    var r = rig(st);
+    var goalX = 480 + (st.fx || 0) * r.half * r.aimScale * (st.pow < r.need ? 0.6 : 1);
+    var goalY = st.pow < r.need ? r.base + 18 : r.base - 95 * r.scale;
+    var t = along < 0 ? 0 : along > 1 ? 1 : along;
+    var past = along > 1 ? along - 1 : 0;
+    return {
+      x: 480 + (goalX - 480) * (t + past * 0.4),
+      y: 520 + (goalY - 520) * t - Math.sin(t * Math.PI) * (st.pow < r.need ? 120 : 200) - past * 28,
+      s: Math.max(0.48, 1 - 0.5 * t),
+      rig: r
+    };
+  }
+
+  function alongNow(st) {
+    if (st.phase === "replay") return Math.min(1.08, (st.replayT / 2) * 1.15 / 1.05);
+    if (st.phase === "result") return 1.08;
+    if (st.phase === "flight") return Math.min(1.08, st.flight / 1.05);
+    return 0;
+  }
+
+  function leaveReplay(st) {
+    st.arcT = 1;
+    st.didClear = false;
+    if (st.over) { st.phase = "result"; st.t = 0; return; }
+    st.phase = "aim";
+    st.t = 0;
+    st.wind = 0;
+    freshWind(st);
+    st.msg = st.lastSecond ? "LAST SECOND — LOCK AIM" : "LOCK THE AIM";
+    st.msgT = 1.2;
   }
 
   function freshWind(st) {
@@ -43,10 +104,14 @@
     input = input || {};
     var hit = input.hit || {};
     if ((input.held || {}).d) { /* D stays unused. */ }
-    if (st.over) return;
+    if (st.hold) return;
+    if (st.over && st.phase !== "replay") return;
     S.press(st.buf, { hit: hit }, ["action"]);
     S.decay(st.buf, dt);
     st.msgT = Math.max(0, st.msgT - dt);
+    if (st.cheer > 0) st.cheer = Math.max(0, st.cheer - dt * 0.7);
+    if (st.groan > 0) st.groan = Math.max(0, st.groan - dt * 0.8);
+    if (st.arcT > 0 && st.phase !== "flight" && st.phase !== "replay") st.arcT = Math.max(0, st.arcT - dt);
     if (hit.n5) {
       var order = ["easy"];
       if (st.openNormal) order.push("normal");
@@ -76,35 +141,49 @@
     }
     if (st.phase === "flight") {
       st.flight += dt;
+      if (st.flight >= 1.05 && st.good && !st.didClear) {
+        st.didClear = true;
+        st.cheerPop = true;
+        st.cheer = 1;
+        S.audio.blip(980, 0.06, "triangle");
+      }
       if (st.flight > 1.15) {
-        st.phase = "result";
-        st.t = 0.9;
+        st.kickDist = st.dist;
+        st.replayDist = st.dist;
         st.kick++;
         if (st.good) {
+          if (!st.longBest || st.kickDist > st.longBest) {
+            st.longBest = st.kickDist;
+            rememberLong(st.kickDist);
+          }
           st.made++;
           var pts = 3 + (st.dist >= 40 ? 1 : 0) + (st.lastSecond ? 1 : 0);
           st.score += pts;
           st.msg = st.lastSecond ? "LAST SECOND! +" + pts : "GOOD! +" + pts;
           st.dist = Math.min(55, st.dist + 5);
-          S.audio.blip(840, 0.14, "triangle");
+          S.audio.blip(840, 0.1, "triangle");
         } else {
           st.msg = "NO GOOD";
-          S.audio.blip(180, 0.12, "sawtooth");
+          st.groan = 1;
+          S.audio.blip(160, 0.09, "sawtooth");
         }
-        st.msgT = 0.9;
+        st.msgT = 1.6;
+        st.phase = "replay";
+        st.replayT = 0;
+        st.arcT = 1;
         if (st.kick >= 10) st.over = true;
       }
       return;
     }
+    if (st.phase === "replay") {
+      if (S.take(st.buf, "action")) { leaveReplay(st); return; }
+      st.replayT += dt;
+      if (st.replayT >= 2) leaveReplay(st);
+      return;
+    }
     if (st.phase === "result") {
       st.t -= dt;
-      if (st.t <= 0 && !st.over) {
-        st.phase = "aim";
-        st.t = 0;
-        st.wind = 0;
-        freshWind(st);
-        st.msg = st.lastSecond ? "LAST SECOND — LOCK AIM" : "LOCK THE AIM";
-      }
+      if (st.t <= 0 && !st.over) leaveReplay(st);
     }
   }
 
@@ -115,6 +194,8 @@
     st.phase = "flight";
     st.flight = 0;
     st.fx = fx;
+    st.didClear = false;
+    st.arcT = 0;
     S.audio.blip(420, 0.08, "square");
   }
 
@@ -127,6 +208,8 @@
 
   function draw(st, ctx) {
     /* Restored behind-the-kicker camera from the v4 stadium scene. */
+    var clock = (st.t || 0) + (st.flight || 0) + (st.replayT || 0);
+    var view = rig(st);
     var sky = ctx.createLinearGradient(0, 0, 0, 220);
     sky.addColorStop(0, "#1d3a6b");
     sky.addColorStop(1, "#6fb6ff");
@@ -135,7 +218,12 @@
     ctx.fillStyle = "#29467a";
     ctx.fillRect(0, 150, 960, 70);
     var crowd = ["#ffcc33", "#fff", "#ff6b6b", "#5ad1ff"];
-    for (var d = 0; d < 60; d++) circ(ctx, 10 + d * 16, 165 + (d % 3) * 14, 5, crowd[d % 4]);
+    for (var d = 0; d < 60; d++) {
+      var hop = 0;
+      if (st.cheer > 0) hop = Math.sin(clock * 8 + d * 0.8) * 8 * st.cheer;
+      else if (st.groan > 0) hop = Math.sin(clock * 2.5 + d) * 2.5 * st.groan;
+      circ(ctx, 10 + d * 16, 165 + (d % 3) * 14 + hop, 5, crowd[d % 4]);
+    }
     ctx.fillStyle = "#3fae4f";
     ctx.fillRect(0, 220, 960, 380);
     ctx.fillStyle = "#36a046";
@@ -152,10 +240,30 @@
       ctx.lineTo(960, yard);
       ctx.stroke();
     }
-    var scale = 1.4 - (st.dist - 20) / 35 * 0.8;
-    var half = 130 * scale * 0.36 / 0.42;
-    var aimScale = 1.6 * 0.42 / 0.36;
-    var base = 225;
+    if (st.longBest > 0) {
+      var markT = (st.longBest - 20) / 35;
+      if (markT < 0) markT = 0;
+      if (markT > 1) markT = 1;
+      var markY = 500 - Math.pow(markT, 1.15) * 250;
+      ctx.strokeStyle = "#fff3b0";
+      ctx.lineWidth = 4;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.moveTo(40, markY);
+      ctx.lineTo(920, markY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#0d2748";
+      ctx.fillRect(360, markY - 22, 240, 26);
+      ctx.fillStyle = "#ffd43b";
+      ctx.font = "800 16px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("LONGEST " + st.longBest, 480, markY - 4);
+    }
+    var scale = view.scale;
+    var half = view.half;
+    var aimScale = view.aimScale;
+    var base = view.base;
     ctx.strokeStyle = "#ffd43b";
     ctx.lineWidth = 8 * scale + 2;
     ctx.lineCap = "round";
@@ -169,20 +277,38 @@
     ctx.moveTo(480 + half, base - 60 * scale);
     ctx.lineTo(480 + half, base - 190 * scale);
     ctx.stroke();
-    var clock = (st.t || 0) + (st.flight || 0);
+    var mph = Math.round(Math.abs(st.wind) * 20);
+    var flap = Math.sin(clock * (4 + mph * 0.35)) * (10 + mph * 0.45);
+    var poleX = 78;
+    ctx.fillStyle = "#ddd";
+    ctx.fillRect(poleX, 128, 6, 120);
+    ctx.fillStyle = st.wind >= 0 ? "#d82828" : "#1e5fa8";
+    ctx.beginPath();
+    ctx.moveTo(poleX + 6, 136);
+    ctx.lineTo(poleX + 6 + 54 + mph * 2.2, 168 + flap);
+    ctx.lineTo(poleX + 6, 198 + flap * 0.35);
+    ctx.closePath();
+    ctx.fill();
+    var dir = st.wind < 0 ? -1 : 1;
+    var alen = 36 + mph * 5;
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(poleX + 6, 236);
+    ctx.lineTo(poleX + 6 + dir * alen, 236);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(poleX + 6 + dir * alen, 236);
+    ctx.lineTo(poleX + 6 + dir * alen - dir * 14, 226);
+    ctx.lineTo(poleX + 6 + dir * alen - dir * 14, 246);
+    ctx.closePath();
     ctx.fillStyle = "#fff";
+    ctx.fill();
     ctx.font = "700 24px Trebuchet MS, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText((st.wind < 0 ? "\u2B05 " : "\u27A1 ") + Math.round(Math.abs(st.wind) * 20) + " mph", 24, 188);
-    ctx.fillStyle = "#ff4b4b";
-    ctx.beginPath();
-    ctx.moveTo(130, 196);
-    ctx.lineTo(130 + st.wind * 120, 206 + Math.sin(clock * 8) * 4);
-    ctx.lineTo(130, 218);
-    ctx.fill();
-    ctx.fillStyle = "#ddd";
-    ctx.fillRect(126, 192, 4, 60);
-    var need = 0.35 + (st.dist - 20) / 35 * 0.5;
+    ctx.fillText(mph + " mph", poleX + 16, 268);
+    var need = view.need;
     var kicking = st.phase === "aim" || st.phase === "power";
     if (kicking) {
       var mark = 480 + st.aim * half * aimScale;
@@ -204,17 +330,20 @@
         ctx.fillRect(864, 506 - st.pow * 252, 32, st.pow * 252);
       }
     }
-    var bx = 480;
-    var by = 520;
-    var ballScale = 1;
-    if (st.phase === "flight" || st.phase === "result") {
-      var along = st.phase === "flight" ? Math.min(1, st.flight / 1.15) : 1;
-      var goalX = 480 + (st.fx || 0) * half * aimScale * (st.pow < need ? 0.6 : 1);
-      var goalY = st.pow < need ? base + 10 : base - 120 * scale;
-      bx = 480 + (goalX - 480) * along;
-      by = 520 + (goalY - 520) * along - Math.sin(along * Math.PI) * (st.pow < need ? 120 : 200);
-      ballScale = 1 - 0.75 * along;
+    var flying = st.phase === "flight" || st.phase === "result" || st.phase === "replay" || st.arcT > 0;
+    var along = alongNow(st);
+    if (flying && along > 0) {
+      var dots = 16;
+      var tip = st.phase === "aim" ? 1.08 : along;
+      for (var dot = 1; dot <= dots; dot++) {
+        var spot = ballPoint(st, (dot / dots) * tip);
+        circ(ctx, spot.x, spot.y, 4, "rgba(255,255,255,.9)");
+      }
     }
+    var ball = along > 0 ? ballPoint(st, along) : { x: 480, y: 520, s: 1 };
+    var bx = ball.x;
+    var by = ball.y;
+    var ballScale = ball.s;
     ctx.save();
     ctx.translate(bx, by);
     ctx.rotate(st.phase === "flight" ? clock * 12 : 0);
@@ -284,25 +413,72 @@
     ctx.fillStyle = "#fff";
     ctx.font = "700 16px Trebuchet MS, sans-serif";
     ctx.fillText(st.diffName.toUpperCase() + "   MADE " + st.made, 944, 54);
-    if (st.msg && st.msgT > 0) {
-      ctx.font = "800 36px Trebuchet MS, sans-serif";
+    if (st.phase === "replay") {
       ctx.textAlign = "center";
+      ctx.font = "700 16px Trebuchet MS, sans-serif";
+      ctx.fillStyle = "#fff";
+      ctx.fillText("REPLAY  ·  KICK SKIPS", 480, 96);
+    }
+    if (st.msg && st.msgT > 0 && st.phase !== "replay") {
+      ctx.font = "800 32px Trebuchet MS, sans-serif";
+      ctx.textAlign = "left";
       ctx.fillStyle = "#ffd23f";
-      ctx.fillText(st.msg, 480, 120);
+      ctx.fillText(st.msg, 24, 340);
     }
   }
 
   function pose(g, kind) {
     var st = g.sim;
-    if (kind === "kick") {
-      st.phase = "flight";
-      st.flight = 0.55;
-      st.good = true;
-      st.aim = 0.1;
-      st.fx = 0.05;
-      st.msg = "GOOD!";
-      st.msgT = 2;
+    st.hold = true;
+    st.pow = 0.8;
+    st.good = true;
+    st.aim = 0.08;
+    st.fx = 0.04;
+    st.wind = st.wind || 0.22;
+    if (kind === "wind") {
+      st.phase = "aim";
+      st.wind = 0.55;
+      st.t = 0.4;
+      st.msg = "";
+      st.msgT = 0;
+      return;
     }
+    if (kind === "long") {
+      st.phase = "aim";
+      st.longBest = 40;
+      st.dist = 25;
+      st.wind = 0.2;
+      st.msg = "";
+      st.msgT = 0;
+      return;
+    }
+    if (kind === "good") {
+      st.phase = "flight";
+      st.flight = 1.1;
+      st.didClear = true;
+      st.cheer = 0.85;
+      st.cheerPop = true;
+      st.msg = "GOOD! +3";
+      st.msgT = 2;
+      st.arcT = 1;
+      return;
+    }
+    if (kind === "replay") {
+      st.phase = "replay";
+      st.replayT = 0.85;
+      st.replayDist = 30;
+      st.dist = 35;
+      st.arcT = 1;
+      st.msg = "GOOD! +3";
+      st.msgT = 2;
+      st.cheer = 0.4;
+      return;
+    }
+    st.phase = "flight";
+    st.flight = 0.55;
+    st.msg = "";
+    st.msgT = 0;
+    st.arcT = 1;
   }
 
   var game = {
@@ -314,7 +490,7 @@
     great: 25,
     bonus: function (n) { return n / 3; },
     how: "Press once to lock your aim, then again to lock power. The wind pushes the ball. Every make steps you back 5 yards. The last seconds, and the 10th kick, are last-second kicks.",
-    keys: "<kbd>Space</kbd> lock aim, then lock power \u00b7 <kbd>5</kbd> level \u00b7 10 kicks",
+    keys: "<kbd>Space</kbd> lock aim, then lock power \u00b7 kick again skips the replay \u00b7 <kbd>5</kbd> level \u00b7 10 kicks",
     pad: [["n5", "Level"], ["action", "Kick", 1]],
     tapAction: true,
     endTitle: function (n) { return n >= 25 ? "All-Pro kicker!" : "Nice kicking, Captain!"; },
@@ -330,6 +506,7 @@
       n.sim.openNormal = !!open.normal;
       n.sim.openHard = !!open.hard;
       freshWind(n.sim);
+      if (typeof arc.longKick === "number" && arc.longKick > 0) n.sim.longBest = arc.longKick;
       S.audio.startMusic();
     },
     update: function (n, dt, input) {
@@ -339,8 +516,11 @@
       var before = st.score;
       var prev = st.diffName;
       step(st, dt, input, n.left);
-      if (st.score !== before) n.add(st.score - before, 480, 140, st.msg, "#ffd23f");
-      if (st.msg && st.msg.indexOf("GOOD") === 0 && n.burst) n.burst(520, 220, ["#ffd23f", "#fff"], 16);
+      if (st.score !== before) n.add(st.score - before, 760, 160, st.msg, "#ffd23f");
+      if (st.cheerPop && n.burst) {
+        st.cheerPop = false;
+        n.burst(180, 150, ["#ffd23f", "#fff"], 12);
+      }
       if (st.over) {
         n.over = true;
         if (!st._noted) { st._noted = true; S.noteFinish("football", st.made >= 3, st.score >= 25); }

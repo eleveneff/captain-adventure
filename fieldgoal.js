@@ -118,100 +118,155 @@
     S.audio.blip(420, 0.08, "square");
   }
 
+  function circ(ctx, x, y, r, color) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 6.2832);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
   function draw(st, ctx) {
-    ctx.fillStyle = "#8fd0ea";
-    ctx.fillRect(0, 0, 960, 360);
-    ctx.fillStyle = "#2fa84f";
-    ctx.fillRect(0, 360, 960, 240);
-    for (var y = 360; y < 600; y += 16) {
-      ctx.fillStyle = ((y / 16) | 0) % 2 ? "#36b85a" : "#2fa84f";
-      ctx.fillRect(0, y, 960, 16);
+    /* Restored behind-the-kicker camera from the v4 stadium scene. */
+    var sky = ctx.createLinearGradient(0, 0, 0, 220);
+    sky.addColorStop(0, "#1d3a6b");
+    sky.addColorStop(1, "#6fb6ff");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 960, 220);
+    ctx.fillStyle = "#29467a";
+    ctx.fillRect(0, 150, 960, 70);
+    var crowd = ["#ffcc33", "#fff", "#ff6b6b", "#5ad1ff"];
+    for (var d = 0; d < 60; d++) circ(ctx, 10 + d * 16, 165 + (d % 3) * 14, 5, crowd[d % 4]);
+    ctx.fillStyle = "#3fae4f";
+    ctx.fillRect(0, 220, 960, 380);
+    ctx.fillStyle = "#36a046";
+    for (var stripe = 0; stripe < 8; stripe++) {
+      var band = 220 + Math.pow(stripe / 8, 1.6) * 380;
+      ctx.fillRect(0, band, 960, 12 + stripe * 4);
     }
-    /* Posts: uprights continue above the crossbar. */
-    var spread = 70 + (55 - st.dist);
-    var cx = 520 + st.aim * 90 + (st.phase === "flight" || st.phase === "result" ? st.fx * 40 : 0);
-    var top = 150;
-    var bar = 230;
-    ctx.fillStyle = "#ffd23f";
-    ctx.fillRect(cx - spread, top, 8, 250);
-    ctx.fillRect(cx + spread, top, 8, 250);
-    ctx.fillRect(cx - spread, bar, spread * 2 + 8, 8);
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(cx - 3, bar + 8, 6, 150);
-    /* holder kneels at the spot; the kicker steps in from the left */
-    function figure(x, y, jersey, leg) {
-      ctx.fillStyle = "rgba(0,0,0,.25)";
+    ctx.strokeStyle = "rgba(255,255,255,.7)";
+    ctx.lineWidth = 3;
+    for (var line = 1; line < 7; line++) {
+      var yard = 220 + Math.pow(line / 7, 1.7) * 380;
       ctx.beginPath();
-      ctx.ellipse(x, y + 4, 16, 5, 0, 0, 6.3);
-      ctx.fill();
-      ctx.fillStyle = jersey;
-      ctx.fillRect(x - 14, y - 36, 28, 32);
-      ctx.fillStyle = "#ffd23f";
-      ctx.fillRect(x - 14, y - 22, 28, 5);
-      ctx.fillStyle = "#ffd23f";
-      ctx.beginPath();
-      ctx.arc(x, y - 48, 12, 0, 6.3);
-      ctx.fill();
-      ctx.strokeStyle = jersey;
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.moveTo(x + 8, y - 8);
-      ctx.lineTo(x + 8 + leg, y - 8 - Math.abs(leg) * 0.3);
+      ctx.moveTo(0, yard);
+      ctx.lineTo(960, yard);
       ctx.stroke();
     }
-    var spotX = st.phase === "flight" ? 180 : 200;
-    figure(spotX + 28, 455, "#1e5fa8", 0);
-    figure(spotX - 36, 430, "#1e5fa8", st.phase === "flight" ? 28 : 8);
-    /* ball */
-    var by = st.phase === "flight" ? 420 - Math.sin(Math.min(1, st.flight) * Math.PI) * 220 : 455;
-    var bx = st.phase === "flight" ? 180 + st.flight * (cx - 180) : spotX;
+    var scale = 1.4 - (st.dist - 20) / 35 * 0.8;
+    var half = 130 * scale * 0.36 / 0.42;
+    var aimScale = 1.6 * 0.42 / 0.36;
+    var base = 225;
+    ctx.strokeStyle = "#ffd43b";
+    ctx.lineWidth = 8 * scale + 2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(480, base);
+    ctx.lineTo(480, base - 60 * scale);
+    ctx.moveTo(480 - half, base - 60 * scale);
+    ctx.lineTo(480 + half, base - 60 * scale);
+    ctx.moveTo(480 - half, base - 60 * scale);
+    ctx.lineTo(480 - half, base - 190 * scale);
+    ctx.moveTo(480 + half, base - 60 * scale);
+    ctx.lineTo(480 + half, base - 190 * scale);
+    ctx.stroke();
+    var clock = (st.t || 0) + (st.flight || 0);
+    ctx.fillStyle = "#fff";
+    ctx.font = "700 24px Trebuchet MS, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText((st.wind < 0 ? "\u2B05 " : "\u27A1 ") + Math.round(Math.abs(st.wind) * 20) + " mph", 24, 188);
+    ctx.fillStyle = "#ff4b4b";
+    ctx.beginPath();
+    ctx.moveTo(130, 196);
+    ctx.lineTo(130 + st.wind * 120, 206 + Math.sin(clock * 8) * 4);
+    ctx.lineTo(130, 218);
+    ctx.fill();
+    ctx.fillStyle = "#ddd";
+    ctx.fillRect(126, 192, 4, 60);
+    var need = 0.35 + (st.dist - 20) / 35 * 0.5;
+    var kicking = st.phase === "aim" || st.phase === "power";
+    if (kicking) {
+      var mark = 480 + st.aim * half * aimScale;
+      ctx.strokeStyle = "rgba(255,255,255,.85)";
+      ctx.setLineDash([12, 10]);
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(480, 500);
+      ctx.lineTo(mark, base - 100 * scale);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      circ(ctx, mark, base - 100 * scale, 10, "#fff");
+      ctx.fillStyle = "rgba(0,0,0,.35)";
+      ctx.fillRect(860, 250, 40, 260);
+      ctx.fillStyle = "#ffd43b";
+      ctx.fillRect(852, 510 - (need + 0.02) * 260, 56, 4);
+      if (st.phase === "power") {
+        ctx.fillStyle = st.pow >= need ? "#47c46b" : "#ff9a3c";
+        ctx.fillRect(864, 506 - st.pow * 252, 32, st.pow * 252);
+      }
+    }
+    var bx = 480;
+    var by = 520;
+    var ballScale = 1;
+    if (st.phase === "flight" || st.phase === "result") {
+      var along = st.phase === "flight" ? Math.min(1, st.flight / 1.15) : 1;
+      var goalX = 480 + (st.fx || 0) * half * aimScale * (st.pow < need ? 0.6 : 1);
+      var goalY = st.pow < need ? base + 10 : base - 120 * scale;
+      bx = 480 + (goalX - 480) * along;
+      by = 520 + (goalY - 520) * along - Math.sin(along * Math.PI) * (st.pow < need ? 120 : 200);
+      ballScale = 1 - 0.75 * along;
+    }
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(st.phase === "flight" ? clock * 12 : 0);
+    ctx.scale(ballScale, ballScale);
     ctx.fillStyle = "#8b4513";
     ctx.beginPath();
-    ctx.ellipse(bx, by, 16, 10, 0, 0, 6.3);
+    ctx.ellipse(0, 0, 26, 16, 0, 0, 6.2832);
     ctx.fill();
     ctx.strokeStyle = "#fff";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(bx - 8, by);
-    ctx.lineTo(bx + 8, by);
+    ctx.moveTo(-8, 0);
+    ctx.lineTo(8, 0);
     ctx.stroke();
-    /* wind flag, shape plus the word */
-    var wx = 860;
-    ctx.strokeStyle = "#5a4030";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(wx, 300);
-    ctx.lineTo(wx, 150);
-    ctx.stroke();
-    ctx.fillStyle = st.wind >= 0 ? "#d82828" : "#1e5fa8";
-    ctx.beginPath();
-    ctx.moveTo(wx, 160);
-    ctx.lineTo(wx + st.wind * 80, 190);
-    ctx.lineTo(wx, 215);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = "#0d2748";
-    ctx.font = "800 16px Trebuchet MS, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("WIND", wx, 240);
-    /* aim needle */
-    if (st.phase === "aim" || st.phase === "power") {
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = 4;
+    for (var lace = -6; lace <= 6; lace += 4) {
       ctx.beginPath();
-      ctx.moveTo(180, 500);
-      ctx.lineTo(180 + st.aim * 80, 430);
+      ctx.moveTo(lace, -4);
+      ctx.lineTo(lace, 4);
       ctx.stroke();
     }
-    if (st.phase === "power" || st.phase === "flight") {
-      ctx.fillStyle = "#0d2748";
-      ctx.fillRect(40, 250, 28, 200);
-      ctx.fillStyle = "#ffd23f";
-      ctx.fillRect(44, 446 - st.pow * 180, 20, st.pow * 180);
-      ctx.fillStyle = "#7dff9b";
-      var need = 0.35 + (st.dist - 20) / 35 * 0.5;
-      ctx.fillRect(40, 446 - (need + 0.12) * 180, 28, 6);
-    }
+    ctx.restore();
+    /* Captain, seen from behind, in the old camera spot. */
+    var kx = 410;
+    var ky = 575;
+    var leg = st.phase === "flight" ? 34 : 10;
+    ctx.fillStyle = "rgba(0,0,0,.28)";
+    ctx.beginPath();
+    ctx.ellipse(kx, ky + 6, 28, 8, 0, 0, 6.2832);
+    ctx.fill();
+    ctx.fillStyle = "#1d3a6b";
+    ctx.fillRect(kx - 14, ky - 28, 12, 28);
+    ctx.fillRect(kx + 2, ky - 28, 12, 28);
+    ctx.fillStyle = "#111";
+    ctx.fillRect(kx - 16, ky - 6, 16, 6);
+    ctx.fillRect(kx, ky - 6, 16, 6);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(kx - 16, ky - 62, 32, 36);
+    ctx.fillStyle = "#1d3a6b";
+    ctx.fillRect(kx - 16, ky - 46, 32, 5);
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 7;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(kx + 10, ky - 50);
+    ctx.lineTo(kx + 10 + leg, ky - 50 - leg * 0.45);
+    ctx.stroke();
+    circ(ctx, kx, ky - 76, 16, "#ffd9b8");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(kx - 18, ky - 96, 36, 12);
+    ctx.fillStyle = "#1d3a6b";
+    ctx.fillRect(kx - 18, ky - 86, 36, 5);
+    circ(ctx, kx, ky - 90, 3, "#ffcc33");
     ctx.fillStyle = "#0d2748";
     ctx.fillRect(0, 0, 960, 72);
     ctx.fillStyle = "#ffd23f";

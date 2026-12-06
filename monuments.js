@@ -753,6 +753,147 @@
     geo.computeVertexNormals();
   }
 
+  const GW = { dy: -0.045, dz: 0.025, hx: 0.118, hy: 0.142, hz: 0.122 };
+  GW.HY = 1.64 + GW.dy;
+  GW.hcy = 1.615 + GW.dy;
+  GW.hcz = 0.014 + GW.dz;
+  function gwY(y) { return y + GW.dy; }
+  function gwZ(z) { return z + GW.dz; }
+  function onFace(x, y, extra) {
+    const t = 1 - (x / GW.hx) * (x / GW.hx) - ((y - GW.hcy) / GW.hy) * ((y - GW.hcy) / GW.hy);
+    return [x, y, GW.hcz + GW.hz * Math.sqrt(Math.max(0.08, t)) + (extra || 0)];
+  }
+
+  function headGeo() {
+    const g = new K.Sphere(1, 28, 20);
+    g.scale(GW.hx, GW.hy, GW.hz);
+    const h = g.attributes.position;
+    const cols = new Float32Array(h.count * 3);
+    const skin = [242 / 255, 194 / 255, 170 / 255];
+    const rose = [234 / 255, 181 / 255, 164 / 255];
+    const hw = 0.42 * GW.hx;
+    for (let i = 0; i < h.count; i++) {
+      let x = h.getX(i);
+      let y = h.getY(i);
+      let z = h.getZ(i);
+      const nose = Math.exp(-(x * x) / 0.00035) * Math.exp(-Math.pow(y + 0.02, 2) / 0.0011);
+      if (z > 0) z += nose * 0.011;
+      const lift = Math.exp(-Math.pow(Math.abs(x) - hw, 2) / 0.0007) * Math.exp(-Math.pow(y + 0.05, 2) / 0.0007);
+      y += lift * 0.006;
+      if (z > 0) z += lift * 0.003;
+      const dx = Math.abs(x) - 0.055;
+      const dy = y + 0.028;
+      const w = Math.exp(-(dx * dx) / 0.0022 - (dy * dy) / 0.0014) * Math.max(0, Math.min(1, (z + 0.02) / 0.08)) * 0.55;
+      cols[i * 3] = skin[0] + (rose[0] - skin[0]) * w;
+      cols[i * 3 + 1] = skin[1] + (rose[1] - skin[1]) * w;
+      cols[i * 3 + 2] = skin[2] + (rose[2] - skin[2]) * w;
+      h.setXYZ(i, x, y + GW.hcy, z + GW.hcz);
+    }
+    g.setAttribute("color", new K.Attr(cols, 3));
+    g.computeVertexNormals();
+    g.boundingSphere = null;
+    g.boundingBox = null;
+    g.computeBoundingSphere();
+    return g;
+  }
+
+  function smileGeo() {
+    const hw = 0.42 * GW.hx;
+    const keys = [
+      onFace(-hw, GW.HY - 0.05, 0.004),
+      onFace(-hw * 0.55, GW.HY - 0.064, 0.004),
+      onFace(0, GW.HY - 0.072, 0.004),
+      onFace(hw * 0.55, GW.HY - 0.064, 0.004),
+      onFace(hw, GW.HY - 0.05, 0.004)
+    ];
+    const pts = [];
+    const n = 18;
+    for (let i = 0; i < n; i++) {
+      const t = (i / (n - 1)) * (keys.length - 1);
+      const i0 = Math.min(keys.length - 2, Math.floor(t));
+      const f = t - i0;
+      const a = keys[i0];
+      const b = keys[i0 + 1];
+      pts.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]);
+    }
+    const seg = 8;
+    const pos = [];
+    const idx = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const prev = pts[Math.max(0, i - 1)];
+      const next = pts[Math.min(pts.length - 1, i + 1)];
+      let tx = next[0] - prev[0];
+      let ty = next[1] - prev[1];
+      let tz = next[2] - prev[2];
+      const tl = Math.hypot(tx, ty, tz) || 1;
+      tx /= tl; ty /= tl; tz /= tl;
+      let sx = ty;
+      let sy = -tx;
+      let sz = 0;
+      const sl = Math.hypot(sx, sy, sz) || 1;
+      sx /= sl; sy /= sl;
+      const ux = ty * sz - tz * sy;
+      const uy = tz * sx - tx * sz;
+      const uz = tx * sy - ty * sx;
+      for (let k = 0; k < seg; k++) {
+        const a = (k / seg) * Math.PI * 2;
+        const c = Math.cos(a);
+        const s = Math.sin(a);
+        pos.push(
+          p[0] + (sx * c + ux * s) * 0.006,
+          p[1] + (sy * c + uy * s) * 0.006,
+          p[2] + (sz * c + uz * s) * 0.006
+        );
+      }
+    }
+    for (let i = 0; i < pts.length - 1; i++) {
+      for (let k = 0; k < seg; k++) {
+        const a = i * seg + k;
+        const b = i * seg + (k + 1) % seg;
+        idx.push(a, a + seg, b, b, a + seg, b + seg);
+      }
+    }
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    return geo;
+  }
+
+  function jabotGeo() {
+    const geo = new K.Geo();
+    const rows = 18;
+    const cols = 14;
+    const pos = [];
+    const idx = [];
+    for (let r = 0; r <= rows; r++) {
+      const t = r / rows;
+      const y = 1.45 - t * 0.4;
+      const half = 0.015 + Math.sin(t * Math.PI) * 0.042 + Math.sin(t * Math.PI * 7) * 0.007;
+      for (let c = 0; c <= cols; c++) {
+        const u = c / cols;
+        const edge = Math.abs(u - 0.5) * 2;
+        const x = (u - 0.5) * 2 * half;
+        const fold = Math.sin((u - 0.5) * Math.PI * 5) * 0.006 * Math.sin(t * Math.PI);
+        const z = 0.132 + fold + (1 - edge) * 0.012 - t * 0.02;
+        pos.push(x, y, z);
+      }
+    }
+    const stride = cols + 1;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const a = r * stride + c;
+        idx.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);
+      }
+    }
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
   function washington(parent, x, y, z, mats, opts) {
     const o = opts || {};
     const variant = Object.assign({ age: "older", hair: "white", coat: "navy" }, o.variant || {});
@@ -763,10 +904,14 @@
     g.userData.role = "george-washington";
     g.userData.variant = variant;
     parent.add(g);
-    const noseMat = new K.Lambert({ color: 0xc47a48, emissive: 0xc47a48, emissiveIntensity: 0.05 });
-    const sclera = new K.Lambert({ color: 0xf4e6d4, emissive: 0xd8c4ae, emissiveIntensity: 0.1 });
-    const iris = new K.Lambert({ color: 0x6b4030, emissive: 0x3a2218, emissiveIntensity: 0.06 });
-    const wigMat = variant.hair === "white" ? mats.wig : mats.brown;
+    const skinMat = new K.Basic({ color: 0xf2c2aa });
+    const sclera = new K.Basic({ color: 0xfbf8f2 });
+    const iris = new K.Basic({ color: 0x5a3420 });
+    const pupil = new K.Basic({ color: 0x120c0a });
+    const catchMat = new K.Basic({ color: 0xffffff });
+    const smileMat = new K.Basic({ color: 0x8a3530 });
+    const hairMat = new K.Basic({ color: variant.hair === "white" ? 0xfaf9f5 : 0x6b4228 });
+    const ribbon = new K.Basic({ color: 0x1c1a1b });
     const coatRgb = variant.coat === "red" ? [0x7a / 255, 0x1c / 255, 0x18 / 255] : [0x0c / 255, 0x16 / 255, 0x3e / 255];
     if (humanBake) {
       const body = add(geoFromBake(humanBake), new K.Lambert({ vertexColors: true, side: 2 }), 0, 0, 0, g, "gw-body");
@@ -779,7 +924,7 @@
       const cuff = [230 / 255, 199 / 255, 148 / 255];
       const deep = [0x0c / 255, 0x16 / 255, 0x3e / 255];
       const tan = [0xc8 / 255, 0xa8 / 255, 0x78 / 255];
-      const warm = [0xc4 / 255, 0x7a / 255, 0x48 / 255];
+      const warm = [0xe0 / 255, 0xa4 / 255, 0x7a / 255];
       const near = (i, rgb) => Math.abs(col[i] - rgb[0]) < 0.02 && Math.abs(col[i + 1] - rgb[1]) < 0.02 && Math.abs(col[i + 2] - rgb[2]) < 0.02;
       for (let i = 0; i < pos.length; i += 3) {
         if (near(i, navy)) {
@@ -800,28 +945,51 @@
       }
       body.geometry.attributes.color.needsUpdate = true;
       smoothHead(body.geometry);
+      const hp = body.geometry.attributes.position;
+      for (let v = 0; v < hp.count; v++) {
+        const hy = hp.getY(v);
+        const hx = hp.getX(v);
+        const hz = hp.getZ(v);
+        if (hy > 1.47 && hy < 1.7 && Math.abs(hx) < 0.12 && hz > 0.04) hp.setZ(v, 0.04);
+      }
+      hp.needsUpdate = true;
+      body.geometry.computeVertexNormals();
+    }
+    const head = add(headGeo(), new K.Basic({ vertexColors: true }), 0, 0, 0, g, "gw-head");
+    head.frustumCulled = false;
+    const smile = add(smileGeo(), smileMat, 0, 0, 0, g, "gw-smile");
+    smile.frustumCulled = false;
+    add(jabotGeo(), new K.Basic({ color: 0xf6f1e8, side: 2 }), 0, 0, 0, g, "gw-jabot");
+    const faceBits = [];
+    for (const s of [-1, 1]) {
+      const ex = s * 0.038;
+      const ey = gwY(1.654);
+      const ez = onFace(ex, ey, -0.006)[2];
+      const by = gwY(1.694);
+      faceBits.push(
+        { geo: ell(0.016, 0.034, 0.022, 8, 6), mat: skinMat, x: s * 0.114, y: gwY(1.63), z: gwZ(-0.006) },
+        { geo: ell(0.034, 0.03, 0.016, 10, 8), mat: sclera, x: ex, y: ey, z: ez },
+        { geo: ell(0.019, 0.02, 0.008, 8, 6), mat: iris, x: ex + s * 0.002, y: ey + 0.001, z: ez + 0.012 },
+        { geo: ell(0.009, 0.01, 0.005, 6, 4), mat: pupil, x: ex + s * 0.002, y: ey + 0.001, z: ez + 0.017 },
+        { geo: ell(0.006, 0.006, 0.0035, 6, 4), mat: catchMat, x: ex + s * 0.007, y: ey + 0.007, z: ez + 0.021 },
+        { geo: new K.Cyl(0.0028, 0.0028, 0.024, 6), mat: skinMat, x: ex, y: ey - 0.016, z: ez + 0.01, rx: 0.18, rz: Math.PI / 2 + s * 0.12 },
+        { geo: new K.Cyl(0.0042, 0.0042, 0.034, 6), mat: mats.brown, x: s * 0.05, y: by, z: onFace(s * 0.05, by, 0.002)[2], rx: 0.1, rz: Math.PI / 2 - s * 0.22 },
+        { geo: new K.Cyl(0.024, 0.024, 0.04, 6), mat: hairMat, x: s * 0.102, y: gwY(1.672), z: gwZ(0.018), rx: 0.55, rz: s * 0.35 },
+        { geo: new K.Cyl(0.022, 0.022, 0.04, 6), mat: hairMat, x: s * 0.1, y: gwY(1.65), z: gwZ(-0.05), rx: 0.2, rz: s * 0.12 },
+        { geo: new K.Cyl(0.02, 0.02, 0.034, 6), mat: hairMat, x: s * 0.098, y: gwY(1.618), z: gwZ(-0.06), rx: 0.35, rz: s * 0.18 }
+      );
     }
     bakeParts(g, [
-      { geo: ell(0.02, 0.03, 0.034, 18, 14), mat: noseMat, y: 1.55, z: 0.2 },
-      { geo: ell(0.014, 0.024, 0.012, 12, 8), mat: noseMat, x: -0.09, y: 1.54, z: 0.08 },
-      { geo: ell(0.014, 0.024, 0.012, 12, 8), mat: noseMat, x: 0.09, y: 1.54, z: 0.08 },
-      { geo: ell(0.028, 0.008, 0.01, 8, 4), mat: mats.smile, y: 1.48, z: 0.2 },
-      { geo: snugCrown(), mat: mats.shoe },
-      { geo: ell(0.14, 0.08, 0.12, 12, 10), mat: wigMat, y: 1.6, z: -0.05 },
-      { geo: ell(0.06, 0.08, 0.05, 12, 8), mat: wigMat, x: -0.11, y: 1.5, z: 0.02 },
-      { geo: ell(0.06, 0.08, 0.05, 12, 8), mat: wigMat, x: 0.11, y: 1.5, z: 0.02 },
-      { geo: ell(0.02, 0.004, 0.005, 6, 3), mat: mats.brown, x: -0.046, y: 1.612, z: 0.21, rz: 0.18 },
-      { geo: ell(0.02, 0.004, 0.005, 6, 3), mat: mats.brown, x: 0.046, y: 1.612, z: 0.21, rz: -0.18 },
-      { geo: lathe([[0.02, 0], [0.028, 0.12], [0.016, 0.28]], 10), mat: wigMat, y: 1.22, z: -0.16 },
-      { geo: ell(0.04, 0.022, 0.016, 8, 5), mat: mats.shoe, x: -0.035, y: 1.38, z: -0.14 },
-      { geo: ell(0.04, 0.022, 0.016, 8, 5), mat: mats.shoe, x: 0.035, y: 1.38, z: -0.14 },
-      { geo: ell(0.026, 0.018, 0.014, 14, 10), mat: sclera, x: -0.035, y: 1.57, z: 0.185 },
-      { geo: ell(0.026, 0.018, 0.014, 14, 10), mat: sclera, x: 0.035, y: 1.57, z: 0.185 },
-      { geo: ell(0.01, 0.01, 0.007, 10, 8), mat: iris, x: -0.035, y: 1.568, z: 0.196 },
-      { geo: ell(0.01, 0.01, 0.007, 10, 8), mat: iris, x: 0.035, y: 1.568, z: 0.196 },
-      { geo: ell(0.055, 0.05, 0.042, 16, 12), mat: mats.white, y: 1.31, z: 0.155 },
-      { geo: ell(0.04, 0.042, 0.034, 14, 10), mat: mats.white, y: 1.23, z: 0.15 },
-      { geo: ell(0.026, 0.03, 0.026, 12, 10), mat: mats.white, y: 1.16, z: 0.145 },
+      { geo: snugCrown(), mat: mats.shoe }
+    ].concat(faceBits, [
+      { geo: new K.Cyl(0.028, 0.024, 0.08, 7), mat: hairMat, x: 0, y: gwY(1.535), z: gwZ(-0.158), rx: 0.25 },
+      { geo: new K.Cyl(0.024, 0.018, 0.14, 7), mat: hairMat, x: 0, y: gwY(1.43), z: gwZ(-0.178), rx: 0.15 },
+      { geo: new K.Cyl(0.018, 0.012, 0.12, 6), mat: hairMat, x: 0, y: gwY(1.3), z: gwZ(-0.19), rx: 0.08 },
+      { geo: ell(0.016, 0.016, 0.016, 6, 4), mat: hairMat, y: gwY(1.24), z: gwZ(-0.19) },
+      { geo: ell(0.022, 0.022, 0.02, 6, 5), mat: ribbon, y: gwY(1.51), z: gwZ(-0.175) },
+      { geo: new K.Box(0.07, 0.012, 0.02), mat: ribbon, y: gwY(1.51), z: gwZ(-0.178) },
+      { geo: new K.Box(0.016, 0.1, 0.008), mat: ribbon, x: -0.02, y: gwY(1.44), z: gwZ(-0.186), rz: -0.18 },
+      { geo: new K.Box(0.016, 0.1, 0.008), mat: ribbon, x: 0.02, y: gwY(1.44), z: gwZ(-0.186), rz: 0.18 },
       { geo: ell(0.09, 0.28, 0.03, 8, 6), mat: mats.coat, x: -0.08, y: 0.72, z: -0.16 },
       { geo: ell(0.09, 0.28, 0.03, 8, 6), mat: mats.coat, x: 0.08, y: 0.72, z: -0.16 },
       { geo: ell(0.018, 0.018, 0.008, 8, 6), mat: mats.red, x: -0.14, y: 1.74, z: 0.1 },
@@ -840,7 +1008,7 @@
         parts.push({ geo: ell(0.012, 0.012, 0.008, 6, 4), mat: mats.gold, x: 0.035, y: 1.28 - i * 0.07, z: 0.16 });
       }
       return parts;
-    })()), "gw-dress");
+    })())), "gw-dress");
     const shade = add(new K.Circle(0.58, 16), new K.Basic({ color: 0x1a120c, transparent: true, opacity: 0.22, depthWrite: false }), 0, 0.015, 0.04, g, "gw-shadow");
     shade.rotation.x = -Math.PI / 2;
     shade.userData.occlude = "skip";

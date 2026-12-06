@@ -209,10 +209,10 @@
     }
     return size;
   }
-  function followCam(cam, want, dt, maxSpeed) {
+  function followCam(cam, want, dt, maxSpeed, rate) {
     if (cam == null || !isFinite(cam)) return want;
     var gap = want - cam;
-    var step = gap * Math.min(1, Math.max(0, dt) * 8);
+    var step = gap * Math.min(1, Math.max(0, dt) * (rate || 8));
     var limit = (maxSpeed || 40) * Math.max(0, dt);
     if (step > limit) step = limit;
     if (step < -limit) step = -limit;

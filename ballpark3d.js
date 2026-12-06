@@ -566,8 +566,8 @@
     part("sph", 0.4, 0.22, plant, 0.3, 0.16, 0.48, cleat);
     part("sph", -0.36, 0.72 + kick * 0.7, lead * 0.8, 0.24, 0.4, 0.24, pose === "crouch" ? [0.16, 0.2, 0.3] : sock);
     part("sph", 0.36, 0.72, plant * 0.6, 0.24, 0.4, 0.24, pose === "crouch" ? [0.16, 0.2, 0.3] : sock);
-    part("sph", -0.38, 1.85 + kick * 0.85, lead * 0.45, 0.42, 0.72, 0.4, pants);
-    part("sph", 0.38, 1.78, -0.05, 0.42, 0.74, 0.4, pants);
+    part("sph", -0.34, 2.15 + kick * 0.85, lead * 0.45, 0.46, 0.86, 0.42, pants);
+    part("sph", 0.34, 2.05, -0.05, 0.46, 0.88, 0.42, pants);
     part("sph", 0, 2.72, 0, pose === "crouch" ? 1.12 : 0.92, 0.16, 0.52, belt);
     var chestY = pose === "crouch" ? 3.02 : 3.32;
     var twist = pose === "swing" ? -0.55 : (pose === "bat" ? 0.4 : (pose === "wind" ? -0.25 * kick : 0));
@@ -577,23 +577,30 @@
     var thru = pose === "wind" && phase > 0.5 ? (phase - 0.5) * 1.5 : 0;
     if (pose === "bat" || pose === "swing") {
       var batPitch = 0.9 - swing * 1.15;
-      part("sph", 0.95, chestY + 0.15, 0.25 + swing * 0.2, 0.18, 0.48, 0.18, skin, twist, 0);
-      part("sph", -0.15, chestY + 0.35 - swing * 0.15, 0.2, 0.16, 0.42, 0.16, skin, twist, 0);
-      part("box", 0.35, chestY + 0.7 - swing * 0.35, 0.35, 0.08, 0.08, 1.7, wood, twist * 0.3, batPitch);
+      part("sph", 0.72, chestY + 0.05, 0.12, 0.32, 0.32, 0.3, col, twist, 0);
+      part("sph", 0.78, chestY + 0.15, 0.25 + swing * 0.2, 0.2, 0.55, 0.2, skin, twist, 0);
+      part("sph", -0.12, chestY + 0.2, 0.08, 0.28, 0.28, 0.26, col, twist, 0);
+      part("sph", -0.15, chestY + 0.35 - swing * 0.15, 0.2, 0.18, 0.5, 0.18, skin, twist, 0);
+      part("box", 0.15, chestY + 0.55 - swing * 0.2, 0.15, 0.045, 0.045, 0.7, wood, twist * 0.3, batPitch);
+      part("box", 0.42, chestY + 0.85 - swing * 0.4, 0.48, 0.1, 0.1, 1.05, wood, twist * 0.3, batPitch);
     } else if (pose !== "ump") {
-      part("sph", -1.05, chestY + 0.1, 0.15, 0.18, 0.48, 0.18, skin);
-      part("sph", -1.2, chestY + 0.2, 0.42, 0.36, 0.28, 0.34, gloveC);
-      part("sph", 1.05, chestY + 0.25 + kick * 0.15, -0.2 - cock + thru, 0.18, 0.5, 0.18, col);
+      part("sph", -0.78, chestY + 0.08, 0.05, 0.32, 0.32, 0.28, col);
+      part("sph", -0.95, chestY + 0.12, 0.18, 0.2, 0.52, 0.2, skin);
+      part("sph", -1.15, chestY + 0.18, 0.42, 0.38, 0.26, 0.36, gloveC);
+      part("sph", 0.78, chestY + 0.12, -0.05, 0.32, 0.32, 0.28, col);
+      part("sph", 0.95, chestY + 0.28 + kick * 0.15, -0.2 - cock + thru, 0.2, 0.55, 0.2, col);
       if (pose === "wind" && phase < 0.72) part("sph", 0.95, chestY + 0.45, -0.05 - cock * 0.4, 0.2, 0.2, 0.2, [0.97, 0.97, 0.98]);
     } else {
       part("sph", -1.05, chestY - 0.1, 0.12, 0.18, 0.5, 0.18, [0.06, 0.06, 0.08]);
       part("sph", 1.05, chestY - 0.1, 0.12, 0.18, 0.5, 0.18, [0.06, 0.06, 0.08]);
     }
-    var headY = chestY + 1.62;
+    var headY = chestY + 1.55;
+    part("sph", 0, chestY + 1.05, 0, 0.32, 0.34, 0.3, skin);
     part("sph", 0, headY, 0, 0.62, 0.6, 0.58, skin);
     if (!far) {
-      part("sph", 0.16, headY + 0.04, 0.48, 0.09, 0.1, 0.07, [0.12, 0.1, 0.08]);
-      part("sph", -0.16, headY + 0.04, 0.48, 0.09, 0.1, 0.07, [0.12, 0.1, 0.08]);
+      part("sph", 0.16, headY + 0.04, 0.5, 0.09, 0.1, 0.07, [0.12, 0.1, 0.08]);
+      part("sph", -0.16, headY + 0.04, 0.5, 0.09, 0.1, 0.07, [0.12, 0.1, 0.08]);
+      part("box", 0, headY - 0.18, 0.54, 0.16, 0.025, 0.03, [0.62, 0.28, 0.3]);
     }
     var batting = pose === "bat" || pose === "swing";
     var lid = batting ? [0.1, 0.12, 0.14] : col;
@@ -602,7 +609,7 @@
       part("sph", 0.52, headY + 0.02, 0.05, 0.14, 0.26, 0.2, lid);
       part("sph", -0.52, headY + 0.02, 0.05, 0.14, 0.26, 0.2, lid);
     } else {
-      part("box", 0, headY + 0.02, 0.62, 0.5, 0.06, 0.28, col);
+      part("box", 0, headY - 0.02, 0.78, 0.62, 0.035, 0.26, col);
     }
     if (pose === "crouch") {
       part("sph", 0, headY + 0.02, 0.5, 0.55, 0.36, 0.22, [0.08, 0.1, 0.14]);
@@ -1038,7 +1045,13 @@
   function cameraFor(st) {
     if (st.cam === "park" || st.phase === "park") return { eye: [0, 36, -46], at: [0, 4, 210], fov: 1.02 };
     if (st.cam === "crowd" || st.phase === "crowd") return { eye: [10, 5.2, -28], at: [-8, 2.8, -58], fov: 0.5 };
+    if ((st.phase === "replay" || st.cam === "replay") && st.camEye && st.camAt) {
+      return { eye: st.camEye, at: st.camAt, fov: 0.62 };
+    }
     if (st.phase === "replay" || st.cam === "replay") return { eye: [2, 20, -48], at: [0, 5, 260], fov: 0.68 };
+    if ((st.cam === "follow" || st.phase === "live" || st.phase === "celebrate") && st.camEye && st.camAt) {
+      return { eye: st.camEye, at: st.camAt, fov: 0.62 };
+    }
     if (st.cam === "follow" || st.phase === "live") {
       return { eye: [55, 20, 230], at: [-8, 8, 340], fov: 0.7 };
     }
@@ -1143,16 +1156,18 @@
       });
       add("sph", land.x * ballU, 3.4 + Math.sin(ballU * Math.PI) * apex, land.y * ballU, 2.1, 2.1, 2.1, [0.97, 0.97, 0.98], 0, 0);
     } else if (st.phase === "live" && st.ball) {
-      var liveU = st.ball.ft ? Math.min(1, st.ball.t / st.ball.ft) : 0.5;
-      var liveX = st.land ? st.land.x * liveU : st.ball.x;
-      var liveZ = st.land ? st.land.y * liveU : st.ball.y;
+      var world = root.CABallgame && root.CABallgame.ballWorld && root.CABallgame.ballWorld(st);
+      var liveU = world ? world.u : (st.ball.ft ? Math.min(1, st.ball.t / st.ball.ft) : 0.5);
+      var liveX = world ? world.x : (st.land ? st.land.x * liveU : st.ball.x);
+      var liveZ = world ? world.z : (st.land ? st.land.y * liveU : st.ball.y);
+      var liveY = world ? world.y : 3.2 + Math.sin(liveU * Math.PI) * apex;
       var spots = st.trail && st.trail.length ? st.trail : [];
       spots.forEach(function (p, i) {
         var along = spots.length < 2 ? liveU : i / (spots.length - 1);
         if (along > liveU + 0.04) return;
         add("sph", p.x, 2 + Math.sin(along * Math.PI) * apex, p.y, 0.85, 0.85, 0.85, [1, 0.84, 0.18], 0, 0);
       });
-      add("sph", liveX, 3.2 + Math.sin(liveU * Math.PI) * apex, liveZ, 1.25, 1.25, 1.25, [0.97, 0.97, 0.98], 0, 0);
+      add("sph", liveX, liveY, liveZ, 1.25, 1.25, 1.25, [0.97, 0.97, 0.98], 0, 0);
     }
     if ((st.phase === "pitch" || st.phase === "bat") && st.pitchT > 0) {
       var bx = (st.locX || 0) * 5;
@@ -1221,6 +1236,19 @@
     render: render,
     you: function () { return youScreen; },
     draws: function () { return draws || 0; },
+    ballPoint: function (st) {
+      var world = root.CABallgame && root.CABallgame.ballWorld && root.CABallgame.ballWorld(st);
+      if (!world) return null;
+      var cam = cameraFor(st);
+      var vp = mul(perspective(cam.fov || 0.62, 960 / 600, 0.4, 980), lookAt(cam.eye, cam.at));
+      var p = project(vp, world.x, world.y, world.z);
+      if (!p) return null;
+      var scale = Math.min(1024 / 960, 768 / 600);
+      return {
+        x: (1024 - 960 * scale) / 2 + p.x * scale,
+        y: (768 - 600 * scale) / 2 + p.y * scale
+      };
+    },
     plateFrame: plateFrame,
     fans: crowdSize,
     error: function () { return bootError || ""; },

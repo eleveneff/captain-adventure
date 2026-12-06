@@ -193,6 +193,34 @@
     return false;
   }
 
+  function clubName(club) {
+    if (!club) return "";
+    return club.name || club.short || "";
+  }
+  function fitText(ctx, text, maxW, size, min, weight) {
+    text = String(text || "");
+    size = size || 28;
+    min = min || 11;
+    var face = weight || "800";
+    ctx.font = face + " " + size + "px Trebuchet MS, sans-serif";
+    while (size > min && ctx.measureText(text).width > maxW) {
+      size -= 1;
+      ctx.font = face + " " + size + "px Trebuchet MS, sans-serif";
+    }
+    return size;
+  }
+  function followCam(cam, want, dt, maxSpeed) {
+    if (cam == null || !isFinite(cam)) return want;
+    var gap = want - cam;
+    var step = gap * Math.min(1, Math.max(0, dt) * 8);
+    var limit = (maxSpeed || 40) * Math.max(0, dt);
+    if (step > limit) step = limit;
+    if (step < -limit) step = -limit;
+    return cam + step;
+  }
+  bag.clubName = clubName;
+  bag.fitText = fitText;
+  bag.followCam = followCam;
   bag.audio = { blip: blip, startMusic: startMusic, stopMusic: stopMusic, soundOn: soundOn };
   bag.ensureArcade = ensureArcade;
   bag.noteFinish = noteFinish;

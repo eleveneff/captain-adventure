@@ -29,6 +29,54 @@ await page.goto("http://127.0.0.1:8765/index.html", { waitUntil: "networkidle0",
 await page.waitForFunction(() => window.CaptainAdventure && window.CaptainAdventure.fuel && window.CaptainAdventure.lair, { timeout: 30000 });
 await page.evaluate(() => document.getElementById("intro").classList.add("hidden"));
 
+const limbs = await page.evaluate(() => {
+  const C = window.CaptainAdventure;
+  const prof = [[0.205, 0], [0.198, 0.06], [0.18, 0.17], [0.17, 0.26], [0.175, 0.36], [0.19, 0.46], [0.195, 0.53], [0.17, 0.6], [0.11, 0.64], [0.06, 0.66]];
+  function radAt(y) {
+    const hy = y - 0.55;
+    for (let i = 0; i < prof.length - 1; i++) {
+      const [r0, y0] = prof[i];
+      const [r1, y1] = prof[i + 1];
+      if (hy >= Math.min(y0, y1) && hy <= Math.max(y0, y1)) {
+        const t = (hy - y0) / ((y1 - y0) || 1);
+        return r0 + (r1 - r0) * t;
+      }
+    }
+    return prof[prof.length - 1][0];
+  }
+  function measure(root, pose) {
+    const limbs = [].concat(root.userData.arms || [], root.userData.legs || []);
+    return limbs.map((limb) => {
+      const radial = Math.hypot(limb.position.x, (limb.position.z || 0) / 0.8);
+      const rad = radAt(limb.position.y);
+      const reach = limb.userData.limb === "arm" ? 0.07 : 0.1;
+      const gap = radial - rad - reach * 0.2;
+      return { pose, kind: limb.userData.limb || "limb", gap: +gap.toFixed(3) };
+    });
+  }
+  const cap = C.captain;
+  const poses = [];
+  cap.userData.animate(0.016, false);
+  poses.push(measure(cap, "idle"));
+  for (let i = 0; i < 10; i++) cap.userData.animate(0.08, true);
+  poses.push(measure(cap, "walk"));
+  cap.userData.arms.forEach((arm, i) => { arm.rotation.x = i ? -0.5 : 0.6; });
+  cap.userData.legs.forEach((leg, i) => { leg.rotation.x = i ? 0.9 : 1.1; });
+  poses.push(measure(cap, "boat"));
+  cap.userData.animate(0.016, false);
+  const look = cap.userData.setLook({ outfit: "uniform-red", hat: "hat-cap", hair: "hair-blond", shoes: "shoes-black", acc: "acc-none" });
+  const afterWardrobe = measure(cap, "wardrobe");
+  cap.userData.setLook({ outfit: "uniform-navy", hat: "hat-captain", hair: "hair-blond", shoes: "shoes-black", acc: "acc-none" });
+  let driver = null;
+  C.scene.traverse((o) => { if (!driver && o.userData && o.userData.driver) driver = o.userData.driver; });
+  const boatBody = driver ? measure(driver, "boat-body") : [];
+  const all = poses.flat().concat(afterWardrobe, boatBody);
+  const worst = all.reduce((m, g) => g.gap > m ? g.gap : m, -1);
+  return { all, worst, look, draws: C.renderer.info.render.calls };
+});
+const loose = (limbs.all || []).filter((g) => g.gap > 0.06);
+check("limbs stay seated on the body in idle, walk, boat, and wardrobe", loose.length === 0, JSON.stringify(loose.length ? loose : limbs.worst));
+
 const setup = await page.evaluate(() => {
   const C = window.CaptainAdventure;
   const s = C.state();

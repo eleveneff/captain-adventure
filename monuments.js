@@ -684,13 +684,17 @@
       const t = i / n;
       const e = brimEdge(a, b, t);
       const lift = 0.04 + Math.sin(t * Math.PI) * 0.11;
+      const yOut = 1.63 + lift;
       pushSeated(pos, e.ix, 1.625, e.iz);
-      pushSeated(pos, e.bx, 1.63 + lift, e.bz);
+      pushSeated(pos, e.bx, yOut, e.bz);
+      pushSeated(pos, e.bx - e.ux * 0.014, yOut - 0.012, e.bz - e.uz * 0.014);
     }
     for (let i = 0; i < n; i++) {
-      const k = i * 2;
-      idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
-      idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+      const k = i * 3;
+      idx.push(k, k + 1, k + 3, k + 1, k + 4, k + 3);
+      idx.push(k, k + 3, k + 1, k + 1, k + 3, k + 4);
+      idx.push(k + 1, k + 2, k + 4, k + 2, k + 5, k + 4);
+      idx.push(k + 1, k + 4, k + 2, k + 2, k + 4, k + 5);
     }
     return hatGeo(pos, idx);
   }
@@ -715,14 +719,55 @@
     return hatGeo(pos, idx);
   }
 
+  function smoothHead(geo) {
+    const pos = geo.attributes.position;
+    const index = geo.index.array;
+    const n = pos.count;
+    const sum = new Float32Array(n * 3);
+    const cnt = new Float32Array(n);
+    const head = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (pos.getY(i) > 1.48) head[i] = 1;
+    for (let i = 0; i < index.length; i += 3) {
+      const tri = [index[i], index[i + 1], index[i + 2]];
+      for (let a = 0; a < 3; a++) {
+        const v = tri[a];
+        if (!head[v]) continue;
+        for (let b = 0; b < 3; b++) {
+          if (a === b || !head[tri[b]]) continue;
+          sum[v * 3] += pos.getX(tri[b]);
+          sum[v * 3 + 1] += pos.getY(tri[b]);
+          sum[v * 3 + 2] += pos.getZ(tri[b]);
+          cnt[v]++;
+        }
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      if (!head[i] || cnt[i] < 2) continue;
+      const k = 0.32;
+      pos.setXYZ(i,
+        pos.getX(i) * (1 - k) + (sum[i * 3] / cnt[i]) * k,
+        pos.getY(i) * (1 - k) + (sum[i * 3 + 1] / cnt[i]) * k,
+        pos.getZ(i) * (1 - k) + (sum[i * 3 + 2] / cnt[i]) * k);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+  }
+
   function washington(parent, x, y, z, mats, opts) {
     const o = opts || {};
+    const variant = Object.assign({ age: "older", hair: "white", coat: "navy" }, o.variant || {});
     const g = new K.Group();
     g.position.set(x, y, z);
     g.name = o.name || "mon-guide";
     g.scale.setScalar(o.scale || 1);
     g.userData.role = "george-washington";
+    g.userData.variant = variant;
     parent.add(g);
+    const noseMat = new K.Lambert({ color: 0xc47a48, emissive: 0xc47a48, emissiveIntensity: 0.05 });
+    const sclera = new K.Lambert({ color: 0xf4e6d4, emissive: 0xd8c4ae, emissiveIntensity: 0.1 });
+    const iris = new K.Lambert({ color: 0x6b4030, emissive: 0x3a2218, emissiveIntensity: 0.06 });
+    const wigMat = variant.hair === "white" ? mats.wig : mats.brown;
+    const coatRgb = variant.coat === "red" ? [0x7a / 255, 0x1c / 255, 0x18 / 255] : [0x0c / 255, 0x16 / 255, 0x3e / 255];
     if (humanBake) {
       const body = add(geoFromBake(humanBake), new K.Lambert({ vertexColors: true, side: 2 }), 0, 0, 0, g, "gw-body");
       body.userData.packKeep = 1;
@@ -739,7 +784,7 @@
       for (let i = 0; i < pos.length; i += 3) {
         if (near(i, navy)) {
           const facing = pos[i + 2] > 0.09 && Math.abs(pos[i]) < 0.06;
-          const dye = facing ? tan : deep;
+          const dye = facing ? tan : coatRgb;
           col[i] = dye[0];
           col[i + 1] = dye[1];
           col[i + 2] = dye[2];
@@ -754,27 +799,29 @@
         }
       }
       body.geometry.attributes.color.needsUpdate = true;
+      smoothHead(body.geometry);
     }
     bakeParts(g, [
-      { geo: ell(0.018, 0.028, 0.03, 8, 6), mat: mats.skin, y: 1.55, z: 0.2 },
-      { geo: ell(0.012, 0.022, 0.01, 6, 4), mat: mats.skin, x: -0.09, y: 1.54, z: 0.08 },
-      { geo: ell(0.012, 0.022, 0.01, 6, 4), mat: mats.skin, x: 0.09, y: 1.54, z: 0.08 },
+      { geo: ell(0.02, 0.03, 0.034, 18, 14), mat: noseMat, y: 1.55, z: 0.2 },
+      { geo: ell(0.014, 0.024, 0.012, 12, 8), mat: noseMat, x: -0.09, y: 1.54, z: 0.08 },
+      { geo: ell(0.014, 0.024, 0.012, 12, 8), mat: noseMat, x: 0.09, y: 1.54, z: 0.08 },
       { geo: ell(0.028, 0.008, 0.01, 8, 4), mat: mats.smile, y: 1.48, z: 0.2 },
       { geo: snugCrown(), mat: mats.shoe },
-      { geo: ell(0.14, 0.08, 0.12, 10, 8), mat: mats.wig, y: 1.6, z: -0.05 },
-      { geo: ell(0.06, 0.08, 0.05, 8, 6), mat: mats.wig, x: -0.11, y: 1.5, z: 0.02 },
-      { geo: ell(0.06, 0.08, 0.05, 8, 6), mat: mats.wig, x: 0.11, y: 1.5, z: 0.02 },
+      { geo: ell(0.14, 0.08, 0.12, 12, 10), mat: wigMat, y: 1.6, z: -0.05 },
+      { geo: ell(0.06, 0.08, 0.05, 12, 8), mat: wigMat, x: -0.11, y: 1.5, z: 0.02 },
+      { geo: ell(0.06, 0.08, 0.05, 12, 8), mat: wigMat, x: 0.11, y: 1.5, z: 0.02 },
       { geo: ell(0.02, 0.004, 0.005, 6, 3), mat: mats.brown, x: -0.046, y: 1.612, z: 0.21, rz: 0.18 },
       { geo: ell(0.02, 0.004, 0.005, 6, 3), mat: mats.brown, x: 0.046, y: 1.612, z: 0.21, rz: -0.18 },
-      { geo: lathe([[0.02, 0], [0.028, 0.12], [0.016, 0.28]], 8), mat: mats.wig, y: 1.22, z: -0.16 },
+      { geo: lathe([[0.02, 0], [0.028, 0.12], [0.016, 0.28]], 10), mat: wigMat, y: 1.22, z: -0.16 },
       { geo: ell(0.04, 0.022, 0.016, 8, 5), mat: mats.shoe, x: -0.035, y: 1.38, z: -0.14 },
       { geo: ell(0.04, 0.022, 0.016, 8, 5), mat: mats.shoe, x: 0.035, y: 1.38, z: -0.14 },
-      { geo: ell(0.022, 0.014, 0.01, 8, 5), mat: mats.eye, x: -0.035, y: 1.57, z: 0.185 },
-      { geo: ell(0.022, 0.014, 0.01, 8, 5), mat: mats.eye, x: 0.035, y: 1.57, z: 0.185 },
-      { geo: ell(0.008, 0.008, 0.006, 6, 4), mat: mats.shoe, x: -0.035, y: 1.568, z: 0.194 },
-      { geo: ell(0.008, 0.008, 0.006, 6, 4), mat: mats.shoe, x: 0.035, y: 1.568, z: 0.194 },
-      { geo: ell(0.05, 0.07, 0.02, 8, 5), mat: mats.white, y: 1.32, z: 0.16 },
-      { geo: ell(0.035, 0.05, 0.016, 8, 5), mat: mats.white, y: 1.24, z: 0.155 },
+      { geo: ell(0.026, 0.018, 0.014, 14, 10), mat: sclera, x: -0.035, y: 1.57, z: 0.185 },
+      { geo: ell(0.026, 0.018, 0.014, 14, 10), mat: sclera, x: 0.035, y: 1.57, z: 0.185 },
+      { geo: ell(0.01, 0.01, 0.007, 10, 8), mat: iris, x: -0.035, y: 1.568, z: 0.196 },
+      { geo: ell(0.01, 0.01, 0.007, 10, 8), mat: iris, x: 0.035, y: 1.568, z: 0.196 },
+      { geo: ell(0.055, 0.05, 0.042, 16, 12), mat: mats.white, y: 1.31, z: 0.155 },
+      { geo: ell(0.04, 0.042, 0.034, 14, 10), mat: mats.white, y: 1.23, z: 0.15 },
+      { geo: ell(0.026, 0.03, 0.026, 12, 10), mat: mats.white, y: 1.16, z: 0.145 },
       { geo: ell(0.09, 0.28, 0.03, 8, 6), mat: mats.coat, x: -0.08, y: 0.72, z: -0.16 },
       { geo: ell(0.09, 0.28, 0.03, 8, 6), mat: mats.coat, x: 0.08, y: 0.72, z: -0.16 },
       { geo: ell(0.018, 0.018, 0.008, 8, 6), mat: mats.red, x: -0.14, y: 1.74, z: 0.1 },
@@ -794,7 +841,7 @@
       }
       return parts;
     })()), "gw-dress");
-    const shade = add(new K.Circle(0.42, 12), new K.Basic({ color: 0x1a120c, transparent: true, opacity: 0.35, depthWrite: false }), 0, 0.02, 0.05, g, "gw-shadow");
+    const shade = add(new K.Circle(0.58, 16), new K.Basic({ color: 0x1a120c, transparent: true, opacity: 0.22, depthWrite: false }), 0, 0.015, 0.04, g, "gw-shadow");
     shade.rotation.x = -Math.PI / 2;
     shade.userData.occlude = "skip";
     return g;
@@ -2182,6 +2229,52 @@
     exteriorHidden: exteriorHidden,
     words: () => PASSAGE.split(/\s+/).filter(Boolean).length,
     spots: spots,
-    guideProportions: guideProportions
+    guideProportions: guideProportions,
+    guideFit: guideFit
   };
+
+  function guideFit() {
+    if (!washingtonGuide) return null;
+    let minY = 1e9;
+    let maxY = -1e9;
+    let headMinY = 1e9;
+    let headMaxY = -1e9;
+    let headMinX = 1e9;
+    let headMaxX = -1e9;
+    let hatMinX = 1e9;
+    let hatMaxX = -1e9;
+    washingtonGuide.traverse((o) => {
+      if (!o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      const arr = o.geometry.attributes.position.array;
+      for (let i = 0; i < arr.length; i += 3) {
+        const x = arr[i];
+        const y = arr[i + 1];
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        if (o.name === "gw-body" && y > 1.5) {
+          if (y < headMinY) headMinY = y;
+          if (y > headMaxY) headMaxY = y;
+          if (x < headMinX) headMinX = x;
+          if (x > headMaxX) headMaxX = x;
+        }
+        if (y > 1.66) {
+          if (x < hatMinX) hatMinX = x;
+          if (x > hatMaxX) hatMaxX = x;
+        }
+      }
+    });
+    const bodyH = Math.max(0.001, maxY - minY);
+    const headH = headMaxY - headMinY;
+    const headW = Math.max(0.001, headMaxX - headMinX);
+    const hatW = hatMaxX - hatMinX;
+    return {
+      headToBody: headH / bodyH,
+      hatToHead: hatW / headW,
+      headH: headH,
+      bodyH: bodyH,
+      headW: headW,
+      hatW: hatW,
+      variant: washingtonGuide.userData.variant
+    };
+  }
 })();

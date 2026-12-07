@@ -487,32 +487,32 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
   function landmarkGates() {
     const q = (fact, question, choices, answer, explanation) => ({ fact, question, choices, answer, explanation });
     return {
-      "Statue of Liberty": { id: "liberty", price: 40, questions: [
+      "Statue of Liberty": { id: "liberty", price: 30, questions: [
         q("The people of France gave the Statue of Liberty to the United States, and it was dedicated in 1886.", "The Statue of Liberty was dedicated in 1886. Which country gave it to the United States?", ["France", "Spain", "Russia", "Japan"], 0, "France gave the statue. It was dedicated in New York Harbor in 1886."),
         q("A plaque inside the statue holds Emma Lazarus's poem welcoming the huddled masses yearning to breathe free.", "Emma Lazarus's poem on the statue welcomes which people?", ["Immigrants, the huddled masses yearning to breathe free", "Only kings and nobles", "People who already lived in every state", "Soldiers from the Civil War"], 0, "The poem welcomed immigrants arriving by ship."),
         q("For millions of immigrants arriving by ship, the statue was their first sight of America.", "Where did arriving immigrants see the statue first?", ["New York Harbor", "The Grand Canyon", "San Antonio", "The Black Hills"], 0, "The statue stands in New York Harbor.")
       ]},
-      "Mount Rushmore": { id: "rushmore", price: 45, questions: [
+      "Mount Rushmore": { id: "rushmore", price: 34, questions: [
         q("Sculptor Gutzon Borglum and about 400 workers carved four faces between 1927 and 1941.", "Who directed the carving of Mount Rushmore?", ["Gutzon Borglum", "Thomas Jefferson", "Neil Armstrong", "Roger Williams"], 0, "Borglum led about 400 workers from 1927 to 1941."),
         q("The faces are Washington, Jefferson, Theodore Roosevelt, and Lincoln. Each face is about 60 feet tall.", "About how tall is each face on Mount Rushmore?", ["60 feet", "6 feet", "600 feet", "6,000 feet"], 0, "Each carved face is about 60 feet tall."),
         q("Mount Rushmore is in the Black Hills of South Dakota. The four faces are Washington, Jefferson, Theodore Roosevelt and Lincoln.", "Which state is home to Mount Rushmore?", ["South Dakota", "Virginia", "Hawaii", "Maine"], 0, "The memorial is in the Black Hills of South Dakota.")
       ]},
-      "Golden Gate Bridge": { id: "gate", price: 50, questions: [
+      "Golden Gate Bridge": { id: "gate", price: 38, questions: [
         q("The Golden Gate Bridge opened in 1937 across the entrance to San Francisco Bay.", "The Golden Gate Bridge opened in 1937. Which city does it serve?", ["San Francisco", "Philadelphia", "St. Louis", "Boston"], 0, "It crosses the entrance to San Francisco Bay."),
         q("Its 4,200-foot main span was the longest of any suspension bridge in the world at the time.", "In 1937, the bridge's main span was known for being what?", ["The longest suspension span in the world at the time", "Shorter than a city block", "A tunnel under the bay", "A wooden ferry"], 0, "The 4,200-foot main span set the record in 1937."),
         q("Its famous color is called International Orange.", "What is the bridge's famous color called?", ["International Orange", "Liberty Green", "Bison Brown", "Palmetto Blue"], 0, "International Orange was chosen so ships could see the bridge in fog.")
       ]},
-      "The Alamo": { id: "alamo", price: 30, questions: [
+      "The Alamo": { id: "alamo", price: 22, questions: [
         q("In 1836, Texan defenders held the Alamo for 13 days. The fort fell, and nearly all inside were killed.", "In 1836, the Alamo was a battle in which present-day state?", ["Texas", "Florida", "Virginia", "Maine"], 0, "The Alamo is in San Antonio, Texas."),
         q("The Alamo was an old Spanish mission before the battle.", "Before the 1836 battle, the Alamo had been what?", ["A Spanish mission", "A railroad station", "A moon rocket", "A New England school"], 0, "Spain built it as a mission. The chapel still stands."),
         q("After the fall of the Alamo, Texan forces won independence at the Battle of San Jacinto on April 21, 1836.", "Where did Texan forces win independence in April 1836?", ["San Jacinto", "Gettysburg", "Yorktown", "Fort Sumter"], 0, "The Battle of San Jacinto was fought in Texas on April 21, 1836. Texas then became an independent republic.")
       ]},
-      "Liberty Bell": { id: "bell", price: 25, questions: [
+      "Liberty Bell": { id: "bell", price: 19, questions: [
         q("The Liberty Bell hung in the Pennsylvania State House, now called Independence Hall.", "The Liberty Bell hung in which building?", ["The Pennsylvania State House, now Independence Hall", "The Alamo", "The Golden Gate Bridge", "Mount Rushmore"], 0, "Independence Hall in Philadelphia was the Pennsylvania State House."),
         q("The bell is inscribed 'Proclaim LIBERTY throughout all the Land unto all the Inhabitants thereof.'", "The words on the Liberty Bell proclaim what throughout the land?", ["Liberty", "A king's tax", "A state church", "A closed harbor"], 0, "The inscription says Proclaim LIBERTY throughout all the Land."),
         q("A crack in the Liberty Bell grew in the 1840s, and the bell stopped ringing.", "What stopped the Liberty Bell from regular ringing?", ["A crack in the metal", "A move to the Moon", "A flood in 1964", "A law against bells"], 0, "The bell cracked, was repaired and cracked again. That crack is why it is no longer rung hard.")
       ]},
-      "Gateway Arch": { id: "arch", price: 35, questions: [
+      "Gateway Arch": { id: "arch", price: 26, questions: [
         q("The Gateway Arch, finished in 1965, is 630 feet tall and 630 feet wide.", "The Gateway Arch was finished in 1965. How tall is it?", ["630 feet", "63 feet", "6,300 feet", "12 feet"], 0, "It is 630 feet tall and 630 feet wide."),
         q("It honors St. Louis as the Gateway to the West, near where Lewis and Clark began their journey in 1804.", "Lewis and Clark began their 1804 journey near which city?", ["St. Louis", "Boston", "Seattle", "Juneau"], 0, "St. Louis, on the Mississippi, was a starting point for the Corps of Discovery."),
         q("The arch is the tallest monument in the United States.", "Which fact is true of the Gateway Arch?", ["It is the tallest monument in the United States", "It is a wooden stockade", "It was dedicated in 1492", "It stands in New York Harbor"], 0, "At 630 feet, the arch is the tallest monument in the country.")
@@ -568,7 +568,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       BANK.landmarks.push({
         id: "washington",
         name: "Washington Monument",
-        price: 32,
+        price: 24,
         blurb: "A tall obelisk on the National Mall in Washington, D.C.",
         story: "The Washington Monument honors George Washington. It is an obelisk on the National Mall in Washington, D.C. Workers finished it in 1884, and it stands about 555 feet tall.",
         questions: [
@@ -1101,7 +1101,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     return { ok: true, done: true, score: coins(), stars: session.stars, id: session.id, bonus, pennant: !!session.pennantNow };
   }
 
-  const RACE_TICKET = 10;
+  const RACE_TICKET = 8;
   const RACE_STAGES = [
     { a: 0.9, name: "Grand Canyon", where: "Arizona" },
     { a: 2.2, name: "Chicago", where: "Illinois" },

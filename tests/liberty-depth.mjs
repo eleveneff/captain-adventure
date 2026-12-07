@@ -124,7 +124,7 @@ check("the rally is a 3-stop neighbor route", depth.chain.length === 3 && depth.
 check("the quiz spin lands on its category", depth.category === depth.wedge, JSON.stringify({ category: depth.category, wedge: depth.wedge }));
 check("quiz wrong answers are not stuck in one slot", depth.quizN === 3 && depth.answers.some((n) => n !== 0), JSON.stringify(depth.answers));
 const priceMap = Object.fromEntries(depth.prices);
-check("Washington Monument is optional inside the 25-50 band", priceMap.washington === 32 && priceMap.bell === 25 && priceMap.gate === 50 && priceMap.arch === 35, JSON.stringify(depth.prices));
+check("Washington Monument is optional inside the sale band", priceMap.washington === 24 && priceMap.bell === 19 && priceMap.gate === 38 && priceMap.arch === 26, JSON.stringify(depth.prices));
 check("era 7 has an order set", depth.e7 && depth.e7.join(",") === "1929,1941,1944", JSON.stringify(depth.e7));
 check("people stay available in the pack", depth.people === 27, String(depth.people));
 check("map level 2 asks for a capital and a nickname", depth.mapTier === 2 && /capital/i.test(depth.map2) && /nickname/i.test(depth.map2), depth.map2);

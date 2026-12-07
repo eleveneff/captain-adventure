@@ -2036,6 +2036,11 @@
       CA.camera.position.set(cam.x, cam.y, cam.z);
       CA.camera.lookAt(cam.lx, cam.ly, cam.lz);
     }
+    if (inside && !canoeOn && window.InteriorRoom) {
+      window.InteriorRoom.hold({
+        minX: AX - 7.4, maxX: AX + 7.6, minZ: AZ - 5.6, maxZ: AZ + 6.2, floor: 0, ceil: 7, margin: 0.55
+      });
+    }
     if (inside && !canoeOn) {
       CA.scene.children.forEach((ch) => {
         if (ch === interior || ch === CA.captain || ch.isLight) return;
@@ -2052,6 +2057,11 @@
 
   window.__monumentGround = (function (prev) {
     return function (x, z) {
+      if (inside && window.InteriorRoom) {
+        return window.InteriorRoom.ground(x, z, {
+          minX: AX - 7.4, maxX: AX + 7.6, minZ: AZ - 5.6, maxZ: AZ + 6.2, floor: 0, ceil: 7, margin: 0.55
+        });
+      }
       if (inside && Math.hypot(x - AX, z - AZ) < 40) return 0;
       return prev ? prev(x, z) : null;
     };

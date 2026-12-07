@@ -54,7 +54,7 @@ const setup = await page.evaluate(() => {
 });
 check("home beach is not a lair prompt", setup.near == null, String(setup.near));
 check("still on foot at home before boarding", setup.mode === "walk", setup.mode);
-check("full tank price is still 20 coins", setup.tank === 20, String(setup.tank));
+check("full tank price is 15 coins", setup.tank === 15, String(setup.tank));
 
 await page.evaluate(() => window.CaptainAdventure.enterVehicle("motorboat"));
 await page.waitForSelector("#panel-body .choice", { timeout: 8000 });
@@ -99,7 +99,7 @@ const fueled = await page.evaluate(() => {
   const C = window.CaptainAdventure;
   return { score: C.state().score, level: C.fuel.level("motorboat") };
 });
-check("fuel dock charges 20 and fills the tank", paid && fueled.score === 40 && fueled.level >= 0.99, JSON.stringify(fueled));
+check("fuel dock charges 15 and fills the tank", paid && fueled.score === 45 && fueled.level >= 0.99, JSON.stringify(fueled));
 await page.evaluate(() => { const go = document.getElementById("fuel-go"); if (go) go.click(); });
 await page.waitForFunction(() => window.CaptainAdventure.mode === "motorboat", { timeout: 8000 });
 check("boarding still puts the captain in the power boat", true);
@@ -197,7 +197,7 @@ if (openedGate) {
   await new Promise((r) => setTimeout(r, 300));
   const after = await page.evaluate(() => window.CaptainAdventure.state().score);
   check("passing the mini-game gate can pay its coin reward", reward === 20 || reward === 0, "reward " + reward);
-  check("baseball's first Let's play charges 30", mid - after === 30, mid + " -> " + after);
+  check("baseball's first Let's play charges 22", mid - after === 22, mid + " -> " + after);
 }
 await page.evaluate(() => document.querySelector("#mg .mg-x")?.click());
 await new Promise((r) => setTimeout(r, 200));
@@ -211,7 +211,7 @@ const afterReplay = await page.evaluate(() => ({
   phase: document.querySelector("#mg")?.classList.contains("hidden") ? "closed" : "open",
   gated: !!document.querySelector("#mg .gch button"),
 }));
-check("baseball replay charges another 30 and does not reopen the gate", beforeReplay - afterReplay.score === 30 && afterReplay.gated === false, JSON.stringify(afterReplay));
+check("baseball replay charges another 22 and does not reopen the gate", beforeReplay - afterReplay.score === 22 && afterReplay.gated === false, JSON.stringify(afterReplay));
 await page.evaluate(() => document.querySelector("#mg .mg-x")?.click());
 
 await page.evaluate(() => {

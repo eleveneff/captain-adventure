@@ -58,7 +58,7 @@ need.forEach((name) => check(name + " is in the world", (report.names[name] || 0
 check("roofs carry shingles", report.shingle >= 1, String(report.shingle));
 check("the ocean shader has the slow swell", report.swell >= 1, String(report.swell));
 check("lava has a flowing map", report.lava >= 1 && (report.names["v50-smoke"] || 0) >= 2, JSON.stringify({ lava: report.lava, smoke: report.names["v50-smoke"] }));
-check("prices are unchanged", report.prices.other === 10 && report.prices.big && report.prices.big.baseball === 30 && report.prices.big.tecmo === 30, JSON.stringify(report.prices));
+check("prices are the sale prices", report.prices.other === 8 && report.prices.big && report.prices.big.baseball === 22 && report.prices.big.tecmo === 22, JSON.stringify(report.prices));
 check("mini-game render hook is still installed", report.hooked);
 
 const hidden = await page.evaluate(() => {

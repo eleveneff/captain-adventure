@@ -790,7 +790,7 @@
     const HW = 16;
     const FAR = -26;
     const NEAR = 28;
-    const CEIL = 13.2;
+    const CEIL = 16;
 
     solid(floorMat, HW * 2, 0.28, NEAR - FAR, 0, 0.1, (NEAR + FAR) / 2);
     solid(marble, HW * 2, 0.32, NEAR - FAR, 0, CEIL, (NEAR + FAR) / 2);
@@ -1246,12 +1246,18 @@
     interior.add(deckLight);
 
     flushSolids();
-    spots.push({ id: "read", x: IX, z: IZ + 9, y: 0, label: "E · Read the passage" });
-    spots.push({ id: "sign", x: IX, z: IZ + 6.8, y: 0, label: "The signing room" });
-    spots.push({ id: "map", x: IX - 2.4, z: IZ - 11.6, y: 0, label: "The battle map" });
-    spots.push({ id: "up", x: IX - 14, z: IZ + 12, y: 0, label: "E · Ride the elevator" });
-    spots.push({ id: "down", x: IX, z: IZ + 2, y: DECK_Y, label: "E · Ride down" });
-    spots.push({ id: "out", x: IX, z: IZ + 20, y: 0, label: "E · Leave the monument" });
+    spots.push({ id: "read", x: IX, z: IZ + 10, y: 0, label: "E · Read the passage" });
+    spots.push({ id: "sign", x: IX - 6, z: IZ + 2, y: 0, label: "E · The signing room" });
+    spots.push({ id: "map", x: IX + 6, z: IZ - 14, y: 0, label: "E · The battle map" });
+    spots.push({ id: "up", x: IX - 12, z: IZ + 16, y: 0, label: "E · Ride the elevator" });
+    spots.push({ id: "down", x: IX, z: IZ + 4, y: DECK_Y, label: "E · Ride down" });
+    spots.push({ id: "out", x: IX + 4, z: IZ + 22, y: 0, label: "E · Leave the monument" });
+    if (window.InteriorRoom) {
+      spots.forEach((st) => {
+        if (st.y > 2) return;
+        window.InteriorRoom.marker(K, interior, st.x - IX, 0.06, st.z - IZ, st.id === "out" ? 0x7dff9b : 0xffd23f);
+      });
+    }
   }
 
   function findDoor() {
@@ -1680,9 +1686,12 @@
   }
 
   window.__monumentGround = function (x, z) {
-    if (!inside) return null;
-    if (Math.hypot(x - IX, z - IZ) > 40) return null;
-    return onDeck ? DECK_Y : 0;
+    if (!inside || !window.InteriorRoom) return null;
+    return window.InteriorRoom.ground(x, z, onDeck ? {
+      minX: IX - 7.2, maxX: IX + 7.2, minZ: IZ + 1.2, maxZ: IZ + 12, floor: DECK_Y, ceil: 8, margin: 0.7
+    } : {
+      minX: IX - 15.2, maxX: IX + 15.2, minZ: IZ - 24.5, maxZ: IZ + 26, floor: 0, ceil: 16, margin: 1.1
+    });
   };
 
   function esc(s) {
@@ -1826,7 +1835,7 @@
       if (onDeck && st.id !== "down") return;
       if (!onDeck && st.id === "down") return;
       const d = Math.hypot(p.x - st.x, p.z - st.z);
-      const reach = st.id === "sign" || st.id === "map" ? 4.5 : 2.6;
+      const reach = 3.6;
       if (d > reach) return;
       if (!best || d < best.d) best = { st: st, d: d };
     });
@@ -1914,6 +1923,13 @@
         ly: DECK_Y - 18,
         lz: IZ - 45
       };
+    }
+    if (inside && window.InteriorRoom) {
+      window.InteriorRoom.hold(onDeck ? {
+        minX: IX - 7.2, maxX: IX + 7.2, minZ: IZ + 1.2, maxZ: IZ + 12, floor: DECK_Y, ceil: 8, margin: 0.7
+      } : {
+        minX: IX - 15.2, maxX: IX + 15.2, minZ: IZ - 24.5, maxZ: IZ + 26, floor: 0, ceil: 16, margin: 1.1
+      });
     }
     if (inside) {
       CA.scene.children.forEach((ch) => {

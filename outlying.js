@@ -7,7 +7,7 @@
 
   const SET_PERFECT = 20;
   const SET_RETRY = 10;
-  const LAMP_PRICE = 25;
+  const LAMP_PRICE = 19;
 
   const SETS = {
     "parrot-shells": {
@@ -163,7 +163,7 @@
         q("The lamp burns only when someone checks the oil.",
           "What do you check before you light it?",
           ["The oil", "The sandbar's length", "A parrot's shells", "The home garage"], 0, "A lamp needs oil before it will burn."),
-        q("Tending this lamp costs 25 coins. That price does not come back.",
+        q("Tending this lamp costs 19 coins. That price does not come back.",
           "How many coins do you pay to tend the lamp?",
           ["25", "20", "1", "0"], 0, "The lamp is a plain 25-coin purchase."),
         q("The lit lamp is a promise, not a prize.",

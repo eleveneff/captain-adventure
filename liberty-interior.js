@@ -2015,6 +2015,13 @@
 
   window.__monumentGround = (function (prev) {
     return function (x, z) {
+      if (inside && window.InteriorRoom) {
+        return window.InteriorRoom.ground(x, z, onCrown ? {
+          minX: LX - 6, maxX: LX + 6, minZ: LZ - 4, maxZ: LZ + 8, floor: CROWN_Y, ceil: 7, margin: 0.6
+        } : {
+          minX: LX - 12, maxX: LX + 12, minZ: LZ - 32, maxZ: LZ + 18, floor: 0, ceil: 14, margin: 1
+        });
+      }
       if (inside && Math.hypot(x - LX, z - LZ) < 48) return onCrown ? CROWN_Y : 0;
       return prev ? prev(x, z) : null;
     };
@@ -2150,7 +2157,7 @@
       if (onCrown && st.id !== "down") return;
       if (!onCrown && st.id === "down") return;
       const d = Math.hypot(p.x - st.x, p.z - st.z);
-      if (d > 3.2) return;
+      if (d > 3.8) return;
       if (!best || d < best.d) best = { st: st, d: d };
     });
     return best;
@@ -2242,6 +2249,13 @@
         ly: CROWN_Y - 10,
         lz: LZ - 26
       };
+    }
+    if (inside && window.InteriorRoom) {
+      window.InteriorRoom.hold(onCrown ? {
+        minX: LX - 6, maxX: LX + 6, minZ: LZ - 4, maxZ: LZ + 8, floor: CROWN_Y, ceil: 7, margin: 0.6
+      } : {
+        minX: LX - 12, maxX: LX + 12, minZ: LZ - 32, maxZ: LZ + 18, floor: 0, ceil: 14, margin: 1
+      });
     }
     if (inside) {
       CA.scene.children.forEach((ch) => {

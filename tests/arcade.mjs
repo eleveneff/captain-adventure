@@ -457,7 +457,7 @@ check(
 check("gridiron bonus is still score/3", CAGridiron.game.bonus(21) === 7);
 check("derby bonus is still score/2.5", CAHomeRun.game.bonus(10) === 4);
 check("field-goal bonus is still score/3", CAFieldGoal.game.bonus(24) === 8);
-check("tickets stay 30 and 30", html.includes("baseball:30,tecmo:30") && html.includes("Z_=10") && html.includes("Of=20") && html.includes("jc=3"));
+check("tickets stay 22 and 22", html.includes("baseball:22,tecmo:22") && html.includes("Z_=8") && html.includes("Of=20") && html.includes("jc=3"));
 check("per-play and daily caps stay 10 and 30", html.includes("perPlayCap:10,dailyCap:30"));
 check("D is not a sports key", !html.includes('KeyD:"') && html.includes('KeyC:"dive"') && html.includes('KeyF:"dive"'));
 

@@ -34,10 +34,10 @@ check("sea radius uses spread", sourceHas("m=232*p*SEA_SPREAD*OCEAN_GROW"));
 check("pirate radius unchanged", sourceHas("r:218*SEA_SPREAD,R:20"));
 check("turtle radius unchanged", sourceHas("r:222*SEA_SPREAD,R:19"));
 check("parrot radius unchanged", sourceHas("r:226*SEA_SPREAD,R:18"));
-check("full tank still 20", sourceHas("FULL_TANK_COINS:20"));
+check("full tank is 15", sourceHas("FULL_TANK_COINS:15"));
 check("gate reward still 20", sourceHas("var Of=20"));
-check("big mini-games still 30", sourceHas("baseball:30,tecmo:30"));
-check("other tickets still 10", sourceHas("Z_=10"));
+check("big mini-games are 22", sourceHas("baseball:22,tecmo:22"));
+check("other tickets are 8", sourceHas("Z_=8"));
 check("home radius formula unchanged", sourceHas("var $n=15*Ot"));
 check("activity radius formula unchanged", sourceHas("var Vc=40*Ot,Hc=11*Ot"));
 check("open swell begins outside the harbor", sourceHas("Lf(50,210"));
@@ -119,7 +119,7 @@ check("camera far still clears the sea", world.camFar > world.deepR + 80, String
 const fogWant = 175 + (OLD_R * S * 1.2 - 175) * (470 - 175) / (OLD_R - 175);
 check("fog far tracks the new edge", Math.abs(world.fogFar - fogWant) < 0.01, `got ${world.fogFar} want ${fogWant}`);
 check("fuel price untouched", world.tank === 20, String(world.tank));
-check("ticket prices untouched", world.mg === 10 && world.big.baseball === 30 && world.big.tecmo === 30, JSON.stringify({ mg: world.mg, big: world.big }));
+check("ticket prices are the sale prices", world.mg === 8 && world.big.baseball === 22 && world.big.tecmo === 22, JSON.stringify({ mg: world.mg, big: world.big }));
 check("starting coins stay 0", world.score === 0, String(world.score));
 check("buoy count scaled", world.buoys === Math.round(56 * S) + 6, String(world.buoys));
 

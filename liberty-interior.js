@@ -447,7 +447,15 @@
       const hair = y > 1.84 || (y > 1.68 && z < 0.02);
       const head = y > 1.46;
       if (head && !hair && z > 0.04 && y < 1.76 && Math.abs(x) < 0.14) faceIds.push(i);
-      out[i * 3] = 0.05; out[i * 3 + 1] = 0.04; out[i * 3 + 2] = 0.04;
+      const lum = (src[i * 3] + src[i * 3 + 1] + src[i * 3 + 2]) / 3;
+      const shade = 0.62 + Math.min(0.55, lum * 0.8);
+      if (y < 0.42) {
+        out[i * 3] = 0.16 * shade; out[i * 3 + 1] = 0.1 * shade; out[i * 3 + 2] = 0.07 * shade;
+      } else if (y < 1.02 && Math.abs(x) < 0.24) {
+        out[i * 3] = 0.42 * shade; out[i * 3 + 1] = 0.3 * shade; out[i * 3 + 2] = 0.16 * shade;
+      } else {
+        out[i * 3] = 0.1 * shade; out[i * 3 + 1] = 0.14 * shade; out[i * 3 + 2] = 0.28 * shade;
+      }
     }
     return out;
   }

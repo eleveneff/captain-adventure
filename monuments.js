@@ -797,12 +797,8 @@
     solid(marble, HW * 2, CEIL, 0.45, 0, CEIL / 2, FAR);
     solid(marble, HW * 2, CEIL, 0.45, 0, CEIL / 2, NEAR);
     solid(marble, 0.45, CEIL, NEAR - FAR, -HW, CEIL / 2, (NEAR + FAR) / 2);
-    solid(marble, 0.45, 3.1, NEAR - FAR, HW, 1.55, (NEAR + FAR) / 2);
-    solid(marble, 0.45, 2.4, NEAR - FAR, HW, CEIL - 1.2, (NEAR + FAR) / 2);
-    [[-26, -10.4], [-5.6, 3.6], [8.4, 28]].forEach((span) => {
-      const len = span[1] - span[0];
-      solid(marble, 0.45, 7.6, len, HW, 6.9, (span[0] + span[1]) / 2);
-    });
+    solid(marble, 0.45, 10.8, NEAR - FAR, HW, 5.4, (NEAR + FAR) / 2);
+    solid(marble, HW * 2, 0.45, NEAR - FAR, 0, 10.85, (NEAR + FAR) / 2);
 
     solid(marbleDark, HW * 2, 0.38, 0.55, 0, CEIL - 0.35, FAR + 0.4);
     solid(marbleDark, HW * 2, 0.38, 0.55, 0, CEIL - 0.35, NEAR - 0.4);
@@ -844,8 +840,6 @@
         else solid(marble, 0.55, 0.38, 0.38, cx + u, cy + v, cz);
       }
     }
-    archAt(HW - 0.2, 3.9, 6, 1.7, "z");
-    archAt(HW - 0.2, 3.9, -8, 1.7, "z");
     archAt(0, 4.15, FAR + 0.7, 2.2, "x");
 
     const shafts = instances(new K.Cone(0.55, 6.5, 8, 1, true), shaftMat, 2, interior, "mon-shaft");

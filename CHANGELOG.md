@@ -1,5 +1,11 @@
 # Changelog
 
+## 6.1 — Dec 7, 2026
+
+- World expansion: spread islands, speedway and ocean.
+- Gridiron Blitz restyle: striped field, chunkier players, play previews.
+- Shared team colors across Blitz and baseball.
+
 ## 6.0 — Arcade and Outlying Islands Mega Update
 
 Gridiron Blitz, Home Run Derby, and Field Goal Kicker share eight invented clubs. Harbor Gulls stay home. Visitors are the Golden Gate Gladiators, Rushmore Rockets, Alamo Outlaws, Gateway Arch Explorers, Monument Minutemen, Liberty Torches, and Coastal Coconuts. The first play is Easy. A decent finish opens Normal, and a great Normal game opens Hard. Sessions stay short. Tickets stay 30, 30, and 10. The 3-in-a-row gate still pays 20 once. A miss shows a teach-it and a different practice question and pays nothing.

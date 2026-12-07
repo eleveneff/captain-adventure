@@ -1508,7 +1508,7 @@
     var ink = p.numInk || "#ffffff";
     var n = parseInt(String(ink).replace("#", ""), 16);
     var lum = (((n >> 16) & 255) * 3 + ((n >> 8) & 255) * 6 + (n & 255)) / 10;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2;
     ctx.strokeStyle = lum > 140 ? "#14110e" : "#ffffff";
     ctx.strokeText(String(p.num), x, y);
     ctx.fillStyle = ink;
@@ -1544,50 +1544,71 @@
     ctx.lineTo(x + 4, y);
     ctx.stroke();
   }
+  function torso(ctx, x, y, w, h, jersey) {
+    ctx.fillStyle = jersey;
+    ctx.fillRect(x, y, w, h);
+    pads(ctx, x, y, w, h, jersey);
+  }
+  function sleeve(ctx, x1, y1, x2, y2, jersey) {
+    limb(ctx, x1, y1, x2, y2, jersey, 7);
+    limb(ctx, x2, y2, x2 + (x2 - x1) * 0.35, y2 + 4, SKIN, 5);
+  }
   function drawRunBody(ctx, p, frame, hasBall) {
     var swing = [8, 3, -8, -3][frame % 4];
     var bob = [0, -2, 0, -2][frame % 4];
     var pants = p.pants || PANTS;
-    limb(ctx, -2, -14 + bob, -6 - swing, -2, pants, 9);
-    limb(ctx, 4, -14 + bob, 8 + swing, -2, pants, 9);
+    var jersey = p.color;
+    limb(ctx, -2, -12 + bob, -6 - swing, -2, pants, 9);
+    limb(ctx, 4, -12 + bob, 8 + swing, -2, pants, 9);
     ctx.fillStyle = INK;
     ctx.fillRect(-10 - swing, -4, 8, 4);
     ctx.fillRect(5 + swing, -4, 8, 4);
-    pads(ctx, -12, -32 + bob, 28, 18, p.color);
+    torso(ctx, -14, -36 + bob, 32, 24, jersey);
     ctx.fillStyle = p.trim || "#fff";
-    ctx.fillRect(-12, -26 + bob, 28, 3);
-    limb(ctx, -4, -28 + bob, -12, -16 - swing * 0.2, SKIN, 6);
-    limb(ctx, 8, -28 + bob, 16, -16 + swing * 0.15, SKIN, 6);
-    helmetSide(ctx, 12, -40 + bob, p.helmet || p.color);
-    if (hasBall) ball(ctx, 18, -20 + bob);
+    ctx.fillRect(-14, -24 + bob, 32, 3);
+    sleeve(ctx, -6, -30 + bob, -16, -18 - swing * 0.15, jersey);
+    sleeve(ctx, 10, -30 + bob, 18, -18 + swing * 0.1, jersey);
+    helmetSide(ctx, 12, -42 + bob, p.helmet || jersey);
+    if (hasBall) ball(ctx, 20, -20 + bob);
   }
   function drawReadyBody(ctx, p, hasBall) {
     var pants = p.pants || PANTS;
-    limb(ctx, -1, -13, -3, -2, pants, 9);
-    limb(ctx, 5, -13, 8, -2, pants, 9);
+    var jersey = p.color;
+    limb(ctx, -1, -12, -3, -2, pants, 9);
+    limb(ctx, 5, -12, 8, -2, pants, 9);
     ctx.fillStyle = INK;
     ctx.fillRect(-6, -4, 8, 4);
     ctx.fillRect(5, -4, 8, 4);
-    pads(ctx, -11, -32, 26, 18, p.color);
+    torso(ctx, -13, -36, 30, 24, jersey);
     ctx.fillStyle = p.trim || "#fff";
-    ctx.fillRect(-11, -26, 26, 3);
-    limb(ctx, -2, -28, -10, -16, SKIN, 6);
-    limb(ctx, 6, -28, 14, -16, SKIN, 6);
-    helmetSide(ctx, 10, -42, p.helmet || p.color);
-    if (hasBall) ball(ctx, 16, -20);
+    ctx.fillRect(-13, -24, 30, 3);
+    sleeve(ctx, -4, -30, -14, -18, jersey);
+    sleeve(ctx, 8, -30, 16, -18, jersey);
+    helmetSide(ctx, 10, -44, p.helmet || jersey);
+    if (hasBall) ball(ctx, 18, -20);
   }
   function drawStanceBody(ctx, p) {
     var pants = p.pants || PANTS;
-    limb(ctx, -14, -14, -18, -2, pants, 8);
-    limb(ctx, -4, -14, 4, -2, pants, 8);
+    var jersey = p.color;
+    limb(ctx, -16, -12, -20, -2, pants, 8);
+    limb(ctx, -4, -12, 2, -2, pants, 8);
     ctx.fillStyle = INK;
-    ctx.fillRect(-20, -4, 8, 4);
-    ctx.fillRect(2, -4, 8, 4);
-    limb(ctx, 12, -16, 22, -2, SKIN, 6);
-    pads(ctx, -4, -28, 28, 16, p.color);
+    ctx.fillRect(-22, -4, 8, 4);
+    ctx.fillRect(0, -4, 8, 4);
+    torso(ctx, -8, -32, 32, 22, jersey);
     ctx.fillStyle = p.trim || "#fff";
-    ctx.fillRect(-4, -20, 28, 3);
-    helmetSide(ctx, 18, -32, p.helmet || p.color);
+    ctx.fillRect(-8, -20, 32, 3);
+    sleeve(ctx, -4, -26, -14, -16, jersey);
+    limb(ctx, 14, -24, 22, -8, jersey, 7);
+    limb(ctx, 20, -8, 24, -2, SKIN, 5);
+    ctx.fillStyle = INK;
+    ctx.fillRect(18, -4, 8, 4);
+    helmetSide(ctx, 16, -38, p.helmet || jersey);
+  }
+  function paintBody(ctx, p, frame) {
+    if (frame < -1) drawReadyBody(ctx, p, false);
+    else if (frame < 0) drawStanceBody(ctx, p);
+    else drawRunBody(ctx, p, frame, false);
   }
   var SPRITES = {};
   function spriteImage(p, frame, hasBall) {
@@ -2520,6 +2541,7 @@
       };
     },
     paintRoster: roster,
+    paintBody: paintBody,
     hudColors: hudColors,
     screenNames: function (st) {
       return {

@@ -406,12 +406,25 @@
     ctx.lineTo(460, 548);
     ctx.closePath();
     ctx.fill();
-    /* catcher, low, between us and the plate */
-    ctx.fillStyle = "#222";
-    round(ctx, 452, 500, 56, 28, 8, "#222");
+    /* catcher wears the fielding club, low, between us and the plate */
+    ctx.fillStyle = opp.pants;
+    ctx.beginPath();
+    ctx.ellipse(468, 524, 8, 10, 0.2, 0, 6.3);
+    ctx.ellipse(492, 524, 8, 10, -0.2, 0, 6.3);
+    ctx.fill();
+    round(ctx, 452, 500, 56, 28, 8, opp.primary);
+    ctx.fillStyle = opp.number;
+    ctx.font = "800 12px Trebuchet MS, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("2", 480, 514);
     ctx.fillStyle = "#f0d2b0";
     ctx.beginPath();
     ctx.arc(480, 492, 12, 0, 6.3);
+    ctx.fill();
+    ctx.fillStyle = opp.helmet;
+    ctx.beginPath();
+    ctx.arc(480, 490, 13, Math.PI, 0);
     ctx.fill();
     /* batter large, in the left-hand box, beside the plate */
     var sw = st.swung ? 1.2 : -0.7;

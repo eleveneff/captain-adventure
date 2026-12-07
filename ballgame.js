@@ -1187,7 +1187,7 @@
         ctx.setLineDash([]);
       }
       drawPerson(ctx, 575, 345, batterColor, 1.45, sw, wear(batterId, { bat: true, stride: st.swung ? 0.35 : 0, num: 7 }));
-      drawPerson(ctx, 480, 360, "#243038", 0.85, 0.2, {});
+      drawPerson(ctx, 480, 360, kitOf(pitcherId).primary, 0.85, 0.2, wear(pitcherId, { num: 2 }));
       if ((st.phase === "pitch" || st.phase === "bat") && st.pitchT > 0) {
         var depth = st.u;
         var bx = 500 + st.locX * 40;

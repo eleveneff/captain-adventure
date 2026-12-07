@@ -612,8 +612,8 @@
       part("box", 0, headY - 0.02, 0.78, 0.62, 0.035, 0.26, col);
     }
     if (pose === "crouch") {
-      part("sph", 0, headY + 0.02, 0.5, 0.55, 0.36, 0.22, [0.08, 0.1, 0.14]);
-      part("box", 0, chestY, 0.52, 0.72, 0.5, 0.1, [0.06, 0.08, 0.12]);
+      part("sph", 0, headY + 0.02, 0.5, 0.55, 0.36, 0.22, lid);
+      part("box", 0, chestY, 0.52, 0.72, 0.5, 0.1, col);
     }
   }
   var HOME_ROWS = 7, HOME_COLS = 20, LINE_TIERS = 5, LINE_SEATS = 32;
@@ -1140,6 +1140,7 @@
       pitcher: pitcher,
       batter: batter,
       fielders: pitcher,
+      catcher: pitcher,
       runners: batter
     };
   }
@@ -1200,7 +1201,7 @@
       var wind = Math.min(1, (st.windT || 0) / 0.42);
       paintPlayer(0, 60.5, mats.pitcher, st.pitchT > 0 ? st.u : wind, "wind", false, Math.PI);
       paintPlayer(4.6, 1.5, mats.batter, st.swung ? 1 : 0.2, st.swung ? "swing" : "bat", false, 2.45);
-      player(-0.2, -3.4, [0.1, 0.18, 0.36], [0.9, 0.91, 0.93], 0, "crouch", false, 0.05);
+      paintPlayer(-0.2, -3.4, mats.catcher, 0, "crouch", false, 0.05);
       player(0.6, -7.4, [0.07, 0.07, 0.09], [0.62, 0.63, 0.66], 0, "ump", false, 0.1);
     }
     var apex = (st.playKind === "hr" || st.phase === "replay") ? 46 : 24;

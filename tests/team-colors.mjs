@@ -144,6 +144,78 @@ same.half = "top";
 const rematch = CABallpark3D.materials(same);
 check("a baseball rematch keeps the mesh colors", meshIs(rematch.pitcher, CATeamColors.kit("explorers")) && meshIs(rematch.batter, CATeamColors.kit("minutemen")));
 
+function recordBody(p, frame) {
+  const ops = [];
+  const ctx = {
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    lineCap: "butt",
+    lineJoin: "miter",
+    font: "",
+    textAlign: "left",
+    textBaseline: "alphabetic",
+    save() {},
+    restore() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    ellipse() {},
+    arc() {},
+    arcTo() {},
+    translate() {},
+    scale() {},
+    setLineDash() {},
+    fill() { ops.push({ op: "fill", style: String(ctx.fillStyle).toLowerCase() }); },
+    stroke() { ops.push({ op: "stroke", style: String(ctx.strokeStyle).toLowerCase(), w: ctx.lineWidth }); },
+    fillRect(x, y, w, h) { ops.push({ op: "rect", style: String(ctx.fillStyle).toLowerCase(), w: w, h: h }); },
+    fillText() {},
+    strokeText() {},
+    measureText() { return { width: 20 }; }
+  };
+  CAGridiron.paintBody(ctx, p, frame);
+  return ops;
+}
+function expectSolidJersey(st, side, scheme, label) {
+  const poses = [
+    ["crouch", -1, side === "o" ? "ol" : "dl"],
+    ["ready", -2, side === "o" ? "qb" : "lb"],
+    ["run", 0, side === "o" ? "wr" : "cb"]
+  ];
+  poses.forEach(function (pose) {
+    const p = st.players.find((pl) => pl.side === side && pl.role === pose[2]);
+    const ops = recordBody(p, pose[1]);
+    const primary = scheme.primary.toLowerCase();
+    const torso = ops.some((o) => o.op === "rect" && o.style === primary && o.w >= 28 && o.h >= 20);
+    const sleeve = ops.some((o) => o.op === "stroke" && o.style === primary && o.w >= 7);
+    check(label + " " + pose[0] + " jersey is the solid primary", torso && sleeve, primary);
+  });
+}
+const paintGame = CAGridiron.create({ team: "gulls", visitor: "gladiators", seed: 3 });
+expectSolidJersey(paintGame, "o", CATeamColors.kit("gulls"), "gulls offense");
+expectSolidJersey(paintGame, "d", CATeamColors.kit("gladiators"), "gladiators defense");
+paintGame.offense = "cpu";
+CAGridiron.paintRoster(paintGame);
+expectSolidJersey(paintGame, "o", CATeamColors.kit("gladiators"), "gladiators on offense");
+expectSolidJersey(paintGame, "d", CATeamColors.kit("gulls"), "gulls on defense");
+const torchGame = CAGridiron.create({ team: "torches", visitor: "rockets", seed: 4 });
+expectSolidJersey(torchGame, "o", CATeamColors.kit("torches"), "torches offense");
+expectSolidJersey(torchGame, "d", CATeamColors.kit("rockets"), "rockets defense");
+
+const catchTop = CABallgame.create({ team: "gulls", visitor: "gladiators", seed: 2 });
+catchTop.phase = "pitch";
+catchTop.half = "top";
+const topMats = CABallpark3D.materials(catchTop);
+check("top: the catcher wears the fielding club", meshIs(topMats.catcher, CATeamColors.kit("gulls")) && topMats.catcher.primary === topMats.pitcher.primary);
+catchTop.half = "bot";
+const botMats = CABallpark3D.materials(catchTop);
+check("bottom: the catcher wears the fielding club", meshIs(botMats.catcher, CATeamColors.kit("gladiators")) && botMats.catcher.primary === botMats.fielders.primary);
+const catchSwitch = CABallgame.create({ team: "torches", visitor: "rockets", seed: 5 });
+catchSwitch.phase = "pitch";
+catchSwitch.half = "top";
+check("a new fielding club repaints the catcher", meshIs(CABallpark3D.materials(catchSwitch).catcher, CATeamColors.kit("torches")));
+
 const failed = failures.filter((f) => !f.ok);
 console.log(`\n${failures.length - failed.length} passed, ${failed.length} failed`);
 process.exit(failed.length ? 1 : 0);

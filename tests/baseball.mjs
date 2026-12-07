@@ -17,7 +17,7 @@ const context = { Math, console, Date, setTimeout, clearTimeout, performance };
 context.globalThis = context;
 context.window = context;
 vm.createContext(context);
-for (const file of ["sports-feel.js", "homerun.js", "ballgame.js", "ballpark3d.js"]) {
+for (const file of ["arcade/teamColors.js", "sports-feel.js", "homerun.js", "ballgame.js", "ballpark3d.js"]) {
   vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
 }
 const { CASports, CAHomeRun, CABallgame, CABallpark3D } = context;

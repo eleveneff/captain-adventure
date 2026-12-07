@@ -92,7 +92,7 @@ check("state facts come from the pack", /capital since 1846/.test(booted.alabama
 const content = await page.evaluate(() => window.CaptainLiberty.contentProblems());
 check("choice questions do not repeat the subject or hide the answer", content.length === 0, content.slice(0, 6).join("; "));
 check("a 5.0 save keeps its 77 coins", booted.score === 77, String(booted.score));
-check("version marker is 6.1", booted.version === "Captain Adventure 6.1: Arcade and Outlying Islands Mega Update", booted.version);
+check("version marker is 7.0", booted.version === "Captain Adventure 7.0: Captain World Expansion + Blitz upgrade", booted.version);
 check("Turtle Cove is restored", !!(booted.isle && booted.isle.name === "Turtle Cove" && booted.isle.R === 19), JSON.stringify(booted.isle));
 check("Liberty Isle uses the green mountain", !!(booted.host && booted.host.dock && Math.hypot(booted.host.x - 175, booted.host.z - 231) < 40), JSON.stringify(booted.host));
 

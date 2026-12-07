@@ -4,7 +4,7 @@
   const CA = window.CaptainAdventure;
   const BANK = window.LIBERTY_BANK;
   if (!CA || !BANK) return;
-  const VER = "Captain Adventure 6.1: Arcade and Outlying Islands Mega Update";
+  const VER = "Captain Adventure 7.0: Captain World Expansion + Blitz upgrade";
   const REGIONS = BANK.regions;
   let PACK = null;
   let ERAS = [];

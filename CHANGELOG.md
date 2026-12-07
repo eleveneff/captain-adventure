@@ -1,6 +1,6 @@
 # Changelog
 
-## 6.1 — Dec 7, 2026
+## 7.0 — Captain World Expansion + Blitz upgrade (Dec 7, 2026)
 
 - World expansion: spread islands, speedway and ocean.
 - Gridiron Blitz restyle: striped field, chunkier players, play previews.

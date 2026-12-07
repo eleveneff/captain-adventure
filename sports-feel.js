@@ -5,15 +5,27 @@
   var bag = root.CASports || (root.CASports = {});
 
   bag.CLUBS = [
-    { id: "gulls", name: "HARBOR GULLS", short: "GULLS", jersey: "#1e5fa8", trim: "#ffd23f", speed: 3, power: 3, pass: 3, def: 3, kick: 3 },
-    { id: "gladiators", name: "GOLDEN GATE GLADIATORS", short: "GLADIATORS", jersey: "#c44b32", trim: "#f0d090", speed: 3, power: 5, pass: 3, def: 5, kick: 3 },
-    { id: "rockets", name: "RUSHMORE ROCKETS", short: "ROCKETS", jersey: "#5e5a54", trim: "#e4dcc8", speed: 5, power: 3, pass: 3, def: 3, kick: 3 },
-    { id: "outlaws", name: "ALAMO OUTLAWS", short: "OUTLAWS", jersey: "#8a5a32", trim: "#f0d060", speed: 3, power: 4, pass: 2, def: 3, kick: 2 },
-    { id: "explorers", name: "GATEWAY ARCH EXPLORERS", short: "EXPLORERS", jersey: "#7f949e", trim: "#243038", speed: 2, power: 2, pass: 5, def: 2, kick: 5 },
-    { id: "minutemen", name: "MONUMENT MINUTEMEN", short: "MINUTEMEN", jersey: "#1d3557", trim: "#f4efe2", speed: 3, power: 3, pass: 4, def: 5, kick: 3 },
-    { id: "torches", name: "LIBERTY TORCHES", short: "TORCHES", jersey: "#1f6e5c", trim: "#f2b43a", speed: 4, power: 3, pass: 4, def: 2, kick: 3 },
-    { id: "coconuts", name: "COASTAL COCONUTS", short: "COCONUTS", jersey: "#8a542c", trim: "#f7f4ea", speed: 5, power: 2, pass: 2, def: 2, kick: 4 }
+    { id: "gulls", name: "HARBOR GULLS", short: "GULLS", speed: 3, power: 3, pass: 3, def: 3, kick: 3 },
+    { id: "gladiators", name: "GOLDEN GATE GLADIATORS", short: "GLADIATORS", speed: 3, power: 5, pass: 3, def: 5, kick: 3 },
+    { id: "rockets", name: "RUSHMORE ROCKETS", short: "ROCKETS", speed: 5, power: 3, pass: 3, def: 3, kick: 3 },
+    { id: "outlaws", name: "ALAMO OUTLAWS", short: "OUTLAWS", speed: 3, power: 4, pass: 2, def: 3, kick: 2 },
+    { id: "explorers", name: "GATEWAY ARCH EXPLORERS", short: "EXPLORERS", speed: 2, power: 2, pass: 5, def: 2, kick: 5 },
+    { id: "minutemen", name: "MONUMENT MINUTEMEN", short: "MINUTEMEN", speed: 3, power: 3, pass: 4, def: 5, kick: 3 },
+    { id: "torches", name: "LIBERTY TORCHES", short: "TORCHES", speed: 4, power: 3, pass: 4, def: 2, kick: 3 },
+    { id: "coconuts", name: "COASTAL COCONUTS", short: "COCONUTS", speed: 5, power: 2, pass: 2, def: 2, kick: 4 }
   ];
+  bag.CLUBS.forEach(function (c) {
+    var k = root.CATeamColors && root.CATeamColors.kit(c.id);
+    if (k) {
+      c.name = k.name;
+      c.short = k.short;
+    }
+    c.jersey = k ? k.primary : "#888888";
+    c.trim = k ? k.secondary : "#ffffff";
+    c.helmet = k ? k.helmet : c.jersey;
+    c.number = k ? k.number : "#ffffff";
+    c.pants = k ? k.pants : "#f8fafc";
+  });
   bag.GULLS = bag.CLUBS[0];
   bag.OPPONENTS = bag.CLUBS.slice(1);
   bag.club = function (id) {

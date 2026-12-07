@@ -51,6 +51,8 @@
       msg: "",
       msgT: 0,
       opp: opts.opp || 6,
+      team: opts.team || "gulls",
+      visitor: opts.visitor || "",
       wantShake: false,
       over: false,
       forceKind: opts.forceKind || null,
@@ -224,21 +226,58 @@
     st.win = WINDOWS[st.diffName];
   }
 
-  function drawFielder(ctx, x, y, scale, jersey) {
+  function inkStroke(ink) {
+    var n = parseInt(String(ink || "#ffffff").replace("#", ""), 16);
+    var lum = (((n >> 16) & 255) * 3 + ((n >> 8) & 255) * 6 + (n & 255)) / 10;
+    return lum > 140 ? "#14110e" : "#ffffff";
+  }
+  function clubKit(id) {
+    var k = root.CATeamColors && root.CATeamColors.kit(id);
+    if (k) return k;
+    var c = S.club(id);
+    return { primary: c.jersey, secondary: c.trim, helmet: c.helmet || c.jersey, number: c.number || "#ffffff", pants: c.pants || "#f8fafc", name: c.name, short: c.short };
+  }
+  function batterId(st) { return (st && st.team) || "gulls"; }
+  function fielderId(st) {
+    if (st && st.visitor) return st.visitor;
+    var opp = S.OPPONENTS[(st && st.opp || 0) % 7];
+    return opp ? opp.id : "gladiators";
+  }
+  function uniforms(st) {
+    return { batter: clubKit(batterId(st)), field: clubKit(fielderId(st)) };
+  }
+  function drawFielder(ctx, x, y, scale, jersey, num) {
+    var kit = jersey && jersey.primary ? jersey : { primary: jersey, helmet: jersey, pants: "#f8fafc", number: "#ffffff" };
     ctx.fillStyle = "rgba(0,0,0,.25)";
     ctx.beginPath();
     ctx.ellipse(x, y + 2, 10 * scale, 4 * scale, 0, 0, 6.3);
     ctx.fill();
-    ctx.fillStyle = jersey;
-    round(ctx, x - 8 * scale, y - 22 * scale, 16 * scale, 20 * scale, 4, jersey);
+    ctx.fillStyle = kit.pants;
+    ctx.beginPath();
+    ctx.ellipse(x - 4 * scale, y - 4 * scale, 4 * scale, 7 * scale, 0.1, 0, 6.3);
+    ctx.ellipse(x + 4 * scale, y - 4 * scale, 4 * scale, 7 * scale, -0.1, 0, 6.3);
+    ctx.fill();
+    ctx.fillStyle = kit.primary;
+    round(ctx, x - 8 * scale, y - 22 * scale, 16 * scale, 18 * scale, 4, kit.primary);
+    ctx.fillStyle = kit.helmet || kit.primary;
+    ctx.beginPath();
+    ctx.arc(x, y - 28 * scale, 7 * scale, Math.PI, 0);
+    ctx.fill();
+    ctx.fillRect(x - 7 * scale, y - 28 * scale, 14 * scale, 3 * scale);
     ctx.fillStyle = "#f0d2b0";
     ctx.beginPath();
-    ctx.arc(x, y - 28 * scale, 7 * scale, 0, 6.3);
+    ctx.arc(x, y - 26 * scale, 5 * scale, 0, 6.3);
     ctx.fill();
-    ctx.fillStyle = "#f4efe6";
-    ctx.beginPath();
-    ctx.arc(x + 9 * scale, y - 16 * scale, 5 * scale, 0, 6.3);
-    ctx.fill();
+    if (num != null) {
+      ctx.font = "800 " + Math.max(8, 10 * scale) + "px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = inkStroke(kit.number);
+      ctx.strokeText(String(num), x, y - 14 * scale);
+      ctx.fillStyle = kit.number || "#ffffff";
+      ctx.fillText(String(num), x, y - 14 * scale);
+    }
   }
   function drawBall(ctx, x, y, r) {
     ctx.fillStyle = "#fff";
@@ -255,7 +294,9 @@
     ctx.stroke();
   }
   function drawPlateView(st, ctx) {
-    var opp = S.OPPONENTS[st.opp % 7];
+    var kits = uniforms(st);
+    var opp = kits.field;
+    var mine = kits.batter;
     ctx.fillStyle = "#7ec8ea";
     ctx.fillRect(0, 36, 960, 90);
     ctx.fillStyle = "#20205c";
@@ -268,7 +309,7 @@
         ctx.fillRect((i * 23) % 960, 44 + (i % 5) * 12, 8, 8);
       }
     }
-    ctx.fillStyle = "#1e5fa8";
+    ctx.fillStyle = "#16324f";
     ctx.fillRect(0, 114, 960, 26);
     ctx.fillStyle = "#ffd23f";
     ctx.fillRect(0, 114, 960, 4);
@@ -299,27 +340,45 @@
     ctx.lineTo(920, 150);
     ctx.stroke();
     /* fielders, small in the distance, facing home */
-    drawFielder(ctx, 480, 168, 0.7, opp.jersey);
-    drawFielder(ctx, 300, 200, 0.75, opp.jersey);
-    drawFielder(ctx, 660, 200, 0.75, opp.jersey);
-    drawFielder(ctx, 390, 250, 0.85, opp.jersey);
-    drawFielder(ctx, 570, 250, 0.85, opp.jersey);
-    drawFielder(ctx, 250, 310, 0.95, opp.jersey);
-    drawFielder(ctx, 710, 310, 0.95, opp.jersey);
+    drawFielder(ctx, 480, 168, 0.7, opp, 8);
+    drawFielder(ctx, 300, 200, 0.75, opp, 9);
+    drawFielder(ctx, 660, 200, 0.75, opp, 6);
+    drawFielder(ctx, 390, 250, 0.85, opp, 4);
+    drawFielder(ctx, 570, 250, 0.85, opp, 5);
+    drawFielder(ctx, 250, 310, 0.95, opp, 3);
+    drawFielder(ctx, 710, 310, 0.95, opp, 2);
     /* mound and pitcher facing the camera */
     ctx.fillStyle = "#a56b3c";
     ctx.beginPath();
     ctx.ellipse(480, 248, 46, 16, 0, 0, 6.3);
     ctx.fill();
     var arm = st.phase === "wind" ? -0.6 - Math.min(1, st.windT / WIND) * 2.2 : 0.9;
-    ctx.fillStyle = opp.jersey;
-    round(ctx, 456, 200, 48, 40, 8, opp.jersey);
-    ctx.fillStyle = opp.trim;
+    ctx.fillStyle = opp.pants;
+    ctx.beginPath();
+    ctx.ellipse(468, 236, 8, 12, 0.15, 0, 6.3);
+    ctx.ellipse(492, 236, 8, 12, -0.15, 0, 6.3);
+    ctx.fill();
+    ctx.fillStyle = opp.primary;
+    round(ctx, 456, 200, 48, 40, 8, opp.primary);
+    ctx.fillStyle = opp.secondary;
     ctx.fillRect(456, 214, 48, 6);
+    ctx.font = "800 14px Trebuchet MS, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = inkStroke(opp.number);
+    ctx.strokeText("1", 480, 222);
+    ctx.fillStyle = opp.number;
+    ctx.fillText("1", 480, 222);
     ctx.fillStyle = "#f0d2b0";
     ctx.beginPath();
     ctx.arc(480, 188, 16, 0, 6.3);
     ctx.fill();
+    ctx.fillStyle = opp.helmet;
+    ctx.beginPath();
+    ctx.arc(480, 188, 16, Math.PI, 0);
+    ctx.fill();
+    ctx.fillRect(464, 186, 32, 5);
     ctx.fillStyle = "#1a120c";
     ctx.fillRect(472, 184, 4, 4);
     ctx.fillRect(486, 184, 4, 4);
@@ -356,19 +415,32 @@
     ctx.fill();
     /* batter large, in the left-hand box, beside the plate */
     var sw = st.swung ? 1.2 : -0.7;
-    ctx.fillStyle = "#1e5fa8";
-    round(ctx, 330, 430, 70, 78, 12, "#1e5fa8");
-    ctx.fillStyle = "#ffd23f";
-    ctx.fillRect(330, 458, 70, 8);
-    ctx.font = "700 16px Trebuchet MS, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("7", 365, 448);
-    ctx.fillStyle = "#ffd23f";
+    ctx.fillStyle = mine.pants;
     ctx.beginPath();
-    ctx.arc(365, 400, 26, 0, 6.3);
+    ctx.ellipse(348, 500, 12, 18, 0.12, 0, 6.3);
+    ctx.ellipse(384, 500, 12, 18, -0.12, 0, 6.3);
     ctx.fill();
-    ctx.fillStyle = "#1e5fa8";
-    ctx.fillRect(344, 392, 42, 6);
+    ctx.fillStyle = mine.primary;
+    round(ctx, 330, 430, 70, 78, 12, mine.primary);
+    ctx.fillStyle = mine.secondary;
+    ctx.fillRect(330, 458, 70, 8);
+    ctx.font = "800 16px Trebuchet MS, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = inkStroke(mine.number);
+    ctx.strokeText("7", 365, 448);
+    ctx.fillStyle = mine.number;
+    ctx.fillText("7", 365, 448);
+    ctx.fillStyle = "#f0d2b0";
+    ctx.beginPath();
+    ctx.arc(365, 404, 22, 0, 6.3);
+    ctx.fill();
+    ctx.fillStyle = mine.helmet;
+    ctx.beginPath();
+    ctx.arc(365, 400, 26, Math.PI, 0);
+    ctx.fill();
+    ctx.fillRect(339, 398, 52, 8);
     ctx.strokeStyle = "#503000";
     ctx.lineWidth = 10;
     ctx.beginPath();
@@ -407,7 +479,7 @@
     }
   }
   function drawOutfield(st, ctx) {
-    var opp = S.OPPONENTS[st.opp % 7];
+    var opp = uniforms(st).field;
     ctx.fillStyle = "#8ecae6";
     ctx.fillRect(0, 36, 960, 200);
     if (root.CABallpark) root.CABallpark.drawCrowd(ctx, { seatRand: S.rng(0xB411) }, 36, 100);
@@ -435,9 +507,9 @@
     ctx.beginPath();
     ctx.ellipse(bx, 500, 16, 5, 0, 0, 6.3);
     ctx.fill();
-    drawFielder(ctx, 240, 400, 1.4, opp.jersey);
-    drawFielder(ctx, 470, 370, 1.45, opp.jersey);
-    drawFielder(ctx, 720, 400, 1.4, opp.jersey);
+    drawFielder(ctx, 240, 400, 1.4, opp, 7);
+    drawFielder(ctx, 470, 370, 1.45, opp, 8);
+    drawFielder(ctx, 720, 400, 1.4, opp, 9);
     drawBall(ctx, bx, by, 22);
     round(ctx, 700, 150, 160, 40, 10, "#ffd23f");
     ctx.fillStyle = "#0d2748";
@@ -471,25 +543,34 @@
     ctx.fillRect(0, 0, 960, 600);
     if (st.view === "outfield") drawOutfield(st, ctx);
     else drawPlateView(st, ctx);
-    var oppName = S.clubName(S.OPPONENTS[st.opp % 7]);
-    var mineName = "HARBOR GULLS";
-    try {
-      var arc = S.ensureArcade(root.CaptainAdventure.state());
-      mineName = S.clubName(S.club(arc.ballclub || "gulls"));
-    } catch (e) {}
+    var kitsNow = uniforms(st);
+    var mineName = kitsNow.batter.short;
+    var oppName = kitsNow.field.short;
     ctx.fillStyle = "#0d2748";
     ctx.fillRect(0, 0, 960, 36);
     ctx.fillStyle = "#ffd23f";
-    ctx.font = "800 20px Trebuchet MS, sans-serif";
+    ctx.font = "800 18px Trebuchet MS, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText("HOME RUN DERBY", 12, 18);
+    ctx.fillText("DERBY", 12, 18);
+    ctx.font = "800 13px Trebuchet MS, sans-serif";
+    var mineTag = mineName;
+    var oppTag = oppName;
+    var mineW = Math.min(160, ctx.measureText(mineTag).width + 16);
+    var oppW = Math.min(180, ctx.measureText(oppTag).width + 16);
+    var tagX = 480 - (mineW + oppW + 28) / 2;
+    round(ctx, tagX, 6, mineW, 24, 8, kitsNow.batter.primary);
+    ctx.fillStyle = kitsNow.batter.number;
     ctx.textAlign = "center";
-    ctx.fillStyle = "#fff";
-    ctx.font = "700 16px Trebuchet MS, sans-serif";
-    S.fitText(ctx, mineName + "  VS  " + oppName, 520, 16, 11, "700");
-    ctx.fillText(mineName + "  VS  " + oppName, 480, 18);
+    ctx.fillText(mineTag, tagX + mineW / 2, 18);
+    ctx.fillStyle = "#ffd23f";
+    ctx.fillText("VS", tagX + mineW + 14, 18);
+    round(ctx, tagX + mineW + 28, 6, oppW, 24, 8, kitsNow.field.primary);
+    ctx.fillStyle = kitsNow.field.number;
+    ctx.fillText(oppTag, tagX + mineW + 28 + oppW / 2, 18);
     ctx.textAlign = "right";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 14px Trebuchet MS, sans-serif";
     ctx.fillText(st.diffName.toUpperCase() + "  OUTS " + st.outs + "  HR " + st.hr, 948, 18);
     if (st.msg && st.msgT > 0) {
       ctx.font = "800 40px Trebuchet MS, sans-serif";
@@ -573,7 +654,13 @@
       var open = (arc.open && arc.open.baseball) || {};
       if (diff === "hard" && !open.hard) diff = open.normal ? "normal" : "easy";
       if (diff === "normal" && !open.normal) diff = "easy";
-      n.sim = create({ diff: diff, seed: (Math.random() * 1e9) | 0, opp: (arc.opp && arc.opp.baseball) || 6 });
+      n.sim = create({
+        diff: diff,
+        seed: (Math.random() * 1e9) | 0,
+        opp: (arc.opp && arc.opp.baseball) || 6,
+        team: arc.ballclub || "gulls",
+        visitor: arc.ballopp || ""
+      });
       n.sim.openNormal = !!open.normal;
       n.sim.openHard = !!open.hard;
       n.sim.phase = "mode";
@@ -646,5 +733,5 @@
     }
   };
 
-  root.CAHomeRun = { game: game, create: create, step: step, WINDOWS: WINDOWS, KINDS: KINDS, DURS: DURS, pose: pose, beginWind: beginWind };
+  root.CAHomeRun = { game: game, create: create, step: step, WINDOWS: WINDOWS, KINDS: KINDS, DURS: DURS, pose: pose, beginWind: beginWind, uniforms: uniforms };
 })(typeof window !== "undefined" ? window : globalThis);

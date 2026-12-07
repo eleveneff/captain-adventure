@@ -66,12 +66,18 @@
     var los = st.los;
     var off = offClub(st);
     var def = defClub(st);
-    function kit(club, home) {
-      if (home) return { color: club.jersey, helmet: club.jersey, pants: "#f7f8fa", trim: "#ffffff", numInk: "#ffffff" };
-      return { color: "#f7f8fa", helmet: club.jersey, pants: club.jersey, trim: club.jersey, numInk: club.jersey };
+    function kit(club) {
+      var k = root.CATeamColors && root.CATeamColors.kit(club.id);
+      return {
+        color: k ? k.primary : club.jersey,
+        helmet: k ? k.helmet : (club.helmet || club.jersey),
+        pants: k ? k.pants : (club.pants || "#f8fafc"),
+        trim: k ? k.secondary : (club.trim || "#ffffff"),
+        numInk: k ? k.number : (club.number || "#ffffff")
+      };
     }
-    var o = Object.assign({ side: "o" }, kit(off, off === st.playerClub));
-    var d = Object.assign({ side: "d" }, kit(def, def === st.playerClub));
+    var o = Object.assign({ side: "o" }, kit(off));
+    var d = Object.assign({ side: "d" }, kit(def));
     /* Tecmo-style 9 on 9. Four linemen, a tight end, two receivers, a back, and a quarterback.
        Defense is three linemen, two linebackers, two corners, and two safeties. */
     var list = [
@@ -1403,8 +1409,8 @@
     var t = (st.liveT || 0) + (st.celeT || 0) + (st.punt && st.punt.t || 0);
     ctx.fillStyle = "#10243f";
     ctx.fillRect(0, 78, 960, 18);
-    var home = offClub(st).jersey || "#1e5fa8";
-    var away = defClub(st).jersey || "#c62828";
+    var home = offClub(st).jersey;
+    var away = defClub(st).jersey;
     for (var i = 0; i < 42; i++) {
       var bob = Math.sin(t * 6 + i) * ((st.phase === "celebrate" || (st.msg && st.msg.indexOf("PUNT") === 0)) ? 4 : 1.5);
       ctx.fillStyle = i % 2 ? home : away;
@@ -1499,10 +1505,13 @@
     ctx.font = "800 15px Trebuchet MS, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+    var ink = p.numInk || "#ffffff";
+    var n = parseInt(String(ink).replace("#", ""), 16);
+    var lum = (((n >> 16) & 255) * 3 + ((n >> 8) & 255) * 6 + (n & 255)) / 10;
     ctx.lineWidth = 3;
-    ctx.strokeStyle = "#14110e";
+    ctx.strokeStyle = lum > 140 ? "#14110e" : "#ffffff";
     ctx.strokeText(String(p.num), x, y);
-    ctx.fillStyle = p.numInk || "#fff";
+    ctx.fillStyle = ink;
     ctx.fillText(String(p.num), x, y);
     ctx.restore();
   }
@@ -1670,6 +1679,13 @@
       var on = i === (st.cursor % 8);
       round(ctx, x, y, 220, 210, 16, on ? "#ffd23f" : "#16324f");
       emblem(ctx, c, x + 110, y + 42);
+      round(ctx, x + 14, y + 24, 34, 28, 6, c.jersey);
+      ctx.fillStyle = c.number || "#ffffff";
+      ctx.font = "800 14px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("1", x + 31, y + 38);
+      ctx.textBaseline = "alphabetic";
       ctx.fillStyle = on ? "#0d2748" : "#fff";
       ctx.font = "800 16px Trebuchet MS, sans-serif";
       ctx.textAlign = "center";
@@ -1821,6 +1837,17 @@
     ctx.fillStyle = ink;
     ctx.fillText(text, x, y);
   }
+  function hudColors(st) {
+    function one(club) {
+      var k = root.CATeamColors && club && root.CATeamColors.kit(club.id);
+      return {
+        fill: k ? k.primary : (club && club.jersey) || "#16324f",
+        ink: k ? k.number : (club && club.number) || "#ffffff",
+        name: S.clubName(club)
+      };
+    }
+    return { player: one(st.playerClub), cpu: one(st.cpuClub) };
+  }
   function draw(st, ctx) {
     if (st.phase === "teams") { drawTeams(st, ctx); return; }
     if (st.phase === "half") { drawHalf(st, ctx); return; }
@@ -1848,14 +1875,14 @@
     var defClubNow = defClub(st);
     var gullL = sx(st, -8), gullR = sx(st, 0);
     if (gullR > 0) {
-      ctx.fillStyle = ownClub.jersey || "#1e5fa8";
+      ctx.fillStyle = ownClub.jersey;
       ctx.fillRect(Math.max(0, gullL), fieldTop + 3, Math.min(960, gullR) - Math.max(0, gullL), fieldBot - fieldTop - 6);
       ctx.fillStyle = "rgba(255,255,255,.9)";
       fitLabel(ctx, S.clubName(ownClub), gullL, gullR, (fieldTop + fieldBot) / 2);
     }
     var oppL = sx(st, 100), oppR = sx(st, 112);
     if (oppL < 960) {
-      ctx.fillStyle = defClubNow.jersey || st.oppColor || "#c62828";
+      ctx.fillStyle = defClubNow.jersey || st.oppColor;
       ctx.fillRect(Math.max(0, oppL), fieldTop + 3, Math.min(960, oppR) - Math.max(0, oppL), fieldBot - fieldTop - 6);
       ctx.fillStyle = "rgba(255,255,255,.95)";
       fitLabel(ctx, S.clubName(defClubNow), oppL, oppR, (fieldTop + fieldBot) / 2);
@@ -1911,14 +1938,31 @@
     ctx.fillStyle = "#fff";
     ctx.font = "700 14px Trebuchet MS, sans-serif";
     ctx.fillText("DOWN " + st.down + "  ·  " + Math.max(0, Math.ceil(st.firstAt - st.los)) + " TO GO", 944, 56);
-    var board = S.clubName(st.playerClub) + " " + (st.playerPts || 0) + "   ·   " + S.clubName(st.cpuClub) + " " + (st.cpuPts || 0);
+    var tags = hudColors(st);
+    var leftTag = tags.player.name + " " + (st.playerPts || 0);
+    var rightTag = tags.cpu.name + " " + (st.cpuPts || 0);
     ctx.textAlign = "center";
-    S.fitText(ctx, board, 560, 15, 10, "700");
-    var chipW = Math.min(620, ctx.measureText(board).width + 28);
-    ctx.fillStyle = "#0d2748";
-    ctx.fillRect(480 - chipW / 2, 82, chipW, 26);
-    ctx.fillStyle = "#fff";
-    ctx.fillText(board, 480, 100);
+    ctx.textBaseline = "middle";
+    function tagWidth(text) {
+      ctx.font = "700 14px Trebuchet MS, sans-serif";
+      S.fitText(ctx, text, 270, 14, 10, "700");
+      return Math.min(300, ctx.measureText(text).width + 22);
+    }
+    var leftW = tagWidth(leftTag);
+    var rightW = tagWidth(rightTag);
+    var tagGap = 8;
+    var tagX = 480 - (leftW + tagGap + rightW) / 2;
+    ctx.fillStyle = tags.player.fill;
+    ctx.fillRect(tagX, 82, leftW, 26);
+    ctx.fillStyle = tags.player.ink;
+    tagWidth(leftTag);
+    ctx.fillText(leftTag, tagX + leftW / 2, 95);
+    ctx.fillStyle = tags.cpu.fill;
+    ctx.fillRect(tagX + leftW + tagGap, 82, rightW, 26);
+    ctx.fillStyle = tags.cpu.ink;
+    tagWidth(rightTag);
+    ctx.fillText(rightTag, tagX + leftW + tagGap + rightW / 2, 95);
+    ctx.textBaseline = "alphabetic";
     if (losX > 28 && losX < 932) chainTag(ctx, "LINE", losX, labelY, "#0d2748", "#fff");
     if (fdX > 28 && fdX < 932) chainTag(ctx, "1ST", Math.abs(fdX - losX) < 54 ? Math.min(932, losX + 62) : fdX, labelY, "#ffd23f", "#0d2748");
 
@@ -2475,6 +2519,8 @@
         y: (768 - 600 * scale) / 2 + sy(st, focusY) * scale
       };
     },
+    paintRoster: roster,
+    hudColors: hudColors,
     screenNames: function (st) {
       return {
         hud: S.clubName(st.playerClub) + " " + (st.playerPts || 0) + "  ·  " + S.clubName(st.cpuClub) + " " + (st.cpuPts || 0),

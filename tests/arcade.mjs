@@ -19,7 +19,7 @@ const context = { Math, console, Date, setTimeout, clearTimeout, performance };
 context.globalThis = context;
 context.window = context;
 vm.createContext(context);
-for (const file of ["sports-feel.js", "gridiron.js", "homerun.js", "fieldgoal.js"]) {
+for (const file of ["arcade/teamColors.js", "sports-feel.js", "gridiron.js", "homerun.js", "fieldgoal.js"]) {
   vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
 }
 const { CASports, CAGridiron, CAHomeRun, CAFieldGoal } = context;
@@ -595,7 +595,7 @@ CAGridiron.step(cpuTd, 1 / 60, { held: {}, hit: {} });
 check("a cpu touchdown does not celebrate", cpuTd.phase !== "celebrate" && cpuTd.phase !== "replay" && cpuTd.cpuPts === 6, cpuTd.phase + " cpu " + cpuTd.cpuPts);
 
 const banned = ["Packers", "Cowboys", "Yankees", "Dodgers", "Patriots", "49ers", "Chiefs", "Steelers", "Lakers", "RBI Baseball"];
-const sportsSrc = ["sports-feel.js", "gridiron.js", "homerun.js", "fieldgoal.js"].map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n");
+const sportsSrc = ["arcade/teamColors.js", "sports-feel.js", "gridiron.js", "homerun.js", "fieldgoal.js"].map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n");
 const named = banned.filter((n) => sportsSrc.includes(n));
 check("no real pro names in the sports modules", named.length === 0, named.join(","));
 

@@ -534,7 +534,7 @@
     var cya = Math.cos(yaw), sya = Math.sin(yaw);
     add(kind, x + lx * cya + lz * sya, ly, z - lx * sya + lz * cya, sx, sy, sz, col, yaw + (extraYaw || 0), pitch || 0);
   }
-  function player(x, z, col, pants, anim, pose, marked, yaw, far) {
+  function player(x, z, col, pants, anim, pose, marked, yaw, far, helmet, numInk) {
     var skins = [[0.97, 0.8, 0.66], [0.86, 0.62, 0.44], [0.62, 0.42, 0.3], [0.93, 0.74, 0.56]];
     var skin = skins[(Math.abs(Math.round(x * 3 + z)) ) % skins.length];
     var belt = [0.95, 0.76, 0.18];
@@ -542,7 +542,7 @@
     var sock = [0.94, 0.94, 0.96];
     var gloveC = [0.62, 0.36, 0.16];
     var wood = [0.62, 0.38, 0.16];
-    var numC = [0.97, 0.94, 0.86];
+    var numC = numInk || [0.97, 0.94, 0.86];
     var phase = pose === "wind" ? Math.max(0, Math.min(1, anim)) : 0;
     var kick = pose === "wind" ? Math.sin(phase * Math.PI) : 0;
     var bob = pose === "run" ? Math.abs(Math.sin(anim * 8)) * 0.28 : 0;
@@ -603,7 +603,7 @@
       part("box", 0, headY - 0.18, 0.54, 0.16, 0.025, 0.03, [0.62, 0.28, 0.3]);
     }
     var batting = pose === "bat" || pose === "swing";
-    var lid = batting ? [0.1, 0.12, 0.14] : col;
+    var lid = helmet || col;
     part("sph", 0, headY + 0.28, -0.02, 0.7, 0.38, 0.66, lid);
     if (batting) {
       part("sph", 0.52, headY + 0.02, 0.05, 0.14, 0.26, 0.2, lid);
@@ -1099,6 +1099,73 @@
     if (!cw) return null;
     return { x: (cx / cw * 0.5 + 0.5) * 960, y: (1 - (cy / cw * 0.5 + 0.5)) * 600 };
   }
+  function kitRgb(id, fallbackHex) {
+    var T = root.CATeamColors;
+    var k = T && T.kit(id);
+    var primary = k ? k.primary : (fallbackHex || "#888888");
+    var pants = k ? k.pants : "#f8fafc";
+    var helmet = k ? k.helmet : primary;
+    var number = k ? k.number : "#ffffff";
+    return {
+      jersey: hex(primary),
+      pants: hex(pants),
+      helmet: hex(helmet),
+      number: hex(number),
+      primary: primary,
+      pantsHex: pants,
+      helmetHex: helmet,
+      numberHex: number
+    };
+  }
+  function materials(st) {
+    st = st || {};
+    var homeId = st.clubId || "gulls";
+    var awayId = st.oppId || "gladiators";
+    var home = kitRgb(homeId, st.clubColor);
+    var away = kitRgb(awayId, st.oppColor);
+    var pitcherId = st.half === "bot" ? awayId : homeId;
+    var batterId = st.half === "bot" ? homeId : awayId;
+    var pitcher = pitcherId === homeId ? home : away;
+    var batter = batterId === homeId ? home : away;
+    var mode = "plate";
+    if (st.phase === "replay" || st.cam === "replay") mode = "replay";
+    else if (st.fielders && (st.phase === "live" || st.cam === "follow")) mode = "field";
+    return {
+      mode: mode,
+      homeId: homeId,
+      awayId: awayId,
+      pitcherId: pitcherId,
+      batterId: batterId,
+      fielderId: pitcherId,
+      pitcher: pitcher,
+      batter: batter,
+      fielders: pitcher,
+      runners: batter
+    };
+  }
+  function paintPlayer(x, z, kit, anim, pose, marked, yaw, far) {
+    player(x, z, kit.jersey, kit.pants, anim, pose, marked, yaw, far, kit.helmet, kit.number);
+  }
+  function numbers(st) {
+    var cam = cameraFor(st || { phase: "pitch" });
+    var vp = mul(perspective(cam.fov || 0.7, 960 / 600, 0.4, 980), lookAt(cam.eye, cam.at));
+    var mats = materials(st);
+    var marks = [];
+    function mark(x, z, y, text, kit) {
+      var p = project(vp, x, y, z);
+      if (!p) return;
+      if (p.x < 8 || p.x > 952 || p.y < 8 || p.y > 592) return;
+      marks.push({ x: p.x, y: p.y, text: text, ink: kit.numberHex });
+    }
+    if (mats.mode === "replay") mark(4.4, 1.2, 4.0 * BODY, "7", mats.batter);
+    else if (mats.mode === "field") {
+      mark(-6, 6, 3.9 * BODY, "7", mats.batter);
+    } else {
+      mark(0, 60.5, 4.15 * BODY, "1", mats.pitcher);
+      mark(4.6, 1.5, 3.9 * BODY, "7", mats.batter);
+    }
+    return marks;
+  }
   function render(st, ctx) {
     if (!boot()) return false;
     draws = 0;
@@ -1108,17 +1175,15 @@
     var cam = cameraFor(st);
     camNow = cam;
     /* Crowd is drawn after the players, one instanced draw per LOD. */
-    var white = [0.95, 0.95, 0.96];
-    var def = hex(st.half === "bot" ? (st.oppColor || "#c44b32") : (st.clubColor || "#1e5fa8"));
-    var off = hex(st.half === "bot" ? (st.clubColor || "#1e5fa8") : (st.oppColor || "#c44b32"));
+    var mats = materials(st);
     var vp = mul(perspective(cam.fov || 0.7, gl.canvas.width / gl.canvas.height, 0.4, 980), lookAt(cam.eye, cam.at));
-    if (st.phase === "replay" || st.cam === "replay") {
-      player(4.4, 1.2, off, white, 0.2, "swing", false, 2.55);
-    } else if (st.fielders && (st.phase === "live" || st.cam === "follow")) {
+    if (mats.mode === "replay") {
+      paintPlayer(4.4, 1.2, mats.batter, 0.2, "swing", false, 2.55);
+    } else if (mats.mode === "field") {
       var ball = st.ball || { x: 0, y: 80 };
       st.fielders.forEach(function (f, i) {
         var yaw = Math.atan2(ball.x - f.x, ball.y - f.y);
-        player(f.x, f.y, def, white, (st.anim || 0) + i, i === st.you ? "run" : "ready", i === st.you, yaw, i !== st.you);
+        paintPlayer(f.x, f.y, mats.fielders, (st.anim || 0) + i, i === st.you ? "run" : "ready", i === st.you, yaw, i !== st.you);
         if (i === st.you) youScreen = project(vp, f.x, 6.2 * BODY, f.y);
       });
       if (st.bases) {
@@ -1127,17 +1192,14 @@
         st.bases.forEach(function (on, i) {
           if (!on) return;
           var yaw = Math.atan2(nxt[i][0] - bags[i][0], nxt[i][1] - bags[i][1]);
-          player(bags[i][0] + (i === 0 ? 6 : 0), bags[i][1] + (i === 0 ? -4 : 4), off, white, (st.anim || 0) + 1, "run", false, yaw);
+          paintPlayer(bags[i][0] + (i === 0 ? 6 : 0), bags[i][1] + (i === 0 ? -4 : 4), mats.runners, (st.anim || 0) + 1, "run", false, yaw);
         });
       }
-      player(-6, 6, off, white, st.anim || 0, "bat", false, 2.4);
+      paintPlayer(-6, 6, mats.batter, st.anim || 0, "bat", false, 2.4);
     } else {
       var wind = Math.min(1, (st.windT || 0) / 0.42);
-      var pitching = st.phase === "pitch";
-      var pColor = pitching ? hex(st.clubColor || "#1e5fa8") : hex(st.oppColor || "#c44b32");
-      var bColor = pitching ? hex(st.oppColor || "#c44b32") : hex(st.clubColor || "#1e5fa8");
-      player(0, 60.5, pColor, white, st.pitchT > 0 ? st.u : wind, "wind", false, Math.PI);
-      player(4.6, 1.5, bColor, white, st.swung ? 1 : 0.2, st.swung ? "swing" : "bat", false, 2.45);
+      paintPlayer(0, 60.5, mats.pitcher, st.pitchT > 0 ? st.u : wind, "wind", false, Math.PI);
+      paintPlayer(4.6, 1.5, mats.batter, st.swung ? 1 : 0.2, st.swung ? "swing" : "bat", false, 2.45);
       player(-0.2, -3.4, [0.1, 0.18, 0.36], [0.9, 0.91, 0.93], 0, "crouch", false, 0.05);
       player(0.6, -7.4, [0.07, 0.07, 0.09], [0.62, 0.63, 0.66], 0, "ump", false, 0.1);
     }
@@ -1250,6 +1312,8 @@
       };
     },
     plateFrame: plateFrame,
+    materials: materials,
+    numbers: numbers,
     fans: crowdSize,
     error: function () { return bootError || ""; },
     dispose: function () { gl = null; bootError = null; }

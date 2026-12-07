@@ -2285,6 +2285,10 @@
   }
   document.addEventListener("keydown", onKey, true);
   document.addEventListener("keyup", onKey, true);
+  if (window.CAInput) CAInput.watch({
+    down: function () { return Object.keys(held).some(function (k) { return held[k]; }); },
+    release: function () { Object.keys(held).forEach(function (k) { held[k] = 0; }); }
+  });
 
   function bootLoop() {
     try { frame(); } catch (err) { window.__archErr = String(err && err.message || err); }

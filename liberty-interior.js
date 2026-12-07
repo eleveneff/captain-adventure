@@ -447,15 +447,10 @@
       const hair = y > 1.84 || (y > 1.68 && z < 0.02);
       const head = y > 1.46;
       if (head && !hair && z > 0.04 && y < 1.76 && Math.abs(x) < 0.14) faceIds.push(i);
-      const lum = (src[i * 3] + src[i * 3 + 1] + src[i * 3 + 2]) / 3;
-      const shade = 0.62 + Math.min(0.55, lum * 0.8);
-      if (y < 0.42) {
-        out[i * 3] = 0.16 * shade; out[i * 3 + 1] = 0.1 * shade; out[i * 3 + 2] = 0.07 * shade;
-      } else if (y < 1.02 && Math.abs(x) < 0.24) {
-        out[i * 3] = 0.42 * shade; out[i * 3 + 1] = 0.3 * shade; out[i * 3 + 2] = 0.16 * shade;
-      } else {
-        out[i * 3] = 0.1 * shade; out[i * 3 + 1] = 0.14 * shade; out[i * 3 + 2] = 0.28 * shade;
-      }
+      const dye = y < 0.38 ? [0.09, 0.06, 0.045] : [0.118, 0.176, 0.345];
+      out[i * 3] = dye[0];
+      out[i * 3 + 1] = dye[1];
+      out[i * 3 + 2] = dye[2];
     }
     return out;
   }
@@ -1193,6 +1188,8 @@
         }
       }
       add(portraitGeo(), new K.Basic({ vertexColors: true }), 0, 1.16, 0.02, guide, "lib-head");
+      const buttons = new K.Lambert({ color: 0xe2b34a, emissive: 0x8a6818, emissiveIntensity: 0.3 });
+      for (let b = 0; b < 5; b++) add(new K.Sphere(0.02, 8, 6), buttons, 0, 1.22 - b * 0.1, 0.2, guide, "lib-button");
       beard = null;
     }
 

@@ -5588,6 +5588,14 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       raceKeys[e.code] = false;
       raceKeys[e.key] = false;
     }, true);
+    if (window.CAInput) CAInput.watch({
+      down: function () {
+        return Object.keys(raceKeys).some(function (k) { return raceKeys[k]; });
+      },
+      release: function () {
+        Object.keys(raceKeys).forEach(function (k) { raceKeys[k] = false; });
+      }
+    });
     const learn = document.getElementById("learn-card");
     if (learn) new MutationObserver(() => watchCard()).observe(learn, { childList: true });
     requestAnimationFrame(function loop() { try { frame(); } catch (err) { /* keep drawing */ } requestAnimationFrame(loop); });

@@ -126,7 +126,7 @@ const draws = await page.evaluate(() => {
   C.renderer.render(C.scene, C.camera);
   return C.renderer.info.render.calls;
 });
-check("the hall stays within 220 draws", draws <= 220, String(draws));
+check("the hall stays within 250 draws", draws <= 250, String(draws));
 
 const cover = await page.evaluate(() => {
   const C = window.CaptainAdventure;
@@ -222,7 +222,12 @@ await shot("signing");
 await page.evaluate(() => window.Monuments.goBell());
 await shot("bell");
 await page.evaluate(() => window.Monuments.goGuide());
-await shot("washington", { x: 9196.9, y: 2.55, z: 9207.3, lx: 9196.9, ly: 2.28, lz: 9204.6, hideCaptain: true });
+await shot("washington", { x: 9197.5, y: 1.82, z: 9205.9, lx: 9196.9, ly: 1.7, lz: 9204.6, hideCaptain: true });
+await shot("washington-quarter", { x: 9196.45, y: 1.84, z: 9205.6, lx: 9196.9, ly: 1.7, lz: 9204.55, hideCaptain: true });
+await shot("washington-body", { x: 9196.35, y: 1.25, z: 9207.4, lx: 9196.9, ly: 1.15, lz: 9204.55, hideCaptain: true });
+const fit = await page.evaluate(() => window.Monuments.guideFit());
+check("the head stays in proportion with the body", fit && fit.headToBody > 0.08 && fit.headToBody < 0.25, JSON.stringify(fit));
+check("the hat is wider than the head, near the reference span", fit && fit.hatToHead > 1.15 && fit.hatToHead < 2.6, JSON.stringify(fit));
 await page.evaluate(() => window.Monuments.goMap());
 await shot("map");
 await page.evaluate(() => window.Monuments.goDeck());

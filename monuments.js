@@ -93,6 +93,7 @@
   let guideBake = null;
   let guideSea = null;
   let propBakes = null;
+  let humanBake = null;
   let deckView = null;
   let deckPivot = null;
   let isleMount = null;
@@ -509,7 +510,7 @@
       [Math.PI / 2, Math.PI * 1.15, -Math.PI / 2.4].forEach((a) => {
         let d = Math.abs(ang - a);
         if (d > Math.PI) d = Math.PI * 2 - d;
-        lift = Math.max(lift, Math.exp(-d * d * 5.5) * Math.max(0, rad - 0.08) * 0.85);
+        lift = Math.max(lift, Math.exp(-d * d * 6.5) * Math.max(0, rad - 0.1) * 0.42);
       });
       h.setY(i, y + lift);
     }
@@ -614,90 +615,418 @@
     return geo;
   }
 
+  function seatHat(x, y, z) {
+    const py = 1.63;
+    const pz = 0.03;
+    const ay = y - py;
+    const az = z - pz;
+    const c = Math.cos(0.1);
+    const s = Math.sin(0.1);
+    return [x, py + ay * c - az * s, pz + ay * s + az * c];
+  }
+
+  function pushSeated(pos, x, y, z) {
+    const p = seatHat(x, y, z);
+    pos.push(p[0], p[1], p[2]);
+  }
+
+  function hatGeo(pos, idx) {
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function snugCrown() {
+    const pos = [];
+    const idx = [];
+    const rows = 7;
+    const seg = 14;
+    const stride = seg + 1;
+    for (let j = 0; j <= rows; j++) {
+      const t = j / rows;
+      const y = 1.62 + Math.sin(t * Math.PI * 0.5) * 0.12;
+      const shrink = Math.cos(t * Math.PI * 0.5);
+      const rx = 0.118 * shrink + 0.008;
+      const rz = 0.128 * shrink + 0.008;
+      for (let i = 0; i <= seg; i++) {
+        const a = (i / seg) * Math.PI * 2;
+        pushSeated(pos, Math.cos(a) * rx, y, 0.02 + Math.sin(a) * rz);
+      }
+    }
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < seg; i++) {
+        const a = j * stride + i;
+        idx.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);
+        idx.push(a, a + 1, a + stride, a + 1, a + stride + 1, a + stride);
+      }
+    }
+    return hatGeo(pos, idx);
+  }
+
+  function brimEdge(a, b, t) {
+    const ox = a[0] + (b[0] - a[0]) * t;
+    const oz = a[1] + (b[1] - a[1]) * t;
+    const len = Math.hypot(ox, oz) || 1;
+    const bow = Math.sin(t * Math.PI) * 0.018;
+    const bx = ox + (ox / len) * bow;
+    const bz = oz + (oz / len) * bow;
+    const bl = Math.hypot(bx, bz) || 1;
+    return { bx: bx, bz: bz, ix: bx / bl * 0.124, iz: bz / bl * 0.124, ux: bx / bl, uz: bz / bl };
+  }
+
+  function brimPanel(a, b) {
+    const pos = [];
+    const idx = [];
+    const n = 5;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const e = brimEdge(a, b, t);
+      const lift = 0.04 + Math.sin(t * Math.PI) * 0.11;
+      const yOut = 1.63 + lift;
+      pushSeated(pos, e.ix, 1.625, e.iz);
+      pushSeated(pos, e.bx, yOut, e.bz);
+      pushSeated(pos, e.bx - e.ux * 0.014, yOut - 0.012, e.bz - e.uz * 0.014);
+    }
+    for (let i = 0; i < n; i++) {
+      const k = i * 3;
+      idx.push(k, k + 1, k + 3, k + 1, k + 4, k + 3);
+      idx.push(k, k + 3, k + 1, k + 1, k + 3, k + 4);
+      idx.push(k + 1, k + 2, k + 4, k + 2, k + 5, k + 4);
+      idx.push(k + 1, k + 4, k + 2, k + 2, k + 4, k + 5);
+    }
+    return hatGeo(pos, idx);
+  }
+
+  function brimTrim(a, b) {
+    const pos = [];
+    const idx = [];
+    const n = 4;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const e = brimEdge(a, b, t);
+      const lift = 0.04 + Math.sin(t * Math.PI) * 0.11;
+      const y = 1.636 + lift;
+      pushSeated(pos, e.bx - e.ux * 0.01, y, e.bz - e.uz * 0.01);
+      pushSeated(pos, e.bx + e.ux * 0.004, y + 0.006, e.bz + e.uz * 0.004);
+    }
+    for (let i = 0; i < n; i++) {
+      const k = i * 2;
+      idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+    }
+    return hatGeo(pos, idx);
+  }
+
+  function smoothHead(geo) {
+    const pos = geo.attributes.position;
+    const index = geo.index.array;
+    const n = pos.count;
+    const sum = new Float32Array(n * 3);
+    const cnt = new Float32Array(n);
+    const head = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (pos.getY(i) > 1.48) head[i] = 1;
+    for (let i = 0; i < index.length; i += 3) {
+      const tri = [index[i], index[i + 1], index[i + 2]];
+      for (let a = 0; a < 3; a++) {
+        const v = tri[a];
+        if (!head[v]) continue;
+        for (let b = 0; b < 3; b++) {
+          if (a === b || !head[tri[b]]) continue;
+          sum[v * 3] += pos.getX(tri[b]);
+          sum[v * 3 + 1] += pos.getY(tri[b]);
+          sum[v * 3 + 2] += pos.getZ(tri[b]);
+          cnt[v]++;
+        }
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      if (!head[i] || cnt[i] < 2) continue;
+      const k = 0.32;
+      pos.setXYZ(i,
+        pos.getX(i) * (1 - k) + (sum[i * 3] / cnt[i]) * k,
+        pos.getY(i) * (1 - k) + (sum[i * 3 + 1] / cnt[i]) * k,
+        pos.getZ(i) * (1 - k) + (sum[i * 3 + 2] / cnt[i]) * k);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+  }
+
+  const GW = { dy: -0.045, dz: 0.025, hx: 0.118, hy: 0.142, hz: 0.122 };
+  GW.HY = 1.64 + GW.dy;
+  GW.hcy = 1.615 + GW.dy;
+  GW.hcz = 0.014 + GW.dz;
+  function gwY(y) { return y + GW.dy; }
+  function gwZ(z) { return z + GW.dz; }
+  function onFace(x, y, extra) {
+    const t = 1 - (x / GW.hx) * (x / GW.hx) - ((y - GW.hcy) / GW.hy) * ((y - GW.hcy) / GW.hy);
+    return [x, y, GW.hcz + GW.hz * Math.sqrt(Math.max(0.08, t)) + (extra || 0)];
+  }
+
+  function headGeo() {
+    const g = new K.Sphere(1, 28, 20);
+    g.scale(GW.hx, GW.hy, GW.hz);
+    const h = g.attributes.position;
+    const cols = new Float32Array(h.count * 3);
+    const linByte = (u) => (u <= 0.04045 ? u / 12.92 : Math.pow((u + 0.055) / 1.055, 2.4));
+    const skin = [linByte(242 / 255), linByte(194 / 255), linByte(170 / 255)];
+    const rose = [linByte(234 / 255), linByte(181 / 255), linByte(164 / 255)];
+    const hw = 0.42 * GW.hx;
+    for (let i = 0; i < h.count; i++) {
+      let x = h.getX(i);
+      let y = h.getY(i);
+      let z = h.getZ(i);
+      const nose = Math.exp(-(x * x) / 0.00035) * Math.exp(-Math.pow(y + 0.02, 2) / 0.0011);
+      if (z > 0) z += nose * 0.011;
+      const lift = Math.exp(-Math.pow(Math.abs(x) - hw, 2) / 0.0007) * Math.exp(-Math.pow(y + 0.05, 2) / 0.0007);
+      y += lift * 0.006;
+      if (z > 0) z += lift * 0.003;
+      const dx = Math.abs(x) - 0.055;
+      const dy = y + 0.028;
+      const w = Math.exp(-(dx * dx) / 0.0022 - (dy * dy) / 0.0014) * Math.max(0, Math.min(1, (z + 0.02) / 0.08)) * 0.32;
+      cols[i * 3] = skin[0] + (rose[0] - skin[0]) * w;
+      cols[i * 3 + 1] = skin[1] + (rose[1] - skin[1]) * w;
+      cols[i * 3 + 2] = skin[2] + (rose[2] - skin[2]) * w;
+      h.setXYZ(i, x, y + GW.hcy, z + GW.hcz);
+    }
+    g.setAttribute("color", new K.Attr(cols, 3));
+    g.computeVertexNormals();
+    g.boundingSphere = null;
+    g.boundingBox = null;
+    g.computeBoundingSphere();
+    return g;
+  }
+
+  function smileGeo() {
+    const hw = 0.42 * GW.hx;
+    const keys = [
+      onFace(-hw, GW.HY - 0.05, 0.004),
+      onFace(-hw * 0.55, GW.HY - 0.064, 0.004),
+      onFace(0, GW.HY - 0.072, 0.004),
+      onFace(hw * 0.55, GW.HY - 0.064, 0.004),
+      onFace(hw, GW.HY - 0.05, 0.004)
+    ];
+    const pts = [];
+    const n = 18;
+    for (let i = 0; i < n; i++) {
+      const t = (i / (n - 1)) * (keys.length - 1);
+      const i0 = Math.min(keys.length - 2, Math.floor(t));
+      const f = t - i0;
+      const a = keys[i0];
+      const b = keys[i0 + 1];
+      pts.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]);
+    }
+    const seg = 8;
+    const pos = [];
+    const idx = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const prev = pts[Math.max(0, i - 1)];
+      const next = pts[Math.min(pts.length - 1, i + 1)];
+      let tx = next[0] - prev[0];
+      let ty = next[1] - prev[1];
+      let tz = next[2] - prev[2];
+      const tl = Math.hypot(tx, ty, tz) || 1;
+      tx /= tl; ty /= tl; tz /= tl;
+      let sx = ty;
+      let sy = -tx;
+      let sz = 0;
+      const sl = Math.hypot(sx, sy, sz) || 1;
+      sx /= sl; sy /= sl;
+      const ux = ty * sz - tz * sy;
+      const uy = tz * sx - tx * sz;
+      const uz = tx * sy - ty * sx;
+      for (let k = 0; k < seg; k++) {
+        const a = (k / seg) * Math.PI * 2;
+        const c = Math.cos(a);
+        const s = Math.sin(a);
+        pos.push(
+          p[0] + (sx * c + ux * s) * 0.0072,
+          p[1] + (sy * c + uy * s) * 0.0072,
+          p[2] + (sz * c + uz * s) * 0.0072
+        );
+      }
+    }
+    for (let i = 0; i < pts.length - 1; i++) {
+      for (let k = 0; k < seg; k++) {
+        const a = i * seg + k;
+        const b = i * seg + (k + 1) % seg;
+        idx.push(a, a + seg, b, b, a + seg, b + seg);
+      }
+    }
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    return geo;
+  }
+
+  function jabotGeo() {
+    const geo = new K.Geo();
+    const rows = 18;
+    const cols = 14;
+    const pos = [];
+    const idx = [];
+    for (let r = 0; r <= rows; r++) {
+      const t = r / rows;
+      const y = 1.4 - t * 0.4;
+      const half = 0.015 + Math.sin(t * Math.PI) * 0.042 + Math.sin(t * Math.PI * 7) * 0.007;
+      for (let c = 0; c <= cols; c++) {
+        const u = c / cols;
+        const edge = Math.abs(u - 0.5) * 2;
+        const x = (u - 0.5) * 2 * half;
+        const fold = Math.sin((u - 0.5) * Math.PI * 5) * 0.006 * Math.sin(t * Math.PI);
+        const z = 0.132 + fold + (1 - edge) * 0.012 - t * 0.02;
+        pos.push(x, y, z);
+      }
+    }
+    const stride = cols + 1;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const a = r * stride + c;
+        idx.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);
+      }
+    }
+    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
   function washington(parent, x, y, z, mats, opts) {
     const o = opts || {};
+    const variant = Object.assign({ age: "older", hair: "white", coat: "navy" }, o.variant || {});
     const g = new K.Group();
     g.position.set(x, y, z);
     g.name = o.name || "mon-guide";
     g.scale.setScalar(o.scale || 1);
+    g.userData.role = "george-washington";
+    g.userData.variant = variant;
     parent.add(g);
-    const body = new K.Group();
-    g.add(body);
-    guideBreath = body;
-    const boot = [[0.001, 0], [0.09, 0.01], [0.1, 0.08], [0.08, 0.22], [0.09, 0.4], [0.11, 0.52], [0.08, 0.56], [0.001, 0.56]];
-    const coat = [[0.2, -0.46], [0.24, -0.32], [0.26, -0.12], [0.3, 0.12], [0.27, 0.3], [0.16, 0.4], [0.02, 0.44]];
-    bakeParts(body, [
-      { geo: limb(0.1, 0.12, 0.52, 12), mat: mats.buff, x: -0.13, y: 0.78 },
-      { geo: limb(0.1, 0.12, 0.52, 12), mat: mats.buff, x: 0.13, y: 0.78 },
-      { geo: lathe(boot, 14), mat: mats.shoe, x: -0.13, y: 0.02 },
-      { geo: lathe(boot, 14), mat: mats.shoe, x: 0.13, y: 0.02 },
-      { geo: lathe(coat, 18), mat: mats.coat, x: 0, y: 1.32 },
-      { geo: ell(0.11, 0.32, 0.045, 12, 10), mat: mats.coat, x: -0.12, y: 0.78, z: -0.2 },
-      { geo: ell(0.11, 0.32, 0.045, 12, 10), mat: mats.coat, x: 0.12, y: 0.78, z: -0.2 },
-      { geo: ell(0.13, 0.24, 0.07, 14, 10), mat: mats.buff, x: 0, y: 1.22, z: 0.16 },
-      { geo: ell(0.055, 0.2, 0.03, 10, 8), mat: mats.buff, x: -0.1, y: 1.28, z: 0.2, rz: 0.35 },
-      { geo: ell(0.055, 0.2, 0.03, 10, 8), mat: mats.buff, x: 0.1, y: 1.28, z: 0.2, rz: -0.35 },
-      { geo: ell(0.07, 0.05, 0.04, 10, 8), mat: mats.wig, x: 0, y: 1.52, z: 0.18 },
-      { geo: ell(0.16, 0.045, 0.1, 12, 8), mat: mats.brass || mats.gold, x: -0.34, y: 1.58, z: 0.02 },
-      { geo: ell(0.16, 0.045, 0.1, 12, 8), mat: mats.brass || mats.gold, x: 0.34, y: 1.58, z: 0.02 },
-      { geo: limb(0.02, 0.025, 0.7, 8), mat: mats.shoe, x: 0.28, y: 0.95, z: 0.12, rz: -0.15 }
-    ], "mon-guide");
-    const armL = new K.Group();
-    armL.position.set(-0.36, 1.5, 0.02);
-    armL.rotation.z = 0.35;
-    g.add(armL);
-    add(limb(0.055, 0.045, 0.46, 12), mats.coat, 0, -0.02, 0, armL, "mon-guide");
-    add(ell(0.05, 0.045, 0.04), mats.skin, 0, -0.5, 0.02, armL, "mon-guide");
-    const hat = new K.Group();
-    hat.position.set(-0.02, -0.42, 0.16);
-    hat.rotation.set(1.15, 0.4, 0.2);
-    hat.scale.setScalar(0.72);
-    armL.add(hat);
-    add(tricornGeo(), mats.shoe, 0, 0, 0, hat, "mon-guide");
-    const armR = new K.Group();
-    armR.position.set(0.36, 1.5, 0);
-    armR.rotation.z = -0.18;
-    g.add(armR);
-    add(limb(0.055, 0.045, 0.46, 12), mats.coat, 0, -0.02, 0, armR, "mon-guide");
-    add(ell(0.05, 0.045, 0.04), mats.skin, 0, -0.5, 0.02, armR, "mon-guide");
-    guideArms = [armL, armR];
-    const head = new K.Group();
-    head.position.set(0, 1.84, 0.02);
-    g.add(head);
-    guideHead = head;
-    bakeParts(head, [
-      { geo: headGeo(0.23), mat: mats.skin },
-      { geo: ell(0.05, 0.07, 0.03, 10, 8), mat: mats.skin, x: -0.22, y: -0.02, z: 0 },
-      { geo: ell(0.05, 0.07, 0.03, 10, 8), mat: mats.skin, x: 0.22, y: -0.02, z: 0 }
-    ], "mon-guide");
-    const eyes = instances(new K.Sphere(0.028, 8, 6), mats.eye, 4, head, "mon-guide");
-    placeInstance(eyes, 0, -0.08, 0.02, 0.2, 1, 1.15, 0.7);
-    placeInstance(eyes, 1, 0.08, 0.02, 0.2, 1, 1.15, 0.7);
-    placeInstance(eyes, 2, -0.08, 0.07, 0.19, 1.6, 0.35, 0.4);
-    placeInstance(eyes, 3, 0.08, 0.07, 0.19, 1.6, 0.35, 0.4);
-    eyes.instanceMatrix.needsUpdate = true;
-    bakeParts(head, [
-      { geo: ell(0.26, 0.12, 0.22, 14, 10), mat: mats.wig, y: 0.12, z: -0.02 },
-      { geo: ell(0.07, 0.12, 0.08, 12, 8), mat: mats.wig, x: -0.2, y: -0.02, z: 0.06 },
-      { geo: ell(0.07, 0.12, 0.08, 12, 8), mat: mats.wig, x: 0.2, y: -0.02, z: 0.06 }
-    ], "mon-guide");
-    const queue = new K.Group();
-    queue.position.set(0, -0.08, -0.2);
-    queue.rotation.x = 0.55;
-    head.add(queue);
-    guideQueue = queue;
-    const beads = [];
-    for (let i = 0; i < 6; i++) {
-      const t = i / 5;
-      beads.push({
-        geo: ell(0.045 - t * 0.012, 0.055, 0.04, 10, 8),
-        mat: mats.wig,
-        y: -t * 0.42,
-        z: -Math.sin(t * 1.2) * 0.08
-      });
+    const skinMat = new K.Basic({ color: 0xf2c2aa });
+    const sclera = new K.Basic({ color: 0xfbf8f2 });
+    const iris = new K.Basic({ color: 0x5a3420 });
+    const pupil = new K.Basic({ color: 0x120c0a });
+    const catchMat = new K.Basic({ color: 0xffffff });
+    const smileMat = new K.Basic({ color: 0x9a4540 });
+    const hairMat = new K.Basic({ color: variant.hair === "white" ? 0xfaf9f5 : 0x6b4228 });
+    const ribbon = new K.Basic({ color: 0x1c1a1b });
+    const toLin = (u) => (u <= 0.04045 ? u / 12.92 : Math.pow((u + 0.055) / 1.055, 2.4));
+    const navyLin = variant.coat === "red"
+      ? [toLin(0xa8 / 255), toLin(0x2b / 255), toLin(0x2a / 255)]
+      : [toLin(0x1e / 255), toLin(0x2f / 255), toLin(0x48 / 255)];
+    const buffLin = [toLin(0xd4 / 255), toLin(0xb0 / 255), toLin(0x7a / 255)];
+    const bootLin = [toLin(0x33 / 255), toLin(0x26 / 255), toLin(0x1f / 255)];
+    const skinLin = [toLin(0xf2 / 255), toLin(0xc2 / 255), toLin(0xaa / 255)];
+    const roseLin = [toLin(0xea / 255), toLin(0xb5 / 255), toLin(0xa4 / 255)];
+    if (humanBake) {
+      const body = add(geoFromBake(humanBake), new K.Lambert({ vertexColors: true }), 0, 0, 0, g, "gw-body");
+      body.userData.packKeep = 1;
+      const pos = body.geometry.attributes.position.array;
+      const col = body.geometry.attributes.color.array;
+      for (let i = 0; i < pos.length; i += 3) {
+        const r = col[i];
+        const gch = col[i + 1];
+        const b = col[i + 2];
+        const x = pos[i];
+        const y = pos[i + 1];
+        const z = pos[i + 2];
+        let dye = skinLin;
+        if (b > r && b > 0.3) dye = navyLin;
+        else if (r < 0.4 && gch < 0.3) dye = bootLin;
+        else if (y < 0.96 && Math.abs(x) < 0.3 && b < 0.62 && r > 0.7) {
+          dye = buffLin;
+          const side = x < 0 ? -1 : 1;
+          const cx = side * 0.1;
+          const t = Math.max(0, Math.min(1, (y - 0.5) / 0.42));
+          const want = 0.068 + t * 0.042;
+          let dx = x - cx;
+          let dz = z;
+          const rad = Math.hypot(dx, dz) || 0.001;
+          pos[i] = cx + (dx / rad) * want;
+          pos[i + 2] = (dz / rad) * want;
+        } else if (r > 0.75 && gch > 0.6 && y < 1.15) dye = buffLin;
+        else if (y > 1.45) {
+          const dx = Math.abs(x) - 0.055;
+          const dy = y - 1.62;
+          const w = Math.exp(-(dx * dx) / 0.0022 - (dy * dy) / 0.0014) * Math.max(0, Math.min(1, (z - 0.02) / 0.08)) * 0.32;
+          dye = [skinLin[0] + (roseLin[0] - skinLin[0]) * w, skinLin[1] + (roseLin[1] - skinLin[1]) * w, skinLin[2] + (roseLin[2] - skinLin[2]) * w];
+        }
+        col[i] = dye[0];
+        col[i + 1] = dye[1];
+        col[i + 2] = dye[2];
+      }
+      body.geometry.attributes.color.needsUpdate = true;
+      const hp = body.geometry.attributes.position;
+      for (let v = 0; v < hp.count; v++) {
+        const hy = hp.getY(v);
+        const hx = hp.getX(v);
+        const hz = hp.getZ(v);
+        if (hy > 1.47 && hy < 1.72 && Math.abs(hx) < 0.16 && hz > 0.02) hp.setZ(v, 0.02);
+      }
+      hp.needsUpdate = true;
+      smoothHead(body.geometry);
+      body.geometry.computeVertexNormals();
     }
-    bakeParts(queue, beads, "mon-guide");
-    add(ell(0.03, 0.02, 0.025, 8, 6), mats.shoe, 0, -0.02, 0.02, queue, "mon-guide");
+    const head = add(headGeo(), new K.Lambert({ vertexColors: true }), 0, 0, 0, g, "gw-head");
+    head.frustumCulled = false;
+    const smile = add(smileGeo(), smileMat, 0, 0, 0, g, "gw-smile");
+    smile.frustumCulled = false;
+    add(jabotGeo(), new K.Basic({ color: 0xf6f1e8, side: 2 }), 0, 0, 0, g, "gw-jabot");
+    const faceBits = [];
+    for (const s of [-1, 1]) {
+      const ex = s * 0.038;
+      const ey = gwY(1.654);
+      const ez = onFace(ex, ey, -0.006)[2];
+      const by = gwY(1.694);
+      faceBits.push(
+        { geo: ell(0.016, 0.034, 0.022, 8, 6), mat: skinMat, x: s * 0.114, y: gwY(1.63), z: gwZ(-0.006) },
+        { geo: ell(0.034, 0.03, 0.016, 10, 8), mat: sclera, x: ex, y: ey, z: ez },
+        { geo: ell(0.019, 0.02, 0.008, 8, 6), mat: iris, x: ex + s * 0.002, y: ey + 0.001, z: ez + 0.012 },
+        { geo: ell(0.009, 0.01, 0.005, 6, 4), mat: pupil, x: ex + s * 0.002, y: ey + 0.001, z: ez + 0.017 },
+        { geo: ell(0.006, 0.006, 0.0035, 6, 4), mat: catchMat, x: ex + s * 0.007, y: ey + 0.007, z: ez + 0.021 },
+        { geo: new K.Cyl(0.0028, 0.0028, 0.024, 6), mat: skinMat, x: ex, y: ey - 0.016, z: ez + 0.01, rx: 0.18, rz: Math.PI / 2 + s * 0.12 },
+        { geo: new K.Cyl(0.0042, 0.0042, 0.034, 6), mat: mats.brown, x: s * 0.05, y: by, z: onFace(s * 0.05, by, 0.002)[2], rx: 0.1, rz: Math.PI / 2 - s * 0.22 },
+        { geo: new K.Cyl(0.024, 0.024, 0.04, 6), mat: hairMat, x: s * 0.102, y: gwY(1.672), z: gwZ(0.018), rx: 0.55, rz: s * 0.35 },
+        { geo: new K.Cyl(0.022, 0.022, 0.04, 6), mat: hairMat, x: s * 0.1, y: gwY(1.65), z: gwZ(-0.05), rx: 0.2, rz: s * 0.12 },
+        { geo: new K.Cyl(0.02, 0.02, 0.034, 6), mat: hairMat, x: s * 0.098, y: gwY(1.618), z: gwZ(-0.06), rx: 0.35, rz: s * 0.18 }
+      );
+    }
+    bakeParts(g, [
+      { geo: snugCrown(), mat: mats.shoe }
+    ].concat(faceBits, [
+      { geo: new K.Cyl(0.03, 0.026, 0.1, 8), mat: hairMat, x: 0, y: gwY(1.52), z: -0.2, rx: 0.35 },
+      { geo: new K.Cyl(0.026, 0.02, 0.16, 8), mat: hairMat, x: 0, y: gwY(1.4), z: -0.23, rx: 0.2 },
+      { geo: new K.Cyl(0.02, 0.014, 0.16, 7), mat: hairMat, x: 0.02, y: gwY(1.26), z: -0.25, rx: 0.12 },
+      { geo: ell(0.018, 0.018, 0.018, 6, 4), mat: hairMat, x: 0.03, y: gwY(1.18), z: -0.26 },
+      { geo: ell(0.026, 0.026, 0.022, 6, 5), mat: ribbon, y: gwY(1.5), z: -0.21 },
+      { geo: new K.Box(0.11, 0.016, 0.02), mat: ribbon, y: gwY(1.5), z: -0.22 },
+      { geo: new K.Box(0.02, 0.16, 0.01), mat: ribbon, x: -0.07, y: gwY(1.4), z: -0.23, rz: -0.35 },
+      { geo: new K.Box(0.02, 0.16, 0.01), mat: ribbon, x: 0.07, y: gwY(1.4), z: -0.23, rz: 0.35 },
+      { geo: ell(0.09, 0.28, 0.03, 8, 6), mat: mats.coat, x: -0.08, y: 0.72, z: -0.16 },
+      { geo: ell(0.09, 0.28, 0.03, 8, 6), mat: mats.coat, x: 0.08, y: 0.72, z: -0.16 },
+      { geo: ell(0.018, 0.018, 0.008, 8, 6), mat: mats.red, x: -0.14, y: 1.74, z: 0.1 },
+      { geo: ell(0.007, 0.007, 0.004, 6, 4), mat: mats.gold, x: -0.14, y: 1.74, z: 0.108 }
+    ].concat((() => {
+      const parts = [];
+      const corners = [[0, 0.26], [-0.24, 0.02], [0.24, 0.02]];
+      for (let s = 0; s < 3; s++) {
+        const a = corners[s];
+        const b = corners[(s + 1) % 3];
+        parts.push({ geo: brimPanel(a, b), mat: mats.shoe });
+        parts.push({ geo: brimTrim(a, b), mat: mats.gold });
+      }
+      for (let i = 0; i < 5; i++) {
+        parts.push({ geo: ell(0.012, 0.012, 0.008, 6, 4), mat: mats.gold, x: -0.035, y: 1.28 - i * 0.07, z: 0.16 });
+        parts.push({ geo: ell(0.012, 0.012, 0.008, 6, 4), mat: mats.gold, x: 0.035, y: 1.28 - i * 0.07, z: 0.16 });
+      }
+      return parts;
+    })())), "gw-dress");
+    const shade = add(new K.Circle(0.58, 16), new K.Basic({ color: 0x1a120c, transparent: true, opacity: 0.22, depthWrite: false }), 0, 0.015, 0.04, g, "gw-shadow");
+    shade.rotation.x = -Math.PI / 2;
+    shade.userData.occlude = "skip";
     return g;
   }
 
@@ -1022,18 +1351,30 @@
       g.fillRect(0, 0, 256, 320);
       g.fillStyle = "#f4efe4";
       g.fillRect(18, 18, 220, 284);
-      g.fillStyle = "#f0c9a0";
+      g.fillStyle = "#1c1614";
       g.beginPath();
-      g.ellipse(128, 168, 58, 72, 0, 0, Math.PI * 2);
+      g.ellipse(128, 108, 78, 28, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#c4342c";
+      g.beginPath();
+      g.arc(168, 100, 8, 0, Math.PI * 2);
       g.fill();
       g.fillStyle = "#f7f4ee";
       g.beginPath();
-      g.ellipse(128, 118, 70, 48, 0, 0, Math.PI * 2);
+      g.ellipse(128, 132, 62, 36, 0, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = "#16357a";
-      g.fillRect(78, 210, 100, 70);
-      g.fillStyle = "#e2c27a";
-      g.fillRect(108, 210, 40, 70);
+      g.fillStyle = "#f0c09a";
+      g.beginPath();
+      g.ellipse(128, 176, 46, 52, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#c46a58";
+      g.beginPath();
+      g.ellipse(128, 196, 16, 5, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#1a3f86";
+      g.fillRect(70, 220, 116, 70);
+      g.fillStyle = "#e6d2a8";
+      g.fillRect(108, 220, 40, 64);
       const tex = new K.CanvasTex(c);
       tex.colorSpace = "srgb";
       tex.needsUpdate = true;
@@ -1079,23 +1420,24 @@
     posts.instanceMatrix.needsUpdate = true;
     ropes.instanceMatrix.needsUpdate = true;
 
-    const guide = new K.Group();
-    guide.position.set(-3.1, 0, 4.6);
-    guide.scale.setScalar(1.22);
-    guide.name = "mon-guide";
-    interior.add(guide);
-    const w = propBakes.washington;
-    const wgeo = new K.Geo();
-    wgeo.setAttribute("position", new K.Attr(new Float32Array(w.positions.subarray(0, w.nv * 3)), 3));
-    wgeo.setAttribute("color", new K.Attr(w.colors, 3));
-    wgeo.setIndex(Array.from(w.indices));
-    wgeo.computeVertexNormals();
-    guideMesh = add(wgeo, new K.Lambert({ vertexColors: true }), 0, 0, 0, guide, "mon-guide");
-    guideHat = add(tricornGeo(), cloth.shoe, 0.56, 0.73, 0.05, guide, "mon-guide");
-    guideHat.scale.setScalar(0.38);
-    guideHat.rotation.set(0.9, 0.2, 0.6);
-    guideBake = w;
-    washingtonGuide = guide;
+    const gwMats = {
+      coat: new K.Lambert({ color: 0x0c163e, emissive: 0x0c163e, emissiveIntensity: 0.22 }),
+      buff: new K.Lambert({ color: 0xc8a878, emissive: 0x8a6840, emissiveIntensity: 0.16 }),
+      skin: new K.Lambert({ color: 0xc47a48, emissive: 0x8a4e30, emissiveIntensity: 0.16 }),
+      wig: new K.Lambert({ color: 0xf4f1ea, emissive: 0xb8b4ac, emissiveIntensity: 0.22 }),
+      shoe: new K.Lambert({ color: 0x1a1614, emissive: 0x0a0908, emissiveIntensity: 0.2 }),
+      brown: new K.Lambert({ color: 0x6b4228, emissive: 0x3a2414, emissiveIntensity: 0.18 }),
+      gold: new K.Lambert({ color: 0xe2b34a, emissive: 0x8a6818, emissiveIntensity: 0.4 }),
+      red: new K.Lambert({ color: 0xc4342c, emissive: 0x6a1a16, emissiveIntensity: 0.3 }),
+      white: new K.Lambert({ color: 0xf7f4ee, emissive: 0xc8c4bc, emissiveIntensity: 0.22 }),
+      eye: new K.Lambert({ color: 0xf7f4ee }),
+      pupil: new K.Lambert({ color: 0x5a3a1c }),
+      smile: new K.Lambert({ color: 0xc48b78, emissive: 0x8a5a48, emissiveIntensity: 0.16 })
+    };
+    washingtonGuide = washington(interior, -3.1, 0, 4.6, gwMats, { scale: 1.05 });
+    guideBake = null;
+    guideMesh = null;
+    guideHat = null;
 
     const rug = add(new K.Plane(6.4, 4.6), new K.Lambert({ map: paintRug() }), 0.2, 0.27, 4.1, interior, "mon-rug");
     rug.rotation.x = -Math.PI / 2;
@@ -1319,13 +1661,13 @@
       savedExposure = CA.renderer.toneMappingExposure;
       CA.renderer.toneMappingExposure = 1.05;
     }
-    if (washLight) washLight.intensity = 2.4;
+    if (washLight) washLight.intensity = 1.15;
     const fill = interior.getObjectByName("mon-fill");
-    if (fill) fill.intensity = 1.55;
+    if (fill) fill.intensity = 0.85;
     const deckLamp = interior.getObjectByName("mon-deck-light");
     if (deckLamp) deckLamp.intensity = 1.5;
     const win = interior.children.filter((o) => o.isLight && o !== washLight && o.name !== "mon-fill" && o.name !== "mon-deck-light");
-    win.forEach((o) => { o.intensity = 2.2; });
+    win.forEach((o) => { o.intensity = 1.05; });
   }
 
   function showWorld() {
@@ -1885,11 +2227,14 @@
         const hz = guideBake.hands[i0 * 3 + 2] * (1 - a) + guideBake.hands[i1 * 3 + 2] * a;
         guideHat.position.set(hx, hy - 0.05, hz + 0.12);
       }
-      if (session && CA.captain && interior) {
+    }
+    if (washingtonGuide && !(guideBake && guideMesh)) {
+      if (window.__gwFace != null) washingtonGuide.rotation.y = window.__gwFace;
+      else if (session && CA.captain && interior) {
         const gx = interior.position.x + washingtonGuide.position.x;
         const gz = interior.position.z + washingtonGuide.position.z;
         washingtonGuide.rotation.y = Math.atan2(CA.captain.position.x - gx, CA.captain.position.z - gz);
-      } else if (washingtonGuide) washingtonGuide.rotation.y = 0;
+      } else washingtonGuide.rotation.y = 0.5;
     }
     if (guideSea && onDeck && guideSea.userData.rest) {
       const t = performance.now() * 0.001;
@@ -1960,7 +2305,9 @@
     texFrom("assets/textures/metal-009-color.jpg", 2, 2),
     texFrom("assets/textures/metal-009-rough.jpg", 2, 2),
     texFrom("assets/textures/limestone-plaster001.jpg", 3, 3),
-    Promise.all(["washington", "chair", "bench", "plant", "chandelier"].map((name) => fetch("assets/monuments/" + name + ".bin").then((r) => r.arrayBuffer())))
+    Promise.all(["washington", "chair", "bench", "plant", "chandelier"].map((name) => fetch("assets/monuments/" + name + ".bin").then((r) => r.arrayBuffer())).concat([
+      fetch("assets/characters/kenney-washington.bin").then((r) => r.arrayBuffer())
+    ]))
   ])).then(([wood, woodRough, stone, metal, metalRough, plaster, bins]) => {
     propBakes = {
       washington: parseWashington(bins[0]),
@@ -1969,6 +2316,7 @@
       plant: parseProp(bins[3]),
       chandelier: parseProp(bins[4])
     };
+    humanBake = parseProp(bins[5]);
     const warm = bakeWarmth(wood);
     buildInterior({
       wood: warm,
@@ -1984,6 +2332,67 @@
       requestAnimationFrame(loop);
     });
   });
+
+  function partSpan(part) {
+    let min = 1e9;
+    let max = -1e9;
+    if (!washingtonGuide) return { min: 0, max: 0 };
+    washingtonGuide.updateWorldMatrix(true, true);
+    const inv = washingtonGuide.matrixWorld.clone().invert();
+    washingtonGuide.traverse((o) => {
+      if (!o.geometry || !o.geometry.attributes || !o.userData || o.userData.part !== part) return;
+      o.updateWorldMatrix(true, false);
+      const e = o.matrixWorld.elements;
+      const arr = o.geometry.attributes.position.array;
+      for (let i = 0; i < arr.length; i += 3) {
+        const x = arr[i];
+        const y = arr[i + 1];
+        const z = arr[i + 2];
+        const wy = e[1] * x + e[5] * y + e[9] * z + e[13];
+        const wx = e[0] * x + e[4] * y + e[8] * z + e[12];
+        const wz = e[2] * x + e[6] * y + e[10] * z + e[14];
+        const ly = inv.elements[1] * wx + inv.elements[5] * wy + inv.elements[9] * wz + inv.elements[13];
+        if (ly < min) min = ly;
+        if (ly > max) max = ly;
+      }
+    });
+    return { min: min, max: max };
+  }
+
+  function guideProportions() {
+    const head = partSpan("head");
+    const legs = partSpan("leg");
+    let min = 1e9;
+    let max = -1e9;
+    washingtonGuide.traverse((o) => {
+      if (!o.visible || !o.geometry || !o.geometry.attributes) return;
+      o.updateWorldMatrix(true, false);
+      const e = o.matrixWorld.elements;
+      const inv = washingtonGuide.matrixWorld.elements;
+      const arr = o.geometry.attributes.position.array;
+      const m = o.matrixWorld.clone();
+      const invM = washingtonGuide.matrixWorld.clone().invert();
+      for (let i = 1; i < arr.length; i += 3) {
+        const x = e[0] * arr[i - 1] + e[4] * arr[i] + e[8] * arr[i + 1] + e[12];
+        const y = e[1] * arr[i - 1] + e[5] * arr[i] + e[9] * arr[i + 1] + e[13];
+        const z = e[2] * arr[i - 1] + e[6] * arr[i] + e[10] * arr[i + 1] + e[14];
+        const ly = invM.elements[1] * x + invM.elements[5] * y + invM.elements[9] * z + invM.elements[13];
+        if (ly < min) min = ly;
+        if (ly > max) max = ly;
+      }
+      void m;
+      void inv;
+    });
+    const tot = Math.max(0.001, max - min);
+    const headH = head.max - head.min;
+    const legH = legs.max - legs.min;
+    return {
+      headH: headH, legH: legH, tot: tot,
+      headFrac: headH / tot, legFrac: legH / tot,
+      bigHead: headH / tot > 0.2,
+      stubby: legH / tot < 0.42
+    };
+  }
 
   window.Monuments = {
     ready: boot,
@@ -2006,6 +2415,53 @@
     door: () => doorWorld,
     exteriorHidden: exteriorHidden,
     words: () => PASSAGE.split(/\s+/).filter(Boolean).length,
-    spots: spots
+    spots: spots,
+    guideProportions: guideProportions,
+    guideFit: guideFit
   };
+
+  function guideFit() {
+    if (!washingtonGuide) return null;
+    let minY = 1e9;
+    let maxY = -1e9;
+    let headMinY = 1e9;
+    let headMaxY = -1e9;
+    let headMinX = 1e9;
+    let headMaxX = -1e9;
+    let hatMinX = 1e9;
+    let hatMaxX = -1e9;
+    washingtonGuide.traverse((o) => {
+      if (!o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      const arr = o.geometry.attributes.position.array;
+      for (let i = 0; i < arr.length; i += 3) {
+        const x = arr[i];
+        const y = arr[i + 1];
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        if (o.name === "gw-body" && y > 1.5) {
+          if (y < headMinY) headMinY = y;
+          if (y > headMaxY) headMaxY = y;
+          if (x < headMinX) headMinX = x;
+          if (x > headMaxX) headMaxX = x;
+        }
+        if (y > 1.66) {
+          if (x < hatMinX) hatMinX = x;
+          if (x > hatMaxX) hatMaxX = x;
+        }
+      }
+    });
+    const bodyH = Math.max(0.001, maxY - minY);
+    const headH = headMaxY - headMinY;
+    const headW = Math.max(0.001, headMaxX - headMinX);
+    const hatW = hatMaxX - hatMinX;
+    return {
+      headToBody: headH / bodyH,
+      hatToHead: hatW / headW,
+      headH: headH,
+      bodyH: bodyH,
+      headW: headW,
+      hatW: hatW,
+      variant: washingtonGuide.userData.variant
+    };
+  }
 })();

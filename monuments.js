@@ -946,24 +946,44 @@
       g.fillStyle = "#f4efe4";
       g.fillRect(28, 28, 456, 712);
       g.fillStyle = "#8d1c1c";
-      g.fillRect(48, 48, 416, 120);
+      g.fillRect(48, 48, 416, 88);
       g.fillStyle = "#f7f4ee";
-      g.font = "bold 42px Georgia, serif";
+      g.font = "bold 40px Georgia, serif";
       g.textAlign = "center";
-      g.fillText("1776", 256, 122);
-      g.fillStyle = "#f0c9a0";
+      g.fillText("1776", 256, 106);
+      g.fillStyle = "#1e2f48";
+      g.fillRect(120, 470, 272, 230);
+      g.fillStyle = "#d4b07a";
+      g.fillRect(210, 470, 92, 210);
+      g.fillStyle = "#f0c2a4";
       g.beginPath();
-      g.ellipse(256, 360, 90, 110, 0, 0, Math.PI * 2);
+      g.ellipse(256, 400, 78, 96, 0, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = "#f7f4ee";
+      g.fillStyle = "#ffffff";
       g.beginPath();
-      g.ellipse(256, 300, 100, 70, 0, 0, Math.PI * 2);
+      g.ellipse(256, 300, 130, 90, 0, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = "#2b2118";
       g.beginPath();
-      g.arc(226, 360, 6, 0, Math.PI * 2);
-      g.arc(286, 360, 6, 0, Math.PI * 2);
+      g.ellipse(150, 380, 36, 64, 0.5, 0, Math.PI * 2);
+      g.ellipse(362, 380, 36, 64, -0.5, 0, Math.PI * 2);
       g.fill();
+      g.fillStyle = "#ffffff";
+      g.beginPath();
+      g.ellipse(214, 392, 26, 18, 0, 0, Math.PI * 2);
+      g.ellipse(298, 392, 26, 18, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#5a3420";
+      g.beginPath();
+      g.ellipse(214, 394, 12, 14, 0, 0, Math.PI * 2);
+      g.ellipse(298, 394, 12, 14, 0, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = "#c48178";
+      g.lineWidth = 10;
+      g.lineCap = "round";
+      g.beginPath();
+      g.moveTo(210, 448);
+      g.quadraticCurveTo(256, 486, 302, 448);
+      g.stroke();
       g.strokeStyle = "#c4a15a";
       g.lineWidth = 10;
       g.strokeRect(64, 200, 384, 480);
@@ -1930,6 +1950,7 @@
       } : {
         minX: IX - 15.2, maxX: IX + 15.2, minZ: IZ - 24.5, maxZ: IZ + 26, floor: 0, ceil: 16, margin: 1.1
       });
+      window.InteriorRoom.soften(CA.camera, interior);
     }
     if (inside) {
       CA.scene.children.forEach((ch) => {

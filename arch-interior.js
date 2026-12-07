@@ -2040,6 +2040,7 @@
       window.InteriorRoom.hold({
         minX: AX - 7.4, maxX: AX + 7.6, minZ: AZ - 5.6, maxZ: AZ + 6.2, floor: 0, ceil: 7, margin: 0.55
       });
+      window.InteriorRoom.soften(CA.camera, interior);
     }
     if (inside && !canoeOn) {
       CA.scene.children.forEach((ch) => {

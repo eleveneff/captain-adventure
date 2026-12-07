@@ -86,5 +86,55 @@
     return mesh;
   }
 
-  root.InteriorRoom = { hold: hold, ground: ground, marker: marker, contains: contains, clampPos: clampPos };
+  function armFade(mat) {
+    if (!mat || mat.userData.roomFade) return;
+    mat.userData.roomFade = 1;
+    const prev = mat.onBeforeCompile;
+    mat.onBeforeCompile = function (shader) {
+      if (typeof prev === "function") prev(shader);
+      shader.uniforms.uRoomCam = { value: new (root.CaptainAdventure.gfxKit.Vector3)() };
+      mat.userData.roomCam = shader.uniforms.uRoomCam;
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vRoomWorld;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\nvec4 roomLocal = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nroomLocal = instanceMatrix * roomLocal;\n#endif\nvRoomWorld = (modelMatrix * roomLocal).xyz;");
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vRoomWorld;\nuniform vec3 uRoomCam;")
+        .replace("#include <dithering_fragment>", "float roomDist = distance(vRoomWorld, uRoomCam);\nif (roomDist < 1.15) discard;\n#include <dithering_fragment>");
+    };
+    mat.needsUpdate = true;
+  }
+
+  function soften(cam, group) {
+    if (!cam || !group) return;
+    if (cam.near > 0.2) {
+      cam.near = 0.12;
+      if (cam.updateProjectionMatrix) cam.updateProjectionMatrix();
+    }
+    group.traverse((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      mats.forEach((m) => {
+        armFade(m);
+        if (m && m.userData.roomCam) m.userData.roomCam.value.copy(cam.position);
+      });
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      const bs = o.geometry.boundingSphere;
+      if (!bs || bs.radius > 2.4) {
+        if (o.userData.roomHid) { o.visible = true; o.userData.roomHid = 0; }
+        return;
+      }
+      const center = bs.center.clone();
+      o.updateWorldMatrix(true, false);
+      center.applyMatrix4(o.matrixWorld);
+      if (center.distanceTo(cam.position) < 1.5) {
+        o.visible = false;
+        o.userData.roomHid = 1;
+      } else if (o.userData.roomHid) {
+        o.visible = true;
+        o.userData.roomHid = 0;
+      }
+    });
+  }
+
+  root.InteriorRoom = { hold: hold, ground: ground, marker: marker, contains: contains, clampPos: clampPos, soften: soften };
 })(typeof window !== "undefined" ? window : globalThis);

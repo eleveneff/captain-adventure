@@ -2256,6 +2256,7 @@
       } : {
         minX: LX - 12, maxX: LX + 12, minZ: LZ - 32, maxZ: LZ + 18, floor: 0, ceil: 14, margin: 1
       });
+      window.InteriorRoom.soften(CA.camera, interior);
     }
     if (inside) {
       CA.scene.children.forEach((ch) => {

@@ -306,7 +306,7 @@ await page.waitForSelector("#mg .mg-start", { timeout: 5000 });
 await page.click("#mg .mg-start");
 await new Promise((r) => setTimeout(r, 300));
 const tennis = await page.evaluate(() => window.CaptainAdventure.state().score);
-check("tennis charges the normal 10-coin ticket", tennis === 210, "score " + tennis);
+check("tennis charges the normal 8-coin ticket", tennis === 212, "score " + tennis);
 await page.evaluate(() => document.querySelector("#mg .mg-x")?.click());
 
 const kept = await page.evaluate(() => {
@@ -333,7 +333,7 @@ const reloaded = await page.evaluate(() => {
 check("reload keeps the volcano badge", !!(reloaded.badges && reloaded.badges.volcano));
 check("reload keeps the yacht", (reloaded.prizes || []).includes("yacht"));
 check("reload keeps island discoveries", reloaded.isles && reloaded.isles.turtle === 1 && reloaded.isles.pirate === 1, JSON.stringify(reloaded.isles));
-check("reload keeps the hat, streak, yacht fuel, and score", reloaded.hat === "captain" && reloaded.streak === 6 && reloaded.yacht === 0.8 && reloaded.score === kept.score && reloaded.layout === 4, JSON.stringify(reloaded));
+check("reload keeps the hat, streak, yacht fuel, and score", reloaded.hat === "captain" && reloaded.streak === 6 && reloaded.yacht === 0.8 && reloaded.score === kept.score && reloaded.layout === 5, JSON.stringify(reloaded));
 
 const lh = await page.evaluate(() => {
   const C = window.CaptainAdventure;

@@ -1952,6 +1952,16 @@
       if (faceLight && inside) faceLight.intensity = 1.15;
       if (ironLight && inside) ironLight.intensity = 3.2;
     }
+    pin();
+  }
+
+  function pin() {
+    if (!inside || !window.InteriorRoom) return;
+    window.InteriorRoom.hold(onCrown ? {
+      minX: LX - 6, maxX: LX + 6, minZ: LZ - 4, maxZ: LZ + 8, floor: CROWN_Y, ceil: 7, margin: 0.6
+    } : {
+      minX: LX - 12, maxX: LX + 12, minZ: LZ - 32, maxZ: LZ + 18, floor: 0, ceil: 14, margin: 1
+    });
   }
 
   function enter() {
@@ -1961,6 +1971,7 @@
     inside = true;
     setCrown(false);
     stand(LX, 0, LZ + 12.2, Math.PI);
+    pin();
     return true;
   }
 
@@ -1968,6 +1979,7 @@
     if (!inside || !doorWorld) return false;
     const back = doorWorld;
     inside = false;
+    if (window.InteriorRoom) window.InteriorRoom.rest();
     dropDisk();
     showWorld();
     closeCard();
@@ -1979,6 +1991,7 @@
     if (!inside) return false;
     setCrown(true);
     stand(LX, CROWN_Y, LZ + 2.2, Math.PI);
+    pin();
     return true;
   }
   function goDown() {
@@ -2256,11 +2269,7 @@
       };
     }
     if (inside && window.InteriorRoom) {
-      window.InteriorRoom.hold(onCrown ? {
-        minX: LX - 6, maxX: LX + 6, minZ: LZ - 4, maxZ: LZ + 8, floor: CROWN_Y, ceil: 7, margin: 0.6
-      } : {
-        minX: LX - 12, maxX: LX + 12, minZ: LZ - 32, maxZ: LZ + 18, floor: 0, ceil: 14, margin: 1
-      });
+      pin();
       window.InteriorRoom.soften(CA.camera, interior);
     }
     if (inside) {

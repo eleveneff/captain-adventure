@@ -33,9 +33,12 @@
     return moved;
   }
 
+  let watched = null;
+
   function hold(spec) {
     const CA = root.CaptainAdventure;
     if (!CA || !CA.captain || !spec) return null;
+    watched = spec;
     const box = boxOf(spec);
     root.InteriorRoom.last = box;
     clampPos(CA.captain.position, box);
@@ -64,6 +67,14 @@
     }
     return box;
   }
+
+  function rest() {
+    watched = null;
+  }
+
+  setInterval(function () {
+    if (watched) hold(watched);
+  }, 50);
 
   function ground(x, z, spec) {
     const box = boxOf(spec);
@@ -136,5 +147,5 @@
     });
   }
 
-  root.InteriorRoom = { hold: hold, ground: ground, marker: marker, contains: contains, clampPos: clampPos, soften: soften };
+  root.InteriorRoom = { hold: hold, rest: rest, ground: ground, marker: marker, contains: contains, clampPos: clampPos, soften: soften };
 })(typeof window !== "undefined" ? window : globalThis);

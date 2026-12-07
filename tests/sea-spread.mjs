@@ -12,7 +12,12 @@ const puppeteer = require("/tmp/cap-tools/node_modules/puppeteer-core");
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-const S = Math.sqrt(1.25);
+const S0 = Math.sqrt(1.25);
+const RING = 1.28;
+const S = S0 * RING;
+const OCEAN = 1.2 * 1.15;
+const ISLE = 1.1;
+const HOME = 1.1;
 const OLD_R = 290;
 const outDir = "/tmp/cap-shots/after";
 fs.mkdirSync(outDir, { recursive: true });
@@ -28,20 +33,20 @@ function sourceHas(needle) {
   return html.includes(needle);
 }
 
-check("spread constant", sourceHas("var SEA_SPREAD=Math.sqrt(1.25)"));
-check("ocean grow constant", sourceHas("var OCEAN_GROW=1.2"));
+check("spread constant", sourceHas("var SEA_SPREAD=CA_LAYOUT.seaSpread"));
+check("ocean grow constant", sourceHas("var OCEAN_GROW=CA_LAYOUT.oceanGrow"));
 check("sea radius uses spread", sourceHas("m=232*p*SEA_SPREAD*OCEAN_GROW"));
-check("pirate radius unchanged", sourceHas("r:218*SEA_SPREAD,R:20"));
-check("turtle radius unchanged", sourceHas("r:222*SEA_SPREAD,R:19"));
-check("parrot radius unchanged", sourceHas("r:226*SEA_SPREAD,R:18"));
+check("pirate land grows with the isles", sourceHas("r:218*SEA_SPREAD,R:20*CA_LAYOUT.isleGrow"));
+check("turtle land grows with the isles", sourceHas("r:222*SEA_SPREAD,R:19*CA_LAYOUT.isleGrow"));
+check("parrot land grows with the isles", sourceHas("r:226*SEA_SPREAD,R:18*CA_LAYOUT.isleGrow"));
 check("full tank is 15", sourceHas("FULL_TANK_COINS:15"));
 check("gate reward still 20", sourceHas("var Of=20"));
 check("big mini-games are 22", sourceHas("baseball:22,tecmo:22"));
 check("other tickets are 8", sourceHas("Z_=8"));
-check("home radius formula unchanged", sourceHas("var $n=15*Ot"));
+check("home radius grows from the layout", sourceHas("var $n=15*Ot*CA_LAYOUT.homeGrow"));
 check("activity radius formula unchanged", sourceHas("var Vc=40*Ot,Hc=11*Ot"));
 check("open swell begins outside the harbor", sourceHas("Lf(50,210"));
-check("layout migration relocates instead of erasing", sourceHas("function relocateSave()") && sourceHas("Ne.layoutVer===4"));
+check("layout migration relocates instead of erasing", sourceHas("function relocateSave()") && sourceHas("Ne.layoutVer===5"));
 
 const browser = await puppeteer.launch({
   executablePath: "/usr/bin/google-chrome",
@@ -111,23 +116,23 @@ const world = await page.evaluate(() => {
 
 check("version v4.6", world.version === "v4.6", world.version);
 check("spread value", Math.abs(world.spread - S) < 1e-9, String(world.spread));
-check("ocean radius +20% on the spread sea", Math.abs(world.deepR / (OLD_R * S) - 1.2) < 1e-6, `R=${world.deepR}`);
-check("home radius", Math.abs(world.homeR - 15 * 1.5625) < 1e-6, String(world.homeR));
+check("ocean radius grows on the spread sea", Math.abs(world.deepR / (OLD_R * S) - OCEAN) < 1e-6, `R=${world.deepR}`);
+check("home radius", Math.abs(world.homeR - 15 * 1.5625 * HOME) < 1e-6, String(world.homeR));
 check("ring radius", Math.abs(world.stR - 40 * 1.5625) < 1e-6, String(world.stR));
 check("activity radius", Math.abs(world.isR - 11 * 1.5625) < 1e-6, String(world.isR));
 check("camera far still clears the sea", world.camFar > world.deepR + 80, String(world.camFar));
-const fogWant = 175 + (OLD_R * S * 1.2 - 175) * (470 - 175) / (OLD_R - 175);
+const fogWant = 175 + (OLD_R * S * OCEAN - 175) * (470 - 175) / (OLD_R - 175);
 check("fog far tracks the new edge", Math.abs(world.fogFar - fogWant) < 0.01, `got ${world.fogFar} want ${fogWant}`);
-check("fuel price untouched", world.tank === 20, String(world.tank));
+check("fuel price stays at the sale price", world.tank === 15, String(world.tank));
 check("ticket prices are the sale prices", world.mg === 8 && world.big.baseball === 22 && world.big.tecmo === 22, JSON.stringify({ mg: world.mg, big: world.big }));
 check("starting coins stay 0", world.score === 0, String(world.score));
 check("buoy count scaled", world.buoys === Math.round(56 * S) + 6, String(world.buoys));
 
-const expectR = { turtle: 19, pirate: 20, parrot: 18 };
+const expectR = { turtle: 19 * ISLE, pirate: 20 * ISLE, parrot: 18 * ISLE };
 const expectDist = { turtle: 222 * S, pirate: 218 * S, parrot: 226 * S };
 for (const isle of world.isles) {
   if (expectR[isle.id]) {
-    check(`${isle.id} land radius`, isle.R === expectR[isle.id], String(isle.R));
+    check(`${isle.id} land radius`, Math.abs(isle.R - expectR[isle.id]) < 1e-6, String(isle.R));
     check(`${isle.id} spaced out`, Math.abs(isle.dist - expectDist[isle.id]) < 0.05, isle.dist.toFixed(2));
   }
   check(`${isle.id} inside the buoys`, isle.dist + isle.R + 8 < world.deepR, isle.dist.toFixed(1));
@@ -362,7 +367,7 @@ async function migrate(label, save, expectPos) {
     return { score: s.score, layoutVer: s.layoutVer, pos: s.pos || null, badges: s.badges, prizes: s.prizes, fuel: s.fuel, isles: s.v43 && s.v43.isles, stars: s.stars };
   });
   check(`${label} coins kept`, got.score === save.score, String(got.score));
-  check(`${label} layoutVer 4`, got.layoutVer === 4, String(got.layoutVer));
+  check(`${label} layoutVer 5`, got.layoutVer === 5, String(got.layoutVer));
   check(`${label} badges kept`, got.badges && got.badges.volcano === true);
   check(`${label} prize kept`, Array.isArray(got.prizes) && got.prizes.includes("yacht"));
   check(`${label} fuel kept`, got.fuel && Math.abs(got.fuel.motorboat - 0.5) < 1e-6, JSON.stringify(got.fuel));
@@ -371,7 +376,7 @@ async function migrate(label, save, expectPos) {
     check(`${label} inner position kept`, got.pos && Math.abs(got.pos.x - expectPos.x) < 0.02 && Math.abs(got.pos.z - expectPos.z) < 0.02, JSON.stringify(got.pos));
   } else {
     const dist = got.pos ? Math.hypot(got.pos.x, got.pos.z) : 0;
-    check(`${label} outer position moved with its island`, dist > 230 && dist < 270, JSON.stringify(got.pos));
+    check(`${label} outer position moved with its island`, dist > 290 && dist < 340, JSON.stringify(got.pos));
   }
   await p.close();
 }

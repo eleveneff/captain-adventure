@@ -76,7 +76,7 @@
   const GROW = 1.275;
   const SHORE = 1.112;
   const LIBERTY_F = 16;
-  const LIBERTY_S = 50;
+  let LIBERTY_S = 50;
   const LIBERTY_R = 7.2;
   const BRIDGE_A = [12, 30];
   const BRIDGE_B = [14.8, 44];
@@ -2004,6 +2004,28 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       at(forward, side) { return worldFS(forward, side); }
     };
     host = { x: center.x, z: center.z, y: peak.y, land: { x: center.x, z: center.z }, dock: { x: center.x, z: center.z } };
+    (function placeLibertyClear() {
+      const isles = (CA.isl && CA.isl.L) || [];
+      const pad = LIBERTY_R * GROW + 22;
+      let s = LIBERTY_S;
+      for (let n = 0; n < 14; n++) {
+        const c = worldFS(LIBERTY_F, s);
+        const x = host.x + c.x;
+        const z = host.z + c.z;
+        const clear = isles.every((j) => Math.hypot(x - j.cx, z - j.cz) > j.R + pad);
+        const offShore = Math.hypot(c.x, c.z) > 52;
+        if (clear && offShore) break;
+        s += 8;
+      }
+      const shift = s - LIBERTY_S;
+      if (shift) {
+        LIBERTY_S = s;
+        BRIDGE_A[1] += shift;
+        BRIDGE_B[1] += shift;
+        PIER_A[1] += shift;
+        PIER_B[1] += shift;
+      }
+    })();
     const landOff = lay.at(21.6, 1.2);
     const dockOff = lay.at(40, 0);
     host.land = { x: center.x + landOff.x, z: center.z + landOff.z };

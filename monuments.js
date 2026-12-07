@@ -1968,6 +1968,16 @@
     onDeck = v;
     if (v) mountIsle();
     else unmountIsle();
+    pin();
+  }
+
+  function pin() {
+    if (!inside || !window.InteriorRoom) return;
+    window.InteriorRoom.hold(onDeck ? {
+      minX: IX - 7.2, maxX: IX + 7.2, minZ: IZ + 1.2, maxZ: IZ + 12, floor: DECK_Y, ceil: 8, margin: 0.7
+    } : {
+      minX: IX - 15.2, maxX: IX + 15.2, minZ: IZ - 24.5, maxZ: IZ + 26, floor: 0, ceil: 16, margin: 1.1
+    });
   }
 
   function enter() {
@@ -1978,6 +1988,7 @@
     inside = true;
     setDeck(false);
     stand(IX, 0, IZ + 9, Math.PI);
+    pin();
     return true;
   }
 
@@ -1989,6 +2000,7 @@
     if ((!inside && !inVolume()) || !doorWorld) return false;
     const back = doorWorld;
     inside = false;
+    if (window.InteriorRoom) window.InteriorRoom.rest();
     setDeck(false);
     dropDisk();
     showWorld();
@@ -2001,12 +2013,14 @@
     if (!inside) return false;
     setDeck(true);
     stand(IX, DECK_Y, IZ, Math.PI);
+    pin();
     return true;
   }
   function goDown() {
     if (!inside) return false;
     setDeck(false);
     stand(IX - 12, 0, IZ + 12, 0);
+    pin();
     return true;
   }
   function stillBell() {
@@ -2284,11 +2298,7 @@
       };
     }
     if (inside && window.InteriorRoom) {
-      window.InteriorRoom.hold(onDeck ? {
-        minX: IX - 7.2, maxX: IX + 7.2, minZ: IZ + 1.2, maxZ: IZ + 12, floor: DECK_Y, ceil: 8, margin: 0.7
-      } : {
-        minX: IX - 15.2, maxX: IX + 15.2, minZ: IZ - 24.5, maxZ: IZ + 26, floor: 0, ceil: 16, margin: 1.1
-      });
+      pin();
       window.InteriorRoom.soften(CA.camera, interior);
     }
     if (inside) {

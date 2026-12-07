@@ -1233,6 +1233,13 @@
     });
   }
 
+  function pin() {
+    if (!inside || !window.InteriorRoom) return;
+    window.InteriorRoom.hold({
+      minX: AX - 7.4, maxX: AX + 7.6, minZ: AZ - 5.6, maxZ: AZ + 6.2, floor: 0, ceil: 7, margin: 0.55
+    });
+  }
+
   function enter() {
     if (inside || !doorWorld || !doorWorld.mesh.visible) return false;
     if (!interior) buildLobby();
@@ -1241,6 +1248,7 @@
       ensureDisk();
       inside = true;
       stand(AX, 0, AZ + 3.1, Math.PI);
+      pin();
     });
     return true;
   }
@@ -1251,6 +1259,7 @@
     if (attempt && !attempt.paid && !clearedFlag()) attempt = null;
     fadeThrough(() => {
       inside = false;
+      if (window.InteriorRoom) window.InteriorRoom.rest();
       dropDisk();
       showWorld();
       closeCard();
@@ -1994,6 +2003,7 @@
     canoe.paused = false;
     canoe.got = {};
     canoeOn = true;
+    if (window.InteriorRoom) window.InteriorRoom.rest();
     window.__MG_OPEN = 1;
     if (CA.renderer && CA.renderer.setClearColor) {
       canoe.clear = new K.Color();
@@ -2018,6 +2028,7 @@
     showPad(false);
     Object.keys(held).forEach((k) => { held[k] = 0; });
     if (backToDock && inside) stand(AX + 5.2, 0, AZ + 3.6, Math.PI);
+    if (inside) pin();
   }
 
   function followShadow() {
@@ -2066,9 +2077,7 @@
       });
     }
     if (inside && !canoeOn && window.InteriorRoom) {
-      window.InteriorRoom.hold({
-        minX: AX - 7.4, maxX: AX + 7.6, minZ: AZ - 5.6, maxZ: AZ + 6.2, floor: 0, ceil: 7, margin: 0.55
-      });
+      pin();
       window.InteriorRoom.soften(CA.camera, interior);
     }
     if (inside && !canoeOn) {

@@ -83,7 +83,7 @@ const migrated = await migratedPage.evaluate(() => {
     play: s.v50.playMs, streak: s.v50.daily.streak, skills: s.v50.skills
   };
 });
-check("an old save keeps coins, lair builds, fuel, and items", migrated.score === 88 && migrated.hat === "captain" && migrated.yacht && migrated.badge && migrated.fuel === 0.8 && migrated.owned.hq === 1 && migrated.owned.pool === 1 && migrated.owned.garage === 1 && migrated.parked === 1 && migrated.layout === 4 && migrated.v50 && migrated.play < 60000 && migrated.streak === 0, JSON.stringify(migrated));
+check("an old save keeps coins, lair builds, fuel, and items", migrated.score === 88 && migrated.hat === "captain" && migrated.yacht && migrated.badge && migrated.fuel === 0.8 && migrated.owned.hq === 1 && migrated.owned.pool === 1 && migrated.owned.garage === 1 && migrated.parked === 1 && migrated.layout === 5 && migrated.v50 && migrated.play < 60000 && migrated.streak === 0, JSON.stringify(migrated));
 await migratedPage.close();
 
 const page = await open(null);

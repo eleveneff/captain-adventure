@@ -76,7 +76,7 @@
   const GROW = 1.275;
   const SHORE = 1.112;
   const LIBERTY_F = 16;
-  const LIBERTY_S = 50;
+  let LIBERTY_S = 50;
   const LIBERTY_R = 7.2;
   const BRIDGE_A = [12, 30];
   const BRIDGE_B = [14.8, 44];
@@ -2004,6 +2004,28 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       at(forward, side) { return worldFS(forward, side); }
     };
     host = { x: center.x, z: center.z, y: peak.y, land: { x: center.x, z: center.z }, dock: { x: center.x, z: center.z } };
+    (function placeLibertyClear() {
+      const isles = (CA.isl && CA.isl.L) || [];
+      const pad = LIBERTY_R * GROW + 22;
+      let s = LIBERTY_S;
+      for (let n = 0; n < 14; n++) {
+        const c = worldFS(LIBERTY_F, s);
+        const x = host.x + c.x;
+        const z = host.z + c.z;
+        const clear = isles.every((j) => Math.hypot(x - j.cx, z - j.cz) > j.R + pad);
+        const offShore = Math.hypot(c.x, c.z) > 52;
+        if (clear && offShore) break;
+        s += 8;
+      }
+      const shift = s - LIBERTY_S;
+      if (shift) {
+        LIBERTY_S = s;
+        BRIDGE_A[1] += shift;
+        BRIDGE_B[1] += shift;
+        PIER_A[1] += shift;
+        PIER_B[1] += shift;
+      }
+    })();
     const landOff = lay.at(21.6, 1.2);
     const dockOff = lay.at(40, 0);
     host.land = { x: center.x + landOff.x, z: center.z + landOff.z };
@@ -4050,6 +4072,28 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     grass.name = "v51-liberty-islet";
     grass.userData.nofade = 1;
     root.add(grass);
+    const sand = new K.Mesh(new K.Circle(LIBERTY_R * GROW * 1.42, 28), lamb(0xe6d2a2));
+    sand.rotation.x = -Math.PI / 2;
+    sand.position.set(host.x + center.x, grassY - 0.06, host.z + center.z);
+    sand.name = "v51-liberty-sand";
+    sand.userData.nofade = 1;
+    root.add(sand);
+    const rockMat = lamb(0x8d8478);
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + 0.35;
+      const approach = Math.atan2(30 - LIBERTY_S, 12 - LIBERTY_F);
+      const away = Math.atan2(60.5 - LIBERTY_S, 19.4 - LIBERTY_F);
+      const turn = Math.atan2(Math.sin(ang - approach), Math.cos(ang - approach));
+      const turnB = Math.atan2(Math.sin(ang - away), Math.cos(ang - away));
+      if (Math.abs(turn) < 0.55 || Math.abs(turnB) < 0.45) continue;
+      const rock = new K.Mesh(new K.Sphere(0.32 + (i % 3) * 0.1, 6, 5), rockMat);
+      rock.scale.set(1.15, 0.58, 0.95);
+      const at = worldFS(LIBERTY_F + Math.cos(ang) * (LIBERTY_R * 1.2), LIBERTY_S + Math.sin(ang) * (LIBERTY_R * 1.2));
+      rock.position.set(host.x + at.x, grassY + 0.02, host.z + at.z);
+      rock.name = "v51-liberty-rock";
+      rock.userData.nofade = 1;
+      root.add(rock);
+    }
     const pos = [];
     const idx = [];
     function quad(a, b, c, d) {
@@ -4072,7 +4116,51 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
         quad(v[f[0]], v[f[1]], v[f[2]], v[f[3]]);
       });
     }
+    function clipSpan(ax, as, bx, bs) {
+      const cx = LIBERTY_F;
+      const cs = LIBERTY_S;
+      const r = LIBERTY_R;
+      const dx = bx - ax;
+      const ds = bs - as;
+      const fx = ax - cx;
+      const fs = as - cs;
+      const a = dx * dx + ds * ds;
+      const b = 2 * (fx * dx + fs * ds);
+      const c = fx * fx + fs * fs - r * r;
+      const disc = b * b - 4 * a * c;
+      if (disc <= 0 || a < 1e-6) return [ax, as, bx, bs];
+      const root = Math.sqrt(disc);
+      let t0 = (-b - root) / (2 * a);
+      let t1 = (-b + root) / (2 * a);
+      if (t0 > t1) { const swap = t0; t0 = t1; t1 = swap; }
+      if (Math.hypot(fx, fs) > r) {
+        if (t0 > 0.02 && t0 < 0.98) return [ax, as, ax + dx * t0, as + ds * t0];
+        return [ax, as, bx, bs];
+      }
+      if (t1 > 0.02 && t1 < 0.98) return [ax + dx * t1, as + ds * t1, bx, bs];
+      return [ax, as, bx, bs];
+    }
+    function backoff(ax, as, bx, bs) {
+      const da = Math.hypot(ax - LIBERTY_F, as - LIBERTY_S);
+      const db = Math.hypot(bx - LIBERTY_F, bs - LIBERTY_S);
+      const pad = 1.8;
+      if (db <= da) {
+        const dx = ax - bx;
+        const ds = as - bs;
+        const len = Math.hypot(dx, ds) || 1;
+        return [ax, as, bx + dx / len * pad, bs + ds / len * pad];
+      }
+      const dx = bx - ax;
+      const ds = bs - as;
+      const len = Math.hypot(dx, ds) || 1;
+      return [ax + dx / len * pad, as + ds / len * pad, bx, bs];
+    }
     function spanBoxes(ax, az, bx, bz, y0, y1, n, wide) {
+      const ends = backoff.apply(null, clipSpan(ax, az, bx, bz));
+      ax = ends[0];
+      az = ends[1];
+      bx = ends[2];
+      bz = ends[3];
       const wa = worldFS(ax, az);
       const wb = worldFS(bx, bz);
       const dx = wb.x - wa.x;
@@ -4089,8 +4177,9 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     spanBoxes(PIER_A[0], PIER_A[1], PIER_B[0], PIER_B[1], grassY - 0.08, dockY, 4, 1.35);
     const end = worldFS(PIER_B[0], PIER_B[1]);
     libertyDock = { x: host.x + end.x, z: host.z + end.z };
-    const midF = (PIER_A[0] + PIER_B[0]) / 2;
-    const midS = (PIER_A[1] + PIER_B[1]) / 2;
+    const pier = backoff.apply(null, clipSpan(PIER_A[0], PIER_A[1], PIER_B[0], PIER_B[1]));
+    const midF = pier[0] * 0.25 + pier[2] * 0.75;
+    const midS = pier[1] * 0.25 + pier[3] * 0.75;
     [-0.7, 0.7].forEach((side) => {
       const pile = worldFS(midF - side * 0.95, midS + side * 0.3);
       box(host.x + pile.x, dockY - 0.45, host.z + pile.z, 0.16, 1.1, 0.16, 0);

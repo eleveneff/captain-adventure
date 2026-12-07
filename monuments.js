@@ -801,11 +801,11 @@
   function smileGeo() {
     const hw = 0.42 * GW.hx;
     const keys = [
-      onFace(-hw, GW.HY - 0.05, 0.004),
-      onFace(-hw * 0.55, GW.HY - 0.064, 0.004),
-      onFace(0, GW.HY - 0.072, 0.004),
-      onFace(hw * 0.55, GW.HY - 0.064, 0.004),
-      onFace(hw, GW.HY - 0.05, 0.004)
+      onFace(-hw * 0.92, GW.HY - 0.044, 0.01),
+      onFace(-hw * 0.48, GW.HY - 0.07, 0.012),
+      onFace(0, GW.HY - 0.084, 0.014),
+      onFace(hw * 0.48, GW.HY - 0.07, 0.012),
+      onFace(hw * 0.92, GW.HY - 0.044, 0.01)
     ];
     const pts = [];
     const n = 18;
@@ -842,9 +842,9 @@
         const c = Math.cos(a);
         const s = Math.sin(a);
         pos.push(
-          p[0] + (sx * c + ux * s) * 0.006,
-          p[1] + (sy * c + uy * s) * 0.006,
-          p[2] + (sz * c + uz * s) * 0.006
+          p[0] + (sx * c + ux * s) * 0.014,
+          p[1] + (sy * c + uy * s) * 0.009,
+          p[2] + (sz * c + uz * s) * 0.008
         );
       }
     }
@@ -871,7 +871,7 @@
     const idx = [];
     for (let r = 0; r <= rows; r++) {
       const t = r / rows;
-      const y = 1.45 - t * 0.4;
+      const y = 1.32 - t * 0.32;
       const half = 0.015 + Math.sin(t * Math.PI) * 0.042 + Math.sin(t * Math.PI * 7) * 0.007;
       for (let c = 0; c <= cols; c++) {
         const u = c / cols;
@@ -910,7 +910,7 @@
     const iris = new K.Basic({ color: 0x5a3420 });
     const pupil = new K.Basic({ color: 0x120c0a });
     const catchMat = new K.Basic({ color: 0xffffff });
-    const smileMat = new K.Basic({ color: 0x8a3530 });
+    const smileMat = new K.Basic({ color: 0xc48178 });
     const hairMat = new K.Basic({ color: variant.hair === "white" ? 0xfaf9f5 : 0x6b4228 });
     const ribbon = new K.Basic({ color: 0x1c1a1b });
     const toLin = (u) => (u <= 0.04045 ? u / 12.92 : Math.pow((u + 0.055) / 1.055, 2.4));

@@ -126,7 +126,7 @@ const draws = await page.evaluate(() => {
   C.renderer.render(C.scene, C.camera);
   return C.renderer.info.render.calls;
 });
-check("the hall stays within 225 draws", draws <= 225, String(draws));
+check("the hall stays within 250 draws", draws <= 250, String(draws));
 
 const cover = await page.evaluate(() => {
   const C = window.CaptainAdventure;

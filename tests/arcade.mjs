@@ -480,6 +480,120 @@ check("muted sports sounds do not start", started === 0, "started " + started);
 CASports.audio.blip(440, 0.1, "square", () => true);
 check("sound-on plays a tone", started === 1, "started " + started);
 
+function carrierWatch(st, frames, input) {
+  const bad = [];
+  let prev = st.camX;
+  let seen = 0;
+  for (let i = 0; i < frames; i++) {
+    CAGridiron.step(st, 1 / 60, input);
+    const live = st.phase === "live" || st.phase === "kick" || st.phase === "replay" || st.phase === "celebrate" || (st.ball && st.ball.air);
+    if (!live) break;
+    seen++;
+    const p = CAGridiron.ipadOf(st);
+    const jump = Math.abs(st.camX - prev);
+    prev = st.camX;
+    if (p.x < 64 || p.x > 960 || p.y < 64 || p.y > 704 || jump > 1.05) {
+      bad.push(i + "@" + Math.round(p.x) + "," + Math.round(p.y) + " jump " + jump.toFixed(2) + " " + st.phase);
+      if (bad.length > 3) break;
+    }
+  }
+  return { bad, seen };
+}
+const runWatch = CAGridiron.create({ diff: "easy", seed: 2, noTackle: true, team: "torches" });
+CAGridiron.select(runWatch, "pitch");
+CAGridiron.hike(runWatch);
+const runCam = carrierWatch(runWatch, 150, { held: { right: true }, hit: {} });
+check("a run keeps the carrier on the iPad, including the pitch handoff", runCam.bad.length === 0 && runCam.seen > 40, runCam.bad.join(" | ") || "frames " + runCam.seen);
+
+const passWatch = CAGridiron.create({ diff: "easy", seed: 3, noTackle: true });
+CAGridiron.select(passWatch, "bomb");
+CAGridiron.hike(passWatch);
+for (let i = 0; i < 8; i++) CAGridiron.step(passWatch, 1 / 60, { held: {}, hit: {} });
+passWatch.buf.action = 0.1;
+const passCam = carrierWatch(passWatch, 160, { held: {}, hit: {} });
+check("a long pass keeps the ball on the iPad", passCam.bad.length === 0 && passCam.seen > 20, passCam.bad.join(" | ") || "frames " + passCam.seen);
+
+const puntWatch = CAGridiron.create({ diff: "easy", seed: 4, noTackle: true });
+puntWatch.offense = "player";
+puntWatch.los = 42;
+puntWatch.down = 4;
+CAGridiron.scriptPunt(puntWatch, { yards: 32, returnYards: 14, y: 0.5 });
+const puntCam = carrierWatch(puntWatch, 220, { held: {}, hit: {} });
+check("a cpu punt return keeps the ball on the iPad", puntCam.bad.length === 0 && puntCam.seen > 30, puntCam.bad.join(" | ") || "frames " + puntCam.seen + " " + puntWatch.phase);
+
+const pickWatch = CAGridiron.create({ diff: "easy", seed: 5, noTackle: true });
+CAGridiron.select(pickWatch, "bomb");
+CAGridiron.hike(pickWatch);
+pickWatch.forceInt = true;
+for (let i = 0; i < 6; i++) CAGridiron.step(pickWatch, 1 / 60, { held: {}, hit: {} });
+pickWatch.buf.action = 0.1;
+const intCam = carrierWatch(pickWatch, 180, { held: {}, hit: {} });
+check("an interception keeps the ball on the iPad", intCam.bad.length === 0 && intCam.seen > 20 && pickWatch.intercepted === true, intCam.bad.join(" | ") || "frames " + intCam.seen + " picked " + pickWatch.intercepted);
+
+function puntCase(spec, qclock) {
+  const st = CAGridiron.create({ diff: "easy", seed: spec.seed || 1 });
+  st.offense = "cpu";
+  st.down = 4;
+  st.los = spec.los;
+  st.qclock = qclock == null ? 40 : qclock;
+  let err = "";
+  try { CAGridiron.scriptPunt(st, spec); } catch (e) { err = String(e); }
+  for (let i = 0; i < 400 && !err; i++) {
+    try { CAGridiron.step(st, 1 / 60, { held: {}, hit: {} }); } catch (e) { err = String(e); break; }
+    if (st.phase === "pick" || st.phase === "quarter" || st.phase === "final" || st.phase === "half") return { err, phase: st.phase, los: st.los, offense: st.offense };
+  }
+  return { err, phase: st.phase, los: st.los, offense: st.offense, stuck: true };
+}
+const puntMid = puntCase({ los: 40, yards: 28, y: 0, returnYards: 6, seed: 1 });
+check("a midfield cpu punt returns and resets the down", !puntMid.err && !puntMid.stuck && puntMid.offense === "player" && puntMid.phase === "pick", JSON.stringify(puntMid));
+const puntTb = puntCase({ los: 72, yards: 40, touchback: true, seed: 2 });
+check("a punt into the end zone is a touchback at the 20", !puntTb.err && !puntTb.stuck && puntTb.los === 20, JSON.stringify(puntTb));
+const puntOob = puntCase({ los: 35, yards: 25, oob: true, y: 14, seed: 3 });
+check("a punt out of bounds spots the ball and moves on", !puntOob.err && !puntOob.stuck && puntOob.phase === "pick", JSON.stringify(puntOob));
+const puntFair = puntCase({ los: 38, yards: 30, fair: true, seed: 4 });
+check("a fair catch ends the punt", !puntFair.err && !puntFair.stuck && puntFair.phase === "pick", JSON.stringify(puntFair));
+const puntClock = puntCase({ los: 40, yards: 20, seed: 5 }, 0.05);
+check("a punt as the clock hits zero ends the quarter", !puntClock.err && puntClock.phase === "quarter", JSON.stringify(puntClock));
+
+const clubGame = CAGridiron.create({ team: "torches", visitor: "explorers" });
+clubGame.playerPts = 7;
+clubGame.cpuPts = 3;
+const board = CAGridiron.screenNames(clubGame);
+check(
+  "the chosen club name stays on the board",
+  board.hud.indexOf("LIBERTY TORCHES") >= 0 && board.hud.indexOf("GATEWAY ARCH EXPLORERS") >= 0 && board.final.indexOf("LIBERTY TORCHES") >= 0,
+  board.hud
+);
+const again = CAGridiron.create({ team: clubGame.playerClub.id, visitor: clubGame.cpuClub.id });
+check("a new game keeps the chosen club", CAGridiron.screenNames(again).hud.indexOf("LIBERTY TORCHES") === 0);
+
+const playerTd = CAGridiron.create({ team: "torches", noTackle: true });
+CAGridiron.select(playerTd, "dive");
+CAGridiron.hike(playerTd);
+const scorer = playerTd.players.find((p) => p.role === "rb");
+scorer.x = 100;
+playerTd.ball.carrier = scorer;
+playerTd.ball.x = 100;
+playerTd.ball.air = false;
+CAGridiron.step(playerTd, 1 / 60, { held: { right: true }, hit: {} });
+check("a player touchdown celebrates with the club name", playerTd.phase === "celebrate" && (playerTd.banner || "").indexOf("LIBERTY TORCHES") >= 0, playerTd.phase + " " + playerTd.banner);
+for (let i = 0; i < 20; i++) CAGridiron.step(playerTd, 1 / 60, { held: {}, hit: {} });
+CAGridiron.step(playerTd, 1 / 60, { held: {}, hit: { action: true } });
+check("the celebration skip opens the replay", playerTd.phase === "replay", playerTd.phase);
+CAGridiron.step(playerTd, 1 / 60, { held: {}, hit: { action: true } });
+check("the replay skip returns to the kick path", playerTd.phase === "dead" || playerTd.phase === "kick", playerTd.phase);
+const cpuTd = CAGridiron.create({ noTackle: true });
+cpuTd.offense = "cpu";
+CAGridiron.armDefense(cpuTd);
+cpuTd.noTackle = true;
+const cpuBack = cpuTd.players.find((p) => p.role === "rb");
+cpuBack.x = 100;
+cpuTd.ball.carrier = cpuBack;
+cpuTd.ball.x = 100;
+cpuTd.play = { kind: "run", speed: 0, delay: 0 };
+CAGridiron.step(cpuTd, 1 / 60, { held: {}, hit: {} });
+check("a cpu touchdown does not celebrate", cpuTd.phase !== "celebrate" && cpuTd.phase !== "replay" && cpuTd.cpuPts === 6, cpuTd.phase + " cpu " + cpuTd.cpuPts);
+
 const banned = ["Packers", "Cowboys", "Yankees", "Dodgers", "Patriots", "49ers", "Chiefs", "Steelers", "Lakers", "RBI Baseball"];
 const sportsSrc = ["sports-feel.js", "gridiron.js", "homerun.js", "fieldgoal.js"].map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n");
 const named = banned.filter((n) => sportsSrc.includes(n));

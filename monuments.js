@@ -2195,6 +2195,7 @@
   function onKey(e) {
     if (e.code !== "KeyE" && e.key !== "e" && e.key !== "E") return;
     if (session) return;
+    if (window.ArchInterior && window.ArchInterior.ownsPrompt && window.ArchInterior.ownsPrompt()) return;
     if (!nearDoor() && !nearestSpot()) return;
     e.preventDefault();
     e.stopPropagation();
@@ -2267,6 +2268,7 @@
       });
     }
     if (window.LibertyInterior && window.LibertyInterior.ownsPrompt && window.LibertyInterior.ownsPrompt()) return;
+    if (window.ArchInterior && window.ArchInterior.ownsPrompt && window.ArchInterior.ownsPrompt()) return;
     if (session) { showPrompt(""); return; }
     if (nearDoor()) { showPrompt("E · Enter the Washington Monument"); return; }
     const hit = nearestSpot();
@@ -2276,6 +2278,7 @@
   const actBtn = document.getElementById("act");
   if (actBtn) {
     actBtn.addEventListener("click", (e) => {
+      if (window.ArchInterior && window.ArchInterior.ownsPrompt && window.ArchInterior.ownsPrompt()) return;
       if (!nearDoor() && !nearestSpot()) return;
       e.preventDefault();
       e.stopPropagation();

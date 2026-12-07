@@ -98,7 +98,7 @@ function drive(st) {
   } else if (st.phase === "live") {
     held.up = true;
     if (st.ball && st.ball.t >= (st.ball.ft || 1)) hit.n1 = true;
-  } else if (st.phase === "between" || st.phase === "replay") hit.action = true;
+  } else if (st.phase === "between" || st.phase === "replay" || st.phase === "celebrate") hit.action = true;
   return { hit, held };
 }
 
@@ -174,6 +174,48 @@ check(
   batFrame.batter.h >= batFrame.h * 0.25 && batFrame.batter.h <= batFrame.h * 0.31 && replayFrame.batter.h >= replayFrame.h * 0.25 && replayFrame.batter.h <= replayFrame.h * 0.31,
   "bat " + Math.round(batFrame.batter.h) + " replay " + Math.round(replayFrame.batter.h)
 );
+
+function watchBall(kind) {
+  const st = CABallgame.create({ seed: 6, team: "torches", visitor: "explorers" });
+  st.half = "bot";
+  CABallgame.scriptHit(st, kind);
+  const bad = [];
+  let prev = st.camEye.slice();
+  let seen = 0;
+  for (let i = 0; i < 140; i++) {
+    CABallgame.step(st, 1 / 60, { held: {}, hit: {} });
+    const live = st.phase === "live" || st.phase === "celebrate" || st.phase === "replay";
+    if (!live) break;
+    seen++;
+    const p = CABallpark3D.ballPoint(st);
+    const jump = Math.max(Math.abs(st.camEye[0] - prev[0]), Math.abs(st.camEye[1] - prev[1]), Math.abs(st.camEye[2] - prev[2]));
+    prev = st.camEye.slice();
+    if (!p || p.x < 64 || p.x > 960 || p.y < 64 || p.y > 704 || jump > 12) {
+      bad.push(i + " " + (p ? Math.round(p.x) + "," + Math.round(p.y) : "off") + " jump " + jump.toFixed(1) + " " + st.phase);
+      if (bad.length > 3) break;
+    }
+  }
+  return { bad, seen, phase: st.phase };
+}
+for (const kind of ["ground", "fly", "hr"]) {
+  const watched = watchBall(kind);
+  check("the " + kind + " stays on the iPad", watched.bad.length === 0 && watched.seen > 12, watched.bad.join(" | ") || "frames " + watched.seen);
+}
+const named = CABallgame.create({ team: "torches", visitor: "explorers" });
+named.home = 2;
+check("the chosen club name is on the baseball board", CABallgame.screenName(named).indexOf("LIBERTY TORCHES") === 0 && CABallgame.screenName(named).indexOf("GATEWAY ARCH EXPLORERS") > 0, CABallgame.screenName(named));
+const playerHr = CABallgame.create({ seed: 3, team: "torches", visitor: "gladiators" });
+playerHr.half = "bot";
+CABallgame.scriptHit(playerHr, "hr");
+for (let i = 0; i < 120 && playerHr.phase === "live"; i++) CABallgame.step(playerHr, 1 / 60, { held: {}, hit: {} });
+check("a player home run celebrates with the club name", playerHr.phase === "celebrate" && (playerHr.banner || "").indexOf("LIBERTY TORCHES") >= 0, playerHr.phase + " " + playerHr.banner);
+CABallgame.step(playerHr, 1 / 60, { held: {}, hit: { action: true } });
+check("the home run celebration skip opens the replay", playerHr.phase === "replay", playerHr.phase);
+const cpuHr = CABallgame.create({ seed: 4, team: "gulls", visitor: "gladiators" });
+cpuHr.half = "top";
+CABallgame.scriptHit(cpuHr, "hr");
+for (let i = 0; i < 120 && cpuHr.phase === "live"; i++) CABallgame.step(cpuHr, 1 / 60, { held: {}, hit: {} });
+check("a cpu home run does not celebrate", cpuHr.phase !== "celebrate" && cpuHr.phase !== "replay", cpuHr.phase);
 
 const failed = failures.filter((f) => !f.ok);
 console.log(`\n${failures.length - failed.length} passed, ${failed.length} failed`);

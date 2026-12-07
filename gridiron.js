@@ -346,7 +346,10 @@
     st.freeze = 0.22;
     st.wantShake = true;
     st.ball.x = 100;
+    st.ball.y = 0;
+    if (st.ball.carrier) { st.ball.carrier.x = 100; st.ball.carrier.y = 0; }
     st.pending = "xp";
+    st.camX = 100 - 22 * 0.4;
     var mine = st.offense === "player";
     st.playerTd = mine;
     addPoints(st, mine ? "player" : "cpu", 6, "TOUCHDOWN");
@@ -1191,6 +1194,7 @@
   }
   function ballFocus(st) {
     if (!st || !st.ball) return (st && st.los) || 30;
+    if (st.phase === "celebrate") return 100;
     if (st.ball.air) return st.ball.x;
     if (st.ball.carrier) return st.ball.carrier.x;
     return st.ball.x;
@@ -1760,13 +1764,21 @@
     ctx.fillStyle = "#ffd23f";
     ctx.fillText(st.diffName.toUpperCase(), 944, 28);
     ctx.fillStyle = "#fff";
-    ctx.font = "700 16px Trebuchet MS, sans-serif";
-    var board = S.clubName(st.playerClub) + " " + (st.playerPts || 0) + "  ·  " + S.clubName(st.cpuClub) + " " + (st.cpuPts || 0);
-    S.fitText(ctx, board, 520, 16, 11, "700");
-    ctx.fillText(board, 944, 54);
     ctx.font = "700 14px Trebuchet MS, sans-serif";
-    ctx.fillText("DOWN " + st.down + "  ·  " + Math.max(0, Math.ceil(st.firstAt - st.los)) + " TO GO", 520, 54);
+    ctx.fillText("DOWN " + st.down + "  ·  " + Math.max(0, Math.ceil(st.firstAt - st.los)) + " TO GO", 944, 56);
+    var board = S.clubName(st.playerClub) + " " + (st.playerPts || 0) + "   ·   " + S.clubName(st.cpuClub) + " " + (st.cpuPts || 0);
+    ctx.textAlign = "center";
+    S.fitText(ctx, board, 560, 15, 10, "700");
+    var chipW = Math.min(620, ctx.measureText(board).width + 28);
+    ctx.fillStyle = "#0d2748";
+    ctx.fillRect(480 - chipW / 2, 82, chipW, 26);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(board, 480, 100);
 
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 108, 960, 492);
+    ctx.clip();
     var order = st.players.slice().sort(function (a, b) { return a.y - b.y; });
     var moving = st.phase === "live" || st.phase === "kick";
     var stride = moving ? ((st.liveT * 8) | 0) % 4 : -1;
@@ -1860,6 +1872,7 @@
         ctx.fillText(name, x + 148, 550);
       });
     }
+    ctx.restore();
     if (st.phase === "quarter") {
       round(ctx, 180, 180, 600, 220, 18, "#0d2748");
       ctx.fillStyle = "#ffd23f";
@@ -1906,7 +1919,8 @@
       ctx.fillText(pickLine, 480, 448);
     }
     if (root.sportPill) {
-      if (st.msg && st.msgT > 0 && st.phase !== "pick") root.sportPill(st.msg, "🏈", st.msg === "TOUCHDOWN" ? "#c9a227" : "#1d3557");
+      var loud = st.msg === "TOUCHDOWN" || (st.msg && st.msg.indexOf("PUNT") === 0);
+      if (st.msg && st.msgT > 0 && st.phase !== "pick" && st.phase !== "celebrate" && !loud) root.sportPill(st.msg, "\uD83C\uDFC8", "#1d3557");
       else root.sportPill("");
     }
     if (st.phase === "celebrate") {
@@ -1916,14 +1930,14 @@
         ctx.arc(c.x, c.y, 5, 0, 6.3);
         ctx.fill();
       });
-      round(ctx, 80, 168, 800, 150, 18, "#0d2748");
+      round(ctx, 170, 112, 620, 92, 16, "#0d2748");
       ctx.fillStyle = "#ffd23f";
-      ctx.font = "800 54px Trebuchet MS, sans-serif";
+      ctx.font = "800 36px Trebuchet MS, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("TOUCHDOWN", 480, 230);
+      ctx.fillText("TOUCHDOWN", 480, 152);
       ctx.fillStyle = "#fff";
-      S.fitText(ctx, st.banner || S.clubName(st.playerClub), 720, 32, 14, "800");
-      ctx.fillText(st.banner || S.clubName(st.playerClub), 480, 280);
+      S.fitText(ctx, st.banner || S.clubName(st.playerClub), 560, 22, 12, "800");
+      ctx.fillText(st.banner || S.clubName(st.playerClub), 480, 184);
     }
     if (st.phase === "replay") {
       ctx.fillStyle = "#fff";
@@ -1935,9 +1949,9 @@
       ctx.font = "800 36px Trebuchet MS, sans-serif";
       ctx.textAlign = "center";
       ctx.fillStyle = "#0d2748";
-      ctx.fillText(st.msg, 482, 152);
+      ctx.fillText(st.msg, 482, 532);
       ctx.fillStyle = st.msg === "TOUCHDOWN" ? "#ffd23f" : "#fff";
-      ctx.fillText(st.msg, 480, 150);
+      ctx.fillText(st.msg, 480, 530);
     }
   }
 

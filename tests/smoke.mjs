@@ -76,6 +76,38 @@ const limbs = await page.evaluate(() => {
 });
 const loose = (limbs.all || []).filter((g) => g.gap > 0.06);
 check("limbs stay seated on the body in idle, walk, boat, and wardrobe", loose.length === 0, JSON.stringify(loose.length ? loose : limbs.worst));
+const hem = await page.evaluate(() => {
+  const C = window.CaptainAdventure;
+  const cap = C.captain;
+  const parent = cap;
+  let worst = -1;
+  let bad = 0;
+  function sample() {
+    (cap.userData.legs || []).forEach((leg) => {
+      leg.updateWorldMatrix(true, true);
+      leg.traverse((mesh) => {
+        const attr = mesh.geometry && mesh.geometry.attributes && mesh.geometry.attributes.position;
+        if (!attr || !mesh.localToWorld) return;
+        for (let i = 0; i < attr.count; i += 2) {
+          const v = new C.gfxKit.Vector3(attr.getX(i), attr.getY(i), attr.getZ(i));
+          mesh.localToWorld(v);
+          parent.worldToLocal(v);
+          if (v.z > 0.02 && v.y > 0.55) {
+            bad++;
+            if (v.y > worst) worst = v.y;
+          }
+        }
+      });
+    });
+  }
+  cap.userData.animate(0.016, false);
+  for (let i = 0; i < 24; i++) {
+    cap.userData.animate(0.07, true);
+    sample();
+  }
+  return { bad, worst: +worst.toFixed(3) };
+});
+check("no leg vertex rises through the coat hem in a front walk", hem.bad === 0, JSON.stringify(hem));
 
 const setup = await page.evaluate(() => {
   const C = window.CaptainAdventure;

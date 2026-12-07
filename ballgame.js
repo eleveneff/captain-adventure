@@ -265,11 +265,12 @@
     blip(st, "hit");
     if (kind === "hr") {
       advance(st, 4);
-      st.replay = { land: st.land, kind: "hr" };
-      st.phase = "replay";
-      st.replayT = 0;
-      st.cam = "replay";
       st.msg = "HOME RUN";
+      st.playerHr = st.half === "bot";
+      st.banner = st.playerHr ? S.clubName(clubOf(st.clubId)) : "";
+      st.replay = st.playerHr ? { land: st.land, kind: "hr" } : null;
+      st.phase = "live";
+      st.cam = "follow";
     }
   }
 
@@ -350,6 +351,27 @@
     }
   }
 
+  function ballWorld(st) {
+    if (!st || !st.ball || !st.land) return null;
+    var u = st.ball.ft ? Math.min(1, (st.ball.t || 0) / st.ball.ft) : 0;
+    var apex = st.playKind === "hr" || st.phase === "replay" || st.phase === "celebrate" ? 46 : (st.playKind === "ground" ? 1.2 : 24);
+    var hop = st.playKind === "ground" ? 0.8 + Math.sin(u * Math.PI) * apex : 3.2 + Math.sin(u * Math.PI) * apex;
+    return { x: st.land.x * u, y: hop, z: st.land.y * u, u: u };
+  }
+  function aimCam(st, dt) {
+    var b = ballWorld(st);
+    if (!b) return;
+    var dx = st.land.x || 0;
+    var dz = st.land.y || 1;
+    var len = Math.hypot(dx, dz) || 1;
+    var at = [b.x, Math.min(b.y, 18) + 2, b.z];
+    var eye = [b.x - dx / len * 92 + 22, 26 + Math.min(b.y, 20) * 0.15, b.z - dz / len * 108];
+    if (!st.camEye) { st.camEye = eye; st.camAt = at; return; }
+    for (var i = 0; i < 3; i++) {
+      st.camEye[i] = S.followCam(st.camEye[i], eye[i], dt, 520, 16);
+      st.camAt[i] = S.followCam(st.camAt[i], at[i], dt, 560, 18);
+    }
+  }
   function step(st, dt, input) {
     if (st.poseFreeze) { st.anim += dt; return; }
     input = input || {};
@@ -385,9 +407,21 @@
       if (st.hold <= 0 || S.take(st.buf, "action")) freshPA(st);
       return;
     }
+    if (st.phase === "celebrate") {
+      st.celeT = (st.celeT || 0) + dt;
+      st.cam = "follow";
+      aimCam(st, dt);
+      if (st.celeT > 1.8 || S.take(st.buf, "action")) {
+        st.phase = "replay";
+        st.replayT = 0;
+        st.cam = "replay";
+      }
+      return;
+    }
     if (st.phase === "replay") {
       st.replayT += dt;
       st.cam = "replay";
+      aimCam(st, dt);
       if (st.replayT > 1.6 || S.take(st.buf, "action")) {
         st.replay = null;
         st.hold = 0.2;
@@ -506,6 +540,21 @@
       var landed = ball.t >= ball.ft;
       var nearest = 1e9;
       st.fielders.forEach(function (f) { nearest = Math.min(nearest, Math.hypot(f.x - ball.x, f.y - ball.y)); });
+      aimCam(st, dt);
+      if (st.playKind === "hr" && landed) {
+        if (st.playerHr) {
+          st.phase = "celebrate";
+          st.celeT = 0;
+          st.banner = S.clubName(clubOf(st.clubId));
+          st.cam = "follow";
+        } else {
+          st.hold = 0.45;
+          st.phase = "between";
+          st.msg = "HOME RUN";
+          st.msgT = 0.8;
+        }
+        return;
+      }
       if (ball.air && landed && nearest < 28 && st.playKind === "fly") { finishLive(st, true); return; }
       if (landed && (hit.action || hit.n1 || hit.n2 || hit.n3 || hit.n4 || st.liveT > ball.ft + 0.85)) {
         var runnerSpeed = 27 * mul(batting(st).speed);
@@ -693,11 +742,14 @@
     ctx.beginPath();
     ctx.arc(x, y - 26 * s, 11 * s, 0, 6.3);
     ctx.fill();
+    ctx.fillStyle = "#1a1a1a";
+    ctx.fillRect(x - 8 * s, y + 2 * s, 16 * s, 3 * s);
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(x, y - 30 * s, 12 * s, Math.PI, 0);
     ctx.fill();
     ctx.fillRect(x - 12 * s, y - 30 * s, 24 * s, 4 * s);
+    ctx.fillRect(x - 4 * s, y - 32 * s, 22 * s, 3.5 * s);
     var a = arm || 0.4;
     ctx.strokeStyle = "#f3d2b0";
     ctx.lineWidth = 7 * s;
@@ -837,14 +889,20 @@
     round(ctx, hud.left, hud.top, hud.right - hud.left, hud.bottom - hud.top, 10, "#0d2748");
     ctx.fillStyle = "#f4efe2";
     ctx.fillRect(hud.left + 8, hud.top + 14, hud.right - hud.left - 16, hud.bottom - hud.top - 22);
-    var cells = ["INN " + st.inning, clubOf(st.clubId).short + " " + st.home, clubOf(st.oppId).short + " " + st.away, "B" + st.balls + " S" + st.strikes, "OUT " + st.outs];
-    ctx.font = "800 13px Trebuchet MS, sans-serif";
+    var innerLeft = hud.left + 8;
+    var innerW = hud.right - hud.left - 16;
+    var midY = hud.top + 14 + (hud.bottom - hud.top - 22) / 2;
+    var scoreLine = S.clubName(clubOf(st.clubId)) + " " + st.home + "   " + S.clubName(clubOf(st.oppId)) + " " + st.away;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#0d2748";
-    var innerLeft = hud.left + 8;
-    var innerW = hud.right - hud.left - 16;
-    cells.forEach(function (t, i) { ctx.fillText(t, innerLeft + (i + 0.5) * innerW / cells.length, hud.top + 14 + (hud.bottom - hud.top - 22) / 2); });
+    S.fitText(ctx, scoreLine, innerW - 150, 15, 8, "800");
+    ctx.fillText(scoreLine, innerLeft + innerW / 2, midY);
+    ctx.font = "800 11px Trebuchet MS, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("INN " + st.inning, innerLeft + 6, midY);
+    ctx.textAlign = "right";
+    ctx.fillText("B" + st.balls + " S" + st.strikes + "  OUT " + st.outs, innerLeft + innerW - 6, midY);
     if (st.phase === "pitch") drawPitchCards(st, ctx);
     if (st.msg && st.msgT > 0 && st.phase !== "final" && st.phase !== "replay") pill(ctx, st.msg);
     else if (root.sportPill) root.sportPill("");
@@ -864,9 +922,21 @@
       ctx.fillText("FINAL  ·  0 COINS", 480, 280);
       ctx.fillStyle = "#fff";
       ctx.font = "700 24px Trebuchet MS, sans-serif";
-      ctx.fillText(clubOf(st.clubId).short + " " + st.home + "    " + clubOf(st.oppId).short + " " + st.away, 480, 330);
+      var finalLine = S.clubName(clubOf(st.clubId)) + " " + st.home + "    " + S.clubName(clubOf(st.oppId)) + " " + st.away;
+      S.fitText(ctx, finalLine, 540, 24, 12, "700");
+      ctx.fillText(finalLine, 480, 330);
       ctx.font = "700 18px Trebuchet MS, sans-serif";
       ctx.fillText("NEXT", 480, 390);
+    }
+    if (st.phase === "celebrate") {
+      round(ctx, 140, 150, 680, 150, 18, "#0d2748");
+      ctx.fillStyle = "#ffd23f";
+      ctx.font = "800 42px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("HOME RUN", 480, 210);
+      ctx.fillStyle = "#fff";
+      S.fitText(ctx, st.banner || S.clubName(clubOf(st.clubId)), 600, 28, 14, "800");
+      ctx.fillText(st.banner || S.clubName(clubOf(st.clubId)), 480, 258);
     }
     if (st.phase === "replay") {
       pill(ctx, "REPLAY  ·  HOME RUN");
@@ -881,6 +951,7 @@
     if (st.phase !== "teams" && root.CABallpark3D) {
       st.clubColor = clubOf(st.clubId).jersey;
       st.oppColor = clubOf(st.oppId).jersey;
+      if (st.ball && st.land && (st.phase === "live" || st.phase === "replay" || st.phase === "celebrate")) aimCam(st, 1 / 60);
       if (root.CABallpark3D.render(st, ctx)) {
         drawHud(st, ctx);
         return;
@@ -1064,7 +1135,9 @@
         ctx.fillText("FINAL  ·  0 COINS", 480, 280);
         ctx.fillStyle = "#fff";
         ctx.font = "700 24px Trebuchet MS, sans-serif";
-        ctx.fillText(clubOf(st.clubId).short + " " + st.home + "    " + clubOf(st.oppId).short + " " + st.away, 480, 330);
+        var finalLine = S.clubName(clubOf(st.clubId)) + " " + st.home + "    " + S.clubName(clubOf(st.oppId)) + " " + st.away;
+      S.fitText(ctx, finalLine, 540, 24, 12, "700");
+      ctx.fillText(finalLine, 480, 330);
         ctx.font = "700 18px Trebuchet MS, sans-serif";
         ctx.fillText("NEXT", 480, 390);
       }
@@ -1088,7 +1161,9 @@
     ctx.textAlign = "left";
     ctx.fillText(st.phase === "teams" ? "PICK YOUR CLUB" : "INNING " + st.inning + "  " + (st.half === "top" ? "TOP" : "BOT"), 16, 24);
     ctx.textAlign = "right";
-    ctx.fillText(clubOf(st.clubId).short + " " + st.home + "  ·  " + clubOf(st.oppId).short + " " + st.away, 944, 24);
+    var scoreLine = S.clubName(clubOf(st.clubId)) + " " + st.home + "  ·  " + S.clubName(clubOf(st.oppId)) + " " + st.away;
+    S.fitText(ctx, scoreLine, 640, 20, 11, "800");
+    ctx.fillText(scoreLine, 944, 24);
     ctx.textAlign = "left";
     ctx.fillStyle = "#fff";
     ctx.font = "700 16px Trebuchet MS, sans-serif";
@@ -1121,7 +1196,7 @@
 
   function setTitle(st) {
     var title = root.document && root.document.querySelector("#mg .mg-title");
-    if (title && st) title.textContent = "\u26BE Baseball Game: " + clubOf(st.clubId).short + " vs " + clubOf(st.oppId).short;
+    if (title && st) title.textContent = "\u26BE Baseball Game: " + S.clubName(clubOf(st.clubId)) + " vs " + S.clubName(clubOf(st.oppId));
   }
 
   function pose(g, kind) {
@@ -1203,6 +1278,17 @@
     step: step,
     draw: draw,
     pose: pose,
+    ballWorld: ballWorld,
+    scriptHit: function (st, kind) {
+      st.half = st.half || "bot";
+      st.camEye = null;
+      putInPlay(st, kind || "fly");
+      aimCam(st, 1 / 60);
+      return st;
+    },
+    screenName: function (st) {
+      return S.clubName(clubOf(st.clubId)) + " " + (st.home || 0) + "  ·  " + S.clubName(clubOf(st.oppId)) + " " + (st.away || 0);
+    },
     dispose: dispose,
     syncTouchPad: syncTouchPad,
     RATINGS: RATINGS,

@@ -471,7 +471,12 @@
     ctx.fillRect(0, 0, 960, 600);
     if (st.view === "outfield") drawOutfield(st, ctx);
     else drawPlateView(st, ctx);
-    var oppName = S.OPPONENTS[st.opp % 7].short;
+    var oppName = S.clubName(S.OPPONENTS[st.opp % 7]);
+    var mineName = "HARBOR GULLS";
+    try {
+      var arc = S.ensureArcade(root.CaptainAdventure.state());
+      mineName = S.clubName(S.club(arc.ballclub || "gulls"));
+    } catch (e) {}
     ctx.fillStyle = "#0d2748";
     ctx.fillRect(0, 0, 960, 36);
     ctx.fillStyle = "#ffd23f";
@@ -482,7 +487,8 @@
     ctx.textAlign = "center";
     ctx.fillStyle = "#fff";
     ctx.font = "700 16px Trebuchet MS, sans-serif";
-    ctx.fillText("VS " + oppName, 480, 18);
+    S.fitText(ctx, mineName + "  VS  " + oppName, 520, 16, 11, "700");
+    ctx.fillText(mineName + "  VS  " + oppName, 480, 18);
     ctx.textAlign = "right";
     ctx.fillText(st.diffName.toUpperCase() + "  OUTS " + st.outs + "  HR " + st.hr, 948, 18);
     if (st.msg && st.msgT > 0) {

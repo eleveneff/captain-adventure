@@ -343,17 +343,53 @@
     if (st.why === "td") return;
     st.tds++;
     st.why = "td";
-    st.phase = "dead";
-    st.deadT = 1.1;
     st.freeze = 0.22;
     st.wantShake = true;
     st.ball.x = 100;
+    st.ball.y = 0;
+    if (st.ball.carrier) { st.ball.carrier.x = 100; st.ball.carrier.y = 0; }
     st.pending = "xp";
-    addPoints(st, st.offense === "player" ? "player" : "cpu", 6, "TOUCHDOWN");
-    st.replay = st.samples.slice();
-    S.audio.blip(880, 0.18, "square");
+    st.camX = 100 - 22 * 0.4;
+    var mine = st.offense === "player";
+    st.playerTd = mine;
+    addPoints(st, mine ? "player" : "cpu", 6, "TOUCHDOWN");
+    st.banner = mine ? S.clubName(st.playerClub) : "";
+    if (mine) {
+      st.phase = "celebrate";
+      st.celeT = 0;
+      st.clockOn = false;
+      st.deadT = 0;
+      var frames = (st.samples && st.samples.length > 4) ? st.samples.slice() : null;
+      if (!frames) {
+        frames = [];
+        for (var i = 0; i < 18; i++) frames.push({ x: 78 + i * 1.2, y: Math.sin(i) * 1.2, h: Math.sin(i / 18 * Math.PI) * 3.2, cam: 68 + i * 0.7 });
+      }
+      st.replay = frames;
+      st.replaySeen = false;
+      st.confetti = [];
+      for (var c = 0; c < 36; c++) st.confetti.push({ x: 80 + st.rand() * 800, y: 40 + st.rand() * 120, vy: 50 + st.rand() * 90, col: ["#ffd23f", "#fff", "#7dff9b", "#ff6b6b"][c % 4] });
+      S.audio.blip(880, 0.12, "triangle");
+      S.audio.blip(1040, 0.08, "triangle");
+    } else {
+      st.phase = "dead";
+      st.deadT = 0.8;
+      st.replay = null;
+      st.playerTd = false;
+      S.audio.blip(880, 0.1, "square");
+    }
   }
   function endPlay(st, why) {
+    if (why === "tackle" && st.forceFumble && st.ball && !st.ball.air) {
+      var loose = closestDef(st, st.ball.x, st.ball.y);
+      st.forceFumble = false;
+      if (loose.p) {
+        loose.p.x = st.ball.x;
+        loose.p.y = st.ball.y;
+        var endX = loose.p.x - 10;
+        startReturn(st, loose.p, { yards: 10, dir: -1, speed: 8, spot: 100 - spotOf(endX), msg: "FUMBLE", flip: true });
+        return;
+      }
+    }
     if (st.phase === "dead" || st.phase === "kick" || st.phase === "replay") return;
     if (why === "td" || (st.ball.x >= 100 && why !== "inc" && why !== "int")) { scoreTD(st); return; }
     if (st.ball.x <= 0 && why !== "inc" && why !== "int") {
@@ -550,17 +586,158 @@
     return blob;
   }
   function beginKick(st, kind) {
+    if (kind === "punt") { startPuntFlight(st, {}); return; }
     roster(st);
     st.phase = "kick";
     st.kickKind = kind;
     st.kickDone = false;
+    st.punt = null;
     st.kickSim = root.CAFieldGoal.create({ diff: st.diffName, seed: (st.rand() * 1e9) | 0 });
     st.kickSim.dist = kind === "xp" ? 15 : Math.max(18, Math.min(55, 100 - st.los));
     st.kickSim.openNormal = !!st.openNormal;
     st.kickSim.openHard = !!st.openHard;
-    if (kind === "punt") st.kickSim.phase = "power";
     root.CAFieldGoal.freshWind(st.kickSim);
-    st.msg = kind === "punt" ? "PUNT" : kind === "xp" ? "EXTRA POINT" : "FIELD GOAL";
+    st.msg = kind === "xp" ? "EXTRA POINT" : "FIELD GOAL";
+    st._autoKick = 0;
+  }
+  function startPuntFlight(st, spec) {
+    spec = spec || {};
+    roster(st);
+    var yards = spec.yards != null ? spec.yards : puntYards(0.62, S.skill.kick(offClub(st).kick));
+    var toY = spec.oob ? 14 : (spec.y || 0);
+    var toX = spec.touchback ? Math.max(100, st.los + yards) : st.los + yards;
+    st.phase = "kick";
+    st.kickKind = "punt";
+    st.kickDone = false;
+    st.kickSim = null;
+    st.punt = {
+      t: 0,
+      dur: 1.05,
+      fromX: st.los,
+      fromY: 0,
+      toX: toX,
+      toY: toY,
+      fair: !!spec.fair,
+      oob: !!spec.oob,
+      touchback: !!spec.touchback || toX >= 100,
+      returnYards: spec.returnYards || 0,
+      kickoff: !!spec.kickoff
+    };
+    st.ball.air = true;
+    st.ball.carrier = null;
+    st.ball.x = st.los;
+    st.ball.y = 0;
+    st.ball.h = 0.2;
+    st.msg = "PUNT";
+    st.msgT = 1.2;
+    st.camX = frameCam(st);
+  }
+  function startKickoff(st) {
+    var land = 85;
+    startPuntFlight(st, { yards: land - (st.los || 30), y: 0.4, returnYards: 10, kickoff: true });
+    st.msg = "KICKOFF";
+    st.msgT = 1.2;
+  }
+  function startReturn(st, carrier, spec) {
+    spec = spec || {};
+    carrier.vx = 0;
+    carrier.vy = 0;
+    st.phase = "live";
+    st.play = {
+      kind: "return",
+      speed: spec.speed || 8,
+      dir: spec.dir || -1,
+      left: spec.yards || 0,
+      spot: spec.spot,
+      msg: spec.msg || "RETURN",
+      flip: !!spec.flip
+    };
+    st.ball.air = false;
+    st.ball.h = 0;
+    st.ball.carrier = carrier;
+    st.ball.x = carrier.x;
+    st.ball.y = carrier.y;
+    st.clockOn = false;
+    st.msg = spec.msg || "RETURN";
+    st.msgT = 1;
+  }
+  function finishReturn(st) {
+    var play = st.play || {};
+    if (play.flip) giveBall(st, play.spot, play.msg || "RETURN");
+    st.phase = "dead";
+    st.deadT = 0.35;
+    st.clockOn = true;
+    st.play = { kind: "run", speed: 0, delay: 0 };
+  }
+  function stepReturn(st, dt) {
+    var play = st.play;
+    var carrier = st.ball.carrier;
+    if (!play || !carrier || play.left <= 0) { finishReturn(st); return; }
+    var stepYd = Math.min(play.left, (play.speed || 8) * dt);
+    play.left -= stepYd;
+    carrier.x += (play.dir || -1) * stepYd;
+    st.ball.x = carrier.x;
+    st.ball.y = carrier.y;
+    st.ball.air = false;
+    if (play.left <= 0) finishReturn(st);
+  }
+  function finishPunt(st) {
+    var p = st.punt || {};
+    var land = p.toX || st.los;
+    var msg = p.kickoff ? "KICKOFF" : "PUNT";
+    var spot;
+    if (!p.kickoff && (p.touchback || land >= 100)) {
+      spot = 20;
+      msg = "TOUCHBACK";
+    } else if (!p.kickoff && (p.oob || Math.abs(p.toY || 0) > 12)) {
+      spot = 100 - spotOf(land);
+      msg = "OUT OF BOUNDS";
+    } else if (!p.kickoff && p.fair) {
+      spot = 100 - spotOf(land);
+      msg = "FAIR CATCH";
+    } else {
+      var caught = spotOf(land);
+      var back = p.returnYards || 0;
+      spot = 100 - spotOf(caught - back);
+      msg = p.kickoff ? "KICKOFF" : "PUNT RETURN";
+      if (back > 0) {
+        var ret = st.players.filter(function (pl) { return pl.side === "d" && pl.role === "s"; })[0];
+        if (!ret) ret = st.players.filter(function (pl) { return pl.side === "d"; })[0];
+        if (ret) {
+          ret.x = caught;
+          ret.y = p.toY || 0;
+          st.punt = null;
+          st.kickSim = null;
+          startReturn(st, ret, { yards: back, dir: -1, speed: 9, spot: spot, msg: msg, flip: true });
+          return;
+        }
+      }
+    }
+    var clockOut = st.qclock <= 0;
+    giveBall(st, spot, msg);
+    st.punt = null;
+    st.ball.air = false;
+    st.ball.h = 0;
+    st.kickDone = true;
+    st.phase = "dead";
+    st.deadT = 0.4;
+    st.pending = "";
+    st.why = clockOut ? "clock" : "";
+    if (clockOut) st.qclock = 0;
+  }
+  function stepPunt(st, dt) {
+    var p = st.punt;
+    if (!p) { st.phase = "pick"; return; }
+    p.t += dt;
+    var u = Math.min(1, p.t / p.dur);
+    st.ball.air = u < 1;
+    st.ball.carrier = null;
+    st.ball.x = p.fromX + (p.toX - p.fromX) * u;
+    st.ball.y = p.fromY + (p.toY - p.fromY) * u;
+    st.ball.h = Math.sin(Math.min(1, u) * Math.PI) * 4.2;
+    if (st.qclock <= 0) { st.qclock = 0; st.clockOn = false; }
+    glideCam(st, dt);
+    if (u >= 1) finishPunt(st);
   }
   function endQuarter(st) {
     st.clockOn = false;
@@ -582,7 +759,7 @@
     writeResume(st);
   }
   function openNext(st) {
-    if (st.why === "td" && st.replay && st.replay.length && !st.replaySeen) {
+    if (st.why === "td" && st.playerTd && st.replay && st.replay.length && !st.replaySeen) {
       st.phase = "replay";
       st.replayI = 0;
       st.replaySeen = true;
@@ -603,6 +780,7 @@
       st.msg = "FOURTH DOWN";
       return;
     }
+    if (st.why === "clock") { st.why = ""; endQuarter(st); return; }
     if (st.down === 4 && st.offense === "cpu") { beginKick(st, st.los >= 65 ? "fg" : "punt"); return; }
     roster(st);
     st.phase = "pick";
@@ -612,7 +790,8 @@
   }
   function tickClock(st, dt) {
     if (!st.clockOn) return;
-    if (st.phase === "half" || st.phase === "replay" || st.phase === "quarter" || st.phase === "teams" || st.phase === "final") return;
+    if (st.phase === "half" || st.phase === "replay" || st.phase === "celebrate" || st.phase === "quarter" || st.phase === "teams" || st.phase === "final") return;
+    if (st.qclock < 0) st.qclock = 0;
     st.qclock -= dt;
   }
   function chooseTeam(st, hit, input) {
@@ -650,8 +829,31 @@
     if (st.cursor === 0) { st.pending = ""; st.phase = "pick"; st.msg = "GO FOR IT"; return; }
     beginKick(st, st.cursor === 1 ? "punt" : "fg");
   }
+  function anyHit(hit) {
+    if (!hit) return false;
+    for (var k in hit) if (hit[k]) return true;
+    return false;
+  }
+  function runCelebrate(st, dt, hit, input) {
+    st.clockOn = false;
+    st.celeT = (st.celeT || 0) + dt;
+    if (st.confetti) {
+      st.confetti.forEach(function (c) { c.y += c.vy * dt; if (c.y > 560) c.y = 70; });
+    }
+    if (anyHit(hit) || (input && input.tap) || st.celeT >= 2.1) {
+      st.phase = "replay";
+      st.replayI = 0;
+      st.replaySeen = true;
+      st.clockOn = false;
+    }
+  }
   function runKick(st, dt, input) {
+    if (st.punt) { stepPunt(st, dt); return; }
     if (!st.kickSim) { st.phase = "pick"; return; }
+    if (st.offense === "cpu" && st.kickSim.phase !== "flight" && st.kickSim.phase !== "result" && st.kickSim.phase !== "replay") {
+      st._autoKick = (st._autoKick || 0) + dt;
+      if (st._autoKick > 0.35) input = { held: {}, hit: { action: true } };
+    }
     var before = st.kickSim.phase;
     root.CAFieldGoal.step(st.kickSim, dt, input, st.qclock);
     if (st.kickDone) return;
@@ -672,18 +874,31 @@
       var good = !!st.kickSim.good;
       var side = st.offense === "player" ? "player" : "cpu";
       if (good) addPoints(st, side, st.kickKind === "xp" ? 1 : 3, st.kickKind === "xp" ? "EXTRA POINT" : "FIELD GOAL");
-      if (st.kickKind === "fg" && !good) giveBall(st, 100 - st.los, "NO GOOD");
-      else giveBall(st, 25, "KICKOFF");
-      st.phase = "dead";
-      st.deadT = 0.45;
-      st.pending = "";
-      st.why = "";
-      st.kickSim = null;
+      if (st.kickKind === "fg" && !good) {
+        giveBall(st, 100 - st.los, "NO GOOD");
+        st.phase = "dead";
+        st.deadT = 0.45;
+        st.pending = "";
+        st.why = "";
+        st.kickSim = null;
+      } else startKickoff(st);
     }
   }
   function runReplay(st, dt, hit) {
-    st.replayI += dt * 10;
-    if (st.replayI >= (st.replay ? st.replay.length : 0) || hit.action) {
+    st.clockOn = false;
+    st.replayI += dt * 8;
+    var frame = st.replay && st.replay[Math.min(st.replay.length - 1, st.replayI | 0)];
+    if (frame) {
+      var nxt = st.replay[Math.min(st.replay.length - 1, (st.replayI | 0) + 1)] || frame;
+      var blend = st.replayI - (st.replayI | 0);
+      st.ball.air = true;
+      st.ball.carrier = null;
+      st.ball.x = frame.x + (nxt.x - frame.x) * blend;
+      st.ball.y = frame.y + ((nxt.y || 0) - frame.y) * blend;
+      st.ball.h = (frame.h || 0) + ((nxt.h || 0) - (frame.h || 0)) * blend;
+    }
+    glideCam(st, dt);
+    if (st.replayI >= (st.replay ? st.replay.length : 0) || anyHit(hit)) {
       st.replay = null;
       st.clockOn = true;
       st.phase = "dead";
@@ -731,6 +946,7 @@
 
     if (st.phase === "teams") { chooseTeam(st, hit, input); return; }
     if (st.phase === "fourth") { chooseFourth(st, hit, input); return; }
+    if (st.phase === "celebrate") { runCelebrate(st, dt, hit, input); return; }
     if (st.phase === "kick") { runKick(st, dt, input); return; }
     if (st.phase === "replay") { runReplay(st, dt, hit); return; }
     if (st.phase === "half" || st.phase === "quarter" || st.phase === "final") {
@@ -772,7 +988,20 @@
       return;
     }
 
+    if (st.play && st.play.kind === "return") {
+      st.liveT += dt;
+      stepReturn(st, dt);
+      glideCam(st, dt);
+      return;
+    }
     st.liveT += dt;
+    if (st.samples && st.samples.length < 48) {
+      var mark = (st.liveT * 8) | 0;
+      if (mark !== st._sampleMark) {
+        st._sampleMark = mark;
+        st.samples.push({ x: st.ball.x, y: st.ball.y, h: st.ball.h || 0, cam: (st.ball.x || st.los) - 12 });
+      }
+    }
     var play = st.play;
     st.players.forEach(function (p) {
       if (p.side === "o" && p !== st.ball.carrier) follow(p, dt);
@@ -921,7 +1150,17 @@
     st.ball.h = 0;
     st.ball.x = recv.x;
     st.ball.y = recv.y;
-    if (near.p && near.d < 0.85 && st.rand() < st.diff.intercept) {
+    if (st.forceInt || (near.p && near.d < 0.85 && st.rand() < st.diff.intercept)) {
+      var picker = near.p || st.players.filter(function (p) { return p.side === "d"; })[0];
+      if (picker) {
+        picker.x = recv.x;
+        picker.y = recv.y;
+        var endX = picker.x - 12;
+        st.forceInt = false;
+        st.intercepted = true;
+        startReturn(st, picker, { yards: 12, dir: -1, speed: 8, spot: 100 - spotOf(endX), msg: "PICKED", flip: true });
+        return;
+      }
       endPlay(st, "int");
       return;
     }
@@ -953,9 +1192,23 @@
   function viewSpan(st) {
     return st && st.scheme && st.scheme.id === "prevent" ? 30 : YARDS;
   }
+  function ballFocus(st) {
+    if (!st || !st.ball) return (st && st.los) || 30;
+    if (st.phase === "celebrate") return 100;
+    if (st.ball.air) return st.ball.x;
+    if (st.ball.carrier) return st.ball.carrier.x;
+    return st.ball.x;
+  }
+  function followPlay(st) {
+    if (!st || !st.ball) return false;
+    if (st.ball.air) return true;
+    if (st.play && st.play.kind === "return") return true;
+    return st.phase === "live" || st.phase === "kick" || st.phase === "replay" || st.phase === "celebrate";
+  }
   function frameCam(st) {
-    var anchor = st.los || 30;
     var span = viewSpan(st);
+    if (followPlay(st)) return ballFocus(st) - span * 0.4;
+    var anchor = st.los || 30;
     var reach = span > YARDS ? 18 : 12;
     var minX = anchor;
     var maxX = anchor;
@@ -982,8 +1235,7 @@
     return cam;
   }
   function glideCam(st, dt) {
-    var want = frameCam(st);
-    st.camX += (want - st.camX) * Math.min(1, dt * 8);
+    st.camX = S.followCam(st.camX, frameCam(st), dt, 40);
   }
   function cycleDiff(st) {
     var order = ["easy"];
@@ -1024,6 +1276,28 @@
     // Feet sit low enough that the helmet and the carrier arrow stay under the top field line.
     if (st.phase === "pick" || st.phase === "teams" || st.phase === "fourth" || st.phase === "half" || st.phase === "quarter") return 300 + y * 12;
     return 348 + y * 13;
+  }
+  function drawCrowd(st, ctx, fieldTop) {
+    var t = (st.liveT || 0) + (st.celeT || 0) + (st.punt && st.punt.t || 0);
+    ctx.fillStyle = "#10243f";
+    ctx.fillRect(0, 78, 960, 18);
+    var home = offClub(st).jersey || "#1e5fa8";
+    var away = defClub(st).jersey || "#c62828";
+    for (var i = 0; i < 42; i++) {
+      var bob = Math.sin(t * 6 + i) * ((st.phase === "celebrate" || (st.msg && st.msg.indexOf("PUNT") === 0)) ? 4 : 1.5);
+      ctx.fillStyle = i % 2 ? home : away;
+      ctx.beginPath();
+      ctx.arc(18 + i * 22, 86 + bob, 5, 0, 6.3);
+      ctx.fill();
+    }
+    [18, 942].forEach(function (x) {
+      ctx.fillStyle = "#d7dde6";
+      ctx.fillRect(x, fieldTop + 8, 8, 70);
+      ctx.fillStyle = "#ffd23f";
+      ctx.beginPath();
+      ctx.arc(x + 4, fieldTop + 8, 7, 0, 6.3);
+      ctx.fill();
+    });
   }
   function fitLabel(ctx, text, x0, x1, y) {
     var left = Math.max(10, x0), right = Math.min(950, x1);
@@ -1376,7 +1650,9 @@
     ctx.fillText("FINAL", 480, 150);
     ctx.fillStyle = "#fff";
     ctx.font = "700 28px Trebuchet MS, sans-serif";
-    ctx.fillText((st.playerClub ? st.playerClub.short : "GULLS") + "  " + (st.playerPts || 0) + "   ·   " + (st.cpuClub ? st.cpuClub.short : "VISITOR") + "  " + (st.cpuPts || 0), 480, 220);
+    var finalNames = S.clubName(st.playerClub) + "  " + (st.playerPts || 0) + "   ·   " + S.clubName(st.cpuClub) + "  " + (st.cpuPts || 0);
+    S.fitText(ctx, finalNames, 860, 28, 12, "700");
+    ctx.fillText(finalNames, 480, 220);
     ctx.font = "800 26px Trebuchet MS, sans-serif";
     ctx.fillStyle = "#ffd23f";
     ctx.fillText("GAME " + (st.cupGame || 3) + " OF 3", 480, 290);
@@ -1412,20 +1688,23 @@
     ctx.fillStyle = "rgba(255,255,255,.9)";
     ctx.fillRect(0, fieldTop, 960, 3);
     ctx.fillRect(0, fieldBot - 3, 960, 3);
+    var ownClub = offClub(st);
+    var defClubNow = defClub(st);
     var gullL = sx(st, -8), gullR = sx(st, 0);
     if (gullR > 0) {
-      ctx.fillStyle = "#1e5fa8";
+      ctx.fillStyle = ownClub.jersey || "#1e5fa8";
       ctx.fillRect(Math.max(0, gullL), fieldTop + 3, Math.min(960, gullR) - Math.max(0, gullL), fieldBot - fieldTop - 6);
       ctx.fillStyle = "rgba(255,255,255,.9)";
-      fitLabel(ctx, "GULLS", gullL, gullR, (fieldTop + fieldBot) / 2);
+      fitLabel(ctx, S.clubName(ownClub), gullL, gullR, (fieldTop + fieldBot) / 2);
     }
     var oppL = sx(st, 100), oppR = sx(st, 112);
     if (oppL < 960) {
-      ctx.fillStyle = st.oppColor || "#c62828";
+      ctx.fillStyle = defClubNow.jersey || st.oppColor || "#c62828";
       ctx.fillRect(Math.max(0, oppL), fieldTop + 3, Math.min(960, oppR) - Math.max(0, oppL), fieldBot - fieldTop - 6);
       ctx.fillStyle = "rgba(255,255,255,.95)";
-      fitLabel(ctx, st.oppName || "VISITOR", oppL, oppR, (fieldTop + fieldBot) / 2);
+      fitLabel(ctx, S.clubName(defClubNow), oppL, oppR, (fieldTop + fieldBot) / 2);
     }
+    drawCrowd(st, ctx, fieldTop);
     ctx.strokeStyle = "rgba(255,255,255,.9)";
     ctx.lineWidth = 3;
     ctx.setLineDash([12, 16]);
@@ -1485,14 +1764,27 @@
     ctx.fillStyle = "#ffd23f";
     ctx.fillText(st.diffName.toUpperCase(), 944, 28);
     ctx.fillStyle = "#fff";
-    ctx.font = "700 16px Trebuchet MS, sans-serif";
-    ctx.fillText("DOWN " + st.down + "  ·  " + Math.max(0, Math.ceil(st.firstAt - st.los)) + " TO GO", 944, 54);
+    ctx.font = "700 14px Trebuchet MS, sans-serif";
+    ctx.fillText("DOWN " + st.down + "  ·  " + Math.max(0, Math.ceil(st.firstAt - st.los)) + " TO GO", 944, 56);
+    var board = S.clubName(st.playerClub) + " " + (st.playerPts || 0) + "   ·   " + S.clubName(st.cpuClub) + " " + (st.cpuPts || 0);
+    ctx.textAlign = "center";
+    S.fitText(ctx, board, 560, 15, 10, "700");
+    var chipW = Math.min(620, ctx.measureText(board).width + 28);
+    ctx.fillStyle = "#0d2748";
+    ctx.fillRect(480 - chipW / 2, 82, chipW, 26);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(board, 480, 100);
 
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 108, 960, 492);
+    ctx.clip();
     var order = st.players.slice().sort(function (a, b) { return a.y - b.y; });
     var moving = st.phase === "live" || st.phase === "kick";
     var stride = moving ? ((st.liveT * 8) | 0) % 4 : -1;
     order.forEach(function (p) {
       var px = sx(st, p.x), py = sy(st, p.y);
+      if (st.phase === "celebrate" && p.side === "o") py -= Math.abs(Math.sin((st.celeT || 0) * 9 + p.num)) * 14;
       if (px < -40 || px > 1000) return;
       var isYou = st.offense === "cpu" && p === st.players[st.you];
       var carries = !st.ball.air && st.ball.carrier === p;
@@ -1580,6 +1872,7 @@
         ctx.fillText(name, x + 148, 550);
       });
     }
+    ctx.restore();
     if (st.phase === "quarter") {
       round(ctx, 180, 180, 600, 220, 18, "#0d2748");
       ctx.fillStyle = "#ffd23f";
@@ -1588,7 +1881,9 @@
       ctx.fillText("QUARTER BREAK", 480, 250);
       ctx.fillStyle = "#fff";
       ctx.font = "700 22px Trebuchet MS, sans-serif";
-      ctx.fillText((st.playerClub ? st.playerClub.short : "GULLS") + " " + (st.playerPts || 0) + "  ·  " + (st.cpuClub ? st.cpuClub.short : "VISITOR") + " " + (st.cpuPts || 0), 480, 300);
+      var quarterNames = S.clubName(st.playerClub) + " " + (st.playerPts || 0) + "  ·  " + S.clubName(st.cpuClub) + " " + (st.cpuPts || 0);
+      S.fitText(ctx, quarterNames, 520, 22, 12, "700");
+      ctx.fillText(quarterNames, 480, 300);
       ctx.fillText("Press hike to continue", 480, 350);
     }
     if (st.phase === "pick") {
@@ -1618,19 +1913,45 @@
       ctx.fillStyle = "#fff";
       ctx.font = "700 18px Trebuchet MS, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(calling ? "DEFENDING COACH  ·  PICK A SCHEME, THEN CALL" : (st.page === "run" ? "RUN PAGE" : "PASS PAGE") + "   ·   GULLS vs " + (st.oppName || "VISITOR"), 480, 448);
+      var pickNames = S.clubName(st.playerClub) + " vs " + S.clubName(st.cpuClub);
+      var pickLine = calling ? "DEFENDING COACH  ·  PICK A SCHEME, THEN CALL" : (st.page === "run" ? "RUN PAGE" : "PASS PAGE") + "   ·   " + pickNames;
+      S.fitText(ctx, pickLine, 900, 18, 11, "700");
+      ctx.fillText(pickLine, 480, 448);
     }
     if (root.sportPill) {
-      if (st.msg && st.msgT > 0 && st.phase !== "pick") root.sportPill(st.msg, "🏈", st.msg === "TOUCHDOWN" ? "#c9a227" : "#1d3557");
+      var loud = st.msg === "TOUCHDOWN" || (st.msg && st.msg.indexOf("PUNT") === 0);
+      if (st.msg && st.msgT > 0 && st.phase !== "pick" && st.phase !== "celebrate" && !loud) root.sportPill(st.msg, "\uD83C\uDFC8", "#1d3557");
       else root.sportPill("");
     }
-    if (st.msg && st.msgT > 0 && st.phase !== "pick") {
+    if (st.phase === "celebrate") {
+      if (st.confetti) st.confetti.forEach(function (c) {
+        ctx.fillStyle = c.col;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 5, 0, 6.3);
+        ctx.fill();
+      });
+      round(ctx, 170, 112, 620, 92, 16, "#0d2748");
+      ctx.fillStyle = "#ffd23f";
+      ctx.font = "800 36px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("TOUCHDOWN", 480, 152);
+      ctx.fillStyle = "#fff";
+      S.fitText(ctx, st.banner || S.clubName(st.playerClub), 560, 22, 12, "800");
+      ctx.fillText(st.banner || S.clubName(st.playerClub), 480, 184);
+    }
+    if (st.phase === "replay") {
+      ctx.fillStyle = "#fff";
+      ctx.font = "700 16px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("REPLAY  ·  TAP OR ANY KEY SKIPS", 480, 118);
+    }
+    if (st.msg && st.msgT > 0 && st.phase !== "pick" && st.phase !== "celebrate") {
       ctx.font = "800 36px Trebuchet MS, sans-serif";
       ctx.textAlign = "center";
       ctx.fillStyle = "#0d2748";
-      ctx.fillText(st.msg, 482, 152);
+      ctx.fillText(st.msg, 482, 532);
       ctx.fillStyle = st.msg === "TOUCHDOWN" ? "#ffd23f" : "#fff";
-      ctx.fillText(st.msg, 480, 150);
+      ctx.fillText(st.msg, 480, 530);
     }
   }
 
@@ -1768,6 +2089,43 @@
       st.cpuPts = 7;
       st.cupGame = 3;
       st.cupNote = "+20 ONCE TODAY";
+      return;
+    }
+    if (kind === "puntfly") {
+      st.offense = "cpu";
+      st.down = 4;
+      st.los = 42;
+      startPuntFlight(st, { yards: 36, y: 1 });
+      st.punt.t = 0.45;
+      stepPunt(st, 0);
+      st.hold = 3;
+      return;
+    }
+    if (kind === "tdbanner") {
+      st.playerClub = S.club("torches");
+      st.offense = "player";
+      st.phase = "live";
+      st.play = { kind: "run", speed: 0, delay: 0 };
+      st.ball.x = 101;
+      st.ball.air = false;
+      var sc = st.players.filter(function (p) { return p.role === "rb"; })[0];
+      st.ball.carrier = sc;
+      scoreTD(st);
+      st.hold = 3;
+      return;
+    }
+    if (kind === "tdreplay") {
+      st.playerClub = S.club("torches");
+      st.offense = "player";
+      st.phase = "replay";
+      st.replay = [];
+      for (var ri = 0; ri < 12; ri++) st.replay.push({ x: 86 + ri, y: 0, h: 2, cam: 74 });
+      st.replayI = 4;
+      st.banner = S.clubName(st.playerClub);
+      st.msg = "TOUCHDOWN";
+      st.msgT = 2;
+      st.hold = 3;
+      st.ball.air = true;
       return;
     }
     if (kind === "td") {
@@ -1945,6 +2303,37 @@
     armDefense: armDefense,
     answerHalf: answerHalf,
     puntYards: puntYards,
+    scriptPunt: startPuntFlight,
+    scriptReturn: function (st, spec) {
+      spec = spec || {};
+      roster(st);
+      var carrier = st.players.filter(function (p) { return p.role === (spec.role || "s") && p.side === (spec.side || "d"); })[0];
+      if (!carrier) carrier = st.players.filter(function (p) { return p.side === "d"; })[0];
+      carrier.x = spec.x != null ? spec.x : st.los;
+      carrier.y = spec.y || 0;
+      startReturn(st, carrier, spec);
+      st.camX = frameCam(st);
+      return st;
+    },
+    ballFocus: ballFocus,
+    ipadOf: function (st) {
+      var focusX = ballFocus(st);
+      var focusY = st.ball && st.ball.carrier && !st.ball.air ? st.ball.carrier.y : (st.ball ? st.ball.y : 0);
+      var scale = Math.min(1024 / 960, 768 / 600);
+      return {
+        x: (1024 - 960 * scale) / 2 + sx(st, focusX) * scale,
+        y: (768 - 600 * scale) / 2 + sy(st, focusY) * scale
+      };
+    },
+    screenNames: function (st) {
+      return {
+        hud: S.clubName(st.playerClub) + " " + (st.playerPts || 0) + "  ·  " + S.clubName(st.cpuClub) + " " + (st.cpuPts || 0),
+        own: S.clubName(offClub(st)),
+        def: S.clubName(defClub(st)),
+        banner: st.banner || "",
+        final: S.clubName(st.playerClub) + "  " + (st.playerPts || 0)
+      };
+    },
     catchOpen: catchOpen,
     HALF: HALF,
     writeResume: writeResume

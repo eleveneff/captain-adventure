@@ -66,8 +66,12 @@
     var los = st.los;
     var off = offClub(st);
     var def = defClub(st);
-    var o = { side: "o", color: off.jersey, trim: off.trim };
-    var d = { side: "d", color: def.jersey, trim: def.trim };
+    function kit(club, home) {
+      if (home) return { color: club.jersey, helmet: club.jersey, pants: "#f7f8fa", trim: "#ffffff", numInk: "#ffffff" };
+      return { color: "#f7f8fa", helmet: club.jersey, pants: club.jersey, trim: club.jersey, numInk: club.jersey };
+    }
+    var o = Object.assign({ side: "o" }, kit(off, off === st.playerClub));
+    var d = Object.assign({ side: "d" }, kit(def, def === st.playerClub));
     /* Tecmo-style 9 on 9. Four linemen, a tight end, two receivers, a back, and a quarterback.
        Defense is three linemen, two linebackers, two corners, and two safeties. */
     var list = [
@@ -1267,8 +1271,126 @@
   }
   function cardRects() {
     return [0, 1, 2, 3].map(function (i) {
-      return { x: 12 + i * 238, y: 468, w: 228, h: 112 };
+      return { x: 10 + i * 238, y: 438, w: 230, h: 154 };
     });
+  }
+  function diagramOf(play, defense) {
+    if (defense) {
+      return {
+        marks: [[1.4, -3.8], [1.4, -0.2], [1.4, 3.6], [4.5, -3], [4.7, 2.4], [2.4, -9], [2.4, 9], [8.8, -4.8], [8.8, 5]],
+        routes: []
+      };
+    }
+    var marks = [[-1.1, -5.4], [-1.05, -2.6], [-1.15, 0.2], [-1.05, 3], [-0.7, 5.8], [-4.6, -0.8], [-5.8, 2], [0.35, -9], [0.35, 9]];
+    var routes = [];
+    if (play && play.kind === "run") {
+      routes.push({ color: "#ffe14a", pts: [[-5.8, 2], [3, play.lane], [16, play.lane]] });
+    } else if (play && play.id === "screen") {
+      var screen = [[-5.8, 2]];
+      (play.wps || []).forEach(function (w) { screen.push([w[0], w[1]]); });
+      routes.push({ color: "#ff7a1a", pts: screen });
+    } else if (play && play.wps) {
+      var primary = [[0.35, -9]];
+      play.wps.forEach(function (w) { primary.push([w[0], w[1] * -1]); });
+      routes.push({ color: "#ff7a1a", pts: primary });
+      routes.push({ color: "#7ec8ff", pts: [[0.35, 9], [9, 9 * 0.65]] });
+    }
+    return { marks: marks, routes: routes };
+  }
+  function drawDiagram(ctx, play, defense, x, y, w, h) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.fillStyle = "#3dff62";
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = "#14c943";
+    for (var stripe = 0; stripe < w; stripe += 12) if ((stripe / 12) % 2) ctx.fillRect(x + stripe, y, 12, h);
+    var x0 = -8, x1 = 20, y0 = -12, y1 = 12;
+    function mx(v) { return x + ((v - x0) / (x1 - x0)) * w; }
+    function my(v) { return y + ((v - y0) / (y1 - y0)) * h; }
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(mx(0), y + 3);
+    ctx.lineTo(mx(0), y + h - 3);
+    ctx.stroke();
+    var diag = diagramOf(play, defense);
+    diag.routes.forEach(function (route) {
+      if (!route.pts || route.pts.length < 2) return;
+      ctx.strokeStyle = route.color;
+      ctx.fillStyle = route.color;
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      route.pts.forEach(function (pt, i) {
+        if (i) ctx.lineTo(mx(pt[0]), my(pt[1]));
+        else ctx.moveTo(mx(pt[0]), my(pt[1]));
+      });
+      ctx.stroke();
+      var tip = route.pts[route.pts.length - 1];
+      var prev = route.pts[route.pts.length - 2];
+      var ang = Math.atan2(my(tip[1]) - my(prev[1]), mx(tip[0]) - mx(prev[0]));
+      ctx.beginPath();
+      ctx.moveTo(mx(tip[0]), my(tip[1]));
+      ctx.lineTo(mx(tip[0]) - Math.cos(ang - 0.45) * 8, my(tip[1]) - Math.sin(ang - 0.45) * 8);
+      ctx.lineTo(mx(tip[0]) - Math.cos(ang + 0.45) * 8, my(tip[1]) - Math.sin(ang + 0.45) * 8);
+      ctx.closePath();
+      ctx.fill();
+    });
+    ctx.lineWidth = 1.6;
+    diag.marks.forEach(function (o) {
+      ctx.beginPath();
+      ctx.arc(mx(o[0]), my(o[1]), 3.3, 0, 6.3);
+      ctx.fillStyle = "#fff";
+      ctx.fill();
+      ctx.strokeStyle = "#14301c";
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+  function paintYardNum(ctx, x, y, yard) {
+    var num = yard <= 50 ? yard : 100 - yard;
+    var dir = yard <= 50 ? 1 : -1;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.font = "800 48px Trebuchet MS, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = "#0c4a22";
+    ctx.strokeText(String(num), 0, 0);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(String(num), 0, 0);
+    ctx.beginPath();
+    ctx.moveTo(dir * 48, 0);
+    ctx.lineTo(dir * 34, -8);
+    ctx.lineTo(dir * 34, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  var TURF = null;
+  function turfPattern(ctx) {
+    if (!root.document || !root.document.createElement) return null;
+    if (!TURF) {
+      var c = root.document.createElement("canvas");
+      c.width = 64;
+      c.height = 32;
+      var g = c.getContext("2d");
+      var row;
+      for (row = 0; row < 32; row += 4) {
+        g.fillStyle = (row / 4) % 2 ? "rgba(255,255,255,0.18)" : "rgba(0,45,14,0.16)";
+        g.fillRect(0, row, 64, 4);
+      }
+      var speck;
+      for (speck = 0; speck < 110; speck++) {
+        g.fillStyle = speck % 3 ? "rgba(255,255,255,0.28)" : "rgba(0,55,18,0.32)";
+        g.fillRect((speck * 19) % 64, (speck * 11) % 32, 1, 2);
+      }
+      TURF = c;
+    }
+    return ctx.createPattern(TURF, "repeat");
   }
 
   function sx(st, x) { return (x - st.camX) * (960 / viewSpan(st)); }
@@ -1311,6 +1433,10 @@
       size -= 1;
       ctx.font = "700 " + size + "px Trebuchet MS, sans-serif";
     }
+    ctx.lineWidth = Math.max(4, size / 7);
+    ctx.strokeStyle = "rgba(8,20,12,.55)";
+    ctx.strokeText(text, (left + right) / 2, y);
+    ctx.fillStyle = "#fff";
     ctx.fillText(text, (left + right) / 2, y);
   }
 
@@ -1343,29 +1469,46 @@
   function helmetSide(ctx, hx, hy, color) {
     ctx.fillStyle = INK;
     ctx.beginPath();
-    ctx.ellipse(hx, hy, 13, 11, 0, 0, 6.3);
+    ctx.ellipse(hx, hy, 16, 13, 0, 0, 6.3);
     ctx.fill();
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.ellipse(hx, hy, 10.2, 8.6, 0, 0, 6.3);
+    ctx.ellipse(hx, hy, 13, 10.4, 0, 0, 6.3);
     ctx.fill();
-    ctx.fillStyle = "rgba(255,255,255,.4)";
+    ctx.fillStyle = "rgba(255,255,255,.72)";
     ctx.beginPath();
-    ctx.ellipse(hx - 2, hy - 3, 5, 2.6, 0, 0, 6.3);
+    ctx.ellipse(hx - 3, hy - 4, 6, 3.2, -0.4, 0, 6.3);
     ctx.fill();
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.6;
+    ctx.lineWidth = 3;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(hx + 6, hy - 3);
-    ctx.lineTo(hx + 16, hy - 1);
-    ctx.lineTo(hx + 16, hy + 6);
-    ctx.lineTo(hx + 5, hy + 4);
+    ctx.moveTo(hx + 7, hy - 4);
+    ctx.lineTo(hx + 18, hy - 1);
+    ctx.lineTo(hx + 18, hy + 7);
+    ctx.lineTo(hx + 6, hy + 5);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(hx + 11, hy - 2);
-    ctx.lineTo(hx + 11, hy + 5);
+    ctx.moveTo(hx + 12, hy - 2);
+    ctx.lineTo(hx + 12, hy + 6);
     ctx.stroke();
+  }
+  function jerseyNo(ctx, p, x, y) {
+    if (p.num == null) return;
+    ctx.save();
+    ctx.font = "800 15px Trebuchet MS, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#14110e";
+    ctx.strokeText(String(p.num), x, y);
+    ctx.fillStyle = p.numInk || "#fff";
+    ctx.fillText(String(p.num), x, y);
+    ctx.restore();
+  }
+  function pads(ctx, x, y, w, h, fill) {
+    round(ctx, x - 2, y - 2, w + 4, h + 4, 8, INK);
+    round(ctx, x, y, w, h, 7, fill);
   }
   function stripe(ctx, x1, y1, x2, y2) {
     ctx.strokeStyle = "#fff";
@@ -1393,49 +1536,54 @@
     ctx.stroke();
   }
   function drawRunBody(ctx, p, frame, hasBall) {
-    var swing = [11, 4, -11, -4][frame % 4];
+    var swing = [8, 3, -8, -3][frame % 4];
     var bob = [0, -2, 0, -2][frame % 4];
-    limb(ctx, -1, -15 + bob, -7 - swing, -1, PANTS, 7);
-    limb(ctx, 3, -15 + bob, 9 + swing, -1, PANTS, 7);
+    var pants = p.pants || PANTS;
+    limb(ctx, -2, -14 + bob, -6 - swing, -2, pants, 9);
+    limb(ctx, 4, -14 + bob, 8 + swing, -2, pants, 9);
     ctx.fillStyle = INK;
-    ctx.fillRect(-10 - swing, -4, 7, 3);
-    ctx.fillRect(6 + swing, -4, 7, 3);
-    limb(ctx, 2, -28 + bob, -8, -18 - swing * 0.25, SKIN, 5);
-    limb(ctx, 6, -26 + bob, 14, -16 + swing * 0.2, SKIN, 5);
-    limb(ctx, -1, -15 + bob, 8, -32 + bob, p.color, 12);
-    stripe(ctx, 0, -22 + bob, 7, -26 + bob);
-    helmetSide(ctx, 12, -42 + bob, p.color);
-    if (hasBall) ball(ctx, 16, -22 + bob);
+    ctx.fillRect(-10 - swing, -4, 8, 4);
+    ctx.fillRect(5 + swing, -4, 8, 4);
+    pads(ctx, -12, -32 + bob, 28, 18, p.color);
+    ctx.fillStyle = p.trim || "#fff";
+    ctx.fillRect(-12, -26 + bob, 28, 3);
+    limb(ctx, -4, -28 + bob, -12, -16 - swing * 0.2, SKIN, 6);
+    limb(ctx, 8, -28 + bob, 16, -16 + swing * 0.15, SKIN, 6);
+    helmetSide(ctx, 12, -40 + bob, p.helmet || p.color);
+    if (hasBall) ball(ctx, 18, -20 + bob);
   }
   function drawReadyBody(ctx, p, hasBall) {
-    limb(ctx, -1, -16, -3, -1, PANTS, 7);
-    limb(ctx, 4, -16, 8, -1, PANTS, 7);
+    var pants = p.pants || PANTS;
+    limb(ctx, -1, -13, -3, -2, pants, 9);
+    limb(ctx, 5, -13, 8, -2, pants, 9);
     ctx.fillStyle = INK;
-    ctx.fillRect(-6, -4, 7, 3);
-    ctx.fillRect(5, -4, 7, 3);
-    limb(ctx, 0, -28, -8, -16, SKIN, 5);
-    limb(ctx, 4, -28, 12, -16, SKIN, 5);
-    limb(ctx, 0, -16, 4, -34, p.color, 12);
-    stripe(ctx, 0, -24, 4, -28);
-    helmetSide(ctx, 8, -46, p.color);
-    if (hasBall) ball(ctx, 14, -24);
+    ctx.fillRect(-6, -4, 8, 4);
+    ctx.fillRect(5, -4, 8, 4);
+    pads(ctx, -11, -32, 26, 18, p.color);
+    ctx.fillStyle = p.trim || "#fff";
+    ctx.fillRect(-11, -26, 26, 3);
+    limb(ctx, -2, -28, -10, -16, SKIN, 6);
+    limb(ctx, 6, -28, 14, -16, SKIN, 6);
+    helmetSide(ctx, 10, -42, p.helmet || p.color);
+    if (hasBall) ball(ctx, 16, -20);
   }
   function drawStanceBody(ctx, p) {
-    limb(ctx, -6, -11, -16, -1, PANTS, 7);
-    limb(ctx, -1, -11, 5, -1, PANTS, 7);
+    var pants = p.pants || PANTS;
+    limb(ctx, -14, -14, -18, -2, pants, 8);
+    limb(ctx, -4, -14, 4, -2, pants, 8);
     ctx.fillStyle = INK;
-    ctx.fillRect(-18, -4, 7, 3);
-    ctx.fillRect(3, -4, 7, 3);
-    limb(ctx, 4, -14, 16, -1, SKIN, 5);
-    limb(ctx, -2, -14, -10, -8, SKIN, 5);
-    limb(ctx, -6, -11, 8, -16, p.color, 12);
-    stripe(ctx, -4, -13, 6, -15);
-    helmetSide(ctx, 14, -20, p.color);
+    ctx.fillRect(-20, -4, 8, 4);
+    ctx.fillRect(2, -4, 8, 4);
+    limb(ctx, 12, -16, 22, -2, SKIN, 6);
+    pads(ctx, -4, -28, 28, 16, p.color);
+    ctx.fillStyle = p.trim || "#fff";
+    ctx.fillRect(-4, -20, 28, 3);
+    helmetSide(ctx, 18, -32, p.helmet || p.color);
   }
   var SPRITES = {};
   function spriteImage(p, frame, hasBall) {
     if (!root.document || !root.document.createElement) return null;
-    var key = p.color + p.trim + frame + (hasBall ? "b" : "");
+    var key = (p.helmet || "") + (p.color || "") + (p.pants || "") + (p.trim || "") + frame + (hasBall ? "b" : "");
     if (SPRITES[key]) return SPRITES[key];
     var c = root.document.createElement("canvas");
     c.width = 110;
@@ -1484,6 +1632,8 @@
       else drawRunBody(ctx, p, frame, hasBall);
     }
     ctx.restore();
+    var crouch = frame === -1;
+    jerseyNo(ctx, p, x + face * (crouch ? 10 : 2) * s, y - (crouch ? 18 : 24) * s);
   }
 
   function pipRow(ctx, x, y, ratings, on) {
@@ -1676,18 +1826,24 @@
     if (st.phase === "half") { drawHalf(st, ctx); return; }
     if (st.phase === "final") { drawFinal(st, ctx); return; }
     var fieldTop = 96;
-    var fieldBot = st.phase === "pick" ? 452 : 588;
+    var fieldBot = st.phase === "pick" ? 408 : 588;
     ctx.fillStyle = "#16324f";
     ctx.fillRect(0, 0, 960, 600);
-    ctx.fillStyle = "#2fbf4a";
-    ctx.fillRect(0, fieldTop, 960, fieldBot - fieldTop);
-    for (var y = fieldTop; y < fieldBot; y += 16) {
-      ctx.fillStyle = ((y / 16) | 0) % 2 ? "rgba(255,255,255,.05)" : "rgba(0,0,0,.05)";
-      ctx.fillRect(0, y, 960, 8);
+    var stripe0 = Math.floor(st.camX / 5) * 5 - 5;
+    for (var band = stripe0; band < st.camX + YARDS + 10; band += 5) {
+      var bandL = sx(st, band);
+      var bandR = sx(st, band + 5);
+      ctx.fillStyle = (Math.floor(band / 5) % 2) ? "#14c943" : "#3dff62";
+      ctx.fillRect(bandL, fieldTop, bandR - bandL + 1, fieldBot - fieldTop);
     }
-    ctx.fillStyle = "rgba(255,255,255,.9)";
-    ctx.fillRect(0, fieldTop, 960, 3);
-    ctx.fillRect(0, fieldBot - 3, 960, 3);
+    var grass = turfPattern(ctx);
+    if (grass) {
+      ctx.save();
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = grass;
+      ctx.fillRect(0, fieldTop, 960, fieldBot - fieldTop);
+      ctx.restore();
+    }
     var ownClub = offClub(st);
     var defClubNow = defClub(st);
     var gullL = sx(st, -8), gullR = sx(st, 0);
@@ -1705,35 +1861,26 @@
       fitLabel(ctx, S.clubName(defClubNow), oppL, oppR, (fieldTop + fieldBot) / 2);
     }
     drawCrowd(st, ctx, fieldTop);
-    ctx.strokeStyle = "rgba(255,255,255,.9)";
-    ctx.lineWidth = 3;
-    ctx.setLineDash([12, 16]);
-    [0.34, 0.66].forEach(function (t) {
-      var hy = fieldTop + (fieldBot - fieldTop) * t;
-      ctx.beginPath();
-      ctx.moveTo(0, hy);
-      ctx.lineTo(960, hy);
-      ctx.stroke();
-    });
-    ctx.setLineDash([]);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, fieldTop, 960, 5);
+    ctx.fillRect(0, fieldBot - 5, 960, 5);
+    var hashA = fieldTop + (fieldBot - fieldTop) * 0.36;
+    var hashB = fieldTop + (fieldBot - fieldTop) * 0.64;
+    for (var tick = Math.floor(st.camX); tick < st.camX + YARDS + 2; tick++) {
+      if (tick <= 0 || tick >= 100) continue;
+      var hx = sx(st, tick);
+      var tall = tick % 5 === 0 ? 11 : 6;
+      var thick = tick % 5 === 0 ? 3 : 2;
+      ctx.fillRect(hx, hashA - tall / 2, thick, tall);
+      ctx.fillRect(hx, hashB - tall / 2, thick, tall);
+    }
     for (var yard = Math.floor(st.camX / 5) * 5; yard < st.camX + YARDS + 5; yard += 5) {
       var x = sx(st, yard);
       if (yard > 0 && yard < 100) {
         ctx.fillStyle = "#fff";
-        ctx.fillRect(x, fieldTop + 3, yard % 10 === 0 ? 4 : 2, fieldBot - fieldTop - 6);
-        if (yard % 10 === 0) {
-          var label = String(yard <= 50 ? yard : 100 - yard);
-          ctx.font = "800 48px Trebuchet MS, sans-serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.lineWidth = 6;
-          ctx.strokeStyle = "#145c28";
-          ctx.strokeText(label, x, fieldTop + 64);
-          ctx.strokeText(label, x, fieldBot - 48);
-          ctx.fillStyle = "#fff";
-          ctx.fillText(label, x, fieldTop + 64);
-          ctx.fillText(label, x, fieldBot - 48);
-        }
+        ctx.fillRect(x, fieldTop + 5, yard % 10 === 0 ? 4 : 2, fieldBot - fieldTop - 10);
+        if (yard % 10 === 0) paintYardNum(ctx, x, fieldTop + 88, yard);
+        if (yard % 10 === 0) paintYardNum(ctx, x, fieldBot - 48, yard);
       }
     }
     var losX = sx(st, st.los), fdX = sx(st, st.firstAt);
@@ -1744,9 +1891,7 @@
     ctx.globalAlpha = st.chainFlash > 0 ? 0.55 + 0.45 * Math.min(1, st.chainFlash) : 1;
     ctx.fillRect(fdX - chainW / 2, fieldTop + 3, chainW, fieldBot - fieldTop - 6);
     ctx.globalAlpha = 1;
-    var labelY = fieldTop + 12;
-    if (losX > 28 && losX < 932) chainTag(ctx, "LINE", losX, labelY, "#0d2748", "#fff");
-    if (fdX > 28 && fdX < 932) chainTag(ctx, "1ST", Math.abs(fdX - losX) < 54 ? Math.min(932, losX + 62) : fdX, labelY, "#ffd23f", "#0d2748");
+    var labelY = 124;
 
     ctx.fillStyle = "#0d2748";
     ctx.fillRect(0, 0, 960, 78);
@@ -1774,6 +1919,8 @@
     ctx.fillRect(480 - chipW / 2, 82, chipW, 26);
     ctx.fillStyle = "#fff";
     ctx.fillText(board, 480, 100);
+    if (losX > 28 && losX < 932) chainTag(ctx, "LINE", losX, labelY, "#0d2748", "#fff");
+    if (fdX > 28 && fdX < 932) chainTag(ctx, "1ST", Math.abs(fdX - losX) < 54 ? Math.min(932, losX + 62) : fdX, labelY, "#ffd23f", "#0d2748");
 
     ctx.save();
     ctx.beginPath();
@@ -1895,28 +2042,31 @@
         var card = plays[i];
         if (!card) return;
         round(ctx, c.x, c.y, c.w, c.h, 16, on ? "#ffd23f" : "#0d2748");
-        ctx.fillStyle = on ? "#0d2748" : "#ffd23f";
-        ctx.font = "800 26px Trebuchet MS, sans-serif";
-        ctx.textAlign = "left";
-        ctx.textBaseline = "alphabetic";
-        ctx.fillText((i + 1) + "  " + card.name.toUpperCase(), c.x + 14, c.y + 36);
-        ctx.font = "700 14px Trebuchet MS, sans-serif";
-        ctx.fillStyle = on ? "#1e5fa8" : "#fff";
-        if (calling) {
-          cardWrap(ctx, card.line, c.x + 14, c.y + 58, c.w - 28);
-          if (card.hint) {
-            ctx.font = "700 13px Trebuchet MS, sans-serif";
-            ctx.fillText(card.hint, c.x + 14, c.y + 96);
-          }
-        } else ctx.fillText(card.kind === "run" ? "RUN" : "PASS", c.x + 14, c.y + 78);
+        drawDiagram(ctx, calling ? null : card, calling, c.x + 10, c.y + 8, c.w - 20, 62);
+        ctx.fillStyle = on ? "#0d2748" : "#fff";
+        ctx.font = "800 16px Trebuchet MS, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(card.name.toUpperCase(), c.x + c.w / 2, c.y + 84);
+        round(ctx, c.x + 16, c.y + 100, c.w - 32, 46, 12, on ? "#0d2748" : "#ffd23f");
+        ctx.fillStyle = on ? "#ffd23f" : "#0d2748";
+        ctx.font = "800 22px Trebuchet MS, sans-serif";
+        ctx.fillText(calling ? "CALL" : "PICK", c.x + c.w / 2, c.y + 123);
       });
       ctx.fillStyle = "#fff";
       ctx.font = "700 18px Trebuchet MS, sans-serif";
       ctx.textAlign = "center";
       var pickNames = S.clubName(st.playerClub) + " vs " + S.clubName(st.cpuClub);
       var pickLine = calling ? "DEFENDING COACH  ·  PICK A SCHEME, THEN CALL" : (st.page === "run" ? "RUN PAGE" : "PASS PAGE") + "   ·   " + pickNames;
+      ctx.fillStyle = "#0d2748";
+      ctx.fillRect(0, 408, 960, 30);
+      ctx.fillStyle = "#ffd23f";
+      ctx.fillRect(0, 408, 960, 3);
+      ctx.fillStyle = "#fff";
+      ctx.font = "700 18px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
       S.fitText(ctx, pickLine, 900, 18, 11, "700");
-      ctx.fillText(pickLine, 480, 448);
+      ctx.fillText(pickLine, 480, 428);
     }
     if (root.sportPill) {
       var loud = st.msg === "TOUCHDOWN" || (st.msg && st.msg.indexOf("PUNT") === 0);
@@ -2291,7 +2441,7 @@
     markLayout: function (st) {
       var fieldTop = 96;
       var fieldBot = st && st.phase === "pick" ? 452 : 588;
-      return { labelY: fieldTop + 12, numTop: fieldTop + 64, numBot: fieldBot - 48, numHalf: 26, labelHalf: 13 };
+      return { labelY: 124, numTop: fieldTop + 88, numBot: fieldBot - 48, numHalf: 26, labelHalf: 13 };
     },
     SCALE: SCALE,
     QUARTER: 90,

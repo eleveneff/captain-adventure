@@ -112,7 +112,7 @@ const flow = await page.evaluate(() => {
 });
 check("the rally set still has at least 3 questions", flow.questions >= 3, String(flow.questions));
 check("a wrong answer opens the tutorial and a practice question", flow.tutorial && flow.practiceQ, JSON.stringify({ tutorial: flow.tutorial, practice: flow.practiceQ, phase: flow.practicePhase }));
-check("the race ticket is 10 coins and the question bonus is separate", flow.afterStart === flow.beforeRace - 10 && flow.ticket === 10 && flow.bonus > 0, JSON.stringify(flow));
+check("the race ticket is 8 coins and the question bonus is separate", flow.afterStart === flow.beforeRace - 8 && flow.ticket === 8 && flow.bonus > 0, JSON.stringify(flow));
 check("driving moves the car and the course has the four landmarks", flow.moved && flow.names.length === 4, flow.names.join(", "));
 check("finishing does not mint coins or clear the collection", flow.finish && flow.finish.madeIt && flow.coins === flow.afterStart && flow.samePlaced, JSON.stringify({ coins: flow.coins, afterStart: flow.afterStart, place: flow.finish && flow.finish.place, placed: flow.placed, bell: flow.bell }));
 const correct = flow.practiceChoices[flow.practiceAnswer];

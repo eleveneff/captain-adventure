@@ -39,7 +39,7 @@ async function open(save) {
 
 const page = await open(null);
 const prices = await page.evaluate(() => window.CaptainAdventure.lair.DEFS.map((d) => [d.id, d.price, d.need.join("+")]));
-const expect = [["hq", 60, ""], ["pool", 40, "hq"], ["garage", 50, "hq"], ["tower", 30, "hq"], ["trophy", 25, "hq"], ["slide", 35, "hq+pool"], ["course", 30, "hq"], ["aqua", 40, "hq"], ["roof", 25, "hq"], ["tunnel", 45, "hq"]];
+const expect = [["hq", 45, ""], ["pool", 30, "hq"], ["garage", 38, "hq"], ["tower", 22, "hq"], ["trophy", 19, "hq"], ["slide", 26, "hq+pool"], ["course", 22, "hq"], ["aqua", 30, "hq"], ["roof", 19, "hq"], ["tunnel", 34, "hq"]];
 check("ten parts at the approved prices", JSON.stringify(prices) === JSON.stringify(expect), JSON.stringify(prices));
 
 const gates = await page.evaluate(() => {
@@ -64,10 +64,10 @@ const gates = await page.evaluate(() => {
 check("slide refuses without the HQ", gates.slide.ok === false && gates.slide.reason === "need");
 check("pool refuses without the HQ", gates.pool.ok === false && gates.pool.reason === "need");
 check("short HQ does not charge", gates.hq.ok === false && gates.hq.reason === "short" && gates.afterShort === 30, JSON.stringify(gates.hq));
-check("HQ charges exactly 60", gates.built.ok === true && gates.built.score === 40, String(gates.built.score));
-check("slide still needs the pool", gates.slideStill.ok === false && gates.slideStill.score === 40);
-check("pool charges exactly 40", gates.poolBuilt.ok === true && gates.poolBuilt.score === 0, String(gates.poolBuilt.score));
-check("slide refuses when coins are 0", gates.slideShort.ok === false && gates.slideShort.reason === "short" && gates.slideShort.score === 0);
+check("HQ charges exactly 45", gates.built.ok === true && gates.built.score === 55, String(gates.built.score));
+check("slide still needs the pool", gates.slideStill.ok === false && gates.slideStill.score === 55);
+check("pool charges exactly 30", gates.poolBuilt.ok === true && gates.poolBuilt.score === 25, String(gates.poolBuilt.score));
+check("slide refuses when coins are short", gates.slideShort.ok === false && gates.slideShort.reason === "short" && gates.slideShort.score === 25);
 check("HQ and pool are visible, slide is not", gates.vis.hq && gates.vis.pool && !gates.vis.slide, JSON.stringify(gates.vis));
 
 const dup = await page.evaluate(() => {
@@ -88,7 +88,7 @@ check("build menu shows the price before charging", menu.ok === true && menu.ope
 await page.click("#lair-yes");
 await page.click("#lair-close");
 const afterYes = await page.evaluate(() => window.CaptainAdventure.lair.coins());
-check("Yes charges the garage exactly 50", afterYes === 350, String(afterYes));
+check("Yes charges the garage exactly 38", afterYes === 362, String(afterYes));
 
 const rest = await page.evaluate(() => {
   const L = window.CaptainAdventure.lair;

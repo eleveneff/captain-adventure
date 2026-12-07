@@ -31,7 +31,7 @@ check("trimmed bank counts match the table", table.filter((row) => row.set.inclu
 }), "");
 check("rewards were cut only for trimmed sets and in proportion to the question count", table.filter((row) => row.oldCount !== row.newCount).every((row) => row.newReward < row.oldReward) && table.find((row) => row.set.startsWith("Math gate")).newReward === 20, "");
 check("the 3-question math gate keeps 20 coins", html.includes("var Of=20"));
-check("full tank, big games, and other tickets are unchanged", html.includes("FULL_TANK_COINS:20") && html.includes("baseball:30,tecmo:30") && html.includes("Z_=10"));
+check("full tank, big games, and other tickets are the sale prices", html.includes("FULL_TANK_COINS:15") && html.includes("baseball:22,tecmo:22") && html.includes("Z_=8"));
 check("study sets and the practice replay were shortened with the jars", html.includes("buildSet(Et.locId,4)") && html.includes("COACH_N:4") && html.includes("COACH_DAY:24") && html.includes("VOCAB_N:5") && html.includes("VOCAB_DAY:20") && html.includes("TIMED_N:7") && html.includes("TIMED_DAY:11"));
 check("the version label is Captain Adventure 5.0: Learn & Build", html.includes("Captain Adventure 5.0: Learn & Build") && html.includes('src="v50.js"'));
 
@@ -124,7 +124,7 @@ const finished = await page.evaluate(() => {
   }
   return { log, score: window.CaptainAdventure.lair.coins(), built: window.CaptainAdventure.lair.own("hq") };
 });
-check("a missed gate still builds at the old price and does not refund", finished.built && finished.score === 140, JSON.stringify(finished));
+check("a missed gate still builds at the sale price and does not refund", finished.built && finished.score === 155, JSON.stringify(finished));
 
 const clean = await page.evaluate(() => {
   const C = window.CaptainAdventure;
@@ -138,7 +138,7 @@ const clean = await page.evaluate(() => {
   }
   return { total: opened.total, res, score: C.lair.coins(), built: C.lair.own("tower") };
 });
-check("all correct on the first try refunds 1 coin and still charges 30", clean.built && clean.res.refund === 1 && clean.score === 140 - 30 + 1, JSON.stringify(clean));
+check("all correct on the first try refunds 1 coin and charges the sale price", clean.built && clean.res.refund === 1 && clean.score === 155 - 22 + 1, JSON.stringify(clean));
 
 const direct = await page.evaluate(() => {
   const C = window.CaptainAdventure;
@@ -146,7 +146,7 @@ const direct = await page.evaluate(() => {
   const res = C.lair.commit("pool");
   return { before, score: res.score, drop: before - res.score, price: res.price, ok: res.ok };
 });
-check("direct commit still charges the old pool price", direct.ok && direct.drop === 40 && direct.score === 71, JSON.stringify(direct));
+check("direct commit charges the sale pool price", direct.ok && direct.drop === 30 && direct.score === 104, JSON.stringify(direct));
 
 const daily = await page.evaluate(() => {
   const L = window.CaptainAdventure.learn;

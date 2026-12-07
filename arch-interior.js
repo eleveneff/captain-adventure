@@ -103,6 +103,7 @@
   let promptEl = null;
   let fadeEl = null;
   let guide = null;
+  let benchStops = [];
   let shadows = null;
   let made = [];
   let worldRenders = 0;
@@ -988,6 +989,12 @@
     placeInstance(bench, 2, -6.35, 0, 0.6, 1, 1, 1, 0);
     placeInstance(bench, 3, 6.35, 0, 1.5, 1, 1, 1, 0);
     bench.instanceMatrix.needsUpdate = true;
+    [[-2.55, -1.55], [3.15, -2.35], [-6.35, 0.6], [6.35, 1.5]].forEach((p) => {
+      if (!CA.obstacles) return;
+      const stop = { x: AX + p[0], z: AZ + p[1], r: 0.85, archBench: 1 };
+      CA.obstacles.push(stop);
+      benchStops.push(stop);
+    });
     PLAQUES.forEach((p) => plaque(p.t, interior, p.x, p.y || 1.7, p.z, 0.92, p.ry));
     plaque("Gateway Arch", interior, 0, 3.15, -4.48, 1.7, 0);
     plaque("E · Read the passage", interior, -3.4, 1.15, 2.4, 1.05, 0);
@@ -1051,6 +1058,13 @@
     if (interior && interior.parent) interior.parent.remove(interior);
     interior = null;
     guide = null;
+    if (CA.obstacles) {
+      benchStops.forEach((stop) => {
+        const i = CA.obstacles.indexOf(stop);
+        if (i >= 0) CA.obstacles.splice(i, 1);
+      });
+    }
+    benchStops = [];
     shadows = null;
     fillLight = null;
     faceLight = null;
@@ -2036,6 +2050,27 @@
       CA.camera.position.set(cam.x, cam.y, cam.z);
       CA.camera.lookAt(cam.lx, cam.ly, cam.lz);
     }
+    if (inside && CA.captain && benchStops.length) {
+      const p = CA.captain.position;
+      benchStops.forEach((g) => {
+        const dx = p.x - g.x;
+        const dz = p.z - g.z;
+        const dist = Math.hypot(dx, dz);
+        const keep = g.r + 0.45;
+        if (dist < keep) {
+          const ux = dist > 1e-4 ? dx / dist : 1;
+          const uz = dist > 1e-4 ? dz / dist : 0;
+          p.x = g.x + ux * keep;
+          p.z = g.z + uz * keep;
+        }
+      });
+    }
+    if (inside && !canoeOn && window.InteriorRoom) {
+      window.InteriorRoom.hold({
+        minX: AX - 7.4, maxX: AX + 7.6, minZ: AZ - 5.6, maxZ: AZ + 6.2, floor: 0, ceil: 7, margin: 0.55
+      });
+      window.InteriorRoom.soften(CA.camera, interior);
+    }
     if (inside && !canoeOn) {
       CA.scene.children.forEach((ch) => {
         if (ch === interior || ch === CA.captain || ch.isLight) return;
@@ -2052,6 +2087,11 @@
 
   window.__monumentGround = (function (prev) {
     return function (x, z) {
+      if (inside && window.InteriorRoom) {
+        return window.InteriorRoom.ground(x, z, {
+          minX: AX - 7.4, maxX: AX + 7.6, minZ: AZ - 5.6, maxZ: AZ + 6.2, floor: 0, ceil: 7, margin: 0.55
+        });
+      }
       if (inside && Math.hypot(x - AX, z - AZ) < 40) return 0;
       return prev ? prev(x, z) : null;
     };

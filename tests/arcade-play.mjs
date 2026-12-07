@@ -119,7 +119,7 @@ await dismissLearn();
 await new Promise((r) => setTimeout(r, 200));
 
 const grid = await startGame("tecmo");
-check("gridiron ticket is still 30", grid.before - grid.after === 30, grid.before + " -> " + grid.after);
+check("gridiron ticket is 22", grid.before - grid.after === 22, grid.before + " -> " + grid.after);
 await page.waitForFunction(() => window.CaptainAdventure.mg.phase === "play", { timeout: 8000 });
 await page.evaluate(() => CAGridiron.game.debugPose(CaptainAdventure.mg.game, "teams"));
 await shot("fb-r2-teams.png");
@@ -184,7 +184,7 @@ await shot("r2-shot-gridiron-td.png");
 await page.evaluate(() => document.querySelector("#mg .mg-x")?.click());
 
 const derby = await startGame("baseball");
-check("derby ticket is still 30", derby.before - derby.after === 30, derby.before + " -> " + derby.after);
+check("derby ticket is 22", derby.before - derby.after === 22, derby.before + " -> " + derby.after);
 await page.waitForFunction(() => window.CaptainAdventure.mg.phase === "play", { timeout: 8000 });
 await page.evaluate(() => CAHomeRun.game.debugPose(CaptainAdventure.mg.game, "tell"));
 await new Promise((r) => setTimeout(r, 150));
@@ -210,7 +210,7 @@ const fgBefore = await page.evaluate(() => window.CaptainAdventure.state().score
 await page.evaluate(() => document.querySelector("#mg .mg-start").click());
 await page.waitForFunction(() => window.CaptainAdventure.mg.phase === "play", { timeout: 8000 });
 const fgAfter = await page.evaluate(() => window.CaptainAdventure.state().score);
-check("field goal ticket is still 10", fgBefore - fgAfter === 10, fgBefore + " -> " + fgAfter);
+check("field goal ticket is 8", fgBefore - fgAfter === 8, fgBefore + " -> " + fgAfter);
 await page.evaluate(() => CAFieldGoal.game.debugPose(CaptainAdventure.mg.game, "kick"));
 await new Promise((r) => setTimeout(r, 200));
 await shot("r2-shot-field-goal-kick.png");

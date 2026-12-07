@@ -447,7 +447,10 @@
       const hair = y > 1.84 || (y > 1.68 && z < 0.02);
       const head = y > 1.46;
       if (head && !hair && z > 0.04 && y < 1.76 && Math.abs(x) < 0.14) faceIds.push(i);
-      out[i * 3] = 0.05; out[i * 3 + 1] = 0.04; out[i * 3 + 2] = 0.04;
+      const dye = y < 0.38 ? [0.09, 0.06, 0.045] : [0.118, 0.176, 0.345];
+      out[i * 3] = dye[0];
+      out[i * 3 + 1] = dye[1];
+      out[i * 3 + 2] = dye[2];
     }
     return out;
   }
@@ -1185,6 +1188,8 @@
         }
       }
       add(portraitGeo(), new K.Basic({ vertexColors: true }), 0, 1.16, 0.02, guide, "lib-head");
+      const buttons = new K.Lambert({ color: 0xe2b34a, emissive: 0x8a6818, emissiveIntensity: 0.3 });
+      for (let b = 0; b < 5; b++) add(new K.Sphere(0.02, 8, 6), buttons, 0, 1.22 - b * 0.1, 0.2, guide, "lib-button");
       beard = null;
     }
 
@@ -2015,6 +2020,13 @@
 
   window.__monumentGround = (function (prev) {
     return function (x, z) {
+      if (inside && window.InteriorRoom) {
+        return window.InteriorRoom.ground(x, z, onCrown ? {
+          minX: LX - 6, maxX: LX + 6, minZ: LZ - 4, maxZ: LZ + 8, floor: CROWN_Y, ceil: 7, margin: 0.6
+        } : {
+          minX: LX - 12, maxX: LX + 12, minZ: LZ - 32, maxZ: LZ + 18, floor: 0, ceil: 14, margin: 1
+        });
+      }
       if (inside && Math.hypot(x - LX, z - LZ) < 48) return onCrown ? CROWN_Y : 0;
       return prev ? prev(x, z) : null;
     };
@@ -2150,7 +2162,7 @@
       if (onCrown && st.id !== "down") return;
       if (!onCrown && st.id === "down") return;
       const d = Math.hypot(p.x - st.x, p.z - st.z);
-      if (d > 3.2) return;
+      if (d > 3.8) return;
       if (!best || d < best.d) best = { st: st, d: d };
     });
     return best;
@@ -2242,6 +2254,14 @@
         ly: CROWN_Y - 10,
         lz: LZ - 26
       };
+    }
+    if (inside && window.InteriorRoom) {
+      window.InteriorRoom.hold(onCrown ? {
+        minX: LX - 6, maxX: LX + 6, minZ: LZ - 4, maxZ: LZ + 8, floor: CROWN_Y, ceil: 7, margin: 0.6
+      } : {
+        minX: LX - 12, maxX: LX + 12, minZ: LZ - 32, maxZ: LZ + 18, floor: 0, ceil: 14, margin: 1
+      });
+      window.InteriorRoom.soften(CA.camera, interior);
     }
     if (inside) {
       CA.scene.children.forEach((ch) => {

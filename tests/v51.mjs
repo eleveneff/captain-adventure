@@ -396,7 +396,7 @@ const bill = await page.evaluate(() => {
   const s = window.CaptainAdventure.state();
   return { score: s.score, owned: !!(s.v51 && s.v51.landmarks && s.v51.landmarks.bell), story: document.getElementById("liberty-fact") && document.getElementById("liberty-fact").textContent };
 });
-check("Liberty Bell charges 25 and refunds 1 after a perfect gate", built.before - bill.score === 24 && bill.owned, JSON.stringify({ before: built.before, after: bill.score, owned: bill.owned, gate: gate.length }));
+check("Liberty Bell charges 19 and refunds 1 after a perfect gate", built.before - bill.score === 18 && bill.owned, JSON.stringify({ before: built.before, after: bill.score, owned: bill.owned, gate: gate.length }));
 check("the bell story card is on screen", /Independence Hall|LIBERTY/.test(bill.story || ""), bill.story);
 
 const saved = await page.evaluate(() => {

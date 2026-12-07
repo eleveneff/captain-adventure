@@ -1119,19 +1119,15 @@
     const HW = 16;
     const FAR = -26;
     const NEAR = 28;
-    const CEIL = 13.2;
+    const CEIL = 16;
 
     solid(floorMat, HW * 2, 0.28, NEAR - FAR, 0, 0.1, (NEAR + FAR) / 2);
     solid(marble, HW * 2, 0.32, NEAR - FAR, 0, CEIL, (NEAR + FAR) / 2);
     solid(marble, HW * 2, CEIL, 0.45, 0, CEIL / 2, FAR);
     solid(marble, HW * 2, CEIL, 0.45, 0, CEIL / 2, NEAR);
     solid(marble, 0.45, CEIL, NEAR - FAR, -HW, CEIL / 2, (NEAR + FAR) / 2);
-    solid(marble, 0.45, 3.1, NEAR - FAR, HW, 1.55, (NEAR + FAR) / 2);
-    solid(marble, 0.45, 2.4, NEAR - FAR, HW, CEIL - 1.2, (NEAR + FAR) / 2);
-    [[-26, -10.4], [-5.6, 3.6], [8.4, 28]].forEach((span) => {
-      const len = span[1] - span[0];
-      solid(marble, 0.45, 7.6, len, HW, 6.9, (span[0] + span[1]) / 2);
-    });
+    solid(marble, 0.45, 10.8, NEAR - FAR, HW, 5.4, (NEAR + FAR) / 2);
+    solid(marble, HW * 2, 0.45, NEAR - FAR, 0, 10.85, (NEAR + FAR) / 2);
 
     solid(marbleDark, HW * 2, 0.38, 0.55, 0, CEIL - 0.35, FAR + 0.4);
     solid(marbleDark, HW * 2, 0.38, 0.55, 0, CEIL - 0.35, NEAR - 0.4);
@@ -1173,8 +1169,6 @@
         else solid(marble, 0.55, 0.38, 0.38, cx + u, cy + v, cz);
       }
     }
-    archAt(HW - 0.2, 3.9, 6, 1.7, "z");
-    archAt(HW - 0.2, 3.9, -8, 1.7, "z");
     archAt(0, 4.15, FAR + 0.7, 2.2, "x");
 
     const shafts = instances(new K.Cone(0.55, 6.5, 8, 1, true), shaftMat, 2, interior, "mon-shaft");
@@ -1275,24 +1269,44 @@
       g.fillStyle = "#f4efe4";
       g.fillRect(28, 28, 456, 712);
       g.fillStyle = "#8d1c1c";
-      g.fillRect(48, 48, 416, 120);
+      g.fillRect(48, 48, 416, 88);
       g.fillStyle = "#f7f4ee";
-      g.font = "bold 42px Georgia, serif";
+      g.font = "bold 40px Georgia, serif";
       g.textAlign = "center";
-      g.fillText("1776", 256, 122);
-      g.fillStyle = "#f0c9a0";
+      g.fillText("1776", 256, 106);
+      g.fillStyle = "#1e2f48";
+      g.fillRect(120, 470, 272, 230);
+      g.fillStyle = "#d4b07a";
+      g.fillRect(210, 470, 92, 210);
+      g.fillStyle = "#f0c2a4";
       g.beginPath();
-      g.ellipse(256, 360, 90, 110, 0, 0, Math.PI * 2);
+      g.ellipse(256, 400, 78, 96, 0, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = "#f7f4ee";
+      g.fillStyle = "#ffffff";
       g.beginPath();
-      g.ellipse(256, 300, 100, 70, 0, 0, Math.PI * 2);
+      g.ellipse(256, 300, 130, 90, 0, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = "#2b2118";
       g.beginPath();
-      g.arc(226, 360, 6, 0, Math.PI * 2);
-      g.arc(286, 360, 6, 0, Math.PI * 2);
+      g.ellipse(150, 380, 36, 64, 0.5, 0, Math.PI * 2);
+      g.ellipse(362, 380, 36, 64, -0.5, 0, Math.PI * 2);
       g.fill();
+      g.fillStyle = "#ffffff";
+      g.beginPath();
+      g.ellipse(214, 392, 26, 18, 0, 0, Math.PI * 2);
+      g.ellipse(298, 392, 26, 18, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#5a3420";
+      g.beginPath();
+      g.ellipse(214, 394, 12, 14, 0, 0, Math.PI * 2);
+      g.ellipse(298, 394, 12, 14, 0, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = "#c48178";
+      g.lineWidth = 10;
+      g.lineCap = "round";
+      g.beginPath();
+      g.moveTo(210, 448);
+      g.quadraticCurveTo(256, 486, 302, 448);
+      g.stroke();
       g.strokeStyle = "#c4a15a";
       g.lineWidth = 10;
       g.strokeRect(64, 200, 384, 480);
@@ -1588,12 +1602,18 @@
     interior.add(deckLight);
 
     flushSolids();
-    spots.push({ id: "read", x: IX, z: IZ + 9, y: 0, label: "E · Read the passage" });
-    spots.push({ id: "sign", x: IX, z: IZ + 6.8, y: 0, label: "The signing room" });
-    spots.push({ id: "map", x: IX - 2.4, z: IZ - 11.6, y: 0, label: "The battle map" });
-    spots.push({ id: "up", x: IX - 14, z: IZ + 12, y: 0, label: "E · Ride the elevator" });
-    spots.push({ id: "down", x: IX, z: IZ + 2, y: DECK_Y, label: "E · Ride down" });
-    spots.push({ id: "out", x: IX, z: IZ + 20, y: 0, label: "E · Leave the monument" });
+    spots.push({ id: "read", x: IX, z: IZ + 10, y: 0, label: "E · Read the passage" });
+    spots.push({ id: "sign", x: IX - 6, z: IZ + 2, y: 0, label: "E · The signing room" });
+    spots.push({ id: "map", x: IX + 6, z: IZ - 14, y: 0, label: "E · The battle map" });
+    spots.push({ id: "up", x: IX - 12, z: IZ + 16, y: 0, label: "E · Ride the elevator" });
+    spots.push({ id: "down", x: IX, z: IZ + 4, y: DECK_Y, label: "E · Ride down" });
+    spots.push({ id: "out", x: IX + 4, z: IZ + 22, y: 0, label: "E · Leave the monument" });
+    if (window.InteriorRoom) {
+      spots.forEach((st) => {
+        if (st.y > 2) return;
+        window.InteriorRoom.marker(K, interior, st.x - IX, 0.06, st.z - IZ, st.id === "out" ? 0x7dff9b : 0xffd23f);
+      });
+    }
   }
 
   function findDoor() {
@@ -2022,9 +2042,12 @@
   }
 
   window.__monumentGround = function (x, z) {
-    if (!inside) return null;
-    if (Math.hypot(x - IX, z - IZ) > 40) return null;
-    return onDeck ? DECK_Y : 0;
+    if (!inside || !window.InteriorRoom) return null;
+    return window.InteriorRoom.ground(x, z, onDeck ? {
+      minX: IX - 7.2, maxX: IX + 7.2, minZ: IZ + 1.2, maxZ: IZ + 12, floor: DECK_Y, ceil: 8, margin: 0.7
+    } : {
+      minX: IX - 15.2, maxX: IX + 15.2, minZ: IZ - 24.5, maxZ: IZ + 26, floor: 0, ceil: 16, margin: 1.1
+    });
   };
 
   function esc(s) {
@@ -2168,7 +2191,7 @@
       if (onDeck && st.id !== "down") return;
       if (!onDeck && st.id === "down") return;
       const d = Math.hypot(p.x - st.x, p.z - st.z);
-      const reach = st.id === "sign" || st.id === "map" ? 4.5 : 2.6;
+      const reach = 3.6;
       if (d > reach) return;
       if (!best || d < best.d) best = { st: st, d: d };
     });
@@ -2259,6 +2282,14 @@
         ly: DECK_Y - 18,
         lz: IZ - 45
       };
+    }
+    if (inside && window.InteriorRoom) {
+      window.InteriorRoom.hold(onDeck ? {
+        minX: IX - 7.2, maxX: IX + 7.2, minZ: IZ + 1.2, maxZ: IZ + 12, floor: DECK_Y, ceil: 8, margin: 0.7
+      } : {
+        minX: IX - 15.2, maxX: IX + 15.2, minZ: IZ - 24.5, maxZ: IZ + 26, floor: 0, ceil: 16, margin: 1.1
+      });
+      window.InteriorRoom.soften(CA.camera, interior);
     }
     if (inside) {
       CA.scene.children.forEach((ch) => {

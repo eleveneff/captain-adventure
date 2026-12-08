@@ -1886,6 +1886,7 @@
     bank.name = "arch-bank";
     bank.frustumCulled = false;
     scene.add(bank);
+    const bankBase = new Float32Array(bankGeo.attributes.color.array);
     const wetPos = [];
     const wetCol = [];
     const wetIdx = [];
@@ -2118,38 +2119,64 @@
       placeYaw(logs, logList.length + i, f.x + f.rx * s, 0.22, f.z + f.rz * s, 1.1, 1, 1, Math.atan2(f.fx, f.fz) + 0.4);
     }
     logs.instanceMatrix.needsUpdate = true;
-    const foamPos = [];
-    const foamIdx = [];
-    function foamBit(x, z, fx, fz, rx, rz, len, half) {
-      const b = foamPos.length / 3;
-      foamPos.push(
-        x - rx * half, 0.12, z - rz * half,
-        x + rx * half, 0.12, z + rz * half,
-        x + rx * half + fx * len, 0.1, z + rz * half + fz * len,
-        x - rx * half + fx * len, 0.1, z - rz * half + fz * len
-      );
-      foamIdx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    function paintDisc() {
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 64;
+      const g = c.getContext("2d");
+      const rad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+      rad.addColorStop(0, "rgba(255,255,255,0.9)");
+      rad.addColorStop(0.45, "rgba(255,255,255,0.35)");
+      rad.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = rad;
+      g.fillRect(0, 0, 64, 64);
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      tex.needsUpdate = true;
+      return tex;
     }
-    HAZARDS.forEach((h) => {
+    const disc = paintDisc();
+    const discMat = new K.Basic({ map: disc, color: 0xffffff, transparent: true, depthWrite: false, side: 2 });
+    function paintRing() {
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 64;
+      const g = c.getContext("2d");
+      const rad = g.createRadialGradient(32, 32, 8, 32, 32, 31);
+      rad.addColorStop(0, "rgba(255,255,255,0)");
+      rad.addColorStop(0.42, "rgba(255,255,255,0)");
+      rad.addColorStop(0.62, "rgba(255,255,255,0.7)");
+      rad.addColorStop(0.84, "rgba(255,255,255,0.22)");
+      rad.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = rad;
+      g.fillRect(0, 0, 64, 64);
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      tex.needsUpdate = true;
+      return tex;
+    }
+    const ringMat = new K.Basic({ map: paintRing(), color: 0xffffff, transparent: true, depthWrite: false, side: 2 });
+    const foamRings = new K.Instanced(new K.Plane(1, 1), ringMat, HAZARDS.length);
+    foamRings.name = "arch-foam-ring";
+    foamRings.frustumCulled = false;
+    scene.add(foamRings);
+    HAZARDS.forEach((h, i) => {
       const f = riverFrame(h.u);
-      const x = f.x + f.rx * h.side;
-      const z = f.z + f.rz * h.side;
-      foamBit(x, z, f.fx, f.fz, f.rx, f.rz, 0.9, 0.22);
-      foamBit(x + f.rx * 0.7, z + f.rz * 0.7, f.fx, f.fz, f.rx, f.rz, 0.55, 0.14);
+      const sc = h.kind === "log" ? 1.35 : 2.15;
+      placeInstance(foamRings, i, f.x + f.rx * h.side, 0.06, f.z + f.rz * h.side, sc, sc, sc, -Math.PI / 2);
     });
-    for (let i = 0; i < 7; i++) {
-      const u = RAPIDS[0] + ((i + 0.3) * (RAPIDS[1] - RAPIDS[0])) / 7;
-      const f = riverFrame(u);
-      const side = (i % 4 - 1.5) * 1.3;
-      foamBit(f.x + f.rx * side, f.z + f.rz * side, f.fx, f.fz, f.rx, f.rz, 1.3, 0.2);
-    }
-    const foamGeo = new K.Geo();
-    foamGeo.setAttribute("position", new K.Attr(new Float32Array(foamPos), 3));
-    foamGeo.setIndex(foamIdx);
-    const foam = new K.Mesh(foamGeo, new K.Basic({ color: 0xf4f8f6, transparent: true, opacity: 0.78, depthWrite: false, side: 2 }));
+    foamRings.instanceMatrix.needsUpdate = true;
+    const foam = new K.Instanced(new K.Plane(1, 1), discMat, 8);
     foam.name = "arch-riffle";
     foam.frustumCulled = false;
     scene.add(foam);
+    for (let i = 0; i < 8; i++) {
+      const u = RAPIDS[0] + ((i + 0.4) * (RAPIDS[1] - RAPIDS[0])) / 8;
+      const f = riverFrame(u);
+      const side = (i % 5 - 2) * 0.7;
+      placeInstance(foam, i, f.x + f.rx * side, 0.07, f.z + f.rz * side, 0.5, 0.62, 0.5, -Math.PI / 2);
+    }
+    foam.instanceMatrix.needsUpdate = true;
     function birchHull() {
       return geoFrom(CAKit.look.barkHull());
     }
@@ -2188,10 +2215,18 @@
     paddle.add(blade);
     riders.add(paddle);
     boat.add(riders);
-    const wake = new K.Mesh(geoFrom(CAKit.look.wake()), new K.Basic({ vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false, side: 2 }));
+    const wake = new K.Instanced(new K.Plane(0.7, 0.7), discMat, 16);
     wake.name = "arch-wake";
-    wake.position.y = 0.02;
+    wake.frustumCulled = false;
     boat.add(wake);
+    const glints = new K.Instanced(new K.Plane(0.45, 0.45), discMat, 8);
+    glints.name = "arch-glint";
+    glints.frustumCulled = false;
+    scene.add(glints);
+    const splash = new K.Instanced(new K.Plane(0.4, 0.4), discMat, 3);
+    splash.name = "arch-paddle-splash";
+    splash.frustumCulled = false;
+    boat.add(splash);
     function paintShade() {
       const c = document.createElement("canvas");
       c.width = 128;
@@ -2417,6 +2452,13 @@
       eddies: eddies,
       bundles: bundles,
       spray: spray,
+      wake: wake,
+      glints: glints,
+      splash: splash,
+      splashT: 0,
+      prevSwing: 0,
+      bank: bank,
+      bankBase: bankBase,
       time: 0,
       tier: "apprentice",
       cargo: 4,
@@ -2464,8 +2506,8 @@
         const z = af.z + af.rz * bank;
         const yaw = Math.atan2(f.x + f.rx * canoe.side - x, f.z + f.rz * canoe.side - z);
         const sc = show ? 1.05 : 0.001;
-        placeYaw(canoe.archers, i, x, show ? 1.05 : -30, z, sc, sc, sc, yaw);
-        if (canoe.mounds) placeYaw(canoe.mounds, i, x, show ? 0.0 : -30, z, show ? 2.8 : 0.001, show ? 1.7 : 0.001, show ? 2.4 : 0.001, yaw);
+        placeYaw(canoe.archers, i, x, show ? 2.1 : -30, z, sc, sc, sc, yaw);
+        if (canoe.mounds) placeYaw(canoe.mounds, i, x, show ? 0.12 : -30, z, show ? 1.55 : 0.001, show ? 1.7 : 0.001, show ? 1.45 : 0.001, yaw);
       }
       canoe.archers.instanceMatrix.needsUpdate = true;
       if (canoe.mounds) canoe.mounds.instanceMatrix.needsUpdate = true;
@@ -2575,6 +2617,8 @@
     canoe.stuck = 0;
     canoe.misses = { arrow: 0, rock: 0, portage: 0 };
     canoe.time = 0;
+    canoe.splashT = 0;
+    canoe.prevSwing = 0;
     canoe.recapShown = false;
     canoe.runner = window.CAKit && CAKit.runner ? CAKit.runner.makeRunner({
       W: 3.4, speed: 0, lat: 4.2, pr: 0.45, lean: 0.6,
@@ -2832,11 +2876,58 @@
     if (canoe.paddle) {
       const swing = Math.sin(canoe.u * 0.42);
       const crouch = canoe.duckT > 0 ? 1 : 0;
+      if (canoe.prevSwing > 0.15 && swing < canoe.prevSwing && canoe.speed > 6) canoe.splashT = 0.32;
+      canoe.prevSwing = swing;
+      if (canoe.splashT > 0) canoe.splashT = Math.max(0, canoe.splashT - stepDt);
       canoe.paddle.rotation.z = -0.45 - Math.max(0, swing) * 0.85;
       canoe.paddle.rotation.x = swing * 0.2 + crouch * 0.8;
       if (canoe.riders) {
         canoe.riders.position.y = 0.28 - crouch * 0.34;
         canoe.riders.rotation.x = crouch * 0.95;
+      }
+    }
+    if (canoe.wake && window.CAKit && CAKit.look) {
+      const moving = Math.max(0.2, Math.min(1, Math.abs(canoe.speed) / 14));
+      for (let i = 0; i < 16; i++) {
+        const p = CAKit.look.wakePuff(i, canoe.u);
+        const sc = p.s * moving;
+        placeInstance(canoe.wake, i, p.x, p.y, p.z, sc, sc * 0.85, sc, -Math.PI / 2);
+      }
+      canoe.wake.instanceMatrix.needsUpdate = true;
+    }
+    if (canoe.glints && window.CAKit && CAKit.look) {
+      for (let i = 0; i < 8; i++) {
+        const g = CAKit.look.glint(i, canoe.u);
+        const f = riverFrame(canoe.u + g.along);
+        placeInstance(canoe.glints, i, f.x + f.rx * (canoe.side * 0.2 + g.side), 0.14, f.z + f.rz * (canoe.side * 0.2 + g.side), g.s, g.s, g.s, -Math.PI / 2);
+      }
+      canoe.glints.instanceMatrix.needsUpdate = true;
+    }
+    if (canoe.splash) {
+      const s = canoe.splashT || 0;
+      for (let i = 0; i < 3; i++) {
+        const sc = s > 0 ? 0.35 + (1 - s / 0.32) * 0.45 : 0.001;
+        placeInstance(canoe.splash, i, 0.42 + (i - 1) * 0.16, 0.18 + i * 0.04, -0.15 - i * 0.08, sc, sc * 0.6, sc, -Math.PI / 2);
+      }
+      canoe.splash.instanceMatrix.needsUpdate = true;
+    }
+    if (canoe.bank && canoe.bank.geometry && canoe.bank.geometry.attributes.color) {
+      const attr = canoe.bank.geometry.attributes.color;
+      const base = canoe.bankBase;
+      const cols = 5;
+      const span = 57 * cols;
+      const shimmer = 0.06 * Math.sin((canoe.u || 0) * 0.18);
+      if (base) {
+        for (let side = 0; side < 2; side++) {
+          for (let i = 0; i < 57; i++) {
+            for (let k = 3; k < 5; k++) {
+              const v = side * span + i * cols + k;
+              const lift = 1 + shimmer * Math.sin(i * 0.35);
+              attr.setXYZ(v, base[v * 3] * lift, base[v * 3 + 1] * lift, Math.min(1, base[v * 3 + 2] * lift + shimmer * 0.15));
+            }
+          }
+        }
+        attr.needsUpdate = true;
       }
     }
     if (canoe.spray) {

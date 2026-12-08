@@ -82,13 +82,13 @@
   }
 
   function tuft(dst, x, y, z, h) {
-    var w = 0.045;
-    var g = [0.32, 0.52, 0.2];
+    var w = Math.max(0.09, h * 0.18);
+    var dark = [0.14, 0.34, 0.1];
+    var tip = [0.28, 0.5, 0.16];
     function quad(ax, az, bx, bz) {
       var b = dst.pos.length / 3;
       dst.pos.push(x + ax, y, z + az, x + bx, y, z + bz, x + bx, y + h, z + bz, x + ax, y + h, z + az);
-      var k;
-      for (k = 0; k < 4; k++) dst.col.push(g[0], g[1], g[2]);
+      dst.col.push(dark[0], dark[1], dark[2], dark[0], dark[1], dark[2], tip[0], tip[1], tip[2], tip[0], tip[1], tip[2]);
       dst.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
     }
     quad(-w, 0, w, 0);
@@ -104,10 +104,10 @@
       y = s.pos[i + 1];
       z = s.pos[i + 2];
       if (y < -0.05) continue;
-      y = y * 0.78 + 0.1;
-      y *= 1 - Math.max(0, z) * 0.45;
-      x *= 1.35;
-      z = z * 1.15 - 0.15;
+      y = y * 1.15 + 0.02;
+      y *= 1 - Math.max(0, z) * 0.7;
+      x *= 0.82;
+      z = z * 0.72 + 0.02;
       crest = y > 0.28 && z < 0.25;
       grass = y > 0.16;
       dst.pos.push(x, y, z);
@@ -134,16 +134,14 @@
     for (i = 0; i < dst.pos.length; i += 3) {
       y = dst.pos[i + 1];
       z = dst.pos[i + 2];
-      grass = y > 0.22 && z < 0.35;
-      if (grass) dst.col.push(0.34, 0.52, 0.22);
-      else if (y < 0.16 || z > 0.4) dst.col.push(0.48, 0.42, 0.34);
-      else dst.col.push(0.42, 0.48, 0.24);
+      if (y > 0.45) dst.col.push(0.22, 0.46, 0.16);
+      else dst.col.push(0.3, 0.5, 0.2);
     }
-    addSphere(dst, 0.35, 0.22, 0.62, 0.32, 0.2, 0.26, [0.45, 0.4, 0.34], 4, 6);
-    addSphere(dst, -0.48, 0.18, 0.55, 0.24, 0.16, 0.2, [0.4, 0.36, 0.32], 4, 6);
-    addSphere(dst, 0.02, 0.2, 0.82, 0.18, 0.12, 0.16, [0.5, 0.46, 0.4], 4, 5);
-    [[-0.55, 0.32, -0.1], [0.15, 0.38, -0.2], [0.55, 0.3, 0.05], [-0.2, 0.34, 0.15], [0.4, 0.28, 0.22], [-0.45, 0.26, 0.28]].forEach(function (p) {
-      tuft(dst, p[0], p[1], p[2], 0.16 + (p[0] > 0 ? 0.04 : 0));
+    addSphere(dst, 0.22, 0.55, 0.34, 0.28, 0.16, 0.2, [0.55, 0.46, 0.34], 5, 7);
+    addSphere(dst, -0.26, 0.4, 0.3, 0.2, 0.12, 0.16, [0.42, 0.36, 0.28], 4, 6);
+    [[0.05, 0.95, -0.02], [-0.22, 0.82, 0.08], [0.28, 0.78, 0.05], [-0.08, 0.48, 0.28], [0.22, 0.4, 0.32], [0.0, 0.62, 0.18]].forEach(function (p) {
+      tuft(dst, p[0], p[1], p[2], 0.62);
+      tuft(dst, p[0] + 0.12, p[1] - 0.04, p[2] + 0.06, 0.48);
     });
     return dst;
   }
@@ -226,28 +224,22 @@
     return { pos: pos, col: col, idx: [0, 1, 2, 1, 3, 2, 0, 5, 4, 5, 3, 4, 1, 4, 3, 2, 3, 5] };
   }
 
-  function wake() {
-    var pos = [];
-    var col = [];
-    var idx = [];
-    function side(sign) {
-      var b = pos.length / 3;
-      pos.push(
-        sign * 0.1, 0.05, 1.2,
-        sign * 0.48, 0.04, 0.15,
-        sign * 0.9, 0.03, -1.2,
-        sign * 0.26, 0.05, 1.15,
-        sign * 0.78, 0.04, 0.1,
-        sign * 1.25, 0.03, -1.25
-      );
-      var fade = [0.95, 0.75, 0.4, 0.85, 0.6, 0.3];
-      var k;
-      for (k = 0; k < 6; k++) col.push(fade[k], fade[k], fade[k]);
-      idx.push(b, b + 1, b + 3, b + 3, b + 1, b + 4, b + 4, b + 1, b + 2, b + 4, b + 2, b + 5);
-    }
-    side(1);
-    side(-1);
-    return { pos: pos, col: col, idx: idx };
+  function wakePuff(i, time) {
+    var side = i < 8 ? 1 : -1;
+    var t = (i % 8) / 7;
+    var breakUp = Math.sin(time * 2.6 + i * 1.9) * (0.1 + t * 0.5);
+    return {
+      x: side * (0.26 + t * 0.72) + breakUp,
+      y: 0.05,
+      z: -1.85 - t * 1.45 + Math.cos(time * 1.7 + i) * (0.06 + t * 0.16),
+      s: 0.24 + (1 - t) * 0.5
+    };
+  }
+
+  function glint(i, u) {
+    var along = 6 + (i % 5) * 7 + Math.sin(u * 0.2 + i) * 1.5;
+    var side = ((i % 7) - 3) * 1.1;
+    return { along: along, side: side, s: 0.22 + 0.18 * Math.abs(Math.sin(u * 0.35 + i * 1.3)) };
   }
 
   bag.look = {
@@ -256,6 +248,7 @@
     standBluff: standBluff,
     barkHull: barkHull,
     paddleBlade: paddleBlade,
-    wake: wake
+    wakePuff: wakePuff,
+    glint: glint
   };
 })(typeof window !== "undefined" ? window : globalThis);

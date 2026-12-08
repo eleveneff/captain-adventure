@@ -1744,13 +1744,18 @@
       for (let i = 0; i < pos.count; i++) {
         const y = pos.getY(i);
         const t = Math.max(0, Math.min(1, y * 0.5 + 0.5));
-        const cloud = Math.sin(pos.getX(i) * 7 + pos.getZ(i) * 4.5) * Math.cos(pos.getZ(i) * 3) > 0.72 && t > 0.62 && t < 0.84;
+        const n = Math.sin(pos.getX(i) * 3.4 + pos.getZ(i) * 2.2) * Math.cos(pos.getZ(i) * 1.7 + 0.6);
+        const cloud = n > 0.42 && t > 0.6 && t < 0.92;
+        const haze = t < 0.42;
         if (cloud) {
-          col[i * 3] = 0.9; col[i * 3 + 1] = 0.93; col[i * 3 + 2] = 0.95;
+          col[i * 3] = 0.93; col[i * 3 + 1] = 0.95; col[i * 3 + 2] = 0.97;
+        } else if (haze) {
+          col[i * 3] = 0.62; col[i * 3 + 1] = 0.72; col[i * 3 + 2] = 0.78;
         } else {
-          col[i * 3] = 0.18 + (1 - t) * 0.28;
-          col[i * 3 + 1] = 0.4 + (1 - t) * 0.22;
-          col[i * 3 + 2] = 0.62 + (1 - t) * 0.1;
+          const soft = n > 0.12 && t > 0.5 ? 0.18 : 0;
+          col[i * 3] = 0.2 + (1 - t) * 0.22 + soft;
+          col[i * 3 + 1] = 0.42 + (1 - t) * 0.16 + soft;
+          col[i * 3 + 2] = 0.64 + (1 - t) * 0.08 + soft * 0.4;
         }
       }
       geo.setAttribute("color", new K.Attr(col, 3));
@@ -1818,8 +1823,8 @@
         const y = (rapid ? Math.sin(u * 0.85 + k) * 0.16 : Math.sin(u * 0.15 + k) * 0.04);
         waterPos.push(f.x + f.rx * side, y, f.z + f.rz * side);
         waterUv.push(t * 0.55, i / 22);
-        const foam = rapid && edge < 0.35 ? 0.18 : 0;
-        waterCol.push(0.82 + foam, 0.9 + foam * 0.4, 0.92);
+        const tint = window.CAKit && CAKit.look ? CAKit.look.waterColor(edge, rapid) : [0.1, 0.35, 0.4];
+        waterCol.push(tint[0], tint[1], tint[2]);
       }
     }
     const stride = across + 1;
@@ -1859,8 +1864,8 @@
           const wob = Math.sin(i * 0.65 + k) * (k >= 3 ? 0.7 : 0.12);
           const side = s * (p[0] + Math.sin(i * 0.37) * 0.35);
           bankPos.push(f.x + f.rx * side, p[1] + wob, f.z + f.rz * side);
-          const haze = k === 4 ? 0.78 : 1;
-          bankCol.push(p[2] * haze + (1 - haze) * 0.36, p[3] * haze + (1 - haze) * 0.46, p[4] * haze + (1 - haze) * 0.32);
+          const haze = k >= 3 ? 0.62 - (k - 3) * 0.12 : 1;
+          bankCol.push(p[2] * haze + (1 - haze) * 0.58, p[3] * haze + (1 - haze) * 0.66, p[4] * haze + (1 - haze) * 0.72);
         });
       }
       const cols = profile.length;
@@ -2058,18 +2063,16 @@
       placeYaw(bison, i, f.x + f.rx * spot[1], 0.35, f.z + f.rz * spot[1], spot[2], spot[2], spot[2], Math.atan2(f.fx, f.fz) + (i % 2 ? 0.7 : -0.4));
     });
     bison.instanceMatrix.needsUpdate = true;
+    function geoFrom(part) {
+      const geo = new K.Geo();
+      geo.setAttribute("position", new K.Attr(new Float32Array(part.pos), 3));
+      if (part.col) geo.setAttribute("color", new K.Attr(new Float32Array(part.col), 3));
+      geo.setIndex(part.idx);
+      geo.computeVertexNormals();
+      return geo;
+    }
     function rockGeo() {
-      const g = new K.Sphere(0.62, 8, 6);
-      const h = g.attributes.position;
-      for (let i = 0; i < h.count; i++) {
-        const x = h.getX(i);
-        const y = h.getY(i);
-        const z = h.getZ(i);
-        const n = 1 + 0.16 * Math.sin(x * 6 + z * 4) + 0.08 * Math.cos(y * 8);
-        h.setXYZ(i, x * n, y * n * 0.62, z * n);
-      }
-      g.computeVertexNormals();
-      return g;
+      return geoFrom(CAKit.look.boulder());
     }
     function logGeo() {
       const g = new K.Cyl(0.14, 0.18, 1.7, 6);
@@ -2085,19 +2088,19 @@
     }
     const rockList = HAZARDS.filter((h) => h.kind !== "log");
     const logList = HAZARDS.filter((h) => h.kind === "log");
-    const rocks = new K.Instanced(rockGeo(), new K.Basic({ color: 0xb5aa9c }), rockList.length + 10);
+    const rocks = new K.Instanced(rockGeo(), new K.Basic({ vertexColors: true }), rockList.length + 10);
     rocks.name = "arch-rocks";
     rocks.frustumCulled = false;
     scene.add(rocks);
     rockList.forEach((h, i) => {
       const f = riverFrame(h.u);
-      placeInstance(rocks, i, f.x + f.rx * h.side, 0.18, f.z + f.rz * h.side, 1.15, 0.7, 1, 0);
+      placeInstance(rocks, i, f.x + f.rx * h.side, 0.08, f.z + f.rz * h.side, 1.25, 1.05, 1.15, 0);
     });
     for (let i = 0; i < 10; i++) {
       const u = 20 + i * 34;
       const f = riverFrame(u);
       const s = i % 2 ? 5.8 : -5.6;
-      placeInstance(rocks, rockList.length + i, f.x + f.rx * s, 0.2, f.z + f.rz * s, 0.8 + (i % 3) * 0.2, 0.5, 0.9, 0);
+      placeInstance(rocks, rockList.length + i, f.x + f.rx * s, 0.06, f.z + f.rz * s, 0.9 + (i % 3) * 0.15, 0.85, 0.95, 0);
     }
     rocks.instanceMatrix.needsUpdate = true;
     const logs = new K.Instanced(logGeo(), new K.Basic({ color: 0x8d5a32 }), logList.length + 8);
@@ -2115,40 +2118,40 @@
       placeYaw(logs, logList.length + i, f.x + f.rx * s, 0.22, f.z + f.rz * s, 1.1, 1, 1, Math.atan2(f.fx, f.fz) + 0.4);
     }
     logs.instanceMatrix.needsUpdate = true;
+    const foamPos = [];
+    const foamIdx = [];
+    function foamBit(x, z, fx, fz, rx, rz, len, half) {
+      const b = foamPos.length / 3;
+      foamPos.push(
+        x - rx * half, 0.12, z - rz * half,
+        x + rx * half, 0.12, z + rz * half,
+        x + rx * half + fx * len, 0.1, z + rz * half + fz * len,
+        x - rx * half + fx * len, 0.1, z - rz * half + fz * len
+      );
+      foamIdx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    }
+    HAZARDS.forEach((h) => {
+      const f = riverFrame(h.u);
+      const x = f.x + f.rx * h.side;
+      const z = f.z + f.rz * h.side;
+      foamBit(x, z, f.fx, f.fz, f.rx, f.rz, 0.9, 0.22);
+      foamBit(x + f.rx * 0.7, z + f.rz * 0.7, f.fx, f.fz, f.rx, f.rz, 0.55, 0.14);
+    });
+    for (let i = 0; i < 7; i++) {
+      const u = RAPIDS[0] + ((i + 0.3) * (RAPIDS[1] - RAPIDS[0])) / 7;
+      const f = riverFrame(u);
+      const side = (i % 4 - 1.5) * 1.3;
+      foamBit(f.x + f.rx * side, f.z + f.rz * side, f.fx, f.fz, f.rx, f.rz, 1.3, 0.2);
+    }
+    const foamGeo = new K.Geo();
+    foamGeo.setAttribute("position", new K.Attr(new Float32Array(foamPos), 3));
+    foamGeo.setIndex(foamIdx);
+    const foam = new K.Mesh(foamGeo, new K.Basic({ color: 0xf4f8f6, transparent: true, opacity: 0.78, depthWrite: false, side: 2 }));
+    foam.name = "arch-riffle";
+    foam.frustumCulled = false;
+    scene.add(foam);
     function birchHull() {
-      const pos = [];
-      const col = [];
-      const idx = [];
-      const slices = 16;
-      for (let i = 0; i <= slices; i++) {
-        const t = i / slices;
-        const z = (t - 0.5) * 3.5;
-        const beam = Math.sin(Math.PI * t) * 0.56;
-        const end = Math.sin(Math.PI * t);
-        const keel = 0.03 + (1 - end) * 0.12;
-        const gun = 0.26 + end * 0.24;
-        const seam = i % 3 === 0 ? 0.78 : 1;
-        pos.push(0, keel, z, -beam * 0.72, gun * 0.45, z, beam * 0.72, gun * 0.45, z, -beam, gun, z, beam, gun, z);
-        col.push(0.72 * seam, 0.56 * seam, 0.34 * seam);
-        col.push(0.84 * seam, 0.7 * seam, 0.44 * seam);
-        col.push(0.9 * seam, 0.76 * seam, 0.5 * seam);
-        col.push(0.58, 0.4, 0.22);
-        col.push(0.5, 0.34, 0.18);
-      }
-      const n = 5;
-      for (let i = 0; i < slices; i++) {
-        const a = i * n;
-        idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
-        idx.push(a, a + 2, a + n, a + 2, a + n + 2, a + n);
-        idx.push(a + 1, a + n + 1, a + 3, a + 3, a + n + 1, a + n + 3);
-        idx.push(a + 2, a + 4, a + n + 2, a + 4, a + n + 4, a + n + 2);
-      }
-      const geo = new K.Geo();
-      geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
-      geo.setAttribute("color", new K.Attr(new Float32Array(col), 3));
-      geo.setIndex(idx);
-      geo.computeVertexNormals();
-      return geo;
+      return geoFrom(CAKit.look.barkHull());
     }
     const boat = new K.Group();
     boat.name = "arch-canoe";
@@ -2178,13 +2181,17 @@
     paddle.position.set(0.34, 0.52, -0.2);
     paddle.rotation.z = -1.05;
     paddle.rotation.x = 0.35;
-    const shaft = new K.Mesh(new K.Cyl(0.025, 0.025, 1.15, 6), new K.Basic({ color: 0xc48a4a }));
-    const blade = new K.Mesh(new K.Box(0.05, 0.38, 0.2), new K.Basic({ color: 0xe6c48a }));
+    const shaft = new K.Mesh(new K.Cyl(0.02, 0.028, 1.05, 6), new K.Basic({ color: 0x8d5a32 }));
+    const blade = new K.Mesh(geoFrom(CAKit.look.paddleBlade()), new K.Basic({ vertexColors: true, side: 2 }));
     blade.position.y = -0.62;
     paddle.add(shaft);
     paddle.add(blade);
     riders.add(paddle);
     boat.add(riders);
+    const wake = new K.Mesh(geoFrom(CAKit.look.wake()), new K.Basic({ vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false, side: 2 }));
+    wake.name = "arch-wake";
+    wake.position.y = 0.02;
+    boat.add(wake);
     function paintShade() {
       const c = document.createElement("canvas");
       c.width = 128;
@@ -2218,11 +2225,7 @@
     archers.name = "arch-archer";
     archers.frustumCulled = false;
     scene.add(archers);
-    const moundGeo = new K.Sphere(1, 8, 6);
-    const moundH = moundGeo.attributes.position;
-    for (let i = 0; i < moundH.count; i++) moundH.setY(i, Math.max(0, moundH.getY(i)) * 0.28);
-    moundGeo.computeVertexNormals();
-    const mounds = new K.Instanced(moundGeo, new K.Basic({ color: 0x5d8a3c }), 2);
+    const mounds = new K.Instanced(geoFrom(CAKit.look.standBluff()), new K.Basic({ vertexColors: true, side: 2 }), 2);
     mounds.name = "arch-bluff-stand";
     mounds.frustumCulled = false;
     scene.add(mounds);
@@ -2448,9 +2451,10 @@
     if (!canoe) return;
     const f = riverFrame(canoe.u);
     const lift = canoe.lift || 0;
-    canoe.boat.position.set(f.x + f.rx * canoe.side, 0.15 + lift * 2.1, f.z + f.rz * canoe.side);
+    canoe.boat.position.set(f.x + f.rx * canoe.side, 0.15 + lift * 0.7, f.z + f.rz * canoe.side);
     canoe.boat.rotation.y = Math.atan2(f.fx, f.fz);
-    canoe.boat.rotation.z = lift * 1.15;
+    canoe.boat.rotation.z = 0;
+    canoe.boat.rotation.x = 0;
     if (canoe.archers && canoe.archers.isInstancedMesh) {
       for (let i = 0; i < 2; i++) {
         const show = canoe.vol && i < canoe.vol.n;
@@ -2460,8 +2464,8 @@
         const z = af.z + af.rz * bank;
         const yaw = Math.atan2(f.x + f.rx * canoe.side - x, f.z + f.rz * canoe.side - z);
         const sc = show ? 1.05 : 0.001;
-        placeYaw(canoe.archers, i, x, show ? 0.55 : -30, z, sc, sc, sc, yaw);
-        if (canoe.mounds) placeYaw(canoe.mounds, i, x, show ? 0.2 : -30, z, show ? 2.6 : 0.001, show ? 1.4 : 0.001, show ? 1.8 : 0.001, yaw);
+        placeYaw(canoe.archers, i, x, show ? 1.05 : -30, z, sc, sc, sc, yaw);
+        if (canoe.mounds) placeYaw(canoe.mounds, i, x, show ? 0.0 : -30, z, show ? 2.8 : 0.001, show ? 1.7 : 0.001, show ? 2.4 : 0.001, yaw);
       }
       canoe.archers.instanceMatrix.needsUpdate = true;
       if (canoe.mounds) canoe.mounds.instanceMatrix.needsUpdate = true;
@@ -2753,9 +2757,14 @@
     canoe.speed += (target - canoe.speed) * Math.min(1, stepDt * 2.4);
     if (canoe.runner) {
       canoe.runner.speed = 0;
-      canoe.runner.update(stepDt, { x: canoe.portT > 0 || canoe.duckT > 0 ? 0 : steer, y: 0 });
-      canoe.side = canoe.runner.px;
-      canoe.yaw = Math.max(-0.55, Math.min(0.55, canoe.runner.vx * 0.16));
+      if (canoe.portT > 0) {
+        canoe.runner.vx = 0;
+        canoe.yaw = 0;
+      } else {
+        canoe.runner.update(stepDt, { x: canoe.duckT > 0 ? 0 : steer, y: 0 });
+        canoe.side = canoe.runner.px;
+        canoe.yaw = Math.max(-0.55, Math.min(0.55, canoe.runner.vx * 0.16));
+      }
     } else {
       canoe.yaw = Math.max(-0.55, Math.min(0.55, canoe.yaw + steer * stepDt * 1.4));
       if (!steer) canoe.yaw *= 0.96;
@@ -2784,8 +2793,8 @@
     if (canoe.portT > 0) {
       canoe.portT = Math.max(0, canoe.portT - stepDt);
       canoe.lift = Math.max(0, Math.min(1, Math.min(canoe.portT, 3.4 - canoe.portT) * 2));
-      if (canoe.runner) canoe.runner.px = CAKit.lerp(canoe.runner.px, 3.05, Math.min(1, stepDt * 4));
-      canoe.side = canoe.runner ? canoe.runner.px : 3.05;
+      canoe.side = CAKit.lerp(canoe.side, 6.4, Math.min(1, stepDt * 8));
+      if (canoe.runner) canoe.runner.px = canoe.side;
     } else canoe.lift = 0;
     if (!canoe.ported && canoe.u >= PORT_U && canoe.u <= PORT_U + PORT_SPAN) canoe.portWindow = true;
     else if (canoe.portWindow && canoe.u > PORT_U + PORT_SPAN && !canoe.ported) {

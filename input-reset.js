@@ -1,5 +1,6 @@
 /* One place that drops stuck keys, sticks, and taps.
-   iPad often hides the page or cancels a touch without a keyup or a pointerup. */
+   iPad often hides the page or cancels a touch without a keyup or a pointerup.
+   reset() also clears CAKit.input maps, so the canoe and the world share this. */
 (function (root) {
   var bags = [];
   function watch(bag) {
@@ -24,6 +25,10 @@
     if (pause && (!mg || mg.classList.contains("hidden"))) pause.remove();
   }
   function reset(reason) {
+    var kit = root.CAKit && root.CAKit.input;
+    if (kit && typeof kit.clearHeld === "function") {
+      try { kit.clearHeld(); } catch (e) {}
+    }
     for (var i = 0; i < bags.length; i++) {
       try { bags[i].release && bags[i].release(reason || ""); } catch (e) {}
     }

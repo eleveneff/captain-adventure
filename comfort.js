@@ -120,6 +120,7 @@
     showHow(true);
   }
   window.CAWorldCovered = function () {
+    if (window.ArchInterior && typeof window.ArchInterior.covered === "function" && window.ArchInterior.covered()) return true;
     const panel = document.getElementById("panel");
     if (panel && !panel.classList.contains("hidden")) return true;
     const mg = document.getElementById("mg");

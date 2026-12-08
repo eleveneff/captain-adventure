@@ -1,6 +1,7 @@
 /* clearHeld, ported from the RPG's world.js input reset (kit v1, v3.14).
-   Drops every key in the maps it is given. The page events are blur, pagehide,
-   and visibilitychange while hidden. */
+   Drops every key in the maps it is given. On Captain, input-reset.js is the
+   one listener and it calls clearHeld. The kit binds those events only when
+   that reset is absent. */
 (function (root) {
   var bag = root.CAKit || (root.CAKit = {});
   var maps = [];
@@ -16,11 +17,13 @@
   }
   if (root.document && !bag.__inputBound) {
     bag.__inputBound = true;
-    root.addEventListener("blur", clearHeld);
-    root.addEventListener("pagehide", clearHeld);
-    root.document.addEventListener("visibilitychange", function () {
-      if (root.document.hidden) clearHeld();
-    });
+    if (!(root.CAInput && typeof root.CAInput.reset === "function")) {
+      root.addEventListener("blur", clearHeld);
+      root.addEventListener("pagehide", clearHeld);
+      root.document.addEventListener("visibilitychange", function () {
+        if (root.document.hidden) clearHeld();
+      });
+    }
   }
   bag.input = { clearHeld: clearHeld, watch: watch };
 })(typeof window !== "undefined" ? window : globalThis);

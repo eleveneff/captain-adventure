@@ -96,6 +96,39 @@ async function shot(name, poseName) {
 }
 
 await new Promise((r) => setTimeout(r, 700));
+const worldHold = await page.evaluate(() => new Promise((resolve) => {
+  const C = window.CaptainAdventure;
+  const orig = C.renderer.render.bind(C.renderer);
+  let paints = 0;
+  C.renderer.render = function () { paints += 1; return orig.apply(this, arguments); };
+  window.__archHold = 1;
+  const covered = window.CAWorldCovered();
+  paints = 0;
+  let n = 0;
+  function step() {
+    n += 1;
+    if (n < 8) requestAnimationFrame(step);
+    else {
+      const paused = paints;
+      window.__archHold = 0;
+      const open = window.CAWorldCovered();
+      paints = 0;
+      let m = 0;
+      function live() {
+        m += 1;
+        if (m < 8) requestAnimationFrame(live);
+        else {
+          C.renderer.render = orig;
+          resolve({ covered, paused, open, live: paints });
+        }
+      }
+      requestAnimationFrame(live);
+    }
+  }
+  requestAnimationFrame(step);
+}));
+check("an arch hold pauses the world loop", worldHold.covered === true && worldHold.paused === 0 && worldHold.open === false && worldHold.live > 0, JSON.stringify(worldHold));
+
 const beforeEnter = await page.evaluate(() => {
   const C = window.CaptainAdventure;
   C.renderer.render(C.scene, C.camera);
@@ -291,7 +324,10 @@ const ride = await page.evaluate(() => {
   window.CAReduceMotion = false;
   window.ArchInterior.canoe.hold({});
   window.ArchInterior.canoe.seek(88, 0);
-  window.__archHold = 1;
+  const holdWas = window.__archHold;
+  window.__archHold = 0;
+  const riding = window.CAWorldCovered() === true;
+  window.__archHold = holdWas || 1;
   window.ArchInterior.canoe.render();
   const world1 = window.ArchInterior.worldRenders();
   const samples = [];
@@ -309,7 +345,8 @@ const ride = await page.evaluate(() => {
     fps: Math.round(1000 / Math.max(ms, 0.01)),
     draws: window.CaptainAdventure.renderer.info.render.calls,
     npc: window.ArchInterior.canoe.npcInLane(),
-    arch: window.ArchInterior.canoe.hasArch()
+    arch: window.ArchInterior.canoe.hasArch(),
+    riding
   };
 });
 console.log("RIDE", JSON.stringify(ride));
@@ -322,7 +359,7 @@ check("D does nothing", Math.abs(ride.afterD.side - ride.moved.side) < 0.05, JSO
 check("a rock slows the canoe and does not charge coins", ride.rocked.hit > 0 && ride.rocked.speed < ride.spec.cruise && ride.score === 80, JSON.stringify(ride.rocked));
 check("a pickup pays 0", ride.picked.got >= 1 && ride.score === 80, JSON.stringify(ride.picked));
 check("reduced motion skips the splash", ride.splash1 === ride.splash0, JSON.stringify(ride));
-check("the world does not render during the ride", ride.mg === 1 && ride.worldDelta === 0, JSON.stringify(ride));
+check("the world does not render during the ride", ride.mg === 1 && ride.worldDelta === 0 && ride.riding === true, JSON.stringify(ride));
 check("the ride stays at 50 fps with the island unloaded", ride.fps >= 50, JSON.stringify({ fps: ride.fps, draws: ride.draws }));
 check("no NPC stands in the canoe start lane", ride.npc === 0 && ride.arch === false);
 
@@ -514,6 +551,19 @@ const missedPort = await page.evaluate(() => {
 });
 check("missing the portage costs a bundle and does not stop the run", missedPort.cargo === 3 && missedPort.u > 260 && !missedPort.paused, JSON.stringify(missedPort));
 
+const recap = await page.evaluate(() => {
+  window.ArchInterior.canoe.seek(36, 0);
+  window.ArchInterior.canoe.render();
+  window.ArchInterior.canoe.showRecap();
+  return (document.getElementById("arch-card") || {}).innerText || "";
+});
+check("the recap tells the true Missouri story", /bundles saved/.test(recap) && /Teton/.test(recap) && /Two Medicine/.test(recap) && /Sacagawea/.test(recap) && /never attacked with arrows/.test(recap) && !/eddy streak/.test(recap) && !/Press E/.test(recap), recap.slice(0, 280));
+await page.screenshot({ path: "/opt/cursor/artifacts/canoe-rapids/recap-card.png" });
+await page.evaluate(() => {
+  const done = document.getElementById("arch-done");
+  if (done) done.click();
+});
+
 const tiers = await page.evaluate(() => {
   const s0 = window.CaptainAdventure.state();
   if (!s0.v53) s0.v53 = {};
@@ -530,14 +580,6 @@ const tiers = await page.evaluate(() => {
 });
 check("master stays locked until the first win and still pays 0", tiers.locked === false && tiers.opened && /Master/.test(tiers.text) && /locked/.test(tiers.text) && tiers.openedAfter === true, JSON.stringify(tiers));
 await page.screenshot({ path: "/opt/cursor/artifacts/canoe-rapids/tier-select.png" });
-
-const recap = await page.evaluate(() => {
-  window.ArchInterior.canoe.showRecap();
-  const text = (document.getElementById("arch-card") || {}).innerText || "";
-  return text;
-});
-check("the recap tells the true Missouri story", /Teton/.test(recap) && /Two Medicine/.test(recap) && /Sacagawea/.test(recap) && /never attacked with arrows/.test(recap) && /0 coins/.test(recap), recap.slice(0, 240));
-await page.screenshot({ path: "/opt/cursor/artifacts/canoe-rapids/recap-card.png" });
 
 const stuck = await page.evaluate(() => {
   const before = window.CaptainAdventure.state().score;

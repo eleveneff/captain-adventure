@@ -758,7 +758,8 @@
     root.traverse((o) => {
       if (!o.isMesh || !o.visible || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
       const mat = Array.isArray(o.material) ? o.material[0] : o.material;
-      if (!mat || (mat.transparent && mat.opacity < 0.2)) return;
+      if (!mat || mat.transparent || mat.opacity < 0.9) return;
+      if (mat.side === 1) return;
       if (mat.map) { maps.push(o); return; }
       const src = o.geometry.attributes.position;
       const vcol = o.geometry.attributes.color;
@@ -1654,6 +1655,9 @@
     if (card) {
       card.style.display = "none";
       card.style.maxHeight = "70vh";
+      card.style.overflow = "auto";
+      card.style.top = "3vh";
+      card.style.flexDirection = "";
     }
   }
 
@@ -1788,15 +1792,6 @@
         }
       }
       for (let i = 0; i < 18; i++) stamp((i * 97) % 512, (i * 53) % 512, 48, 10, i * 0.4);
-      g.strokeStyle = "rgba(186,224,214,0.28)";
-      g.lineWidth = 2;
-      for (let band = 0; band < 4; band++) {
-        const y0 = 40 + band * 128;
-        g.beginPath();
-        g.moveTo(0, y0);
-        for (let x = 0; x <= 512; x += 8) g.lineTo(x, y0 + Math.sin((x / 512) * Math.PI * 4) * 6);
-        g.stroke();
-      }
       const tex = new K.CanvasTex(c);
       tex.colorSpace = "srgb";
       tex.wrapS = 1000;
@@ -1844,29 +1839,6 @@
     water.name = "arch-water";
     water.frustumCulled = false;
     scene.add(water);
-    const foamPos = [];
-    const foamIdx = [];
-    function foamQuad(u0, u1, side, half, y) {
-      const a = riverFrame(u0);
-      const b = riverFrame(u1);
-      const base = foamPos.length / 3;
-      foamPos.push(a.x + a.rx * (side - half), y, a.z + a.rz * (side - half), a.x + a.rx * (side + half), y, a.z + a.rz * (side + half));
-      foamPos.push(b.x + b.rx * (side - half), y, b.z + b.rz * (side - half), b.x + b.rx * (side + half), y, b.z + b.rz * (side + half));
-      foamIdx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
-    }
-    for (let i = 0; i < 16; i++) {
-      const u0 = RAPIDS[0] + ((RAPIDS[1] - RAPIDS[0]) * i) / 16;
-      const u1 = RAPIDS[0] + ((RAPIDS[1] - RAPIDS[0]) * (i + 0.72)) / 16;
-      foamQuad(u0, u1, (i % 5 - 2) * 0.55, 0.07 + (i % 3) * 0.03, 0.22 + (i % 3) * 0.05);
-    }
-    const foamGeo = new K.Geo();
-    foamGeo.setAttribute("position", new K.Attr(new Float32Array(foamPos), 3));
-    foamGeo.setIndex(foamIdx);
-    foamGeo.computeVertexNormals();
-    const foam = new K.Mesh(foamGeo, new K.Basic({ color: 0xf7fbff, transparent: true, opacity: 0.92, depthWrite: false, side: 2 }));
-    foam.name = "arch-foam";
-    foam.frustumCulled = false;
-    scene.add(foam);
     const bankPos = [];
     const bankCol = [];
     const bankIdx = [];
@@ -2077,15 +2049,14 @@
       geo.computeVertexNormals();
       return geo;
     }
-    const bison = new K.Instanced(bisonGeo(), new K.Basic({ vertexColors: true }), 6);
+    const bison = new K.Instanced(bisonGeo(), new K.Basic({ vertexColors: true }), 5);
     bison.name = "arch-bison";
     bison.frustumCulled = false;
     scene.add(bison);
-    for (let i = 0; i < 6; i++) {
-      const f = riverFrame(198 + (i % 3) * 6);
-      const s = 8.5 + Math.floor(i / 3) * 2.2;
-      placeYaw(bison, i, f.x + f.rx * s, 0.1, f.z + f.rz * s, 4.4, 4.4, 4.4, Math.atan2(f.fx, f.fz) + (i % 2 ? 0.6 : -0.4));
-    }
+    [[178, 11.2, 2.1], [192, 12.6, 1.85], [206, 10.4, 2.2], [220, 13.0, 1.9], [234, 11.5, 2.05]].forEach((spot, i) => {
+      const f = riverFrame(spot[0]);
+      placeYaw(bison, i, f.x + f.rx * spot[1], 0.35, f.z + f.rz * spot[1], spot[2], spot[2], spot[2], Math.atan2(f.fx, f.fz) + (i % 2 ? 0.7 : -0.4));
+    });
     bison.instanceMatrix.needsUpdate = true;
     function rockGeo() {
       const g = new K.Sphere(0.62, 8, 6);
@@ -2158,11 +2129,11 @@
         const gun = 0.26 + end * 0.24;
         const seam = i % 3 === 0 ? 0.78 : 1;
         pos.push(0, keel, z, -beam * 0.72, gun * 0.45, z, beam * 0.72, gun * 0.45, z, -beam, gun, z, beam, gun, z);
-        col.push(0.55 * seam, 0.42 * seam, 0.24 * seam);
-        col.push(0.78 * seam, 0.66 * seam, 0.4 * seam);
-        col.push(0.84 * seam, 0.72 * seam, 0.46 * seam);
-        col.push(0.28, 0.16, 0.08);
-        col.push(0.22, 0.12, 0.06);
+        col.push(0.72 * seam, 0.56 * seam, 0.34 * seam);
+        col.push(0.84 * seam, 0.7 * seam, 0.44 * seam);
+        col.push(0.9 * seam, 0.76 * seam, 0.5 * seam);
+        col.push(0.58, 0.4, 0.22);
+        col.push(0.5, 0.34, 0.18);
       }
       const n = 5;
       for (let i = 0; i < slices; i++) {
@@ -2214,9 +2185,26 @@
     paddle.add(blade);
     riders.add(paddle);
     boat.add(riders);
-    const shade = new K.Mesh(new K.Circle(0.7, 12), new K.Basic({ color: 0x1a1c1e, transparent: true, opacity: 0.35, depthWrite: false }));
+    function paintShade() {
+      const c = document.createElement("canvas");
+      c.width = 128;
+      c.height = 128;
+      const g = c.getContext("2d");
+      const rad = g.createRadialGradient(64, 64, 6, 64, 64, 62);
+      rad.addColorStop(0, "rgba(16,78,88,0.34)");
+      rad.addColorStop(0.4, "rgba(18,86,96,0.18)");
+      rad.addColorStop(0.72, "rgba(20,90,98,0.06)");
+      rad.addColorStop(1, "rgba(20,90,98,0)");
+      g.fillStyle = rad;
+      g.fillRect(0, 0, 128, 128);
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      tex.needsUpdate = true;
+      return tex;
+    }
+    const shade = new K.Mesh(new K.Plane(2.6, 1.7), new K.Basic({ map: paintShade(), color: 0xffffff, transparent: true, depthWrite: false, side: 2 }));
     shade.rotation.x = -Math.PI / 2;
-    shade.position.y = 0.03;
+    shade.position.set(0, 0.015, 0.05);
     shade.name = "arch-canoe-shadow";
     shade.userData.occlude = "skip";
     boat.add(shade);
@@ -2369,7 +2357,23 @@
     boat.add(bundles);
     for (let i = 0; i < 4; i++) placeInstance(bundles, i, i % 2 ? 0.28 : -0.28, 0.4, 0.08 - (i >> 1) * 0.22, 1, 1, 1, 0);
     bundles.instanceMatrix.needsUpdate = true;
-    const spray = new K.Instanced(new K.Sphere(0.16, 7, 5), new K.Basic({ color: 0xf7fbff, transparent: true, opacity: 0.92, depthWrite: false }), 8);
+    function paintPuff() {
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 64;
+      const g = c.getContext("2d");
+      const rad = g.createRadialGradient(32, 32, 1, 32, 32, 30);
+      rad.addColorStop(0, "rgba(255,255,255,0.8)");
+      rad.addColorStop(0.35, "rgba(244,250,255,0.4)");
+      rad.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = rad;
+      g.fillRect(0, 0, 64, 64);
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      tex.needsUpdate = true;
+      return tex;
+    }
+    const spray = new K.Instanced(new K.Plane(0.7, 0.7), new K.Basic({ map: paintPuff(), color: 0xffffff, transparent: true, depthWrite: false, side: 2 }), 5);
     spray.name = "arch-spray";
     spray.frustumCulled = false;
     boat.add(spray);
@@ -2709,9 +2713,12 @@
   function showRecap() {
     ensureCard();
     if (canoe && canoeOn) canoe.paused = true;
-    card.style.maxHeight = "54vh";
-    card.style.display = "block";
-    card.innerHTML = `<div style="font-weight:800">On the Missouri</div><img alt="A canoe on the Missouri" src="${storyArt()}" style="display:block;width:100%;height:110px;object-fit:cover;border-radius:12px;margin:8px 0"/><p style="font-weight:800;margin:6px 0">${esc(recapText().split(". ").slice(0, 3).join(". "))}.</p><p>${esc(TRUTH)}</p><button type="button" id="arch-done">Back to the dock</button>`;
+    card.style.top = "12px";
+    card.style.maxHeight = "calc(100vh - 320px)";
+    card.style.overflow = "hidden";
+    card.style.display = "flex";
+    card.style.flexDirection = "column";
+    card.innerHTML = `<div style="font-weight:800;flex:0 0 auto">On the Missouri</div><div style="overflow:auto;min-height:0;flex:1 1 auto"><img alt="A canoe on the Missouri" src="${storyArt()}" style="display:block;width:100%;height:88px;object-fit:cover;border-radius:12px;margin:8px 0"/><p style="font-weight:800;margin:6px 0">${esc(recapText().split(". ").slice(0, 3).join(". "))}.</p><p>${esc(TRUTH)}</p></div><button type="button" id="arch-done" style="flex:0 0 auto;margin-bottom:0">Back to the dock</button>`;
     document.getElementById("arch-done").onclick = () => { closeCard(); stopCanoe(true); };
   }
   function openTierSelect() {
@@ -2825,11 +2832,11 @@
     }
     if (canoe.spray) {
       const wet = inRapids(canoe.u);
-      for (let i = 0; i < 8; i++) {
-        const t = (canoe.u * 0.17 + i * 0.13) % 1;
-        const side = i < 4 ? -0.62 : 0.62;
-        const sc = wet ? 0.55 + t * 0.7 : 0.001;
-        placeInstance(canoe.spray, i, side * (0.7 + t * 0.45), wet ? 0.42 + t * 0.55 : -3, 1.55 + (i % 4) * 0.22, sc, sc * 0.65, sc, 0);
+      for (let i = 0; i < 5; i++) {
+        const t = (canoe.u * 0.2 + i * 0.18) % 1;
+        const fan = (i - 2) * 0.28;
+        const sc = wet ? 0.85 + t * 0.45 : 0.001;
+        placeYaw(canoe.spray, i, Math.sin(fan) * (0.55 + t * 0.35), wet ? 0.32 + t * 0.22 : -4, 1.72 + t * 0.28, sc, sc * 0.55, sc, Math.PI);
       }
       canoe.spray.instanceMatrix.needsUpdate = true;
     }

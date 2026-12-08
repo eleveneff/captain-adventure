@@ -134,16 +134,14 @@
     for (i = 0; i < dst.pos.length; i += 3) {
       y = dst.pos[i + 1];
       z = dst.pos[i + 2];
-      grass = y > 0.22 && z < 0.35;
-      if (grass) dst.col.push(0.34, 0.52, 0.22);
-      else if (y < 0.16 || z > 0.4) dst.col.push(0.48, 0.42, 0.34);
-      else dst.col.push(0.42, 0.48, 0.24);
+      if (z > 0.72 && y < 0.22) dst.col.push(0.46, 0.4, 0.32);
+      else if (y > 0.18) dst.col.push(0.3, 0.52, 0.2);
+      else dst.col.push(0.38, 0.5, 0.24);
     }
-    addSphere(dst, 0.35, 0.22, 0.62, 0.32, 0.2, 0.26, [0.45, 0.4, 0.34], 4, 6);
-    addSphere(dst, -0.48, 0.18, 0.55, 0.24, 0.16, 0.2, [0.4, 0.36, 0.32], 4, 6);
-    addSphere(dst, 0.02, 0.2, 0.82, 0.18, 0.12, 0.16, [0.5, 0.46, 0.4], 4, 5);
-    [[-0.55, 0.32, -0.1], [0.15, 0.38, -0.2], [0.55, 0.3, 0.05], [-0.2, 0.34, 0.15], [0.4, 0.28, 0.22], [-0.45, 0.26, 0.28]].forEach(function (p) {
-      tuft(dst, p[0], p[1], p[2], 0.16 + (p[0] > 0 ? 0.04 : 0));
+    addSphere(dst, 0.42, 0.14, 0.78, 0.2, 0.12, 0.16, [0.44, 0.38, 0.32], 4, 6);
+    addSphere(dst, -0.5, 0.12, 0.7, 0.16, 0.1, 0.14, [0.4, 0.36, 0.3], 4, 6);
+    [[0.1, 0.55, 0.35], [-0.2, 0.48, 0.42], [0.45, 0.4, 0.28], [-0.48, 0.46, 0.18], [0.0, 0.62, 0.02], [-0.08, 0.36, 0.58], [0.32, 0.34, 0.52], [-0.35, 0.38, 0.48], [0.18, 0.44, 0.15]].forEach(function (p) {
+      tuft(dst, p[0], p[1], p[2], 0.48);
     });
     return dst;
   }
@@ -226,28 +224,23 @@
     return { pos: pos, col: col, idx: [0, 1, 2, 1, 3, 2, 0, 5, 4, 5, 3, 4, 1, 4, 3, 2, 3, 5] };
   }
 
-  function wake() {
-    var pos = [];
-    var col = [];
-    var idx = [];
-    function side(sign) {
-      var b = pos.length / 3;
-      pos.push(
-        sign * 0.1, 0.05, 1.2,
-        sign * 0.48, 0.04, 0.15,
-        sign * 0.9, 0.03, -1.2,
-        sign * 0.26, 0.05, 1.15,
-        sign * 0.78, 0.04, 0.1,
-        sign * 1.25, 0.03, -1.25
-      );
-      var fade = [0.95, 0.75, 0.4, 0.85, 0.6, 0.3];
-      var k;
-      for (k = 0; k < 6; k++) col.push(fade[k], fade[k], fade[k]);
-      idx.push(b, b + 1, b + 3, b + 3, b + 1, b + 4, b + 4, b + 1, b + 2, b + 4, b + 2, b + 5);
-    }
-    side(1);
-    side(-1);
-    return { pos: pos, col: col, idx: idx };
+  function wakePuff(i, time) {
+    var side = i < 8 ? 1 : -1;
+    var t = (i % 8) / 7;
+    var breakUp = Math.sin(time * 2.6 + i * 1.9) * (0.12 + t * 0.35);
+    var along = 0.85 - t * 2.15;
+    return {
+      x: side * (0.18 + t * 0.55) + breakUp,
+      y: 0.04,
+      z: along + Math.cos(time * 1.8 + i) * t * 0.12,
+      s: 0.12 + (1 - t) * 0.22
+    };
+  }
+
+  function glint(i, u) {
+    var along = 6 + (i % 5) * 7 + Math.sin(u * 0.2 + i) * 1.5;
+    var side = ((i % 7) - 3) * 1.1;
+    return { along: along, side: side, s: 0.22 + 0.18 * Math.abs(Math.sin(u * 0.35 + i * 1.3)) };
   }
 
   bag.look = {
@@ -256,6 +249,7 @@
     standBluff: standBluff,
     barkHull: barkHull,
     paddleBlade: paddleBlade,
-    wake: wake
+    wakePuff: wakePuff,
+    glint: glint
   };
 })(typeof window !== "undefined" ? window : globalThis);

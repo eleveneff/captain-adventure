@@ -81,6 +81,15 @@
   const CP = [120, 300];
   const RAPIDS = [160, 200];
   const FINISH = 360;
+  const EDDIES = [
+    { u: 48, side: 2.5 },
+    { u: 96, side: -2.5 },
+    { u: 175, side: 2.3 },
+    { u: 230, side: -2.4 }
+  ];
+  const PORT_U = 248;
+  const PORT_SPAN = 12;
+  const TRUTH = "Lewis and Clark's boats were never attacked with arrows. The real flashpoints were the tense Teton (Lakota) Sioux standoff on the Missouri in Sept 1804, which ended without a fight, and the Blackfeet fight on the Two Medicine River in July 1806, on land. The Corps survived thanks to Sacagawea, the Shoshone and the Nez Perce.";
 
   let interior = null;
   let doorWorld = null;
@@ -111,7 +120,8 @@
   let humanBake = null;
   let canoeOn = false;
   let splashCount = 0;
-  const held = { w: 0, z: 0, a: 0, s: 0, up: 0, down: 0, left: 0, right: 0, d: 0 };
+  const held = { w: 0, z: 0, a: 0, s: 0, up: 0, down: 0, left: 0, right: 0, d: 0, e: 0 };
+  if (window.CAKit && CAKit.input) CAKit.input.watch(held);
   const spots = [];
 
   function state() { return CA.state(); }
@@ -1286,10 +1296,14 @@
     document.body.appendChild(promptEl);
     const pad = document.createElement("div");
     pad.id = "arch-pad";
-    pad.innerHTML = '<div class="arch-left"><button type="button" data-k="w">Forward</button><button type="button" data-k="z">Back</button></div><div class="arch-right"><button type="button" data-k="a">Left</button><button type="button" data-k="s">Right</button></div>';
+    pad.innerHTML = '<div class="arch-left"><button type="button" data-k="w">Forward</button><button type="button" data-k="z">Back</button></div><button type="button" data-k="e" id="arch-duck" style="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:180px;height:128px">Duck</button><div class="arch-right"><button type="button" data-k="a">Left</button><button type="button" data-k="s">Right</button></div>';
     document.body.appendChild(pad);
     pad.querySelectorAll("button").forEach((btn) => {
       const k = btn.getAttribute("data-k");
+      if (k === "e") {
+        btn.addEventListener("pointerdown", (e) => { e.preventDefault(); canoeAction(); });
+        return;
+      }
       const down = (e) => { e.preventDefault(); held[k] = 1; };
       const up = (e) => { e.preventDefault(); held[k] = 0; };
       btn.addEventListener("pointerdown", down);
@@ -1303,8 +1317,16 @@
     leave.onclick = () => stopCanoe(true);
     document.body.appendChild(leave);
   }
+  function ensureRideHud() {
+    if (document.getElementById("arch-ride")) return;
+    const el = document.createElement("div");
+    el.id = "arch-ride";
+    el.style.cssText = "display:none;position:fixed;left:16px;top:14px;z-index:34;max-width:70vw;background:rgba(16,36,63,.92);color:#fff;padding:10px 14px;border-radius:16px;border:4px solid #1a1028;font:800 20px/1.3 Trebuchet MS,system-ui,sans-serif";
+    document.body.appendChild(el);
+  }
   function showPad(on) {
     ensureCard();
+    ensureRideHud();
     const pad = document.getElementById("arch-pad");
     pad.style.display = on ? "block" : "none";
     pad.querySelectorAll("button").forEach((b) => {
@@ -1405,6 +1427,7 @@
       a.first[session.i] = false;
       session.phase = "teach";
       item.practice = practiceFor(item);
+      if (session.where === "canoe" && canoe) canoe.drag = 3;
       renderQ();
       return;
     }
@@ -1442,6 +1465,7 @@
       if (!v.boat) v.boat = "";
       v.cleared.arch = 1;
       v.stamps.arch = 1;
+      v.canoeMaster = 1;
       a.paid = true;
       persist();
     } else a.paid = true;
@@ -1486,11 +1510,16 @@
     const hit = nearestSpot();
     if (!hit) return;
     if (hit.st.id === "read") return openReading();
-    if (hit.st.id === "dock") return startCanoe();
+    if (hit.st.id === "dock") return openTierSelect();
     if (hit.st.id === "out") return exit();
   }
   function onKey(e) {
     if (canoeOn) {
+      if ((e.code === "KeyE" || e.key === "e" || e.key === "E") && e.type === "keydown" && !e.repeat) {
+        canoeAction();
+        e.preventDefault();
+        return;
+      }
       const map = { KeyW: "w", KeyZ: "z", KeyA: "a", KeyS: "s", ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", KeyD: "d" };
       const k = map[e.code];
       if (!k) return;
@@ -1908,6 +1937,74 @@
     boat.add(shade);
     boat.scale.setScalar(2.05);
     scene.add(boat);
+    function archer() {
+      const g = new K.Group();
+      g.name = "arch-archer";
+      const coat = new K.Basic({ color: 0x6a4a2e });
+      const skinMat = new K.Basic({ color: 0xc8946a });
+      const body = new K.Mesh(lathe([[0.16, 0], [0.22, 0.2], [0.2, 0.42], [0.12, 0.55]], 10), coat);
+      body.position.y = 0.2;
+      const head = new K.Mesh(headGeo(0.13), skinMat);
+      head.position.y = 0.82;
+      const hair = new K.Mesh(new K.Sphere(0.14, 8, 6), new K.Basic({ color: 0x1a120a }));
+      hair.position.y = 0.9;
+      hair.scale.set(1, 0.72, 1);
+      const bow = new K.Mesh(new K.Torus(0.28, 0.025, 6, 12, Math.PI), new K.Basic({ color: 0x6a3e1e }));
+      bow.position.set(0.22, 0.55, 0.08);
+      bow.rotation.y = Math.PI / 2;
+      const mark = new K.Mesh(new K.Sphere(0.1, 8, 6), new K.Basic({ color: 0xc82814 }));
+      mark.position.y = 1.15;
+      mark.name = "arch-warn";
+      g.add(body);
+      g.add(head);
+      g.add(hair);
+      g.add(bow);
+      g.add(mark);
+      g.scale.setScalar(2.6);
+      g.visible = false;
+      scene.add(g);
+      return g;
+    }
+    const archers = [archer(), archer()];
+    function ringMesh() {
+      const m = new K.Mesh(new K.Ring(0.85, 1.35, 28), new K.Basic({ color: 0xff3a2a, transparent: true, opacity: 0.45, depthWrite: false, side: 2 }));
+      m.rotation.x = -Math.PI / 2;
+      m.visible = false;
+      m.name = "arch-ring";
+      m.frustumCulled = false;
+      scene.add(m);
+      return m;
+    }
+    const rings = [ringMesh(), ringMesh()];
+    const eddies = new K.Instanced(new K.Circle(1.15, 20), new K.Basic({ color: 0xbff4ff, transparent: true, opacity: 0.85, depthWrite: false, side: 2 }), EDDIES.length);
+    eddies.name = "arch-eddies";
+    eddies.frustumCulled = false;
+    scene.add(eddies);
+    EDDIES.forEach((e, i) => {
+      const f = riverFrame(e.u);
+      placeInstance(eddies, i, f.x + f.rx * e.side, 0.18, f.z + f.rz * e.side, 1, 1, 1, -Math.PI / 2);
+    });
+    eddies.instanceMatrix.needsUpdate = true;
+    const bundles = new K.Instanced(new K.Box(0.28, 0.22, 0.34), new K.Basic({ color: 0x6a4428 }), 4);
+    bundles.name = "arch-bundles";
+    bundles.frustumCulled = false;
+    boat.add(bundles);
+    for (let i = 0; i < 4; i++) placeInstance(bundles, i, i % 2 ? 0.22 : -0.22, 0.48, 0.35 - (i >> 1) * 0.4, 1, 1, 1, 0);
+    bundles.instanceMatrix.needsUpdate = true;
+    const spray = new K.Instanced(new K.Sphere(0.12, 6, 5), new K.Basic({ color: 0xf4fbff, transparent: true, opacity: 0.8, depthWrite: false }), 8);
+    spray.name = "arch-spray";
+    spray.frustumCulled = false;
+    scene.add(spray);
+    const signPost = new K.Mesh(new K.Box(0.12, 1.6, 0.12), new K.Basic({ color: 0x5a3a1e }));
+    const signBoard = new K.Mesh(new K.Box(0.9, 0.7, 0.08), new K.Basic({ color: 0xe8c040 }));
+    signBoard.position.y = 1.15;
+    const sign = new K.Group();
+    sign.name = "arch-portage-sign";
+    sign.add(signPost);
+    sign.add(signBoard);
+    const sf = riverFrame(PORT_U);
+    sign.position.set(sf.x + sf.rx * 5.6, 0.2, sf.z + sf.rz * 5.6);
+    scene.add(sign);
     const cam = CA.camera;
     canoe = {
       alive: true,
@@ -1925,7 +2022,32 @@
       river: "missouri",
       flow: flow,
       paddle: paddle,
-      spec: { cruise: CRUISE, back: CAM_BACK, up: CAM_UP, ahead: CAM_AHEAD }
+      spec: { cruise: CRUISE, back: CAM_BACK, up: CAM_UP, ahead: CAM_AHEAD },
+      archers: archers,
+      rings: rings,
+      bundles: bundles,
+      spray: spray,
+      tier: "apprentice",
+      cargo: 4,
+      combo: 0,
+      lastEddy: -999,
+      gotEddy: {},
+      boost: 0,
+      drag: 0,
+      duckT: 0,
+      duckCD: 0,
+      portT: 0,
+      ported: false,
+      portWindow: false,
+      lift: 0,
+      vol: null,
+      vWait: 6,
+      stuck: 0,
+      misses: { arrow: 0, rock: 0, portage: 0 },
+      recapShown: false,
+      feel: window.CAKit && CAKit.feel ? CAKit.feel.makeFeel() : null,
+      sfx: window.CAKit && CAKit.sfx ? CAKit.sfx.makeSfx() : null,
+      runner: null
     };
     canoe.prevAspect = cam.aspect;
     canoe.prevFov = cam.fov;
@@ -1937,8 +2059,44 @@
   function placeBoat() {
     if (!canoe) return;
     const f = riverFrame(canoe.u);
-    canoe.boat.position.set(f.x + f.rx * canoe.side, 0.15, f.z + f.rz * canoe.side);
+    const lift = canoe.lift || 0;
+    canoe.boat.position.set(f.x + f.rx * canoe.side, 0.15 + lift * 2.1, f.z + f.rz * canoe.side);
     canoe.boat.rotation.y = Math.atan2(f.fx, f.fz);
+    canoe.boat.rotation.z = lift * 1.15;
+    if (canoe.archers) {
+      canoe.archers.forEach((a, i) => {
+        const show = canoe.vol && i < canoe.vol.n;
+        a.visible = !!show;
+        if (!show) return;
+        const bank = i === 0 ? 6.2 : -6.2;
+        const af = riverFrame(canoe.u + 3.2);
+        a.position.set(af.x + af.rx * bank, 0.15, af.z + af.rz * bank);
+        a.rotation.y = Math.atan2(f.x - a.position.x, f.z - a.position.z);
+        const mark = a.children[4];
+        if (mark) mark.scale.setScalar(canoe.vol.ph === "draw" ? 1 + 0.2 * Math.sin(canoe.vol.t * 16) : 0.2);
+      });
+    }
+    if (canoe.rings) {
+      canoe.rings.forEach((ring, i) => {
+        const show = canoe.vol && i < canoe.vol.n;
+        ring.visible = !!show;
+        if (!show) return;
+        const rf = riverFrame(canoe.u);
+        const side = canoe.vol.ring[i];
+        ring.position.set(rf.x + rf.rx * side, 0.55, rf.z + rf.rz * side);
+        const k = canoe.vol.ph === "draw" ? Math.max(0, Math.min(1, canoe.vol.t / canoe.vol.draw)) : 1;
+        ring.material.opacity = canoe.vol.ph === "fly" ? 0.95 : 0.55 + 0.4 * k;
+        const sc = canoe.vol.ph === "draw" ? 2.1 - 0.4 * k : 1.6;
+        ring.scale.setScalar(sc);
+      });
+    }
+    if (canoe.bundles) {
+      for (let i = 0; i < 4; i++) {
+        const on = i < (canoe.cargo || 0);
+        placeInstance(canoe.bundles, i, i % 2 ? 0.22 : -0.22, on ? 0.48 : -4, 0.35 - (i >> 1) * 0.4, on ? 1 : 0.01, on ? 1 : 0.01, on ? 1 : 0.01, 0);
+      }
+      canoe.bundles.instanceMatrix.needsUpdate = true;
+    }
   }
   function aimCanoe() {
     if (!canoe) return;
@@ -1948,53 +2106,275 @@
     const back = riverFrame(canoe.camU);
     const look = riverFrame(canoe.u + CAM_AHEAD);
     const cam = canoe.cam;
-    cam.up.set(0, 1, 0);
-    cam.position.set(back.x + back.rx * canoe.side * 0.3, CAM_UP, back.z + back.rz * canoe.side * 0.3);
+    const lean = reduce ? 0 : Math.max(-0.16, Math.min(0.16, (canoe.yaw || 0) * 0.7));
+    const shake = canoe.feel && canoe.feel.offset ? canoe.feel.offset() : null;
+    cam.up.set(Math.sin(lean), Math.cos(lean), 0);
+    cam.position.set(back.x + back.rx * canoe.side * 0.3 + (shake ? shake.x : 0), CAM_UP + (shake ? shake.y : 0), back.z + back.rz * canoe.side * 0.3);
     if (cam.lookAt) cam.lookAt(look.x, 0.6, look.z);
+  }
+  function tierSpec() {
+    const name = (canoe && canoe.tier) || "apprentice";
+    if (name === "master" && masterOpen()) return { name: "master", speed: 1.12, draw: 0.72, gap: 5.2, archers: 2 };
+    if (name === "journeyman") return { name: "journeyman", speed: 1.06, draw: 1, gap: 7, archers: 1 };
+    return { name: "apprentice", speed: 1, draw: 1.15, gap: 9, archers: 1 };
+  }
+  function masterOpen() {
+    const s = state();
+    return !!(s && s.v53 && s.v53.canoeMaster);
+  }
+  function resetRun(tier) {
+    if (!canoe) return;
+    canoe.tier = tier || "apprentice";
+    if (canoe.tier === "master" && !masterOpen()) canoe.tier = "apprentice";
+    canoe.cargo = 4;
+    canoe.combo = 0;
+    canoe.lastEddy = -999;
+    canoe.gotEddy = {};
+    canoe.boost = 0;
+    canoe.drag = 0;
+    canoe.duckT = 0;
+    canoe.duckCD = 0;
+    canoe.portT = 0;
+    canoe.ported = false;
+    canoe.portWindow = false;
+    canoe.lift = 0;
+    canoe.vol = null;
+    canoe.vWait = 6;
+    canoe.stuck = 0;
+    canoe.misses = { arrow: 0, rock: 0, portage: 0 };
+    canoe.recapShown = false;
+    canoe.runner = window.CAKit && CAKit.runner ? CAKit.runner.makeRunner({
+      W: 3.4, speed: 0, lat: 4.2, pr: 0.45, lean: 0.6,
+      player: { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 } }
+    }) : null;
+    if (canoe.runner) canoe.runner.px = 0;
+  }
+  function canoeAction() {
+    if (!canoe || !canoeOn || canoe.paused || session) return;
+    if (canoe.portWindow && canoe.portT <= 0 && !canoe.ported) {
+      canoe.ported = true;
+      canoe.portWindow = false;
+      canoe.portT = 3.4;
+      if (canoe.sfx) canoe.sfx.play("wood");
+      return;
+    }
+    if (canoe.portT > 0 || canoe.duckCD > 0) return;
+    canoe.duckT = 0.9;
+    canoe.duckCD = 1.15;
+    if (canoe.feel) canoe.feel.press();
+    if (canoe.sfx) canoe.sfx.play("click");
+  }
+  function endVolley() {
+    if (!canoe || !canoe.vol) return;
+    canoe.vol = null;
+    canoe.vWait = tierSpec().gap;
+  }
+  function landVolley(x) {
+    if (Math.abs(canoe.side - x) >= 1.15 || canoe.portT > 0) return;
+    canoe.stuck += 1;
+    if (canoe.duckT > 0) {
+      if (canoe.sfx) canoe.sfx.play("thunk");
+      if (canoe.feel) canoe.feel.startShake(0.08, 0.04);
+      return;
+    }
+    canoe.cargo = Math.max(0, canoe.cargo - 1);
+    canoe.misses.arrow += 1;
+    if (canoe.sfx) canoe.sfx.play("thunk");
+    if (canoe.feel) { canoe.feel.startHitStop(0.06); canoe.feel.startShake(0.12, 0.07); }
+  }
+  function startVolley() {
+    const tier = tierSpec();
+    canoe.vol = {
+      ph: "draw",
+      t: 0,
+      n: tier.archers,
+      draw: tier.draw,
+      ring: [canoe.side, CAKit.clamp(canoe.side + (canoe.side >= 0 ? -1.8 : 1.8), -3.2, 3.2)]
+    };
+    if (canoe.sfx) canoe.sfx.play("warn");
+  }
+  function stepVolley(dt) {
+    const tier = tierSpec();
+    if (!canoe.vol) {
+      if (canoe.u > 90 && canoe.portT <= 0 && !canoe.portWindow && (tier.archers > 1 || !inRapids(canoe.u))) {
+        canoe.vWait -= dt;
+        if (canoe.vWait <= 0) startVolley();
+      }
+      return;
+    }
+    const vol = canoe.vol;
+    vol.t += dt;
+    if (vol.ph === "draw") {
+      vol.ring[0] = canoe.side;
+      if (vol.n > 1) vol.ring[1] = CAKit.clamp(canoe.side + (canoe.side >= 0 ? -1.8 : 1.8), -3.2, 3.2);
+      if (vol.t >= vol.draw) {
+        vol.ph = "fly";
+        vol.t = 0;
+        if (canoe.sfx) canoe.sfx.play("whoosh");
+      }
+    } else if (vol.t >= 0.7) {
+      for (let i = 0; i < vol.n; i++) landVolley(vol.ring[i]);
+      endVolley();
+    }
+  }
+  function updateRideHud() {
+    const el = document.getElementById("arch-ride");
+    if (!el) return;
+    el.style.display = canoeOn ? "block" : "none";
+    if (!canoeOn || !canoe) return;
+    const tier = tierSpec();
+    el.textContent = "Bundles " + canoe.cargo + "  ·  " + tier.name + "  ·  Eddies " + (canoe.combo || 0) + (canoe.portWindow ? "  ·  Portage" : "");
+  }
+  function recapText() {
+    if (!canoe) return TRUTH;
+    const lines = [];
+    if (canoe.misses.arrow) lines.push("Arrows hit a bundle. When the red ring locks, steer out or press E to duck.");
+    if (canoe.misses.rock) lines.push("Scraped a rock. Steer for open water.");
+    if (canoe.misses.portage) lines.push("The white water was ahead. Press E at the yellow sign to portage.");
+    const head = lines.length ? lines.slice(0, 2).join(" ") : "Clean run.";
+    return head + " " + TRUTH;
+  }
+  function showRecap() {
+    ensureCard();
+    card.style.display = "block";
+    card.innerHTML = `<div style="font-weight:800">On the Missouri</div><p>${esc(recapText())}</p><p>The eddy streak paid 0 coins. Tiers pay 0.</p><button type="button" id="arch-done">Back to the dock</button>`;
+    document.getElementById("arch-done").onclick = () => { closeCard(); stopCanoe(true); };
+  }
+  function openTierSelect() {
+    if (!inside || canoeOn) return false;
+    if (!attempt || !attempt.done[0]) return false;
+    ensureCard();
+    const master = masterOpen();
+    card.style.display = "block";
+    card.innerHTML = `<div style="font-weight:800">Pick a tier</div><p>Tiers pay 0 coins. Master opens after the first win.</p><button type="button" data-tier="apprentice">Apprentice</button><button type="button" data-tier="journeyman">Journeyman</button><button type="button" data-tier="master" ${master ? "" : "disabled"}>Master${master ? "" : " · locked"}</button>`;
+    card.querySelectorAll("button[data-tier]").forEach((btn) => {
+      btn.onclick = () => {
+        if (btn.disabled) return;
+        closeCard();
+        startCanoe(btn.getAttribute("data-tier"));
+      };
+    });
+    return true;
   }
   function stepCanoe(dt) {
     if (!canoe || canoe.paused || session) return;
+    const stepDt = canoe.feel ? canoe.feel.tick(dt) : dt;
+    if (stepDt === 0) { placeBoat(); aimCanoe(); updateRideHud(); return; }
     const fwd = (held.w || held.up ? 1 : 0) - (held.z || held.down ? 1 : 0);
     const steer = (held.s || held.right ? 1 : 0) - (held.a || held.left ? 1 : 0);
-    let target = fwd * CRUISE;
+    const tier = tierSpec();
+    let target = fwd * CRUISE * tier.speed;
     if (fwd > 0 && inRapids(canoe.u)) target *= 1.18;
-    canoe.speed += (target - canoe.speed) * Math.min(1, dt * 2.4);
-    canoe.yaw = Math.max(-0.55, Math.min(0.55, canoe.yaw + steer * dt * 1.4));
-    if (!steer) canoe.yaw *= 0.96;
-    canoe.side = Math.max(-3.4, Math.min(3.4, canoe.side + canoe.yaw * Math.max(0.35, canoe.speed) * dt * 0.45));
+    if (canoe.boost > 0) target *= 1.32;
+    if (canoe.duckT > 0) target *= 0.7;
+    if (canoe.portT > 0) target *= 0.55;
+    if (canoe.drag > 0) target *= 0.65;
+    canoe.speed += (target - canoe.speed) * Math.min(1, stepDt * 2.4);
+    if (canoe.runner) {
+      canoe.runner.speed = 0;
+      canoe.runner.update(stepDt, { x: canoe.portT > 0 || canoe.duckT > 0 ? 0 : steer, y: 0 });
+      canoe.side = canoe.runner.px;
+      canoe.yaw = Math.max(-0.55, Math.min(0.55, canoe.runner.vx * 0.16));
+    } else {
+      canoe.yaw = Math.max(-0.55, Math.min(0.55, canoe.yaw + steer * stepDt * 1.4));
+      if (!steer) canoe.yaw *= 0.96;
+      canoe.side = Math.max(-3.4, Math.min(3.4, canoe.side + canoe.yaw * Math.max(0.35, canoe.speed) * stepDt * 0.45));
+    }
+    if (canoe.boost > 0) canoe.boost = Math.max(0, canoe.boost - stepDt);
+    if (canoe.drag > 0) canoe.drag = Math.max(0, canoe.drag - stepDt);
+    if (canoe.duckT > 0) canoe.duckT = Math.max(0, canoe.duckT - stepDt);
+    if (canoe.duckCD > 0) canoe.duckCD = Math.max(0, canoe.duckCD - stepDt);
     const before = canoe.u;
-    canoe.u += canoe.speed * dt;
-    HAZARDS.forEach((h) => {
-      if (Math.abs(h.u - canoe.u) < 2.2 && Math.abs(h.side - canoe.side) < 1.05) {
-        canoe.side = Math.max(-3.4, Math.min(3.4, canoe.side + (canoe.side >= h.side ? 0.8 : -0.8)));
-        canoe.speed *= 0.4;
-        canoe.hit += 1;
-        if (!reduceMotion()) splashCount += 1;
+    canoe.u += canoe.speed * stepDt;
+    let inEddy = false;
+    EDDIES.forEach((e) => {
+      if (canoe.gotEddy[e.u]) return;
+      if (Math.abs(e.u - canoe.u) < 2.2 && Math.abs(e.side - canoe.side) < 1.15) {
+        canoe.gotEddy[e.u] = 1;
+        inEddy = true;
+        canoe.boost = 1.5;
+        canoe.combo = canoe.u - canoe.lastEddy < 55 ? canoe.combo + 1 : 1;
+        canoe.lastEddy = canoe.u;
+        if (canoe.sfx) canoe.sfx.play("ok");
+        if (canoe.feel) canoe.feel.markOk(0.2);
       }
     });
+    if (canoe.portT > 0) {
+      canoe.portT = Math.max(0, canoe.portT - stepDt);
+      canoe.lift = Math.max(0, Math.min(1, Math.min(canoe.portT, 3.4 - canoe.portT) * 2));
+      if (canoe.runner) canoe.runner.px = CAKit.lerp(canoe.runner.px, 3.05, Math.min(1, stepDt * 4));
+      canoe.side = canoe.runner ? canoe.runner.px : 3.05;
+    } else canoe.lift = 0;
+    if (!canoe.ported && canoe.u >= PORT_U && canoe.u <= PORT_U + PORT_SPAN) canoe.portWindow = true;
+    else if (canoe.portWindow && canoe.u > PORT_U + PORT_SPAN && !canoe.ported) {
+      canoe.portWindow = false;
+      canoe.cargo = Math.max(0, canoe.cargo - 1);
+      canoe.misses.portage += 1;
+      canoe.speed *= 0.5;
+    }
+    if (canoe.portT <= 0) {
+      HAZARDS.forEach((h) => {
+        if (inEddy) return;
+        if (Math.abs(h.u - canoe.u) < 2.2 && Math.abs(h.side - canoe.side) < 1.05) {
+          canoe.side = Math.max(-3.4, Math.min(3.4, canoe.side + (canoe.side >= h.side ? 0.8 : -0.8)));
+          if (canoe.runner) canoe.runner.px = canoe.side;
+          canoe.speed *= 0.4;
+          canoe.hit += 1;
+          canoe.misses.rock = 1;
+          if (!reduceMotion()) splashCount += 1;
+          if (canoe.sfx) canoe.sfx.play("splash");
+          if (canoe.feel) canoe.feel.startShake(0.1, 0.05);
+        }
+      });
+    }
+    stepVolley(stepDt);
     PICKUPS.forEach((p, i) => {
       if (canoe.got[i]) return;
       if (Math.abs(p.u - canoe.u) < 2 && Math.abs(p.side - canoe.side) < 1.1) canoe.got[i] = 1;
     });
     if (attempt && attempt.done[0] && !attempt.done[1] && before < CP[0] && canoe.u >= CP[0]) openCheckpoint(1);
     else if (attempt && attempt.done[1] && !attempt.done[2] && before < CP[1] && canoe.u >= CP[1]) openCheckpoint(2);
-    else if (canoe.u >= FINISH && attempt && attempt.done[2]) stopCanoe(true);
     if (canoe.flow) {
       canoe.flow.offset.y = (canoe.flow.offset.y - dt * 0.35) % 1;
       canoe.flow.offset.x = Math.sin((canoe.u || 0) * 0.05) * 0.04;
     }
     if (canoe.paddle) {
       const swing = Math.sin(canoe.u * 0.42);
+      const crouch = canoe.duckT > 0 ? 1 : 0;
       canoe.paddle.rotation.z = -0.45 - Math.max(0, swing) * 0.85;
-      canoe.paddle.rotation.x = swing * 0.2;
+      canoe.paddle.rotation.x = swing * 0.2 + crouch * 1.1;
+      const paddler = canoe.paddle.parent;
+      if (paddler) {
+        paddler.position.y = 0.34 - crouch * 0.46;
+        paddler.rotation.x = crouch * 0.9;
+      }
     }
+    if (canoe.spray) {
+      const wet = inRapids(canoe.u) || canoe.boost > 0;
+      const f = riverFrame(canoe.u);
+      for (let i = 0; i < 8; i++) {
+        const t = (canoe.u * 0.15 + i) % 1;
+        const along = wet ? 1.2 + t * 2.4 : 0;
+        const wide = (i % 2 ? 0.35 : -0.35) * (0.4 + t);
+        placeInstance(canoe.spray, i, f.x + f.fx * along + f.rx * (canoe.side + wide), wet ? 0.35 + Math.sin(canoe.u + i) * 0.15 : -3, f.z + f.fz * along + f.rz * (canoe.side + wide), wet ? 0.6 : 0.01, wet ? 0.6 : 0.01, wet ? 0.6 : 0.01, 0);
+      }
+      canoe.spray.instanceMatrix.needsUpdate = true;
+    }
+    if (inRapids(canoe.u) && canoe.sfx && Math.sin(canoe.u * 0.5) > 0.92) canoe.sfx.play("paddle");
     placeBoat();
     aimCanoe();
+    updateRideHud();
+    if (canoe.u >= FINISH && attempt && attempt.done[2] && !canoe.recapShown) {
+      canoe.recapShown = true;
+      canoe.paused = true;
+      showRecap();
+    }
   }
-  function startCanoe() {
+  function startCanoe(tier) {
     if (!inside || canoeOn) return false;
     if (!attempt || !attempt.done[0]) return false;
     if (!canoe) buildCanoe();
+    resetRun(tier || canoe.tier || "apprentice");
     canoe.u = 0;
     canoe.side = 0;
     canoe.yaw = 0;
@@ -2026,7 +2406,9 @@
       if (CA.camera.updateProjectionMatrix) CA.camera.updateProjectionMatrix();
     }
     showPad(false);
-    Object.keys(held).forEach((k) => { held[k] = 0; });
+    updateRideHud();
+    if (window.CAKit && CAKit.input) CAKit.input.clearHeld();
+    else Object.keys(held).forEach((k) => { held[k] = 0; });
     if (backToDock && inside) stand(AX + 5.2, 0, AZ + 3.6, Math.PI);
     if (inside) pin();
   }
@@ -2361,13 +2743,16 @@
         const h = dt / n;
         for (let i = 0; i < n; i++) stepCanoe(h);
       },
-      state: () => canoe ? { u: canoe.u, side: canoe.side, speed: canoe.speed, paused: canoe.paused, hit: canoe.hit, got: Object.keys(canoe.got).length, river: canoe.river } : null,
+      state: () => canoe ? { u: canoe.u, side: canoe.side, speed: canoe.speed, paused: canoe.paused, hit: canoe.hit, got: Object.keys(canoe.got).length, river: canoe.river, cargo: canoe.cargo, tier: canoe.tier, combo: canoe.combo, duck: canoe.duckT, volley: canoe.vol ? canoe.vol.ph : "", portage: canoe.portT > 0, portWindow: canoe.portWindow, boost: canoe.boost, drag: canoe.drag, misses: { arrow: canoe.misses.arrow, rock: canoe.misses.rock, portage: canoe.misses.portage }, yaw: canoe.yaw } : null,
       spec: () => ({ cruise: CRUISE, back: CAM_BACK, up: CAM_UP, ahead: CAM_AHEAD, hazards: HAZARDS.map((h) => h.u), pickups: PICKUPS.length, river: "missouri" }),
       hold: (axes) => { Object.keys(held).forEach((k) => { held[k] = 0; }); Object.keys(axes || {}).forEach((k) => { held[k] = axes[k] ? 1 : 0; }); },
       seek: (u, side) => {
         if (!canoe) return;
         canoe.u = u;
-        if (side != null) canoe.side = side;
+        if (side != null) {
+          canoe.side = side;
+          if (canoe.runner) canoe.runner.px = side;
+        }
         canoe.camU = u - CAM_BACK;
         placeBoat();
         aimCanoe();
@@ -2375,7 +2760,27 @@
       splash: () => splashCount,
       render: () => { if (canoe && CA.renderer) CA.renderer.render(canoe.scene, canoe.cam); },
       npcInLane: () => 0,
-      hasArch: () => false
+      hasArch: () => false,
+      held: () => Object.assign({}, held),
+      clearHeld: () => { if (window.CAKit && CAKit.input) CAKit.input.clearHeld(); else Object.keys(held).forEach((k) => { held[k] = 0; }); },
+      duck: () => canoeAction(),
+      setTier: (name) => {
+        if (!canoe && inside) buildCanoe();
+        if (name === "master" && !masterOpen()) return false;
+        if (canoe) canoe.tier = name;
+        return true;
+      },
+      masterOpen: () => masterOpen(),
+      tiers: () => openTierSelect(),
+      recap: () => recapText(),
+      showRecap: () => showRecap(),
+      forceVolley: (phase) => {
+        if (!canoe) return;
+        startVolley();
+        if (phase === "fly") { canoe.vol.ph = "fly"; canoe.vol.t = 0.2; }
+        else canoe.vol.t = canoe.vol.draw * 0.7;
+        placeBoat();
+      }
     }
   };
 })();

@@ -82,13 +82,13 @@
   }
 
   function tuft(dst, x, y, z, h) {
-    var w = 0.045;
-    var g = [0.32, 0.52, 0.2];
+    var w = Math.max(0.09, h * 0.18);
+    var dark = [0.14, 0.34, 0.1];
+    var tip = [0.28, 0.5, 0.16];
     function quad(ax, az, bx, bz) {
       var b = dst.pos.length / 3;
       dst.pos.push(x + ax, y, z + az, x + bx, y, z + bz, x + bx, y + h, z + bz, x + ax, y + h, z + az);
-      var k;
-      for (k = 0; k < 4; k++) dst.col.push(g[0], g[1], g[2]);
+      dst.col.push(dark[0], dark[1], dark[2], dark[0], dark[1], dark[2], tip[0], tip[1], tip[2], tip[0], tip[1], tip[2]);
       dst.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
     }
     quad(-w, 0, w, 0);
@@ -104,10 +104,10 @@
       y = s.pos[i + 1];
       z = s.pos[i + 2];
       if (y < -0.05) continue;
-      y = y * 0.78 + 0.1;
-      y *= 1 - Math.max(0, z) * 0.45;
-      x *= 1.35;
-      z = z * 1.15 - 0.15;
+      y = y * 1.15 + 0.02;
+      y *= 1 - Math.max(0, z) * 0.7;
+      x *= 0.82;
+      z = z * 0.72 + 0.02;
       crest = y > 0.28 && z < 0.25;
       grass = y > 0.16;
       dst.pos.push(x, y, z);
@@ -134,14 +134,14 @@
     for (i = 0; i < dst.pos.length; i += 3) {
       y = dst.pos[i + 1];
       z = dst.pos[i + 2];
-      if (z > 0.72 && y < 0.22) dst.col.push(0.46, 0.4, 0.32);
-      else if (y > 0.18) dst.col.push(0.3, 0.52, 0.2);
-      else dst.col.push(0.38, 0.5, 0.24);
+      if (y > 0.45) dst.col.push(0.22, 0.46, 0.16);
+      else dst.col.push(0.3, 0.5, 0.2);
     }
-    addSphere(dst, 0.42, 0.14, 0.78, 0.2, 0.12, 0.16, [0.44, 0.38, 0.32], 4, 6);
-    addSphere(dst, -0.5, 0.12, 0.7, 0.16, 0.1, 0.14, [0.4, 0.36, 0.3], 4, 6);
-    [[0.1, 0.55, 0.35], [-0.2, 0.48, 0.42], [0.45, 0.4, 0.28], [-0.48, 0.46, 0.18], [0.0, 0.62, 0.02], [-0.08, 0.36, 0.58], [0.32, 0.34, 0.52], [-0.35, 0.38, 0.48], [0.18, 0.44, 0.15]].forEach(function (p) {
-      tuft(dst, p[0], p[1], p[2], 0.48);
+    addSphere(dst, 0.22, 0.55, 0.34, 0.28, 0.16, 0.2, [0.55, 0.46, 0.34], 5, 7);
+    addSphere(dst, -0.26, 0.4, 0.3, 0.2, 0.12, 0.16, [0.42, 0.36, 0.28], 4, 6);
+    [[0.05, 0.95, -0.02], [-0.22, 0.82, 0.08], [0.28, 0.78, 0.05], [-0.08, 0.48, 0.28], [0.22, 0.4, 0.32], [0.0, 0.62, 0.18]].forEach(function (p) {
+      tuft(dst, p[0], p[1], p[2], 0.62);
+      tuft(dst, p[0] + 0.12, p[1] - 0.04, p[2] + 0.06, 0.48);
     });
     return dst;
   }
@@ -227,13 +227,12 @@
   function wakePuff(i, time) {
     var side = i < 8 ? 1 : -1;
     var t = (i % 8) / 7;
-    var breakUp = Math.sin(time * 2.6 + i * 1.9) * (0.12 + t * 0.35);
-    var along = 0.85 - t * 2.15;
+    var breakUp = Math.sin(time * 2.6 + i * 1.9) * (0.1 + t * 0.5);
     return {
-      x: side * (0.18 + t * 0.55) + breakUp,
-      y: 0.04,
-      z: along + Math.cos(time * 1.8 + i) * t * 0.12,
-      s: 0.12 + (1 - t) * 0.22
+      x: side * (0.26 + t * 0.72) + breakUp,
+      y: 0.05,
+      z: -1.85 - t * 1.45 + Math.cos(time * 1.7 + i) * (0.06 + t * 0.16),
+      s: 0.24 + (1 - t) * 0.5
     };
   }
 

@@ -2137,20 +2137,44 @@
     }
     const disc = paintDisc();
     const discMat = new K.Basic({ map: disc, color: 0xffffff, transparent: true, depthWrite: false, side: 2 });
-    const foamCount = HAZARDS.length + 8;
-    const foam = new K.Instanced(new K.Plane(1, 1), discMat, foamCount);
+    function paintRing() {
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 64;
+      const g = c.getContext("2d");
+      const rad = g.createRadialGradient(32, 32, 8, 32, 32, 31);
+      rad.addColorStop(0, "rgba(255,255,255,0)");
+      rad.addColorStop(0.42, "rgba(255,255,255,0)");
+      rad.addColorStop(0.62, "rgba(255,255,255,0.7)");
+      rad.addColorStop(0.84, "rgba(255,255,255,0.22)");
+      rad.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = rad;
+      g.fillRect(0, 0, 64, 64);
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      tex.needsUpdate = true;
+      return tex;
+    }
+    const ringMat = new K.Basic({ map: paintRing(), color: 0xffffff, transparent: true, depthWrite: false, side: 2 });
+    const foamRings = new K.Instanced(new K.Plane(1, 1), ringMat, HAZARDS.length);
+    foamRings.name = "arch-foam-ring";
+    foamRings.frustumCulled = false;
+    scene.add(foamRings);
+    HAZARDS.forEach((h, i) => {
+      const f = riverFrame(h.u);
+      const sc = h.kind === "log" ? 1.35 : 2.15;
+      placeInstance(foamRings, i, f.x + f.rx * h.side, 0.06, f.z + f.rz * h.side, sc, sc, sc, -Math.PI / 2);
+    });
+    foamRings.instanceMatrix.needsUpdate = true;
+    const foam = new K.Instanced(new K.Plane(1, 1), discMat, 8);
     foam.name = "arch-riffle";
     foam.frustumCulled = false;
     scene.add(foam);
-    HAZARDS.forEach((h, i) => {
-      const f = riverFrame(h.u);
-      placeInstance(foam, i, f.x + f.rx * h.side, 0.08, f.z + f.rz * h.side, 1.15, 1.15, 1.15, -Math.PI / 2);
-    });
     for (let i = 0; i < 8; i++) {
       const u = RAPIDS[0] + ((i + 0.4) * (RAPIDS[1] - RAPIDS[0])) / 8;
       const f = riverFrame(u);
-      const side = (i % 5 - 2) * 0.9;
-      placeInstance(foam, HAZARDS.length + i, f.x + f.rx * side, 0.11, f.z + f.rz * side, 0.35, 0.9, 0.35, -Math.PI / 2);
+      const side = (i % 5 - 2) * 0.7;
+      placeInstance(foam, i, f.x + f.rx * side, 0.07, f.z + f.rz * side, 0.5, 0.62, 0.5, -Math.PI / 2);
     }
     foam.instanceMatrix.needsUpdate = true;
     function birchHull() {
@@ -2482,8 +2506,8 @@
         const z = af.z + af.rz * bank;
         const yaw = Math.atan2(f.x + f.rx * canoe.side - x, f.z + f.rz * canoe.side - z);
         const sc = show ? 1.05 : 0.001;
-        placeYaw(canoe.archers, i, x, show ? 1.15 : -30, z, sc, sc, sc, yaw);
-        if (canoe.mounds) placeYaw(canoe.mounds, i, x, show ? 0.0 : -30, z, show ? 2.15 : 0.001, show ? 1.65 : 0.001, show ? 2.2 : 0.001, yaw);
+        placeYaw(canoe.archers, i, x, show ? 2.1 : -30, z, sc, sc, sc, yaw);
+        if (canoe.mounds) placeYaw(canoe.mounds, i, x, show ? 0.12 : -30, z, show ? 1.55 : 0.001, show ? 1.7 : 0.001, show ? 1.45 : 0.001, yaw);
       }
       canoe.archers.instanceMatrix.needsUpdate = true;
       if (canoe.mounds) canoe.mounds.instanceMatrix.needsUpdate = true;
@@ -2867,7 +2891,7 @@
       for (let i = 0; i < 16; i++) {
         const p = CAKit.look.wakePuff(i, canoe.u);
         const sc = p.s * moving;
-        placeInstance(canoe.wake, i, p.x, p.y, p.z, sc, sc * 0.65, sc, -Math.PI / 2);
+        placeInstance(canoe.wake, i, p.x, p.y, p.z, sc, sc * 0.85, sc, -Math.PI / 2);
       }
       canoe.wake.instanceMatrix.needsUpdate = true;
     }

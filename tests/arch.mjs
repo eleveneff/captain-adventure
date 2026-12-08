@@ -96,6 +96,39 @@ async function shot(name, poseName) {
 }
 
 await new Promise((r) => setTimeout(r, 700));
+const worldHold = await page.evaluate(() => new Promise((resolve) => {
+  const C = window.CaptainAdventure;
+  const orig = C.renderer.render.bind(C.renderer);
+  let paints = 0;
+  C.renderer.render = function () { paints += 1; return orig.apply(this, arguments); };
+  window.__archHold = 1;
+  const covered = window.CAWorldCovered();
+  paints = 0;
+  let n = 0;
+  function step() {
+    n += 1;
+    if (n < 8) requestAnimationFrame(step);
+    else {
+      const paused = paints;
+      window.__archHold = 0;
+      const open = window.CAWorldCovered();
+      paints = 0;
+      let m = 0;
+      function live() {
+        m += 1;
+        if (m < 8) requestAnimationFrame(live);
+        else {
+          C.renderer.render = orig;
+          resolve({ covered, paused, open, live: paints });
+        }
+      }
+      requestAnimationFrame(live);
+    }
+  }
+  requestAnimationFrame(step);
+}));
+check("an arch hold pauses the world loop", worldHold.covered === true && worldHold.paused === 0 && worldHold.open === false && worldHold.live > 0, JSON.stringify(worldHold));
+
 const beforeEnter = await page.evaluate(() => {
   const C = window.CaptainAdventure;
   C.renderer.render(C.scene, C.camera);
@@ -291,7 +324,10 @@ const ride = await page.evaluate(() => {
   window.CAReduceMotion = false;
   window.ArchInterior.canoe.hold({});
   window.ArchInterior.canoe.seek(88, 0);
-  window.__archHold = 1;
+  const holdWas = window.__archHold;
+  window.__archHold = 0;
+  const riding = window.CAWorldCovered() === true;
+  window.__archHold = holdWas || 1;
   window.ArchInterior.canoe.render();
   const world1 = window.ArchInterior.worldRenders();
   const samples = [];
@@ -309,20 +345,21 @@ const ride = await page.evaluate(() => {
     fps: Math.round(1000 / Math.max(ms, 0.01)),
     draws: window.CaptainAdventure.renderer.info.render.calls,
     npc: window.ArchInterior.canoe.npcInLane(),
-    arch: window.ArchInterior.canoe.hasArch()
+    arch: window.ArchInterior.canoe.hasArch(),
+    riding
   };
 });
 console.log("RIDE", JSON.stringify(ride));
 check("the canoe launches from the lobby dock on the Missouri", ride.started && ride.spec.river === "missouri" && ride.spec.cruise === 22.5, JSON.stringify(ride.spec));
 check("the chase camera looks farther ahead than the swan", ride.spec.back === 9 && ride.spec.up === 4.5 && ride.spec.ahead === 20);
 check("hazards stay at least a second of cruise apart", ride.spec.hazards.every((u, i, a) => i === 0 || u - a[i - 1] >= 22));
-check("the touch buttons are at least 64px", ride.buttons.length === 4 && ride.buttons.every((b) => b.w >= 64 && b.h >= 64), JSON.stringify(ride.buttons));
+check("the touch buttons are at least 64px", ride.buttons.length === 5 && ride.buttons.every((b) => b.w >= 64 && b.h >= 64) && ride.buttons.some((b) => b.t === "Duck"), JSON.stringify(ride.buttons));
 check("holding forward for 1200 ms moves the canoe", ride.moved.u > 8, JSON.stringify(ride.moved));
 check("D does nothing", Math.abs(ride.afterD.side - ride.moved.side) < 0.05, JSON.stringify({ moved: ride.moved, afterD: ride.afterD }));
 check("a rock slows the canoe and does not charge coins", ride.rocked.hit > 0 && ride.rocked.speed < ride.spec.cruise && ride.score === 80, JSON.stringify(ride.rocked));
 check("a pickup pays 0", ride.picked.got >= 1 && ride.score === 80, JSON.stringify(ride.picked));
 check("reduced motion skips the splash", ride.splash1 === ride.splash0, JSON.stringify(ride));
-check("the world does not render during the ride", ride.mg === 1 && ride.worldDelta === 0, JSON.stringify(ride));
+check("the world does not render during the ride", ride.mg === 1 && ride.worldDelta === 0 && ride.riding === true, JSON.stringify(ride));
 check("the ride stays at 50 fps with the island unloaded", ride.fps >= 50, JSON.stringify({ fps: ride.fps, draws: ride.draws }));
 check("no NPC stands in the canoe start lane", ride.npc === 0 && ride.arch === false);
 
@@ -435,6 +472,134 @@ const video = await page.evaluate(() => {
   return { opened, paused, before, mid, after: window.CaptainAdventure.state().score, pauseAfter: window.__videoPause };
 });
 check("the Arch video pauses the world and does not pay", video.opened && video.paused === 1 && video.mid === video.before && video.after === video.before && !video.pauseAfter, JSON.stringify(video));
+
+await page.setViewport({ width: 1024, height: 768 });
+const kit = await page.evaluate(() => {
+  const C = window.CAKit;
+  return { version: C && C.KIT_VERSION, feel: !!(C && C.feel), runner: !!(C && C.runner), sfx: !!(C && C.sfx), input: !!(C && C.input) };
+});
+check("the RPG kit v1 is loaded once", kit.version === 1 && kit.feel && kit.runner && kit.sfx && kit.input, JSON.stringify(kit));
+
+const rapids = await page.evaluate(() => {
+  const score = window.CaptainAdventure.state().score;
+  window.ArchInterior.canoe.start();
+  window.ArchInterior.canoe.seek(175, 2.3);
+  window.ArchInterior.canoe.hold({ w: 1 });
+  window.ArchInterior.canoe.tick(0.35);
+  const st = window.ArchInterior.canoe.state();
+  window.ArchInterior.canoe.render();
+  window.__canoeShot = window.CaptainAdventure.renderer.domElement.toDataURL("image/png");
+  return { speed: st.speed, combo: st.combo, boost: st.boost, score: window.CaptainAdventure.state().score, before: score, u: st.u };
+});
+check("an eddy is a safe lane and a speed boost that pays 0", rapids.combo >= 1 && rapids.boost > 0 && rapids.score === rapids.before, JSON.stringify(rapids));
+fs.writeFileSync("/opt/cursor/artifacts/canoe-rapids/canoe-eddy.png", Buffer.from(String(await page.evaluate(() => window.__canoeShot)).split(",")[1], "base64"));
+
+const telegraph = await page.evaluate(() => {
+  window.ArchInterior.canoe.seek(110, 0);
+  window.ArchInterior.canoe.forceVolley("draw");
+  const st = window.ArchInterior.canoe.state();
+  window.ArchInterior.canoe.render();
+  window.__canoeShot = window.CaptainAdventure.renderer.domElement.toDataURL("image/png");
+  return st.volley;
+});
+check("a volley draws before it fires", telegraph === "draw", telegraph);
+fs.writeFileSync("/opt/cursor/artifacts/canoe-rapids/archer-telegraph.png", Buffer.from(String(await page.evaluate(() => window.__canoeShot)).split(",")[1], "base64"));
+
+const duck = await page.evaluate(() => {
+  window.ArchInterior.canoe.seek(130, 0);
+  window.ArchInterior.canoe.forceVolley("fly");
+  window.ArchInterior.canoe.duck();
+  window.ArchInterior.canoe.tick(0.05);
+  window.ArchInterior.canoe.render();
+  window.__canoeShot = window.CaptainAdventure.renderer.domElement.toDataURL("image/png");
+  window.ArchInterior.canoe.tick(0.55);
+  const st = window.ArchInterior.canoe.state();
+  return { cargo: st.cargo, duck: st.duck, volley: st.volley };
+});
+check("ducking a volley keeps the bundles", duck.cargo === 4, JSON.stringify(duck));
+fs.writeFileSync("/opt/cursor/artifacts/canoe-rapids/duck.png", Buffer.from(String(await page.evaluate(() => window.__canoeShot)).split(",")[1], "base64"));
+
+const hit = await page.evaluate(() => {
+  window.ArchInterior.canoe.seek(140, 0);
+  window.ArchInterior.canoe.forceVolley("fly");
+  window.ArchInterior.canoe.tick(0.6);
+  return window.ArchInterior.canoe.state().cargo;
+});
+check("a volley hit costs cargo and not a coin", hit === 3, String(hit));
+
+const portage = await page.evaluate(() => {
+  window.ArchInterior.canoe.seek(250, 0);
+  window.ArchInterior.canoe.hold({ w: 1 });
+  window.ArchInterior.canoe.tick(0.2);
+  window.ArchInterior.canoe.duck();
+  window.ArchInterior.canoe.tick(0.4);
+  const st = window.ArchInterior.canoe.state();
+  window.ArchInterior.canoe.render();
+  window.__canoeShot = window.CaptainAdventure.renderer.domElement.toDataURL("image/png");
+  return { portage: st.portage, cargo: st.cargo };
+});
+check("E in the portage window carries the canoe", portage.portage === true && portage.cargo === 3, JSON.stringify(portage));
+fs.writeFileSync("/opt/cursor/artifacts/canoe-rapids/portage.png", Buffer.from(String(await page.evaluate(() => window.__canoeShot)).split(",")[1], "base64"));
+
+const missedPort = await page.evaluate(() => {
+  window.ArchInterior.canoe.stop();
+  window.ArchInterior.canoe.start();
+  window.ArchInterior.canoe.seek(247, 0);
+  window.ArchInterior.canoe.hold({ w: 1 });
+  window.ArchInterior.canoe.tick(1.2);
+  return window.ArchInterior.canoe.state();
+});
+check("missing the portage costs a bundle and does not stop the run", missedPort.cargo === 3 && missedPort.u > 260 && !missedPort.paused, JSON.stringify(missedPort));
+
+const recap = await page.evaluate(() => {
+  window.ArchInterior.canoe.seek(36, 0);
+  window.ArchInterior.canoe.render();
+  window.ArchInterior.canoe.showRecap();
+  return (document.getElementById("arch-card") || {}).innerText || "";
+});
+check("the recap tells the true Missouri story", /bundles saved/.test(recap) && /Teton/.test(recap) && /Two Medicine/.test(recap) && /Sacagawea/.test(recap) && /never attacked with arrows/.test(recap) && !/eddy streak/.test(recap) && !/Press E/.test(recap), recap.slice(0, 280));
+await page.screenshot({ path: "/opt/cursor/artifacts/canoe-rapids/recap-card.png" });
+await page.evaluate(() => {
+  const done = document.getElementById("arch-done");
+  if (done) done.click();
+});
+
+const tiers = await page.evaluate(() => {
+  const s0 = window.CaptainAdventure.state();
+  if (!s0.v53) s0.v53 = {};
+  s0.v53.canoeMaster = 0;
+  const locked = window.ArchInterior.canoe.setTier("master");
+  window.ArchInterior.canoe.stop();
+  const opened = window.ArchInterior.canoe.tiers();
+  const text = (document.getElementById("arch-card") || {}).innerText || "";
+  const s = window.CaptainAdventure.state();
+  if (!s.v53) s.v53 = {};
+  s.v53.canoeMaster = 1;
+  const openedAfter = window.ArchInterior.canoe.setTier("master");
+  return { locked, opened, text, openedAfter, score: s.score };
+});
+check("master stays locked until the first win and still pays 0", tiers.locked === false && tiers.opened && /Master/.test(tiers.text) && /locked/.test(tiers.text) && tiers.openedAfter === true, JSON.stringify(tiers));
+await page.screenshot({ path: "/opt/cursor/artifacts/canoe-rapids/tier-select.png" });
+
+const stuck = await page.evaluate(() => {
+  const before = window.CaptainAdventure.state().score;
+  window.ArchInterior.canoe.start("journeyman");
+  window.ArchInterior.canoe.hold({ w: 1, a: 1, s: 1 });
+  window.dispatchEvent(new Event("blur"));
+  const held = window.ArchInterior.canoe.held();
+  window.ArchInterior.canoe.seek(170, 0);
+  window.ArchInterior.canoe.hold({ w: 1 });
+  window.ArchInterior.canoe.tick(0.4);
+  window.ArchInterior.canoe.render();
+  window.__canoeShot = window.CaptainAdventure.renderer.domElement.toDataURL("image/png");
+  const st = window.ArchInterior.canoe.state();
+  return { held, tier: st.tier, score: window.CaptainAdventure.state().score, before, draws: window.CaptainAdventure.renderer.info.render.calls };
+});
+check("clearHeld drops stuck keys on blur", !stuck.held.w && !stuck.held.a && !stuck.held.s, JSON.stringify(stuck.held));
+check("a tier does not pay coins", stuck.score === stuck.before && stuck.tier === "journeyman", JSON.stringify(stuck));
+fs.writeFileSync("/opt/cursor/artifacts/canoe-rapids/canoe-rapids.png", Buffer.from(String(await page.evaluate(() => window.__canoeShot)).split(",")[1], "base64"));
+await page.screenshot({ path: "/opt/cursor/artifacts/canoe-rapids/ipad-overview.png" });
+console.log("CANOE DRAWS", stuck.draws);
 
 const back = await page.evaluate(() => {
   window.__archHold = 0;

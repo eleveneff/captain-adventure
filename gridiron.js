@@ -879,19 +879,20 @@
       st.kickSim = null;
       return;
     }
-    if ((st.kickKind === "fg" || st.kickKind === "xp") && st.kickSim.phase === "result") {
+    if ((st.kickKind === "fg" || st.kickKind === "xp") && (st.kickSim.phase === "flight" || st.kickSim.phase === "replay" || st.kickSim.phase === "result")) {
       st.kickDone = true;
       var good = !!st.kickSim.good;
       var side = st.offense === "player" ? "player" : "cpu";
       if (good) addPoints(st, side, st.kickKind === "xp" ? 1 : 3, st.kickKind === "xp" ? "EXTRA POINT" : "FIELD GOAL");
+      st.kickSim = null;
       if (st.kickKind === "fg" && !good) {
         giveBall(st, 100 - st.los, "NO GOOD");
         st.phase = "dead";
         st.deadT = 0.45;
         st.pending = "";
         st.why = "";
-        st.kickSim = null;
       } else startKickoff(st);
+      return;
     }
   }
   function runReplay(st, dt, hit) {

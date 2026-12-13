@@ -129,7 +129,7 @@
           mesh.visible = dx * dx + dz * dz < limit * limit;
         }
         const bits = pack.farBits || [];
-        const bitLimit = cam && cam.position.y > 55 ? 150 : 980;
+        const bitLimit = cam && cam.position.y > 55 ? 150 : 110;
         for (let i = 0; i < bits.length; i++) {
           const mesh = bits[i];
           const e = mesh.matrixWorld.elements;

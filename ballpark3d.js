@@ -1231,6 +1231,7 @@
         add("sph", p.x, 2 + Math.sin(along * Math.PI) * apex, p.y, 0.85, 0.85, 0.85, [1, 0.84, 0.18], 0, 0);
       });
       add("sph", liveX, liveY, liveZ, 1.25, 1.25, 1.25, [0.97, 0.97, 0.98], 0, 0);
+      add("sph", liveX, 0.15, liveZ, 2.2, 0.1, 2.2, [0.1, 0.14, 0.12], 0, 0);
     }
     if ((st.phase === "pitch" || st.phase === "bat") && st.pitchT > 0) {
       var bx = (st.locX || 0) * 5;

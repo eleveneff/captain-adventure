@@ -21,7 +21,7 @@ page.on("pageerror", (e) => errors.push(String(e.message || e)));
 page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 await page.setViewport({ width: 1024, height: 768, isMobile: true, hasTouch: true });
 await page.goto("http://127.0.0.1:8765/index.html?debug=nogate,nofuel", { waitUntil: "domcontentloaded", timeout: 60000 });
-await page.waitForFunction(() => window.CAGridiron && window.CaptainAdventure && window.CaptainAdventure.isl && window.CAV8, { timeout: 30000 });
+await page.waitForFunction(() => window.CAGridiron && window.CaptainAdventure && window.CaptainAdventure.isl && window.CAV8 && window.__packDraws, { timeout: 30000 });
 await page.evaluate(() => {
   document.getElementById("intro")?.classList.add("hidden");
   document.getElementById("howto")?.classList.remove("show");
@@ -137,30 +137,81 @@ check("a kickoff gives the ball to the cpu", out.kickoff.phase === "pick" && out
 check("a field goal uses the kicker and resumes", out.fg.phase === "pick" && out.fg.saw.indexOf("flight") >= 0 && out.fg.coins === 0, JSON.stringify(out.fg));
 const bad = (out.docks || []).filter((d) => !d.hit || !d.water || !d.walked || !d.back);
 check("every island dock can land and reboard", bad.length === 0, JSON.stringify(bad.length ? bad : out.docks));
-const ride = ["home", "turtle", "liberty", "pirate"].filter((id) => out.draws && out.draws[id] > 400);
+  const ride = ["home", "turtle", "liberty", "pirate", "parrot"].filter((id) => out.draws && out.draws[id] > 400);
 check("ride and dock views stay under 400 draws", ride.length === 0, JSON.stringify(out.draws));
 check("the next-island line sits below the fuel gauge", out.goalTop >= 100, String(out.goalTop));
-await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-halftime.png" });
-await page.evaluate(() => {
-  const G = window.CAGridiron;
-  const q = G.create({ diff: "easy", seed: 1 });
-  q.phase = "quarter";
-  const c = document.getElementById("v8-half");
-  G.game.draw({ sim: q }, c.getContext("2d"));
+const leak = await page.evaluate(() => {
+  const pill = document.getElementById("sport-pill");
+  window.sportPill("PICK A PLAY, THEN HIKE.", "\uD83C\uDFC8", "#1d3557");
+  document.querySelector("#mg .mg-x").click();
+  const shown = pill && pill.classList.contains("show");
+  const mg = document.getElementById("mg");
+  const text = (pill && pill.textContent) || "";
+  return { shown, hidden: mg.classList.contains("hidden"), text };
 });
-await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-quarter.png" });
-const real = errors.filter((e) => !/favicon/i.test(e));
-check("no console errors", real.length === 0, real.slice(0, 3).join(" | "));
+check("leaving Blitz clears the hike banner", leak.hidden && !leak.shown && !/PICK A PLAY/.test(leak.text), JSON.stringify(leak));
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-halftime.png" });
 await page.evaluate(() => {
   const c = document.getElementById("v8-half");
   if (c) c.remove();
   const C = window.CaptainAdventure;
-  const isle = C.isl.L[0];
+  const isle = C.isl.L.find((i) => i.id === "turtle");
   C.boatAt(isle.boatSpot.x, isle.boatSpot.z, isle.yaw || 0);
   const hit = C.isl.canLand(C.VEH.motorboat.obj.position);
   if (hit) C.isl.land(hit);
+  const toast = document.getElementById("toast");
+  if (toast) toast.classList.add("hidden");
 });
+await new Promise((r) => setTimeout(r, 400));
 await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-dock.png" });
+await page.evaluate(async () => {
+  const C = window.CaptainAdventure;
+  const isle = C.isl.L.find((i) => i.id === "parrot");
+  C.boatAt(isle.boatSpot.x, isle.boatSpot.z, isle.yaw || 0);
+  const hit = C.isl.canLand(C.VEH.motorboat.obj.position);
+  if (hit) C.isl.land(hit);
+  const toast = document.getElementById("toast");
+  if (toast) toast.classList.add("hidden");
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+});
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-parrot.png" });
+await page.evaluate(async () => {
+  const C = window.CaptainAdventure;
+  C.state().prizes = Array.from(new Set([].concat(C.state().prizes || [], ["blueflame"])));
+  C.state().gatePlays = Object.assign({}, C.state().gatePlays, { blueflame: 1 });
+  if (C.enterVehicle) C.enterVehicle("blueflame");
+  const car = C.VEH && C.VEH.blueflame;
+  if (car) car.v = 28;
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+});
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-cruisin.png" });
+await page.evaluate(async () => {
+  const C = window.CaptainAdventure;
+  if (C.toWalk) C.toWalk();
+  C.scene.traverse((o) => {
+    if (o.userData && o.userData.monumentId === "washington") o.visible = true;
+  });
+  if (window.Monuments && window.Monuments.enter) window.Monuments.enter();
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+});
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-interior.png" });
+await page.evaluate(() => {
+  if (window.Monuments && window.Monuments.exit) window.Monuments.exit();
+  const c = document.createElement("canvas");
+  c.width = 960;
+  c.height = 600;
+  c.style.cssText = "position:fixed;left:0;top:0;width:1024px;height:768px;z-index:80;background:#16324f";
+  document.body.appendChild(c);
+  const G = window.CAGridiron;
+  const st = G.create({ diff: "easy", seed: 2 });
+  st.phase = "pick";
+  st.msg = "";
+  st.msgT = 0;
+  G.game.draw({ sim: st }, c.getContext("2d"));
+});
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-blitz.png" });
+const real = errors.filter((e) => !/favicon/i.test(e));
+check("no console errors", real.length === 0, real.slice(0, 3).join(" | "));
 await browser.close();
 const summary = { passed: failures.filter((f) => f.ok).length, failed: failures.filter((f) => !f.ok).length };
 console.log(JSON.stringify(summary));

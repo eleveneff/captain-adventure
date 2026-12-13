@@ -13,5 +13,6 @@
   "outlyingDraws": 400,
   "miniGameDraws": 400,
   "rideDraws": 400,
+  "parrotDraws": 400,
   "note": "The live park is a separate WebGL scene: one static field draw and one instanced draw for players, fans, and the ball. The world renderer stays at 0 calls while a mini-game is open. Derby still uses the pooled crowd blit. A later stage fails if crowdBlits, parkDraws, or triangles pass 120% of this file."
 }

@@ -1766,7 +1766,7 @@
       ctx.font = "800 22px Trebuchet MS, sans-serif";
       ctx.fillText((i + 1) + "   " + c, 480, 258 + i * 78);
     });
-    if (st.msg) {
+    if (st.msg && !/PICK A PLAY|THEN HIKE/.test(st.msg)) {
       ctx.fillStyle = "#fff";
       ctx.font = "700 18px Trebuchet MS, sans-serif";
       ctx.fillText(st.msg, 480, 560);
@@ -1894,6 +1894,11 @@
     return { player: one(st.playerClub), cpu: one(st.cpuClub) };
   }
   function draw(st, ctx) {
+    var card = st.phase === "half" || st.phase === "quarter" || st.phase === "final" || st.phase === "teams";
+    if (card) {
+      if (root.sportPill) root.sportPill("");
+      if (st.msg && /PICK A PLAY|THEN HIKE/.test(st.msg)) { st.msg = ""; st.msgT = 0; }
+    }
     if (st.phase === "kick" && st.kickSim && !st.punt && root.CAFieldGoal && root.CAFieldGoal.game) {
       root.CAFieldGoal.game.draw({ sim: st.kickSim }, ctx);
       return;

@@ -51,6 +51,34 @@
     });
   }
 
+  function warmSand(scene) {
+    scene.traverse(function (o) {
+      if (!o.isMesh || !o.geometry || !o.material || o.material.map) return;
+      var name = o.name || "";
+      var hex = o.material.color && o.material.color.getHexString && o.material.color.getHexString();
+      if (o.geometry.type === "PlaneGeometry" && (hex === "ffffff" || hex === "fff8ee") && !o.name) {
+        o.material.color.setHex(0xd7b56a);
+      }
+      if (!/isle-terrain|sandbar|outlying-apron/.test(name)) return;
+      var col = o.geometry.attributes && o.geometry.attributes.color;
+      if (!col) return;
+      var i, r, g, b, y;
+      for (i = 0; i < col.count; i++) {
+        r = col.getX(i);
+        g = col.getY(i);
+        b = col.getZ(i);
+        y = r * 0.3 + g * 0.5 + b * 0.2;
+        if (g > r + 0.08 && g > b + 0.04) continue;
+        r = r * 0.72 + 0.22;
+        g = g * 0.55 + 0.12;
+        b = b * 0.4 + 0.05;
+        if (y < 0.35) { r *= 0.85; g *= 0.85; b *= 0.85; }
+        col.setXYZ(i, Math.min(0.72, r), Math.min(0.55, g), Math.min(0.32, b));
+      }
+      col.needsUpdate = true;
+    });
+  }
+
   function jitter(scene) {
     scene.traverse(function (o) {
       if (!o.isInstancedMesh || o.instanceColor || !o.setColorAt || !o.count) return;
@@ -123,6 +151,9 @@
     snap = { fog: CA.scene.fog, bg: CA.scene.background };
     tagData(CA.scene);
     jitter(CA.scene);
+    warmSand(CA.scene);
+    root.setTimeout(function () { warmSand(CA.scene); }, 1600);
+    root.setTimeout(function () { warmSand(CA.scene); }, 4200);
     addHome(CA);
     try { addPosts(CA); } catch (err) { posts = 0; }
     CA.scene.traverse(function (o) { if (o.isHemisphereLight) hemi = o; });

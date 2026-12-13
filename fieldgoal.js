@@ -105,6 +105,7 @@
     var hit = input.hit || {};
     if ((input.held || {}).d) { /* D stays unused. */ }
     if (st.hold) return;
+    if (st.hitStop > 0) { st.hitStop -= dt; return; }
     if (st.over && st.phase !== "replay") return;
     S.press(st.buf, { hit: hit }, ["action"]);
     S.decay(st.buf, dt);
@@ -192,6 +193,7 @@
     var fx = st.aim + st.wind * 0.55;
     st.good = st.pow >= need && Math.abs(fx) < st.diff.window;
     st.phase = "flight";
+    st.hitStop = 0.07;
     st.flight = 0;
     st.fx = fx;
     st.didClear = false;

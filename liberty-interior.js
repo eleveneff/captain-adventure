@@ -119,7 +119,7 @@
     return Promise.all([a, b]);
   }
 
-  function texFrom(url, repeatX, repeatY) {
+  function texFrom(url, repeatX, repeatY, linear) {
     return new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
@@ -129,7 +129,8 @@
         const g = c.getContext("2d");
         g.drawImage(img, 0, 0);
         const tex = new K.CanvasTex(c);
-        tex.colorSpace = "srgb";
+        tex.colorSpace = linear ? "" : "srgb";
+        tex.anisotropy = 4;
         tex.wrapS = 1000;
         tex.wrapT = 1000;
         if (repeatX) tex.repeat.set(repeatX, repeatY || repeatX);
@@ -1983,6 +1984,7 @@
     dropDisk();
     showWorld();
     closeCard();
+    if (window.CAV8) window.CAV8.onExit();
     stand(back.x, back.y, back.z + 1.4, 0);
     return true;
   }
@@ -2354,7 +2356,7 @@
     texFrom("assets/textures/granite-001a.jpg", 3, 3),
     texFrom("assets/textures/limestone-plaster001.jpg", 3, 3),
     texFrom("assets/textures/wood-floor-worn-diff.jpg", 2, 2),
-    texFrom("assets/textures/wood-floor-worn-rough.jpg", 2, 2),
+    texFrom("assets/textures/wood-floor-worn-rough.jpg", 2, 2, true),
     Promise.all(["washington", "bench", "chandelier"].map((name) => fetch("assets/monuments/" + name + ".bin").then((r) => r.arrayBuffer()).catch(() => null)))
   ])).then(([granite, plaster, wood, woodRough, files]) => {
     const bins = {

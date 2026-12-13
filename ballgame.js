@@ -234,6 +234,7 @@
   }
 
   function putInPlay(st, kind) {
+    st.hitStop = 0.08;
     var spotX = (st.aimX || 0) * 80 + (st.rand() - 0.5) * 30;
     var dist = kind === "hr" ? 360 : kind === "fly" ? 210 + st.rand() * 40 : kind === "single" ? 120 + st.rand() * 40 : 70;
     var power = mul(batting(st).power);
@@ -374,6 +375,7 @@
   }
   function step(st, dt, input) {
     if (st.poseFreeze) { st.anim += dt; return; }
+    if (st.hitStop > 0) { st.hitStop -= dt; st.anim += dt; return; }
     input = input || {};
     var held = input.held || {};
     var hit = input.hit || {};

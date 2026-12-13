@@ -132,7 +132,7 @@
       st.view = "outfield";
       st.fly = 0.94;
       st.feet = 428;
-      st.freeze = 4 / 60;
+      st.freeze = 0.1;
       st.wantShake = true;
       S.audio.blip(880, 0.16, "square");
     } else if (q === "good") {

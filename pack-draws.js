@@ -129,15 +129,25 @@
           mesh.visible = dx * dx + dz * dz < limit * limit;
         }
         const bits = pack.farBits || [];
-        const bitLimit = cam && cam.position.y > 55 ? 150 : 980;
+        const bitLimit = cam && cam.position.y > 55 ? 150 : 110;
         for (let i = 0; i < bits.length; i++) {
           const mesh = bits[i];
+          if (mesh.userData && mesh.userData.fxPart) continue;
+          if (mesh.name === "v8-dust" || mesh.name === "v8-exhaust") continue;
           const e = mesh.matrixWorld.elements;
           const dx = cam.position.x - e[12];
           const dy = cam.position.y - e[13];
           const dz = cam.position.z - e[14];
           mesh.visible = dx * dx + dy * dy + dz * dz < bitLimit * bitLimit;
         }
+        const dust = scene && scene.getObjectByName && scene.getObjectByName("v8-dust");
+        const exhaust = scene && scene.getObjectByName && scene.getObjectByName("v8-exhaust");
+        [dust, exhaust].forEach((mesh) => {
+          if (!mesh || !(mesh.count > 0)) return;
+          const locked = Object.getOwnPropertyDescriptor(mesh, "visible");
+          if (locked && locked.get) delete mesh.visible;
+          mesh.visible = true;
+        });
         return prev(scene, camera);
       };
       pack.hooked = true;
@@ -146,6 +156,9 @@
     scene.updateMatrixWorld(true);
     scene.traverse((o) => {
       if (!o.isMesh || !o.geometry || o.name === "pack-static" || (o.userData && o.userData.fxPart)) return;
+      if (o.name === "v8-dust" || o.name === "v8-exhaust") return;
+      const locked = Object.getOwnPropertyDescriptor(o, "visible");
+      if (locked && locked.get) return;
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
       const e = o.matrixWorld.elements;
       const sc = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10]));
@@ -154,6 +167,8 @@
     });
     pack.farBits = bits;
     pack.done = true;
+    pack.meshCount = 0;
+    scene.traverse((o) => { if (o.isMesh) pack.meshCount++; });
     window.__packDraws = { merged: merged, groups: groups.size, biggest: biggest, shaved: shaved };
   }
 
@@ -253,7 +268,20 @@
     return mesh;
   }
 
+  function meshCount() {
+    const CA = window.CaptainAdventure;
+    let n = 0;
+    if (!CA || !CA.scene) return 0;
+    CA.scene.traverse((o) => { if (o.isMesh) n++; });
+    return n;
+  }
+  function repack() {
+    const n = meshCount();
+    if (pack.done && n === pack.meshCount) return;
+    pack.done = false;
+    pack();
+  }
   wait();
-  setTimeout(() => { pack.done = false; pack(); }, 2500);
-  setTimeout(() => { pack.done = false; pack(); }, 5000);
+  setTimeout(repack, 2500);
+  setTimeout(repack, 5000);
 })();

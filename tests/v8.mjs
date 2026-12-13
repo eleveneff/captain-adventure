@@ -150,10 +150,12 @@ const leak = await page.evaluate(() => {
   return { shown, hidden: mg.classList.contains("hidden"), text };
 });
 check("leaving Blitz clears the hike banner", leak.hidden && !leak.shown && !/PICK A PLAY/.test(leak.text), JSON.stringify(leak));
-await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-halftime.png" });
 await page.evaluate(() => {
   const c = document.getElementById("v8-half");
   if (c) c.remove();
+});
+await new Promise((r) => setTimeout(r, 500));
+await page.evaluate(async () => {
   const C = window.CaptainAdventure;
   const isle = C.isl.L.find((i) => i.id === "turtle");
   C.boatAt(isle.boatSpot.x, isle.boatSpot.z, isle.yaw || 0);
@@ -161,8 +163,8 @@ await page.evaluate(() => {
   if (hit) C.isl.land(hit);
   const toast = document.getElementById("toast");
   if (toast) toast.classList.add("hidden");
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 });
-await new Promise((r) => setTimeout(r, 400));
 await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-dock.png" });
 await page.evaluate(async () => {
   const C = window.CaptainAdventure;
@@ -175,41 +177,52 @@ await page.evaluate(async () => {
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 });
 await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-parrot.png" });
-await page.evaluate(async () => {
+const raceHud = await page.evaluate(async () => {
   const C = window.CaptainAdventure;
   C.state().prizes = Array.from(new Set([].concat(C.state().prizes || [], ["blueflame"])));
   C.state().gatePlays = Object.assign({}, C.state().gatePlays, { blueflame: 1 });
   if (C.enterVehicle) C.enterVehicle("blueflame");
   const car = C.VEH && C.VEH.blueflame;
   if (car) car.v = 28;
+  const toast = document.getElementById("toast");
+  if (toast) {
+    toast.classList.remove("hidden");
+    toast.textContent = "Lap timer running";
+  }
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const hud = document.getElementById("hud");
+  const hidden = getComputedStyle(hud).visibility === "hidden";
+  const lap = document.getElementById("lap-hud");
+  const speed = document.getElementById("speedo");
+  function box(el) {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: r.width, h: r.height };
+  }
+  const tb = box(toast);
+  const lb = box(lap);
+  const overlap = tb && lb && lb.h > 2 && !(tb.bottom < lb.top || tb.top > lb.bottom);
+  return { hidden, speed: !!speed && getComputedStyle(speed).display !== "none", overlap: !!overlap };
 });
+check("a race hides the overworld HUD and keeps the lap line clear", raceHud.hidden && raceHud.speed && !raceHud.overlap, JSON.stringify(raceHud));
 await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-cruisin.png" });
-await page.evaluate(async () => {
+const restored = await page.evaluate(async () => {
   const C = window.CaptainAdventure;
-  if (C.toWalk) C.toWalk();
-  C.scene.traverse((o) => {
-    if (o.userData && o.userData.monumentId === "washington") o.visible = true;
-  });
-  if (window.Monuments && window.Monuments.enter) window.Monuments.enter();
+  if (C.exitVehicle) C.exitVehicle();
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const walk = getComputedStyle(document.getElementById("hud")).visibility !== "hidden";
+  if (C.setScore) C.setScore(999);
+  else if (C.state()) C.state().score = 999;
+  if (C.openMG) C.openMG("tecmo");
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const playing = getComputedStyle(document.getElementById("hud")).visibility === "hidden";
+  const x = document.querySelector("#mg .mg-x");
+  if (x) x.click();
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const back = getComputedStyle(document.getElementById("hud")).visibility !== "hidden";
+  return { walk, playing, back };
 });
-await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-interior.png" });
-await page.evaluate(() => {
-  if (window.Monuments && window.Monuments.exit) window.Monuments.exit();
-  const c = document.createElement("canvas");
-  c.width = 960;
-  c.height = 600;
-  c.style.cssText = "position:fixed;left:0;top:0;width:1024px;height:768px;z-index:80;background:#16324f";
-  document.body.appendChild(c);
-  const G = window.CAGridiron;
-  const st = G.create({ diff: "easy", seed: 2 });
-  st.phase = "pick";
-  st.msg = "";
-  st.msgT = 0;
-  G.game.draw({ sim: st }, c.getContext("2d"));
-});
-await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-blitz.png" });
+check("the overworld HUD returns after a race and after a mini-game", restored.walk && restored.playing && restored.back, JSON.stringify(restored));
 const real = errors.filter((e) => !/favicon/i.test(e));
 check("no console errors", real.length === 0, real.slice(0, 3).join(" | "));
 await browser.close();

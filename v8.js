@@ -51,29 +51,52 @@
     });
   }
 
+  function sandRGB(sample, wet) {
+    var c = sample.clone();
+    c.set(wet ? 0xC9A46A : 0xE8C98F);
+    c.multiplyScalar(0.42);
+    return c;
+  }
   function warmSand(scene) {
+    var sample = null;
     scene.traverse(function (o) {
-      if (!o.isMesh || !o.geometry || !o.material || o.material.map) return;
-      var name = o.name || "";
-      var hex = o.material.color && o.material.color.getHexString && o.material.color.getHexString();
-      if (o.geometry.type === "PlaneGeometry" && (hex === "ffffff" || hex === "fff8ee") && !o.name) {
-        o.material.color.setHex(0xd7b56a);
-      }
-      if (!/isle-terrain|sandbar|outlying-apron/.test(name)) return;
+      if (!sample && o.material && o.material.color) sample = o.material.color;
+    });
+    if (!sample) return;
+    var dry = sandRGB(sample, false);
+    var wet = sandRGB(sample, true);
+    scene.traverse(function (o) {
+      if (!o.isMesh || !o.geometry || !o.material || o.material.isShaderMaterial) return;
+      var name = (o.name || "").toLowerCase();
+      if (/water|shall|ocean|boat|captain|rock|palm|tree/.test(name)) return;
       var col = o.geometry.attributes && o.geometry.attributes.color;
+      var ground = /isle-terrain|sandbar|apron|beach|pack-static/.test(name) || (o.geometry.type === "PlaneGeometry" && !name);
+      if (!ground) return;
+      if (o.material.color && !o.material.map) {
+        o.material.color.copy(dry);
+      }
       if (!col) return;
-      var i, r, g, b, y;
+      var pos = o.geometry.attributes.position;
+      var minY = 1e9;
+      var maxY = -1e9;
+      var i;
+      if (pos) {
+        for (i = 0; i < pos.count; i++) {
+          var py = pos.getY(i);
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+        }
+      }
+      var span = Math.max(0.001, maxY - minY);
       for (i = 0; i < col.count; i++) {
-        r = col.getX(i);
-        g = col.getY(i);
-        b = col.getZ(i);
-        y = r * 0.3 + g * 0.5 + b * 0.2;
+        var r = col.getX(i);
+        var g = col.getY(i);
+        var b = col.getZ(i);
         if (g > r + 0.08 && g > b + 0.04) continue;
-        r = r * 0.72 + 0.22;
-        g = g * 0.55 + 0.12;
-        b = b * 0.4 + 0.05;
-        if (y < 0.35) { r *= 0.85; g *= 0.85; b *= 0.85; }
-        col.setXYZ(i, Math.min(0.72, r), Math.min(0.55, g), Math.min(0.32, b));
+        var y = pos ? pos.getY(i) : maxY;
+        var shore = (y - minY) / span < 0.12;
+        var ink = shore ? wet : dry;
+        col.setXYZ(i, ink.r, ink.g, ink.b);
       }
       col.needsUpdate = true;
     });
@@ -181,7 +204,7 @@
       if (d < best) { best = d; id = isle.id; }
     });
     if (!TINT[id]) { hemi.groundColor.copy(hemiBase); return; }
-    hemi.groundColor.copy(hemiBase).lerp(hemi.groundColor.clone().set(TINT[id]), 0.35);
+    hemi.groundColor.copy(hemiBase).multiplyScalar(0.72);
   }
 
   root.CAV8 = { disposeGroup: disposeGroup, onExit: onExit, boot: boot };

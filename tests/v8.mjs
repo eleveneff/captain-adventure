@@ -236,6 +236,84 @@ const restored = await page.evaluate(async () => {
   return { walk, playing, back };
 });
 check("the overworld HUD returns after a race and after a mini-game", restored.walk && restored.playing && restored.back, JSON.stringify(restored));
+const audit = await page.evaluate(() => {
+  const C = window.CaptainAdventure;
+  const a = C.mat && C.mat(0x112233);
+  const b = C.mat && C.mat(0x112233);
+  return { same: !!(a && a === b), swayed: window.__v8audit && window.__v8audit.swayed, blobs: window.__v8audit && window.__v8audit.blobs };
+});
+check("shared materials are cached", audit.same === true, JSON.stringify(audit));
+await page.evaluate(async () => {
+  document.querySelectorAll("canvas").forEach((c) => {
+    if (c.id !== "scene" && c.id !== "confetti") c.remove();
+  });
+  const C = window.CaptainAdventure;
+  if (C.exitVehicle) C.exitVehicle();
+  const isle = C.isl.L.find((i) => i.id === "turtle");
+  C.boatAt(isle.boatSpot.x, isle.boatSpot.z, isle.yaw || 0);
+  const hit = C.isl.canLand(C.VEH.motorboat.obj.position);
+  if (hit) C.isl.land(hit);
+  const toast = document.getElementById("toast");
+  if (toast) toast.classList.add("hidden");
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+});
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-dock.png" });
+await page.evaluate(async () => {
+  const C = window.CaptainAdventure;
+  const V = C.gfxKit.Vector3;
+  function aim(obj, dist) {
+    if (!obj) return false;
+    obj.updateWorldMatrix(true, true);
+    const p = new V();
+    obj.getWorldPosition(p);
+    C.camera.position.set(p.x + dist, p.y + dist * 0.35, p.z + dist * 1.1);
+    C.camera.lookAt(p);
+    return true;
+  }
+  let rush = null;
+  let plaque = null;
+  let palm = null;
+  C.scene.traverse((o) => {
+    if (!rush && o.userData && o.userData.role === "rushmore") rush = o;
+    if (!plaque && o.name === "v51-plaque") plaque = o;
+    if (!palm && /palm|grass/i.test((o.name || "") + " " + ((o.parent && o.parent.name) || ""))) palm = o;
+  });
+  window.__shot = { rush: !!rush, plaque: !!plaque, palm: !!palm };
+  aim(rush, 18);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  window.__shotRush = true;
+});
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-rushmore.png" });
+await page.evaluate(async () => {
+  const C = window.CaptainAdventure;
+  const V = C.gfxKit.Vector3;
+  let plaque = null;
+  C.scene.traverse((o) => { if (!plaque && o.name === "v51-plaque") plaque = o; });
+  if (!plaque) return;
+  plaque.updateWorldMatrix(true, true);
+  const p = new V();
+  plaque.getWorldPosition(p);
+  C.camera.position.set(p.x + 2.2, p.y + 0.4, p.z + 2.2);
+  C.camera.lookAt(p);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+});
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-plaque.png" });
+await page.evaluate(async () => {
+  const C = window.CaptainAdventure;
+  const V = C.gfxKit.Vector3;
+  let palm = null;
+  C.scene.traverse((o) => {
+    if (!palm && /palm|v50-grass/i.test((o.name || "") + " " + ((o.parent && o.parent.name) || ""))) palm = o;
+  });
+  if (!palm) return;
+  palm.updateWorldMatrix(true, true);
+  const p = new V();
+  palm.getWorldPosition(p);
+  C.camera.position.set(p.x + 6, p.y + 3, p.z + 8);
+  C.camera.lookAt(p);
+  await new Promise((r) => setTimeout(r, 400));
+});
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-palms.png" });
 const real = errors.filter((e) => !/favicon/i.test(e));
 check("no console errors", real.length === 0, real.slice(0, 3).join(" | "));
 await browser.close();

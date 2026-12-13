@@ -188,16 +188,18 @@
     }
     root.setInterval(function () { rescue(CA); tint(CA); }, 400);
     rideFx(CA);
-    root.__v8 = { posts: posts, hemi: !!hemi };
+    auditPass(CA);
+    root.__v8 = { posts: posts, hemi: !!hemi, wind: true, mat: typeof CA.mat === "function" };
   }
 
   function rideFx(CA) {
+    installMat(CA);
     var K = CA.gfxKit;
     var look = root.CAKit && root.CAKit.look;
     if (!K || !K.Instanced || !K.Plane || !K.Lambert || !look || !look.wakePuff) return;
     var geo = new K.Plane(1, 1);
     function pool(color, name) {
-      var mat = new K.Lambert({ color: color, emissive: color, emissiveIntensity: 0.85, transparent: true, opacity: 0.9, depthWrite: false, side: 2 });
+      var mat = CA.mat(color, { transparent: true, opacity: 0.9, depthWrite: false, side: 2, emissive: color });
       var mesh = new K.Instanced(geo, mat, 16);
       mesh.name = name;
       mesh.count = 0;
@@ -250,6 +252,216 @@
     root.__rideFx = { dust: dust, exhaust: exhaust };
   }
 
+  var windU = { value: 0 };
+  var texCache = {};
+  function canvasTex(CA, key, w, h, draw) {
+    if (texCache[key]) return texCache[key];
+    var c = root.document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    draw(c.getContext("2d"), w, h);
+    var tex = new CA.gfxKit.CanvasTex(c);
+    tex.colorSpace = "srgb";
+    tex.needsUpdate = true;
+    texCache[key] = tex;
+    return tex;
+  }
+  function installMat(CA) {
+    if (CA.mat) return;
+    var bag = {};
+    CA.mat = function (color, opts) {
+      opts = opts || {};
+      var key = [color, opts.transparent ? 1 : 0, opts.opacity == null ? 1 : opts.opacity, opts.depthWrite === false ? 0 : 1, opts.side || 0, opts.emissive || 0].join("|");
+      if (bag[key]) return bag[key];
+      var mat = new CA.gfxKit.Lambert({
+        color: color,
+        transparent: !!opts.transparent,
+        opacity: opts.opacity == null ? 1 : opts.opacity,
+        depthWrite: opts.depthWrite !== false,
+        side: opts.side || 0,
+        emissive: opts.emissive || 0,
+        emissiveIntensity: opts.emissive ? 0.85 : 0
+      });
+      bag[key] = mat;
+      return mat;
+    };
+  }
+  function modalOn() {
+    var mg = root.document.getElementById("mg");
+    var panel = root.document.getElementById("panel");
+    return (mg && !mg.classList.contains("hidden")) || (panel && !panel.classList.contains("hidden")) || root.document.body.classList.contains("mg-on");
+  }
+  function sway(mat) {
+    if (!mat || mat.userData.v8wind || mat.isShaderMaterial) return;
+    mat.userData.v8wind = 1;
+    var prev = mat.onBeforeCompile;
+    var oldKey = mat.customProgramCacheKey;
+    mat.customProgramCacheKey = function () {
+      return (oldKey ? oldKey.call(this) : "lamb") + "|v8wind";
+    };
+    mat.onBeforeCompile = function (shader) {
+      if (prev) prev(shader);
+      shader.uniforms.uWind = windU;
+      if (shader.vertexShader.indexOf("uniform float uWind") === -1) {
+        shader.vertexShader = shader.vertexShader
+          .replace("#include <common>", "#include <common>\nuniform float uWind;")
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\n{\nvec3 v8w = (modelMatrix * vec4(transformed, 1.0)).xyz;\ntransformed.x += sin(uWind + v8w.x * 0.17) * max(position.y, 0.0) * 0.045;\n}");
+      }
+    };
+    mat.needsUpdate = true;
+  }
+  function cliffBlend(rootMesh) {
+    if (!rootMesh || !rootMesh.traverse) return;
+    rootMesh.traverse(function (o) {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      var pos = o.geometry.attributes.position;
+      var col = o.geometry.attributes.color;
+      if (!col) return;
+      var minY = 1e9;
+      var maxY = -1e9;
+      var i;
+      for (i = 0; i < pos.count; i++) {
+        var y = pos.getY(i);
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      var span = Math.max(0.001, maxY - minY);
+      for (i = 0; i < pos.count; i++) {
+        var t = (pos.getY(i) - minY) / span;
+        if (t > 0.2) continue;
+        var k = (1 - t / 0.2) * 0.65;
+        col.setXYZ(i, col.getX(i) * (1 - k) + 0.42 * k, col.getY(i) * (1 - k) + 0.32 * k, col.getZ(i) * (1 - k) + 0.18 * k);
+      }
+      col.needsUpdate = true;
+    });
+  }
+  function contactBlobs(CA) {
+    var K = CA.gfxKit;
+    if (!K || !K.Instanced || !K.Plane) return;
+    var tex = canvasTex(CA, "contact", 64, 64, function (g) {
+      var grd = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+      grd.addColorStop(0, "rgba(20,34,48,0.45)");
+      grd.addColorStop(1, "rgba(20,34,48,0)");
+      g.fillStyle = grd;
+      g.fillRect(0, 0, 64, 64);
+    });
+    var geo = new K.Plane(1, 1);
+    geo.rotateX(-Math.PI / 2);
+    var mat = CA.mat(0xffffff, { transparent: true, opacity: 1, depthWrite: false });
+    mat.map = tex;
+    var mesh = new K.Instanced(geo, mat, 28);
+    mesh.name = "v8-contact";
+    mesh.userData.fxPart = 1;
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    CA.scene.add(mesh);
+    var spots = [];
+    CA.scene.traverse(function (o) {
+      if (spots.length > 26 || !o.isMesh) return;
+      var n = (o.name || "") + " " + ((o.userData && o.userData.role) || "");
+      if (!/palm|grass|plaque|rushmore|alamo/i.test(n)) return;
+      o.updateWorldMatrix(true, false);
+      var e = o.matrixWorld.elements;
+      spots.push({ x: e[12], z: e[14] });
+    });
+    var m = new CA.camera.matrix.constructor();
+    function put(i, x, y, z, s) {
+      m.set(s, 0, 0, x, 0, 1, 0, y, 0, 0, s, z, 0, 0, 0, 1);
+      mesh.setMatrixAt(i, m);
+    }
+    var i;
+    for (i = 0; i < spots.length; i++) put(i, spots[i].x, 0.08, spots[i].z, 1.6);
+    mesh.count = spots.length;
+    mesh.instanceMatrix.needsUpdate = true;
+    root.__contact = mesh;
+    return { mesh: mesh, n: spots.length };
+  }
+  function freezeStatic(CA) {
+    CA.scene.traverse(function (o) {
+      if (!o.isMesh) return;
+      var n = o.name || "";
+      if (n === "v8-dust" || n === "v8-exhaust" || n === "v8-contact") return;
+      if (o.userData && o.userData.fxPart) return;
+      if (n !== "pack-static" && n.indexOf("v51-") !== 0 && n.indexOf("v50-") !== 0) return;
+      if (/flag|water|captain/i.test(n)) return;
+      o.matrixAutoUpdate = false;
+      o.updateMatrix();
+    });
+  }
+  function firstOpen(CA) {
+    if (firstOpen.done) return;
+    firstOpen.done = true;
+    var el = root.document.getElementById("v8-fade");
+    if (!el) {
+      el = root.document.createElement("div");
+      el.id = "v8-fade";
+      el.style.cssText = "position:fixed;inset:0;background:#0b5c9e;opacity:0;pointer-events:none;z-index:70;transition:opacity .25s";
+      root.document.body.appendChild(el);
+    }
+    el.style.opacity = "0.85";
+    root.setTimeout(function () { el.style.opacity = "0"; }, 200);
+    try { if (CA.renderer && CA.renderer.compile) CA.renderer.compile(CA.scene, CA.camera); } catch (err) {}
+  }
+  function auditPass(CA) {
+    if (!CA.gfxKit) return;
+    installMat(CA);
+    var swayed = 0;
+    CA.scene.traverse(function (o) {
+      if (!o.isMesh || !o.material) return;
+      var n = ((o.name || "") + " " + ((o.parent && o.parent.name) || "")).toLowerCase();
+      if (!/palm|grass|flag/.test(n)) return;
+      sway(o.material);
+      swayed++;
+    });
+    CA.scene.traverse(function (o) {
+      var role = o.userData && o.userData.role;
+      if (role === "rushmore" || role === "alamo") cliffBlend(o);
+    });
+    var blobs = contactBlobs(CA);
+    root.setTimeout(function () { freezeStatic(CA); }, 2200);
+    if (CA.openMG) {
+      var open = CA.openMG;
+      CA.openMG = function () {
+        firstOpen(CA);
+        return open.apply(CA, arguments);
+      };
+    }
+    if (root.Monuments && root.Monuments.enter && !root.Monuments.enter.v8) {
+      var enter = root.Monuments.enter;
+      var wrapped = function () {
+        firstOpen(CA);
+        return enter.apply(root.Monuments, arguments);
+      };
+      wrapped.v8 = 1;
+      root.Monuments.enter = wrapped;
+    }
+    var fadeT = 0;
+    function tick() {
+      root.requestAnimationFrame(tick);
+      if (!modalOn()) windU.value += 0.016;
+      if (fadeT > 0 && snap && snap.fog && CA.scene.fog) {
+        fadeT = Math.max(0, fadeT - 0.016);
+        var k = 1 - fadeT / 0.45;
+        CA.scene.fog.color.copy(fadeFrom).lerp(fadeTo, k);
+      }
+    }
+    var fadeFrom = null;
+    var fadeTo = null;
+    var prevExit = onExit;
+    onExit = function () {
+      prevExit();
+      if (snap && snap.fog && CA.scene.fog) {
+        fadeTo = snap.fog.color.clone();
+        fadeFrom = snap.fog.color.clone();
+        fadeFrom.lerp(fadeFrom.clone().set(0xc4a574), 0.4);
+        CA.scene.fog.color.copy(fadeFrom);
+        fadeT = 0.45;
+      }
+    };
+    tick();
+    root.__v8audit = { swayed: swayed, blobs: blobs ? blobs.n : 0 };
+  }
+
   var TINT = { turtle: "#d9c79a", pirate: "#f0dba8", parrot: "#f6c9d8", sandbar: "#f0dba8", lighthouse: "#d9c79a", liberty: "#d5e6f2", home: "#d9c79a" };
   function tint(CA) {
     if (!hemi || !hemiBase || !CA.captain || CA.mode !== "walk") {
@@ -267,7 +479,7 @@
     hemi.groundColor.copy(hemiBase).multiplyScalar(0.72);
   }
 
-  root.CAV8 = { disposeGroup: disposeGroup, onExit: onExit, boot: boot };
+  root.CAV8 = { disposeGroup: disposeGroup, onExit: function () { onExit(); }, boot: boot, canvasTex: canvasTex };
   if (document.readyState === "complete") boot();
   else root.addEventListener("load", boot);
 })(typeof window !== "undefined" ? window : globalThis);

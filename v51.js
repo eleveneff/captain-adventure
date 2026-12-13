@@ -3612,23 +3612,29 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     return tex;
   }
   function plaqueTex(K, text) {
+    const key = "plaque:" + text;
+    if (plaqueTex.cache && plaqueTex.cache[key]) return plaqueTex.cache[key];
     const c = document.createElement("canvas");
-    c.width = 512; c.height = 160;
+    c.width = 1024; c.height = 320;
     const g = c.getContext("2d");
-    g.fillStyle = "#14336b";
-    g.fillRect(0, 0, 512, 160);
-    g.strokeStyle = "#ffc83d";
-    g.lineWidth = 12;
-    g.strokeRect(8, 8, 496, 144);
-    g.fillStyle = "#fff";
+    g.fillStyle = "#0c2248";
+    g.fillRect(0, 0, 1024, 320);
+    g.strokeStyle = "#ffd76a";
+    g.lineWidth = 22;
+    g.strokeRect(16, 16, 992, 288);
+    g.fillStyle = "#fff8e8";
     g.textAlign = "center";
     g.textBaseline = "middle";
-    let size = 34;
+    let size = 64;
     g.font = "bold " + size + "px sans-serif";
-    while (g.measureText(text).width > 460 && size > 16) { size -= 2; g.font = "bold " + size + "px sans-serif"; }
-    g.fillText(text, 256, 80);
+    while (g.measureText(text).width > 920 && size > 28) { size -= 2; g.font = "bold " + size + "px sans-serif"; }
+    g.fillText(text, 512, 160);
     const tex = new K.CanvasTex(c);
+    tex.anisotropy = 4;
+    tex.colorSpace = "srgb";
     tex.needsUpdate = true;
+    if (!plaqueTex.cache) plaqueTex.cache = {};
+    plaqueTex.cache[key] = tex;
     return tex;
   }
   function routeTex(K) {
@@ -3656,25 +3662,29 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     return tex;
   }
   function usFlagTex(K) {
+    if (usFlagTex.cached) return usFlagTex.cached;
     const c = document.createElement("canvas");
-    c.width = 256; c.height = 140;
+    c.width = 512; c.height = 280;
     const g = c.getContext("2d");
     for (let i = 0; i < 13; i++) {
       g.fillStyle = i % 2 ? "#ffffff" : "#b22234";
-      g.fillRect(0, i * (140 / 13), 256, 140 / 13 + 1);
+      g.fillRect(0, i * (280 / 13), 512, 280 / 13 + 1);
     }
     g.fillStyle = "#3c3b6e";
-    g.fillRect(0, 0, 102, 76);
+    g.fillRect(0, 0, 204, 152);
     g.fillStyle = "#ffffff";
     for (let row = 0; row < 5; row++) {
       for (let col = 0; col < 6; col++) {
         g.beginPath();
-        g.arc(10 + col * 16 + (row % 2 ? 8 : 0), 8 + row * 14, 2.2, 0, Math.PI * 2);
+        g.arc(20 + col * 32 + (row % 2 ? 16 : 0), 16 + row * 28, 4.4, 0, Math.PI * 2);
         g.fill();
       }
     }
     const tex = new K.CanvasTex(c);
+    tex.anisotropy = 4;
+    tex.colorSpace = "srgb";
     tex.needsUpdate = true;
+    usFlagTex.cached = tex;
     return tex;
   }
   function lathe(K, profile, seg, mat) {
@@ -4010,6 +4020,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
         root.add(mesh);
         mesh.userData.role = "rushmore";
       } else if (lm.id !== "gate") place(root, mesh, at[0], at[1], at[2] || 0);
+      if (lm.id === "alamo") mesh.userData.role = "alamo";
       if (lm.id === "liberty" || lm.id === "alamo" || lm.id === "bell" || lm.id === "needle" || lm.id === "washington") mesh.rotation.y = lay.yaw;
       if (lm.id === "arch") {
         mesh.rotation.y = lay.yaw;

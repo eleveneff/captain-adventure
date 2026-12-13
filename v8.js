@@ -186,24 +186,63 @@
     var look = root.CAKit && root.CAKit.look;
     if (!K || !K.Instanced || !K.Plane || !K.Lambert || !look || !look.wakePuff) return;
     var geo = new K.Plane(1, 1);
-    function pool(color, name) {
-      var mat = CA.mat(color, { transparent: true, opacity: 0.9, depthWrite: false, side: 2, emissive: color });
+    function disc(key, r, g, b) {
+      return canvasTex(CA, key, 64, 64, function (ctx) {
+        ctx.clearRect(0, 0, 64, 64);
+        var grd = ctx.createRadialGradient(32, 32, 0, 32, 32, 30);
+        grd.addColorStop(0, "rgba(" + r + "," + g + "," + b + ",0.92)");
+        grd.addColorStop(0.45, "rgba(" + r + "," + g + "," + b + ",0.4)");
+        grd.addColorStop(1, "rgba(" + r + "," + g + "," + b + ",0)");
+        ctx.fillStyle = grd;
+        ctx.fillRect(0, 0, 64, 64);
+      });
+    }
+    function pool(tex, name, opacity) {
+      var mat = CA.mat(name === "v8-dust" ? 0x8d6b45 : 0xd5dde6, { transparent: true, opacity: opacity, depthWrite: false, side: 2, emissive: name === "v8-dust" ? 0x8d6b45 : 0xd5dde6 });
+      mat.map = tex;
+      mat.color.setHex(0xffffff);
+      mat.emissive.setHex(0x000000);
       var mesh = new K.Instanced(geo, mat, 16);
       mesh.name = name;
       mesh.count = 0;
       mesh.frustumCulled = false;
+      mesh.renderOrder = 4;
       mesh.userData.fxPart = 1;
       CA.scene.add(mesh);
       return mesh;
     }
-    var dust = pool(0xd2b48c, "v8-dust");
-    var exhaust = pool(0xf4efe6, "v8-exhaust");
+    var dust = pool(disc("v8-dust-puff", 168, 124, 72), "v8-dust", 0.9);
+    var exhaust = pool(disc("v8-exhaust-puff", 206, 214, 222), "v8-exhaust", 0.75);
     var m = new CA.camera.matrix.constructor();
     var t0 = root.performance ? root.performance.now() : Date.now();
-    function place(mesh, i, x, y, z, s, fwx, fwz) {
-      var c = -fwz;
-      var sn = -fwx;
-      m.set(c * s, 0, sn * s, x, 0, s, 0, y, -sn * s, 0, c * s, z, 0, 0, 0, 1);
+    function offset(obj, lx, ly, lz) {
+      obj.updateWorldMatrix(true, false);
+      var e = obj.matrixWorld.elements;
+      return {
+        x: e[0] * lx + e[4] * ly + e[8] * lz,
+        y: e[1] * lx + e[5] * ly + e[9] * lz,
+        z: e[2] * lx + e[6] * ly + e[10] * lz
+      };
+    }
+    function place(mesh, i, x, y, z, s) {
+      var cam = CA.camera.position;
+      var px = mesh.position.x + x;
+      var py = mesh.position.y + y;
+      var pz = mesh.position.z + z;
+      var dx = cam.x - px;
+      var dy = cam.y - py;
+      var dz = cam.z - pz;
+      var len = Math.hypot(dx, dy, dz) || 1;
+      dx /= len; dy /= len; dz /= len;
+      var rx = dz;
+      var ry = 0;
+      var rz = -dx;
+      var rl = Math.hypot(rx, rz) || 1;
+      rx /= rl; rz /= rl;
+      var ux = dy * rz - dz * ry;
+      var uy = dz * rx - dx * rz;
+      var uz = dx * ry - dy * rx;
+      m.set(rx * s, ux * s, dx * s, x, ry * s, uy * s, dy * s, y, rz * s, uz * s, dz * s, z, 0, 0, 0, 1);
       mesh.setMatrixAt(i, m);
     }
     function frame() {
@@ -214,24 +253,19 @@
       exhaust.count = on ? 16 : 0;
       if (!on) return;
       var time = ((root.performance ? root.performance.now() : Date.now()) - t0) / 1000;
-      var yaw = car.yaw || 0;
-      var fx = Math.sin(yaw);
-      var fz = Math.cos(yaw);
-      var rx = Math.cos(yaw);
-      var rz = -Math.sin(yaw);
       var pos = car.obj.position;
       dust.position.set(pos.x, pos.y, pos.z);
       exhaust.position.set(pos.x, pos.y, pos.z);
       dust.updateMatrixWorld(true);
       exhaust.updateMatrixWorld(true);
-      dust.visible = true;
-      exhaust.visible = true;
-      var i, p, e;
+      var i, t, side, w;
       for (i = 0; i < 16; i++) {
-        p = look.wakePuff(i, time);
-        place(dust, i, rx * p.x * 3.2 + fx * p.z * 0.45, 0.9, rz * p.x * 3.2 + fz * p.z * 0.45, Math.max(1.5, p.s * 2.8), fx, fz);
-        e = look.wakePuff((i + 5) % 16, time * 1.4);
-        place(exhaust, i, rx * e.x * 0.6 + fx * e.z * 0.4, 1.3 + (i % 5) * 0.1, rz * e.x * 0.6 + fz * e.z * 0.4, e.s * 1.8, fx, fz);
+        side = i < 8 ? -1 : 1;
+        t = (i % 8) / 7;
+        w = offset(car.obj, side * (1.25 + t * 0.7), 0.18 + t * 0.4, -2.6 - t * 1.7 + Math.sin(time * 2.2 + i) * 0.08);
+        place(dust, i, w.x, w.y, w.z, 1.15 + t * 1.15);
+        w = offset(car.obj, side * (0.32 + t * 0.18), 1.05 + t * 1.45, -4.15 - t * 0.95 + Math.sin(time * 3.1 + i) * 0.05);
+        place(exhaust, i, w.x, w.y, w.z, 0.55 + t * 0.75);
       }
       dust.instanceMatrix.needsUpdate = true;
       exhaust.instanceMatrix.needsUpdate = true;

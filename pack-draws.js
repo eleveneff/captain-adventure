@@ -142,8 +142,12 @@
         }
         const dust = scene && scene.getObjectByName && scene.getObjectByName("v8-dust");
         const exhaust = scene && scene.getObjectByName && scene.getObjectByName("v8-exhaust");
-        if (dust && dust.count > 0) dust.visible = true;
-        if (exhaust && exhaust.count > 0) exhaust.visible = true;
+        [dust, exhaust].forEach((mesh) => {
+          if (!mesh || !(mesh.count > 0)) return;
+          const locked = Object.getOwnPropertyDescriptor(mesh, "visible");
+          if (locked && locked.get) delete mesh.visible;
+          mesh.visible = true;
+        });
         return prev(scene, camera);
       };
       pack.hooked = true;

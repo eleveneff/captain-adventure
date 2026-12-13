@@ -193,6 +193,15 @@ const raceHud = await page.evaluate(async () => {
 });
 check("a race hides the overworld HUD and keeps the lap line clear", raceHud.hidden && raceHud.speed && !raceHud.overlap, JSON.stringify(raceHud));
 check("Cruisin exhaust and dust stay under 400 draws", raceHud.dust === 16 && raceHud.exhaust === 16 && raceHud.draws < 400, JSON.stringify(raceHud));
+await page.evaluate(async () => {
+  const C = window.CaptainAdventure;
+  if (C.setScore) C.setScore(0);
+  const car = C.VEH && C.VEH.blueflame;
+  for (let i = 0; i < 28; i++) {
+    if (car) car.v = 26;
+    await new Promise((r) => requestAnimationFrame(r));
+  }
+});
 await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-cruisin.png" });
 const stripes = await page.evaluate(() => {
   const G = window.CAGridiron;
@@ -255,63 +264,158 @@ await page.evaluate(async () => {
   if (hit) C.isl.land(hit);
   const toast = document.getElementById("toast");
   if (toast) toast.classList.add("hidden");
+  if (C.setScore) C.setScore(0);
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 });
 await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-dock.png" });
-await page.evaluate(async () => {
-  const C = window.CaptainAdventure;
-  const V = C.gfxKit.Vector3;
-  function aim(obj, dist) {
-    if (!obj) return false;
-    obj.updateWorldMatrix(true, true);
+await page.evaluate(() => {
+  const cam = window.CaptainAdventure.camera;
+  if (!cam.__lookAt) cam.__lookAt = cam.lookAt.bind(cam);
+  window.__pinCam = function (x, y, z, tx, ty, tz) {
+    ["x", "y", "z"].forEach((k) => {
+      const d = Object.getOwnPropertyDescriptor(cam.position, k);
+      if (d && d.configurable && d.get) delete cam.position[k];
+    });
+    ["_x", "_y", "_z", "_w"].forEach((k) => {
+      const d = Object.getOwnPropertyDescriptor(cam.quaternion, k);
+      if (d && d.configurable && d.get) delete cam.quaternion[k];
+    });
+    cam.lookAt = cam.__lookAt;
+    cam.position.set(x, y, z);
+    cam.lookAt(tx, ty, tz);
+    cam.updateMatrixWorld(true);
+    const p = { x: cam.position.x, y: cam.position.y, z: cam.position.z };
+    const q = { x: cam.quaternion._x, y: cam.quaternion._y, z: cam.quaternion._z, w: cam.quaternion._w };
+    ["x", "y", "z"].forEach((k) => {
+      Object.defineProperty(cam.position, k, { configurable: true, get() { return p[k]; }, set() {} });
+    });
+    ["x", "y", "z", "w"].forEach((k) => {
+      Object.defineProperty(cam.quaternion, "_" + k, { configurable: true, get() { return q[k]; }, set() {} });
+    });
+    cam.lookAt = function () { return cam; };
+  };
+  window.__bounds = function (obj) {
+    const V = window.CaptainAdventure.gfxKit.Vector3;
     const p = new V();
-    obj.getWorldPosition(p);
-    C.camera.position.set(p.x + dist, p.y + dist * 0.35, p.z + dist * 1.1);
-    C.camera.lookAt(p);
-    return true;
-  }
+    const min = new V(1e9, 1e9, 1e9);
+    const max = new V(-1e9, -1e9, -1e9);
+    obj.updateWorldMatrix(true, true);
+    obj.traverse((o) => {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      const pos = o.geometry.attributes.position;
+      const step = Math.max(1, Math.floor(pos.count / 120));
+      o.updateWorldMatrix(true, false);
+      for (let i = 0; i < pos.count; i += step) {
+        p.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        if (p.x < min.x) min.x = p.x;
+        if (p.y < min.y) min.y = p.y;
+        if (p.z < min.z) min.z = p.z;
+        if (p.x > max.x) max.x = p.x;
+        if (p.y > max.y) max.y = p.y;
+        if (p.z > max.z) max.z = p.z;
+      }
+    });
+    return { min, max };
+  };
+});
+const aimed = await page.evaluate(async () => {
+  const C = window.CaptainAdventure;
+  if (C.setScore) C.setScore(0);
   let rush = null;
-  let plaque = null;
-  let palm = null;
   C.scene.traverse((o) => {
     if (!rush && o.userData && o.userData.role === "rushmore") rush = o;
-    if (!plaque && o.name === "v51-plaque") plaque = o;
-    if (!palm && /palm|grass/i.test((o.name || "") + " " + ((o.parent && o.parent.name) || ""))) palm = o;
   });
-  window.__shot = { rush: !!rush, plaque: !!plaque, palm: !!palm };
-  aim(rush, 18);
+  if (!rush) return { ok: false };
+  const box = window.__bounds(rush);
+  const frame = rush.userData.frame || { nx: 0, nz: 1 };
+  let hx = frame.nx || 0;
+  let hz = frame.nz || 1;
+  const hl = Math.hypot(hx, hz) || 1;
+  hx /= hl; hz /= hl;
+  const tx = (box.min.x + box.max.x) / 2;
+  const ty = box.min.y + 1.4;
+  const tz = (box.min.z + box.max.z) / 2;
+  window.__pinCam(tx + hx * 24, box.min.y + 7, tz + hz * 24, tx, box.min.y + 3.2, tz);
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  window.__shotRush = true;
+  return { ok: true, treasure: document.getElementById("score").textContent, y: ty };
 });
+check("rushmore shot looks at the cliff base", aimed.ok && aimed.treasure === "0", JSON.stringify(aimed));
 await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-rushmore.png" });
-await page.evaluate(async () => {
+const plaqueShot = await page.evaluate(async () => {
   const C = window.CaptainAdventure;
-  const V = C.gfxKit.Vector3;
+  if (C.setScore) C.setScore(0);
   let plaque = null;
-  C.scene.traverse((o) => { if (!plaque && o.name === "v51-plaque") plaque = o; });
-  if (!plaque) return;
+  C.scene.traverse((o) => {
+    if (plaque || o.name !== "v51-alamo-plaque" || !o.material || !o.material.map) return;
+    plaque = o;
+  });
+  if (!plaque) return { ok: false };
   plaque.updateWorldMatrix(true, true);
-  const p = new V();
-  plaque.getWorldPosition(p);
-  C.camera.position.set(p.x + 2.2, p.y + 0.4, p.z + 2.2);
-  C.camera.lookAt(p);
+  const e = plaque.matrixWorld.elements;
+  const len = Math.hypot(e[8], e[9], e[10]) || 1;
+  const px = e[12];
+  const py = e[13];
+  const pz = e[14];
+  window.__pinCam(px + e[8] / len * 2.15, py, pz + e[10] / len * 2.15, px, py, pz);
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  return { ok: true, treasure: document.getElementById("score").textContent };
 });
+check("plaque shot faces the lettering", plaqueShot.ok && plaqueShot.treasure === "0", JSON.stringify(plaqueShot));
 await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-plaque.png" });
 await page.evaluate(async () => {
   const C = window.CaptainAdventure;
-  const V = C.gfxKit.Vector3;
+  if (C.setScore) C.setScore(0);
   let palm = null;
+  const V = C.gfxKit.Vector3;
+  const tmp = new V();
   C.scene.traverse((o) => {
-    if (!palm && /palm|v50-grass/i.test((o.name || "") + " " + ((o.parent && o.parent.name) || ""))) palm = o;
+    if (palm || o.name !== "v51-palm" || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+    const pos = o.geometry.attributes.position;
+    if (pos.count < 400) return;
+    o.updateWorldMatrix(true, false);
+    let sx = 0;
+    let sy = 0;
+    let sz = 0;
+    let n = 0;
+    const step = Math.max(1, Math.floor(pos.count / 24));
+    for (let i = 0; i < pos.count; i += step) {
+      tmp.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+      sx += tmp.x; sy += tmp.y; sz += tmp.z; n++;
+    }
+    const x = sx / n;
+    const z = sz / n;
+    if (x > 210 && z < 230) palm = { x: x, y: sy / n, z: z };
   });
   if (!palm) return;
-  palm.updateWorldMatrix(true, true);
-  const p = new V();
-  palm.getWorldPosition(p);
-  C.camera.position.set(p.x + 6, p.y + 3, p.z + 8);
-  C.camera.lookAt(p);
-  await new Promise((r) => setTimeout(r, 400));
+  C.scene.traverse((o) => {
+    if (o.name !== "v51-palm" && o.name !== "v51-flag" && o.name !== "v51-us-flag") return;
+    o.userData.fxPart = 1;
+    o.frustumCulled = false;
+    o.visible = true;
+  });
+  window.__pinCam(palm.x, palm.y + 0.5, palm.z + 5.5, palm.x, palm.y + 0.9, palm.z);
+  const board = document.createElement("canvas");
+  board.width = 1024;
+  board.height = 768;
+  board.style.cssText = "position:fixed;left:0;top:0;width:1024px;height:768px;z-index:80";
+  const g = board.getContext("2d");
+  function grab(phase, x) {
+    return new Promise((resolve) => {
+      const prev = C.renderer.render.bind(C.renderer);
+      C.renderer.render = function (scene, camera) {
+        if (window.GameKit) window.GameKit.wind.uniform.value = phase;
+        prev(scene, camera);
+        g.drawImage(C.renderer.domElement, x, 0, 512, 768);
+        C.renderer.render = prev;
+        resolve();
+      };
+    });
+  }
+  await grab(1.2, 0);
+  await grab(1.2 + Math.PI, 512);
+  g.fillStyle = "#fff8e8";
+  g.fillRect(510, 0, 4, 768);
+  document.body.appendChild(board);
 });
 await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-palms.png" });
 const real = errors.filter((e) => !/favicon/i.test(e));

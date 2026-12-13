@@ -7,19 +7,7 @@
   var posts = 0;
 
   function disposeGroup(group) {
-    if (!group || !group.traverse) return;
-    group.traverse(function (o) {
-      if (o.geometry && o.geometry.dispose) o.geometry.dispose();
-      var mats = o.material ? [].concat(o.material) : [];
-      mats.forEach(function (m) {
-        if (!m) return;
-        ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap", "alphaMap"].forEach(function (k) {
-          if (m[k] && m[k].dispose) m[k].dispose();
-        });
-        if (m.dispose) m.dispose();
-      });
-    });
-    if (group.parent) group.parent.remove(group);
+    if (root.GameKit) root.GameKit.disposeGroup(group);
   }
 
   function rescue(CA) {
@@ -252,39 +240,11 @@
     root.__rideFx = { dust: dust, exhaust: exhaust };
   }
 
-  var windU = { value: 0 };
-  var texCache = {};
   function canvasTex(CA, key, w, h, draw) {
-    if (texCache[key]) return texCache[key];
-    var c = root.document.createElement("canvas");
-    c.width = w;
-    c.height = h;
-    draw(c.getContext("2d"), w, h);
-    var tex = new CA.gfxKit.CanvasTex(c);
-    tex.colorSpace = "srgb";
-    tex.needsUpdate = true;
-    texCache[key] = tex;
-    return tex;
+    return root.GameKit.canvasTex(CA, key, w, h, draw);
   }
   function installMat(CA) {
-    if (CA.mat) return;
-    var bag = {};
-    CA.mat = function (color, opts) {
-      opts = opts || {};
-      var key = [color, opts.transparent ? 1 : 0, opts.opacity == null ? 1 : opts.opacity, opts.depthWrite === false ? 0 : 1, opts.side || 0, opts.emissive || 0].join("|");
-      if (bag[key]) return bag[key];
-      var mat = new CA.gfxKit.Lambert({
-        color: color,
-        transparent: !!opts.transparent,
-        opacity: opts.opacity == null ? 1 : opts.opacity,
-        depthWrite: opts.depthWrite !== false,
-        side: opts.side || 0,
-        emissive: opts.emissive || 0,
-        emissiveIntensity: opts.emissive ? 0.85 : 0
-      });
-      bag[key] = mat;
-      return mat;
-    };
+    if (root.GameKit) root.GameKit.installMat(CA);
   }
   function modalOn() {
     var mg = root.document.getElementById("mg");
@@ -292,23 +252,7 @@
     return (mg && !mg.classList.contains("hidden")) || (panel && !panel.classList.contains("hidden")) || root.document.body.classList.contains("mg-on");
   }
   function sway(mat) {
-    if (!mat || mat.userData.v8wind || mat.isShaderMaterial) return;
-    mat.userData.v8wind = 1;
-    var prev = mat.onBeforeCompile;
-    var oldKey = mat.customProgramCacheKey;
-    mat.customProgramCacheKey = function () {
-      return (oldKey ? oldKey.call(this) : "lamb") + "|v8wind";
-    };
-    mat.onBeforeCompile = function (shader) {
-      if (prev) prev(shader);
-      shader.uniforms.uWind = windU;
-      if (shader.vertexShader.indexOf("uniform float uWind") === -1) {
-        shader.vertexShader = shader.vertexShader
-          .replace("#include <common>", "#include <common>\nuniform float uWind;")
-          .replace("#include <begin_vertex>", "#include <begin_vertex>\n{\nvec3 v8w = (modelMatrix * vec4(transformed, 1.0)).xyz;\ntransformed.x += sin(uWind + v8w.x * 0.17) * max(position.y, 0.0) * 0.045;\n}");
-      }
-    };
-    mat.needsUpdate = true;
+    if (root.GameKit) root.GameKit.wind.attach(mat);
   }
   function cliffBlend(rootMesh) {
     if (!rootMesh || !rootMesh.traverse) return;
@@ -336,45 +280,9 @@
     });
   }
   function contactBlobs(CA) {
-    var K = CA.gfxKit;
-    if (!K || !K.Instanced || !K.Plane) return;
-    var tex = canvasTex(CA, "contact", 64, 64, function (g) {
-      var grd = g.createRadialGradient(32, 32, 2, 32, 32, 32);
-      grd.addColorStop(0, "rgba(20,34,48,0.45)");
-      grd.addColorStop(1, "rgba(20,34,48,0)");
-      g.fillStyle = grd;
-      g.fillRect(0, 0, 64, 64);
-    });
-    var geo = new K.Plane(1, 1);
-    geo.rotateX(-Math.PI / 2);
-    var mat = CA.mat(0xffffff, { transparent: true, opacity: 1, depthWrite: false });
-    mat.map = tex;
-    var mesh = new K.Instanced(geo, mat, 28);
-    mesh.name = "v8-contact";
-    mesh.userData.fxPart = 1;
-    mesh.frustumCulled = false;
-    mesh.count = 0;
-    CA.scene.add(mesh);
-    var spots = [];
-    CA.scene.traverse(function (o) {
-      if (spots.length > 26 || !o.isMesh) return;
-      var n = (o.name || "") + " " + ((o.userData && o.userData.role) || "");
-      if (!/palm|grass|plaque|rushmore|alamo/i.test(n)) return;
-      o.updateWorldMatrix(true, false);
-      var e = o.matrixWorld.elements;
-      spots.push({ x: e[12], z: e[14] });
-    });
-    var m = new CA.camera.matrix.constructor();
-    function put(i, x, y, z, s) {
-      m.set(s, 0, 0, x, 0, 1, 0, y, 0, 0, s, z, 0, 0, 0, 1);
-      mesh.setMatrixAt(i, m);
-    }
-    var i;
-    for (i = 0; i < spots.length; i++) put(i, spots[i].x, 0.08, spots[i].z, 1.6);
-    mesh.count = spots.length;
-    mesh.instanceMatrix.needsUpdate = true;
-    root.__contact = mesh;
-    return { mesh: mesh, n: spots.length };
+    var blobs = root.GameKit.contactShadow(CA);
+    if (blobs && blobs.mesh) root.__contact = blobs.mesh;
+    return blobs;
   }
   function freezeStatic(CA) {
     CA.scene.traverse(function (o) {
@@ -435,27 +343,21 @@
       wrapped.v8 = 1;
       root.Monuments.enter = wrapped;
     }
-    var fadeT = 0;
+    var fader = null;
     function tick() {
       root.requestAnimationFrame(tick);
-      if (!modalOn()) windU.value += 0.016;
-      if (fadeT > 0 && snap && snap.fog && CA.scene.fog) {
-        fadeT = Math.max(0, fadeT - 0.016);
-        var k = 1 - fadeT / 0.45;
-        CA.scene.fog.color.copy(fadeFrom).lerp(fadeTo, k);
-      }
+      if (root.GameKit) root.GameKit.wind.tick(0.016, modalOn());
+      if (fader) fader.tick(0.016);
     }
-    var fadeFrom = null;
-    var fadeTo = null;
     var prevExit = onExit;
     onExit = function () {
       prevExit();
-      if (snap && snap.fog && CA.scene.fog) {
-        fadeTo = snap.fog.color.clone();
-        fadeFrom = snap.fog.color.clone();
-        fadeFrom.lerp(fadeFrom.clone().set(0xc4a574), 0.4);
-        CA.scene.fog.color.copy(fadeFrom);
-        fadeT = 0.45;
+      if (snap && snap.fog && CA.scene.fog && root.GameKit) {
+        var to = snap.fog.color.clone();
+        var from = snap.fog.color.clone();
+        from.lerp(from.clone().set(0xc4a574), 0.4);
+        CA.scene.fog.color.copy(from);
+        fader = root.GameKit.fogFade(CA.scene.fog, from, to, 0.45);
       }
     };
     tick();
@@ -480,6 +382,11 @@
   }
 
   root.CAV8 = { disposeGroup: disposeGroup, onExit: function () { onExit(); }, boot: boot, canvasTex: canvasTex };
-  if (document.readyState === "complete") boot();
-  else root.addEventListener("load", boot);
+  function begin() {
+    if (document.readyState === "complete") boot();
+    else root.addEventListener("load", boot);
+  }
+  if (root.GameKit) begin();
+  else if (root.__loadGameKit) root.__loadGameKit(begin);
+  else begin();
 })(typeof window !== "undefined" ? window : globalThis);

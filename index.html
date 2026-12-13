@@ -6269,6 +6269,26 @@ if (window.CASports && window.CaptainAdventure && CaptainAdventure.mg && Captain
 <script src="minigames/kit/look.js"></script>
 <script src="arch-interior.js"></script>
 <script src="sfx.js"></script>
+<script>
+window.__loadGameKit = function (done) {
+  var finished = false;
+  function finish() { if (!finished) { finished = true; done(); } }
+  function local() {
+    if (window.GameKit) return finish();
+    var file = document.createElement("script");
+    file.src = "vendor/game-kit/game-kit.js";
+    file.onload = finish;
+    file.onerror = finish;
+    document.head.appendChild(file);
+  }
+  var remote = document.createElement("script");
+  var timer = setTimeout(local, 700);
+  remote.src = "https://eleveneff.github.io/game-kit/game-kit.js";
+  remote.onload = function () { clearTimeout(timer); finish(); };
+  remote.onerror = function () { clearTimeout(timer); local(); };
+  document.head.appendChild(remote);
+};
+</script>
 <script src="v8.js"></script>
 <script src="saveport.js"></script>
 <script src="comfort.js"></script>

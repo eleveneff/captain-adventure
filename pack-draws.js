@@ -132,12 +132,18 @@
         const bitLimit = cam && cam.position.y > 55 ? 150 : 110;
         for (let i = 0; i < bits.length; i++) {
           const mesh = bits[i];
+          if (mesh.userData && mesh.userData.fxPart) continue;
+          if (mesh.name === "v8-dust" || mesh.name === "v8-exhaust") continue;
           const e = mesh.matrixWorld.elements;
           const dx = cam.position.x - e[12];
           const dy = cam.position.y - e[13];
           const dz = cam.position.z - e[14];
           mesh.visible = dx * dx + dy * dy + dz * dz < bitLimit * bitLimit;
         }
+        const dust = scene && scene.getObjectByName && scene.getObjectByName("v8-dust");
+        const exhaust = scene && scene.getObjectByName && scene.getObjectByName("v8-exhaust");
+        if (dust && dust.count > 0) dust.visible = true;
+        if (exhaust && exhaust.count > 0) exhaust.visible = true;
         return prev(scene, camera);
       };
       pack.hooked = true;
@@ -146,6 +152,7 @@
     scene.updateMatrixWorld(true);
     scene.traverse((o) => {
       if (!o.isMesh || !o.geometry || o.name === "pack-static" || (o.userData && o.userData.fxPart)) return;
+      if (o.name === "v8-dust" || o.name === "v8-exhaust") return;
       const locked = Object.getOwnPropertyDescriptor(o, "visible");
       if (locked && locked.get) return;
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();

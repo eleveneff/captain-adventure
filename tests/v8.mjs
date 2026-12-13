@@ -154,29 +154,6 @@ await page.evaluate(() => {
   const c = document.getElementById("v8-half");
   if (c) c.remove();
 });
-await new Promise((r) => setTimeout(r, 500));
-await page.evaluate(async () => {
-  const C = window.CaptainAdventure;
-  const isle = C.isl.L.find((i) => i.id === "turtle");
-  C.boatAt(isle.boatSpot.x, isle.boatSpot.z, isle.yaw || 0);
-  const hit = C.isl.canLand(C.VEH.motorboat.obj.position);
-  if (hit) C.isl.land(hit);
-  const toast = document.getElementById("toast");
-  if (toast) toast.classList.add("hidden");
-  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-});
-await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-dock.png" });
-await page.evaluate(async () => {
-  const C = window.CaptainAdventure;
-  const isle = C.isl.L.find((i) => i.id === "parrot");
-  C.boatAt(isle.boatSpot.x, isle.boatSpot.z, isle.yaw || 0);
-  const hit = C.isl.canLand(C.VEH.motorboat.obj.position);
-  if (hit) C.isl.land(hit);
-  const toast = document.getElementById("toast");
-  if (toast) toast.classList.add("hidden");
-  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-});
-await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-parrot.png" });
 const raceHud = await page.evaluate(async () => {
   const C = window.CaptainAdventure;
   C.state().prizes = Array.from(new Set([].concat(C.state().prizes || [], ["blueflame"])));
@@ -202,10 +179,46 @@ const raceHud = await page.evaluate(async () => {
   const tb = box(toast);
   const lb = box(lap);
   const overlap = tb && lb && lb.h > 2 && !(tb.bottom < lb.top || tb.top > lb.bottom);
-  return { hidden, speed: !!speed && getComputedStyle(speed).display !== "none", overlap: !!overlap };
+  const fx = window.__rideFx;
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const draws = C.renderer && C.renderer.info && C.renderer.info.render.calls;
+  return {
+    hidden,
+    speed: !!speed && getComputedStyle(speed).display !== "none",
+    overlap: !!overlap,
+    dust: fx && fx.dust ? fx.dust.count : 0,
+    exhaust: fx && fx.exhaust ? fx.exhaust.count : 0,
+    draws
+  };
 });
 check("a race hides the overworld HUD and keeps the lap line clear", raceHud.hidden && raceHud.speed && !raceHud.overlap, JSON.stringify(raceHud));
+check("Cruisin exhaust and dust stay under 400 draws", raceHud.dust === 16 && raceHud.exhaust === 16 && raceHud.draws < 400, JSON.stringify(raceHud));
 await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-cruisin.png" });
+const stripes = await page.evaluate(() => {
+  const G = window.CAGridiron;
+  const st = G.create({ diff: "easy", seed: 2 });
+  st.phase = "live";
+  st.msg = "";
+  st.msgT = 0;
+  const c = document.createElement("canvas");
+  c.width = 960;
+  c.height = 600;
+  c.style.cssText = "position:fixed;left:0;top:0;width:1024px;height:768px;z-index:80";
+  document.body.appendChild(c);
+  const ctx = c.getContext("2d");
+  G.game.draw({ sim: st }, ctx);
+  const greens = [];
+  let x;
+  for (x = 24; x < 936; x += 5) {
+    const p = ctx.getImageData(x, 250, 1, 1).data;
+    if (p[1] > p[0] + 25 && p[1] > p[2] + 15) greens.push(p[1]);
+  }
+  const min = Math.min.apply(null, greens);
+  const max = Math.max.apply(null, greens);
+  return { n: greens.length, min: min, max: max, gap: max - min };
+});
+check("Blitz mowing stripes alternate", stripes.n > 8 && stripes.gap > 12, JSON.stringify(stripes));
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-blitz.png" });
 const restored = await page.evaluate(async () => {
   const C = window.CaptainAdventure;
   if (C.exitVehicle) C.exitVehicle();

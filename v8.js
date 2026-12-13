@@ -187,7 +187,67 @@
       }, 800);
     }
     root.setInterval(function () { rescue(CA); tint(CA); }, 400);
+    rideFx(CA);
     root.__v8 = { posts: posts, hemi: !!hemi };
+  }
+
+  function rideFx(CA) {
+    var K = CA.gfxKit;
+    var look = root.CAKit && root.CAKit.look;
+    if (!K || !K.Instanced || !K.Plane || !K.Lambert || !look || !look.wakePuff) return;
+    var geo = new K.Plane(1, 1);
+    function pool(color, name) {
+      var mat = new K.Lambert({ color: color, emissive: color, emissiveIntensity: 0.85, transparent: true, opacity: 0.9, depthWrite: false, side: 2 });
+      var mesh = new K.Instanced(geo, mat, 16);
+      mesh.name = name;
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      mesh.userData.fxPart = 1;
+      CA.scene.add(mesh);
+      return mesh;
+    }
+    var dust = pool(0xd2b48c, "v8-dust");
+    var exhaust = pool(0xf4efe6, "v8-exhaust");
+    var m = new CA.camera.matrix.constructor();
+    var t0 = root.performance ? root.performance.now() : Date.now();
+    function place(mesh, i, x, y, z, s, fwx, fwz) {
+      var c = -fwz;
+      var sn = -fwx;
+      m.set(c * s, 0, sn * s, x, 0, s, 0, y, -sn * s, 0, c * s, z, 0, 0, 0, 1);
+      mesh.setMatrixAt(i, m);
+    }
+    function frame() {
+      root.requestAnimationFrame(frame);
+      var car = CA.VEH && CA.VEH.blueflame;
+      var on = CA.mode === "blueflame" && car && car.obj && Math.abs(car.v) > 1;
+      dust.count = on ? 16 : 0;
+      exhaust.count = on ? 16 : 0;
+      if (!on) return;
+      var time = ((root.performance ? root.performance.now() : Date.now()) - t0) / 1000;
+      var yaw = car.yaw || 0;
+      var fx = Math.sin(yaw);
+      var fz = Math.cos(yaw);
+      var rx = Math.cos(yaw);
+      var rz = -Math.sin(yaw);
+      var pos = car.obj.position;
+      dust.position.set(pos.x, pos.y, pos.z);
+      exhaust.position.set(pos.x, pos.y, pos.z);
+      dust.updateMatrixWorld(true);
+      exhaust.updateMatrixWorld(true);
+      dust.visible = true;
+      exhaust.visible = true;
+      var i, p, e;
+      for (i = 0; i < 16; i++) {
+        p = look.wakePuff(i, time);
+        place(dust, i, rx * p.x * 3.2 + fx * p.z * 0.45, 0.9, rz * p.x * 3.2 + fz * p.z * 0.45, Math.max(1.5, p.s * 2.8), fx, fz);
+        e = look.wakePuff((i + 5) % 16, time * 1.4);
+        place(exhaust, i, rx * e.x * 0.6 + fx * e.z * 0.4, 1.3 + (i % 5) * 0.1, rz * e.x * 0.6 + fz * e.z * 0.4, e.s * 1.8, fx, fz);
+      }
+      dust.instanceMatrix.needsUpdate = true;
+      exhaust.instanceMatrix.needsUpdate = true;
+    }
+    frame();
+    root.__rideFx = { dust: dust, exhaust: exhaust };
   }
 
   var TINT = { turtle: "#d9c79a", pirate: "#f0dba8", parrot: "#f6c9d8", sandbar: "#f0dba8", lighthouse: "#d9c79a", liberty: "#d5e6f2", home: "#d9c79a" };

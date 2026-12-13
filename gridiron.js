@@ -1910,20 +1910,22 @@
     var fieldBot = st.phase === "pick" ? 408 : 588;
     ctx.fillStyle = "#16324f";
     ctx.fillRect(0, 0, 960, 600);
+    ctx.fillStyle = "#1c8f3c";
+    ctx.fillRect(0, fieldTop, 960, fieldBot - fieldTop);
+    var grass = turfPattern(ctx);
+    if (grass) {
+      ctx.save();
+      ctx.globalAlpha = 0.14;
+      ctx.fillStyle = grass;
+      ctx.fillRect(0, fieldTop, 960, fieldBot - fieldTop);
+      ctx.restore();
+    }
     var stripe0 = Math.floor(st.camX / 5) * 5 - 5;
     for (var band = stripe0; band < st.camX + YARDS + 10; band += 5) {
       var bandL = sx(st, band);
       var bandR = sx(st, band + 5);
-      ctx.fillStyle = (Math.floor(band / 5) % 2) ? "#0e9a34" : "#5dff78";
+      ctx.fillStyle = (Math.floor(band / 5) % 2) ? "rgba(8,92,28,0.58)" : "rgba(168,236,150,0.5)";
       ctx.fillRect(bandL, fieldTop, bandR - bandL + 1, fieldBot - fieldTop);
-    }
-    var grass = turfPattern(ctx);
-    if (grass) {
-      ctx.save();
-      ctx.globalAlpha = 0.5;
-      ctx.fillStyle = grass;
-      ctx.fillRect(0, fieldTop, 960, fieldBot - fieldTop);
-      ctx.restore();
     }
     var ownClub = offClub(st);
     var defClubNow = defClub(st);

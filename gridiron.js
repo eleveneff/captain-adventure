@@ -644,6 +644,7 @@
   }
   function startKickoff(st) {
     var land = 85;
+    st._kicker = st.offense;
     startPuntFlight(st, { yards: land - (st.los || 30), y: 0.4, returnYards: 10, kickoff: true });
     st.msg = "KICKOFF";
     st.msgT = 1.2;
@@ -673,7 +674,10 @@
   }
   function finishReturn(st) {
     var play = st.play || {};
-    if (play.flip) giveBall(st, play.spot, play.msg || "RETURN");
+    if (play.flip) {
+      if (play.kicker) st.offense = play.kicker;
+      giveBall(st, play.spot, play.msg || "RETURN");
+    }
     st.phase = "dead";
     st.deadT = 0.35;
     st.clockOn = true;
@@ -718,12 +722,13 @@
           ret.y = p.toY || 0;
           st.punt = null;
           st.kickSim = null;
-          startReturn(st, ret, { yards: back, dir: -1, speed: 9, spot: spot, msg: msg, flip: true });
+          startReturn(st, ret, { yards: back, dir: -1, speed: 9, spot: spot, msg: msg, flip: true, kicker: st._kicker || st.offense });
           return;
         }
       }
     }
     var clockOut = st.qclock <= 0;
+    if (p.kickoff && st._kicker) st.offense = st._kicker;
     giveBall(st, spot, msg);
     st.punt = null;
     st.ball.air = false;
@@ -879,11 +884,15 @@
       st.kickSim = null;
       return;
     }
-    if ((st.kickKind === "fg" || st.kickKind === "xp") && (st.kickSim.phase === "flight" || st.kickSim.phase === "replay" || st.kickSim.phase === "result")) {
+    if ((st.kickKind === "fg" || st.kickKind === "xp") && (st.kickSim.phase === "replay" || st.kickSim.phase === "result")) {
       st.kickDone = true;
       var good = !!st.kickSim.good;
       var side = st.offense === "player" ? "player" : "cpu";
-      if (good) addPoints(st, side, st.kickKind === "xp" ? 1 : 3, st.kickKind === "xp" ? "EXTRA POINT" : "FIELD GOAL");
+      if (good) {
+        var pts = st.kickKind === "xp" ? 1 : 3;
+        addPoints(st, side, pts, st.kickKind === "xp" ? "EXTRA POINT" : "FIELD GOAL");
+        if (side === "player") st.score -= pts;
+      }
       st.kickSim = null;
       if (st.kickKind === "fg" && !good) {
         giveBall(st, 100 - st.los, "NO GOOD");
@@ -961,7 +970,20 @@
     if (st.phase === "kick") { runKick(st, dt, input); return; }
     if (st.phase === "replay") { runReplay(st, dt, hit); return; }
     if (st.phase === "half" || st.phase === "quarter" || st.phase === "final") {
-      if (st.phase === "quarter" && S.take(st.buf, "action")) {
+      if (st.phase === "half") {
+        var choice = -1;
+        if (hit.n1) choice = 0;
+        if (hit.n2) choice = 1;
+        if (hit.n3) choice = 2;
+        if (hit.n4) choice = 3;
+        if (choice < 0 && input.tap && input.tap.y >= 210 && input.tap.y < 532 && input.tap.x > 160 && input.tap.x < 800) {
+          choice = Math.floor((input.tap.y - 220) / 78);
+        }
+        if (choice >= 0 && choice < 4) answerHalf(st, choice);
+        return;
+      }
+      var quarterTap = input.tap && input.tap.x > 160 && input.tap.x < 800 && input.tap.y > 160 && input.tap.y < 420;
+      if (st.phase === "quarter" && (S.take(st.buf, "action") || quarterTap)) {
         st.quarter += 1;
         st.qclock = 90;
         st.clockOn = true;
@@ -1871,6 +1893,10 @@
     return { player: one(st.playerClub), cpu: one(st.cpuClub) };
   }
   function draw(st, ctx) {
+    if (st.phase === "kick" && st.kickSim && !st.punt && root.CAFieldGoal && root.CAFieldGoal.game) {
+      root.CAFieldGoal.game.draw({ sim: st.kickSim }, ctx);
+      return;
+    }
     if (st.phase === "teams") { drawTeams(st, ctx); return; }
     if (st.phase === "half") { drawHalf(st, ctx); return; }
     if (st.phase === "final") { drawFinal(st, ctx); return; }
@@ -2362,6 +2388,11 @@
   function syncTouchPad(st) {
     var doc = root.document;
     if (!doc || !doc.body) return;
+    if (st.phase === "half" || st.phase === "quarter" || (st.phase === "kick" && st.kickSim && !st.punt)) {
+      var cover = doc.querySelector("#mg .mg-pad");
+      if (cover) cover.classList.remove("on");
+      return;
+    }
     var touch = doc.body.classList.contains("touch");
     root.__gridironCanvasButtons = !touch;
     if (!touch) return;

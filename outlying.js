@@ -627,6 +627,13 @@
     docks.lighthouse = buildLighthouse();
     if (docks.sandbar) docks.sandbar.boatReach = 12;
     if (docks.lighthouse) docks.lighthouse.boatReach = 12;
+    window.CADocks = window.CADocks || [];
+    ["sandbar", "lighthouse"].forEach((id) => {
+      const d = docks[id];
+      if (!d || !d.boat || !d.land) return;
+      walkDisk(d.land.x, d.land.z, 2.4);
+      window.CADocks.push({ id: id, boat: d.boat, land: d.land, reach: d.boatReach || 12, yaw: d.boat.yaw });
+    });
     buildBoatStops();
     CA.scene.traverse((o) => { if (o.name === "lh-rock") rockMeshes.push(o); });
     window.__outlyingGround = groundAt;

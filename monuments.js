@@ -120,7 +120,7 @@
     return Promise.resolve();
   }
 
-  function texFrom(url, repeatX, repeatY) {
+  function texFrom(url, repeatX, repeatY, linear) {
     return new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
@@ -130,7 +130,8 @@
         const g = c.getContext("2d");
         g.drawImage(img, 0, 0);
         const tex = new K.CanvasTex(c);
-        tex.colorSpace = "srgb";
+        tex.colorSpace = linear ? "" : "srgb";
+        tex.anisotropy = 4;
         tex.wrapS = 1000;
         tex.wrapT = 1000;
         if (repeatX) tex.repeat.set(repeatX, repeatY || repeatX);
@@ -2341,10 +2342,10 @@
 
   const boot = readyWait().then(() => Promise.all([
     texFrom("assets/textures/wood-floor-worn-diff.jpg", 4, 5),
-    texFrom("assets/textures/wood-floor-worn-rough.jpg", 4, 5),
+    texFrom("assets/textures/wood-floor-worn-rough.jpg", 4, 5, true),
     texFrom("assets/textures/stone-tiles-diff.jpg", 3, 3),
     texFrom("assets/textures/metal-009-color.jpg", 2, 2),
-    texFrom("assets/textures/metal-009-rough.jpg", 2, 2),
+    texFrom("assets/textures/metal-009-rough.jpg", 2, 2, true),
     texFrom("assets/textures/limestone-plaster001.jpg", 3, 3),
     Promise.all(["washington", "chair", "bench", "plant", "chandelier"].map((name) => fetch("assets/monuments/" + name + ".bin").then((r) => r.arrayBuffer())).concat([
       fetch("assets/characters/kenney-washington.bin").then((r) => r.arrayBuffer())

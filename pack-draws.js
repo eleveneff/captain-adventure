@@ -146,6 +146,8 @@
     scene.updateMatrixWorld(true);
     scene.traverse((o) => {
       if (!o.isMesh || !o.geometry || o.name === "pack-static" || (o.userData && o.userData.fxPart)) return;
+      const locked = Object.getOwnPropertyDescriptor(o, "visible");
+      if (locked && locked.get) return;
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
       const e = o.matrixWorld.elements;
       const sc = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10]));
@@ -154,6 +156,8 @@
     });
     pack.farBits = bits;
     pack.done = true;
+    pack.meshCount = 0;
+    scene.traverse((o) => { if (o.isMesh) pack.meshCount++; });
     window.__packDraws = { merged: merged, groups: groups.size, biggest: biggest, shaved: shaved };
   }
 
@@ -253,7 +257,20 @@
     return mesh;
   }
 
+  function meshCount() {
+    const CA = window.CaptainAdventure;
+    let n = 0;
+    if (!CA || !CA.scene) return 0;
+    CA.scene.traverse((o) => { if (o.isMesh) n++; });
+    return n;
+  }
+  function repack() {
+    const n = meshCount();
+    if (pack.done && n === pack.meshCount) return;
+    pack.done = false;
+    pack();
+  }
   wait();
-  setTimeout(() => { pack.done = false; pack(); }, 2500);
-  setTimeout(() => { pack.done = false; pack(); }, 5000);
+  setTimeout(repack, 2500);
+  setTimeout(repack, 5000);
 })();

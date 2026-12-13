@@ -4177,6 +4177,9 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     spanBoxes(PIER_A[0], PIER_A[1], PIER_B[0], PIER_B[1], grassY - 0.08, dockY, 4, 1.35);
     const end = worldFS(PIER_B[0], PIER_B[1]);
     libertyDock = { x: host.x + end.x, z: host.z + end.z };
+    window.__libertyDock = libertyDock;
+    window.CADocks = window.CADocks || [];
+    window.CADocks.push({ id: "liberty", boat: { x: libertyDock.x, z: libertyDock.z, yaw: 0 }, land: { x: host.land.x, z: host.land.z }, reach: 9, yaw: 0 });
     const pier = backoff.apply(null, clipSpan(PIER_A[0], PIER_A[1], PIER_B[0], PIER_B[1]));
     const midF = pier[0] * 0.25 + pier[2] * 0.75;
     const midS = pier[1] * 0.25 + pier[3] * 0.75;

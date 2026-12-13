@@ -414,7 +414,8 @@
     st.why = why;
     st.deadT = 0.7;
     if (why === "tackle" || why === "sack") {
-      st.freeze = 0.12;
+      st.freeze = 0.16;
+      st.wantShake = true;
       st.wantShake = true;
       S.audio.blip(180, 0.12, "sawtooth");
     }
@@ -1908,7 +1909,7 @@
     for (var band = stripe0; band < st.camX + YARDS + 10; band += 5) {
       var bandL = sx(st, band);
       var bandR = sx(st, band + 5);
-      ctx.fillStyle = (Math.floor(band / 5) % 2) ? "#14c943" : "#3dff62";
+      ctx.fillStyle = (Math.floor(band / 5) % 2) ? "#0e9a34" : "#5dff78";
       ctx.fillRect(bandL, fieldTop, bandR - bandL + 1, fieldBot - fieldTop);
     }
     var grass = turfPattern(ctx);

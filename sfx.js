@@ -18,8 +18,24 @@
     } catch (err) { /* the save is not ready yet */ }
     return false;
   }
+  let lastName = "";
+  let lastAt = 0;
+  function unlock() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    try {
+      if (!window.__caAudio) window.__caAudio = new Ctx();
+      if (window.__caAudio.state === "suspended") window.__caAudio.resume();
+    } catch (err) { /* Safari may refuse until a gesture */ }
+  }
+  document.addEventListener("pointerdown", unlock);
+  document.addEventListener("touchstart", unlock);
   function play(name) {
     if (muted() || !files[name]) return false;
+    const now = performance.now();
+    if (name === lastName && now - lastAt < 90) return false;
+    lastName = name;
+    lastAt = now;
     try {
       let clip = clips[name];
       if (!clip) {

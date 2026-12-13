@@ -1984,6 +1984,7 @@
     dropDisk();
     showWorld();
     closeCard();
+    if (window.CAV8) window.CAV8.onExit();
     stand(back.x, back.y, back.z + 1.4, 0);
     return true;
   }

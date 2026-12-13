@@ -1445,6 +1445,7 @@
       showWorld();
       closeCard();
       disposeLobby();
+      if (window.CAV8) window.CAV8.onExit();
       stand(back.x, back.y, back.z + 1.2, 0);
     });
     return true;

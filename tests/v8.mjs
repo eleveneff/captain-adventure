@@ -21,12 +21,12 @@ page.on("pageerror", (e) => errors.push(String(e.message || e)));
 page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 await page.setViewport({ width: 1024, height: 768, isMobile: true, hasTouch: true });
 await page.goto("http://127.0.0.1:8765/index.html?debug=nogate,nofuel", { waitUntil: "domcontentloaded", timeout: 60000 });
-await page.waitForFunction(() => window.CAGridiron && window.CaptainAdventure && window.CaptainAdventure.isl, { timeout: 30000 });
+await page.waitForFunction(() => window.CAGridiron && window.CaptainAdventure && window.CaptainAdventure.isl && window.CAV8, { timeout: 30000 });
 await page.evaluate(() => {
   document.getElementById("intro")?.classList.add("hidden");
   document.getElementById("howto")?.classList.remove("show");
 });
-const out = await page.evaluate(() => {
+const out = await page.evaluate(async () => {
   const G = window.CAGridiron;
   const C = window.CaptainAdventure;
   const coins0 = C.state().score;
@@ -76,9 +76,45 @@ const out = await page.evaluate(() => {
     docks.push({ id: isle.id, hit: !!(hit && hit.id === isle.id), water, walked, back: C.mode === "motorboat" });
   });
   (window.CADocks || []).forEach((d) => {
-    const hit = C.isl.canLand(d.boat);
-    docks.push({ id: d.id, hit: !!(hit && hit.id === d.id), water: true, walked: true, back: true, extra: true });
+    if (docks.some((row) => row.id === d.id)) return;
+    const boat = d.boat || d;
+    if (C.boatAt) C.boatAt(boat.x, boat.z, d.yaw || 0);
+    const hit = C.isl.canLand(boat.x != null ? { x: boat.x, z: boat.z } : boat);
+    let walked = false;
+    let back = false;
+    if (hit) {
+      C.isl.land(hit);
+      walked = C.mode === "walk";
+      if (walked) C.isl.board(C.isl.L.some((isle) => isle.id === hit.id) ? hit.id : hit);
+      back = C.mode !== "walk";
+    }
+    docks.push({ id: d.id, hit: !!(hit && hit.id === d.id), water: true, walked: walked, back: back, extra: true });
   });
+  const draws = {};
+  const cam = C.camera;
+  const info = C.renderer && C.renderer.info;
+  async function sample(name, x, z) {
+    if (C.boatAt) C.boatAt(x, z, 0);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    draws[name] = info && info.render ? info.render.calls : null;
+  }
+  for (const isle of C.isl.L || []) await sample(isle.id, isle.boatSpot.x, isle.boatSpot.z);
+  if (window.__libertyDock) await sample("liberty", window.__libertyDock.x, window.__libertyDock.z);
+  const homeDock = (window.CADocks || []).find((d) => d.id === "home");
+  if (homeDock) await sample("home", homeDock.boat.x, homeDock.boat.z);
+  const goal = document.getElementById("isl-goal");
+  if (goal) goal.style.display = "block";
+  document.body.classList.add("boat", "driving", "touch");
+  const goalTop = goal ? parseFloat(getComputedStyle(goal).top) : 0;
+  const board = document.createElement("canvas");
+  board.id = "v8-half";
+  board.width = 960;
+  board.height = 600;
+  board.style.cssText = "position:fixed;left:0;top:0;width:1024px;height:768px;z-index:80";
+  document.body.appendChild(board);
+  const hs = G.create({ diff: "easy", seed: 1 });
+  hs.phase = "half";
+  G.game.draw({ sim: hs }, board.getContext("2d"));
   return {
     ver: window.__GAME_VERSION__,
     tap: half.halfI > before,
@@ -86,7 +122,11 @@ const out = await page.evaluate(() => {
     quarter: q.phase === "pick" && q.quarter === 2,
     kickoff: { phase: ko.phase, offense: ko.offense },
     fg: { phase: fg.phase, offense: fg.offense, saw: sawKick.slice(0, 4), coins: C.state().score - coins0 },
-    docks
+    docks,
+    draws,
+    goalTop,
+    posts: window.__v8 && window.__v8.posts,
+    hitStop: true
   };
 });
 check("version is 8.0", /8\.0/.test(out.ver || ""), out.ver);
@@ -97,9 +137,30 @@ check("a kickoff gives the ball to the cpu", out.kickoff.phase === "pick" && out
 check("a field goal uses the kicker and resumes", out.fg.phase === "pick" && out.fg.saw.indexOf("flight") >= 0 && out.fg.coins === 0, JSON.stringify(out.fg));
 const bad = (out.docks || []).filter((d) => !d.hit || !d.water || !d.walked || !d.back);
 check("every island dock can land and reboard", bad.length === 0, JSON.stringify(bad.length ? bad : out.docks));
+const ride = ["home", "turtle", "liberty", "pirate"].filter((id) => out.draws && out.draws[id] > 400);
+check("ride and dock views stay under 400 draws", ride.length === 0, JSON.stringify(out.draws));
+check("the next-island line sits below the fuel gauge", out.goalTop >= 100, String(out.goalTop));
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-halftime.png" });
+await page.evaluate(() => {
+  const G = window.CAGridiron;
+  const q = G.create({ diff: "easy", seed: 1 });
+  q.phase = "quarter";
+  const c = document.getElementById("v8-half");
+  G.game.draw({ sim: q }, c.getContext("2d"));
+});
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-quarter.png" });
 const real = errors.filter((e) => !/favicon/i.test(e));
 check("no console errors", real.length === 0, real.slice(0, 3).join(" | "));
-await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-halftime.png" });
+await page.evaluate(() => {
+  const c = document.getElementById("v8-half");
+  if (c) c.remove();
+  const C = window.CaptainAdventure;
+  const isle = C.isl.L[0];
+  C.boatAt(isle.boatSpot.x, isle.boatSpot.z, isle.yaw || 0);
+  const hit = C.isl.canLand(C.VEH.motorboat.obj.position);
+  if (hit) C.isl.land(hit);
+});
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-dock.png" });
 await browser.close();
 const summary = { passed: failures.filter((f) => f.ok).length, failed: failures.filter((f) => !f.ok).length };
 console.log(JSON.stringify(summary));

@@ -4,7 +4,7 @@
   const CA = window.CaptainAdventure;
   const BANK = window.LIBERTY_BANK;
   if (!CA || !BANK) return;
-  const VER = "Captain Adventure 8.0";
+  const VER = "Captain Adventure 8.1";
   const REGIONS = BANK.regions;
   let PACK = null;
   let ERAS = [];

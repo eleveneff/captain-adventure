@@ -52,6 +52,64 @@
     return [kind, color, map, mat.transparent ? 1 : 0, mat.depthWrite ? 1 : 0].join("|");
   }
 
+  function collectHome(scene, turtle) {
+    const CA = window.CaptainAdventure;
+    const list = [];
+    const probe = new (CA.gfxKit.Vector3)();
+    scene.updateMatrixWorld(true);
+    scene.traverse((o) => {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      const n = o.name || "";
+      if (n === "v8-dust" || n === "v8-exhaust" || n === "v8-contact" || n === "isle-sign" || n === "pack-static") return;
+      if (/turtle|water|ocean|sky/i.test(n)) return;
+      const pos = o.geometry.attributes.position;
+      const step = Math.max(1, Math.floor(pos.count / 6));
+      let sx = 0;
+      let sz = 0;
+      let samples = 0;
+      for (let i = 0; i < pos.count; i += step) {
+        probe.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        sx += probe.x;
+        sz += probe.z;
+        samples += 1;
+      }
+      if (!samples) return;
+      const wx = sx / samples;
+      const wz = sz / samples;
+      if (Math.hypot(wx - turtle.cx, wz - turtle.cz) < (turtle.R || 24) + 50) return;
+      if (Math.hypot(wx, wz) > 130) return;
+      list.push(o);
+    });
+    return list;
+  }
+  function hideHomeAtTurtle(scene, cam) {
+    const CA = window.CaptainAdventure;
+    const turtle = CA && CA.isl && CA.isl.L && CA.isl.L.find((isle) => isle.id === "turtle");
+    if (!turtle || !cam) return;
+    const at = Math.hypot(cam.position.x - turtle.cx, cam.position.z - turtle.cz) < (turtle.R || 24) + 55;
+    if (at && !pack.homeFar) pack.homeFar = collectHome(scene, turtle);
+    if (!pack.homeFar) return;
+    const far = pack.homeFar;
+    for (let i = 0; i < far.length; i++) {
+      const mesh = far[i];
+      if (at) {
+        if (mesh.userData.v81vis == null) mesh.userData.v81vis = mesh.visible ? 1 : 0;
+        mesh.visible = false;
+      } else if (mesh.userData.v81vis != null) {
+        mesh.visible = mesh.userData.v81vis === 1;
+        mesh.userData.v81vis = null;
+      }
+    }
+    const chunks = pack.chunks || [];
+    for (let i = 0; i < chunks.length; i++) {
+      const mesh = chunks[i];
+      const c = mesh.userData.packCenter;
+      if (!c || Math.hypot(c.x, c.z) > 130) continue;
+      if (Math.hypot(c.x - turtle.cx, c.z - turtle.cz) < (turtle.R || 24) + 80) continue;
+      if (at) mesh.visible = false;
+    }
+  }
+
   function pack() {
     const CA = window.CaptainAdventure;
     if (!CA || !CA.scene || pack.done) return;
@@ -148,6 +206,7 @@
           if (locked && locked.get) delete mesh.visible;
           mesh.visible = true;
         });
+        hideHomeAtTurtle(scene, cam);
         return prev(scene, camera);
       };
       pack.hooked = true;

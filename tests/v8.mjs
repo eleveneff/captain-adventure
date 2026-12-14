@@ -129,7 +129,7 @@ const out = await page.evaluate(async () => {
     hitStop: true
   };
 });
-check("version is 8.0", /8\.0/.test(out.ver || ""), out.ver);
+check("version is 8.1", /8\.1/.test(out.ver || ""), out.ver);
 check("a tap answers halftime", out.tap === true, JSON.stringify(out));
 check("a number key answers halftime", out.key === true);
 check("a tap leaves the quarter break", out.quarter === true, JSON.stringify(out));
@@ -139,6 +139,7 @@ const bad = (out.docks || []).filter((d) => !d.hit || !d.water || !d.walked || !
 check("every island dock can land and reboard", bad.length === 0, JSON.stringify(bad.length ? bad : out.docks));
   const ride = ["home", "turtle", "liberty", "pirate", "parrot"].filter((id) => out.draws && out.draws[id] > 400);
 check("ride and dock views stay under 400 draws", ride.length === 0, JSON.stringify(out.draws));
+check("turtle cove hides home island", out.draws.turtle < 300 && out.draws.turtle > 40, JSON.stringify(out.draws));
 check("the next-island line sits below the fuel gauge", out.goalTop >= 100, String(out.goalTop));
 const leak = await page.evaluate(() => {
   const pill = document.getElementById("sport-pill");
@@ -341,6 +342,7 @@ const aimed = await page.evaluate(async () => {
 });
 check("rushmore shot looks at the cliff base", aimed.ok && aimed.treasure === "0", JSON.stringify(aimed));
 await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-rushmore.png" });
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v81-rushmore.png" });
 const plaqueShot = await page.evaluate(async () => {
   const C = window.CaptainAdventure;
   if (C.setScore) C.setScore(0);
@@ -418,6 +420,145 @@ await page.evaluate(async () => {
   document.body.appendChild(board);
 });
 await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-palms.png" });
+const shots = await page.evaluate(async () => {
+  const C = window.CaptainAdventure;
+  if (C.setScore) C.setScore(0);
+  document.querySelectorAll("canvas").forEach((c) => {
+    if (c.id !== "scene" && c.id !== "confetti") c.remove();
+  });
+  window.__unpinCam = function () {
+    const cam = C.camera;
+    ["x", "y", "z"].forEach((k) => {
+      const d = Object.getOwnPropertyDescriptor(cam.position, k);
+      if (d && d.get) delete cam.position[k];
+    });
+    ["_x", "_y", "_z", "_w"].forEach((k) => {
+      const d = Object.getOwnPropertyDescriptor(cam.quaternion, k);
+      if (d && d.get) delete cam.quaternion[k];
+    });
+    if (cam.__lookAt) cam.lookAt = cam.__lookAt;
+  };
+  const turtle = (C.isl.L || []).find((isle) => isle.id === "turtle");
+  let sign = null;
+  let best = 1e9;
+  C.scene.traverse((o) => {
+    if (o.name !== "isle-sign" || !turtle) return;
+    o.updateWorldMatrix(true, false);
+    const e = o.matrixWorld.elements;
+    const d = Math.hypot(e[12] - turtle.cx, e[14] - turtle.cz);
+    if (d < best) { best = d; sign = o; }
+  });
+  const toast = document.getElementById("toast");
+  if (toast) toast.classList.add("hidden");
+  window.__unpinCam();
+  ["toast", "prompt", "isl-goal"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add("hidden");
+  });
+  if (turtle && C.boatAt) C.boatAt(turtle.boatSpot.x, turtle.boatSpot.z, turtle.yaw || 0);
+  const boat = C.VEH && C.VEH.motorboat && C.VEH.motorboat.obj;
+  const hit = boat && C.isl.canLand(boat.position);
+  if (hit) C.isl.land(hit);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const spot = turtle.boatSpot;
+  const dx = turtle.cx - spot.x;
+  const dz = turtle.cz - spot.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const lookX = spot.x + dx / len * 14;
+  const lookZ = spot.z + dz / len * 14;
+  window.__pinCam(spot.x - dx / len * 6, 3.2, spot.z - dz / len * 6, lookX, 1.6, lookZ);
+  await new Promise((r) => requestAnimationFrame(r));
+  ["toast", "prompt", "isl-goal"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add("hidden");
+  });
+  return { sign: !!sign, landed: C.mode === "walk", treasure: document.getElementById("score").textContent };
+});
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v81-turtle.png" });
+const snow = await page.evaluate(async () => {
+  const C = window.CaptainAdventure;
+  if (C.setScore) C.setScore(0);
+  const toast = document.getElementById("toast");
+  if (toast) toast.classList.add("hidden");
+  window.__unpinCam();
+  const home = (window.CADocks || []).find((d) => d.id === "home");
+  if (home && C.boatAt) C.boatAt(home.boat.x, home.boat.z, home.yaw || 0);
+  const hit = home && C.isl.canLand(home.boat);
+  if (hit) C.isl.land(hit);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const p = C.captain.position;
+  window.__pinCam(p.x + 2, p.y + 2.2, p.z + 7, p.x, p.y + 5, p.z);
+  await new Promise((r) => requestAnimationFrame(r));
+  const flakes = C.scene.getObjectByName("v50-snow");
+  const mat = flakes && flakes.material;
+  let green = null;
+  let sand = null;
+  let nGreen = 0;
+  C.scene.traverse((o) => {
+    const col = o.geometry && o.geometry.attributes && o.geometry.attributes.color;
+    if (!col) return;
+    const step = Math.max(1, Math.floor(col.count / 60));
+    for (let i = 0; i < col.count; i += step) {
+      const r = col.getX(i);
+      const g = col.getY(i);
+      const b = col.getZ(i);
+      if (g > r + 0.08 && g > 0.28) {
+        nGreen += 1;
+        if (!green) green = { r, g, b };
+      } else if (!sand && r > 0.45 && g > 0.3 && r > b + 0.04) sand = { r, g, b };
+    }
+  });
+  const hint = document.getElementById("toast");
+  return {
+    flakes: !!(flakes && flakes.visible),
+    map: !!(mat && mat.map),
+    alpha: mat ? mat.alphaTest : 0,
+    depthWrite: mat ? mat.depthWrite : true,
+    nGreen,
+    green,
+    sand,
+    toast: hint ? hint.classList.contains("hidden") : true,
+    treasure: document.getElementById("score").textContent
+  };
+});
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v81-snow.png" });
+const boat = await page.evaluate(async () => {
+  const C = window.CaptainAdventure;
+  if (C.setScore) C.setScore(0);
+  window.__unpinCam();
+  const turtle = (C.isl.L || []).find((isle) => isle.id === "turtle");
+  const bx = turtle.boatSpot.x;
+  const bz = turtle.boatSpot.z;
+  const dx = bx - turtle.cx;
+  const dz = bz - turtle.cz;
+  const len = Math.hypot(dx, dz) || 1;
+  if (C.enterVehicle) C.enterVehicle("motorboat");
+  if (C.boatAt) C.boatAt(bx + dx / len * 22, bz + dz / len * 22, Math.atan2(dx, dz));
+  const car = C.VEH && C.VEH.motorboat;
+  if (car) car.v = 8;
+  for (let i = 0; i < 12; i++) await new Promise((r) => requestAnimationFrame(r));
+  const dust = window.__rideFx && window.__rideFx.dust ? window.__rideFx.dust.count : 0;
+  return { mode: C.mode, dust, treasure: document.getElementById("score").textContent };
+});
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v81-boat.png" });
+await page.evaluate(async () => {
+  const C = window.CaptainAdventure;
+  if (C.setScore) C.setScore(0);
+  ["toast", "prompt", "isl-goal"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add("hidden");
+  });
+  const home = (window.CADocks || []).find((d) => d.id === "home");
+  if (home && C.boatAt) C.boatAt(home.boat.x, home.boat.z, home.yaw || 0);
+  const hit = home && C.isl.canLand(home.boat);
+  if (hit) C.isl.land(hit);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+});
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v81-home.png" });
+check("turtle sign is in frame", shots.sign && shots.landed && shots.treasure === "0", JSON.stringify(shots));
+check("winter snow is on and the boat leaves no dust", snow.flakes && boat.dust === 0 && boat.mode === "motorboat", JSON.stringify({ snow, boat }));
+check("home colors stay saturated", snow.nGreen > 30 && snow.green && snow.green.g > snow.green.r + 0.08 && snow.sand && snow.sand.r > 0.4, JSON.stringify(snow));
+check("snow flake texture is round and transparent", snow.map === true && snow.alpha > 0.2 && snow.depthWrite === false && snow.toast === true, JSON.stringify(snow));
 const real = errors.filter((e) => !/favicon/i.test(e));
 check("no console errors", real.length === 0, real.slice(0, 3).join(" | "));
 await browser.close();

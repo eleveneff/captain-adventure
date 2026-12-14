@@ -34,7 +34,7 @@
         ["normalMap", "roughnessMap", "metalnessMap", "aoMap", "alphaMap", "bumpMap"].forEach(function (k) {
           if (m[k]) m[k].colorSpace = "";
         });
-        if (m.map && o.geometry && !o.geometry.attributes.uv) m.map = null;
+        if (m.map && o.geometry && !o.geometry.attributes.uv && !o.isPoints && !o.isSprite) m.map = null;
       });
     });
   }
@@ -60,7 +60,7 @@
       var col = o.geometry.attributes && o.geometry.attributes.color;
       var ground = /isle-terrain|sandbar|apron|beach|pack-static/.test(name) || (o.geometry.type === "PlaneGeometry" && !name);
       if (!ground) return;
-      if (o.material.color && !o.material.map) {
+      if (o.material.color && !o.material.map && !col && name.indexOf("pack-static") !== 0) {
         o.material.color.copy(dry);
       }
       if (!col) return;
@@ -81,6 +81,7 @@
         var g = col.getY(i);
         var b = col.getZ(i);
         if (g > r + 0.08 && g > b + 0.04) continue;
+        if (!(r > 0.55 && g > 0.45 && b > 0.3 && Math.abs(r - g) < 0.25)) continue;
         var y = pos ? pos.getY(i) : maxY;
         var shore = (y - minY) / span < 0.12;
         var ink = shore ? wet : dry;
@@ -324,8 +325,8 @@
       var n = o.name || "";
       if (n === "v8-dust" || n === "v8-exhaust" || n === "v8-contact") return;
       if (o.userData && o.userData.fxPart) return;
-      if (n !== "pack-static" && n.indexOf("v51-") !== 0 && n.indexOf("v50-") !== 0 && n.indexOf("isle-statics-") !== 0 && n.indexOf("isle-terrain") !== 0 && n.indexOf("mon-") !== 0) return;
-      if (/flag|water|captain/i.test(n)) return;
+      if (n !== "pack-static" && n.indexOf("v51-") !== 0 && n.indexOf("v50-") !== 0 && n.indexOf("isle-statics-") !== 0 && n.indexOf("isle-terrain") !== 0 && n.indexOf("mon-") !== 0 && n.indexOf("lair-") !== 0) return;
+      if (/flag|water|captain|door|wheel|sail/i.test(n)) return;
       o.matrixAutoUpdate = false;
       o.updateMatrix();
     });
@@ -343,6 +344,17 @@
     el.style.opacity = "0.85";
     root.setTimeout(function () { el.style.opacity = "0"; }, 200);
     try { if (CA.renderer && CA.renderer.compile) CA.renderer.compile(CA.scene, CA.camera); } catch (err) {}
+  }
+  function afterEnter(CA, fn) {
+    if (!fn || fn.v81) return fn;
+    var wrapped = function () {
+      var out = fn.apply(this, arguments);
+      firstOpen(CA);
+      try { if (CA.renderer && CA.renderer.compile) CA.renderer.compile(CA.scene, CA.camera); } catch (err) {}
+      return out;
+    };
+    wrapped.v81 = 1;
+    return wrapped;
   }
   function auditPass(CA) {
     if (!CA.gfxKit) return;
@@ -368,15 +380,9 @@
         return open.apply(CA, arguments);
       };
     }
-    if (root.Monuments && root.Monuments.enter && !root.Monuments.enter.v8) {
-      var enter = root.Monuments.enter;
-      var wrapped = function () {
-        firstOpen(CA);
-        return enter.apply(root.Monuments, arguments);
-      };
-      wrapped.v8 = 1;
-      root.Monuments.enter = wrapped;
-    }
+    if (root.Monuments && root.Monuments.enter) root.Monuments.enter = afterEnter(CA, root.Monuments.enter);
+    if (root.LibertyInterior && root.LibertyInterior.enter) root.LibertyInterior.enter = afterEnter(CA, root.LibertyInterior.enter);
+    if (root.ArchInterior && root.ArchInterior.enter) root.ArchInterior.enter = afterEnter(CA, root.ArchInterior.enter);
     var fader = null;
     function tick() {
       root.requestAnimationFrame(tick);
@@ -413,9 +419,7 @@
       if (d < best) { best = d; id = isle.id; }
     });
     if (!TINT[id]) { hemi.groundColor.copy(hemiBase); return; }
-    if (!tint.c && CA.gfxKit) tint.c = new CA.gfxKit.Color();
-    hemi.groundColor.copy(hemiBase).multiplyScalar(0.78);
-    if (tint.c) hemi.groundColor.lerp(tint.c.set(TINT[id]), 0.18);
+    hemi.groundColor.copy(hemiBase).multiplyScalar(0.72);
   }
 
   root.CAV8 = { disposeGroup: disposeGroup, onExit: function () { onExit(); }, boot: boot, canvasTex: canvasTex };

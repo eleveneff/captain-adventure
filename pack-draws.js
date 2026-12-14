@@ -52,11 +52,43 @@
     return [kind, color, map, mat.transparent ? 1 : 0, mat.depthWrite ? 1 : 0].join("|");
   }
 
+  function collectHome(scene, turtle) {
+    const CA = window.CaptainAdventure;
+    const list = [];
+    const probe = new (CA.gfxKit.Vector3)();
+    scene.updateMatrixWorld(true);
+    scene.traverse((o) => {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      const n = o.name || "";
+      if (n === "v8-dust" || n === "v8-exhaust" || n === "v8-contact" || n === "isle-sign" || n === "pack-static") return;
+      if (/turtle|water|ocean|sky/i.test(n)) return;
+      const pos = o.geometry.attributes.position;
+      const step = Math.max(1, Math.floor(pos.count / 6));
+      let sx = 0;
+      let sz = 0;
+      let samples = 0;
+      for (let i = 0; i < pos.count; i += step) {
+        probe.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        sx += probe.x;
+        sz += probe.z;
+        samples += 1;
+      }
+      if (!samples) return;
+      const wx = sx / samples;
+      const wz = sz / samples;
+      if (Math.hypot(wx - turtle.cx, wz - turtle.cz) < (turtle.R || 24) + 50) return;
+      if (Math.hypot(wx, wz) > 130) return;
+      list.push(o);
+    });
+    return list;
+  }
   function hideHomeAtTurtle(scene, cam) {
     const CA = window.CaptainAdventure;
     const turtle = CA && CA.isl && CA.isl.L && CA.isl.L.find((isle) => isle.id === "turtle");
-    if (!turtle || !cam || !pack.homeFar) return;
+    if (!turtle || !cam) return;
     const at = Math.hypot(cam.position.x - turtle.cx, cam.position.z - turtle.cz) < (turtle.R || 24) + 55;
+    if (at && !pack.homeFar) pack.homeFar = collectHome(scene, turtle);
+    if (!pack.homeFar) return;
     const far = pack.homeFar;
     for (let i = 0; i < far.length; i++) {
       const mesh = far[i];
@@ -72,7 +104,8 @@
     for (let i = 0; i < chunks.length; i++) {
       const mesh = chunks[i];
       const c = mesh.userData.packCenter;
-      if (!c || Math.hypot(c.x, c.z) > 110) continue;
+      if (!c || Math.hypot(c.x, c.z) > 130) continue;
+      if (Math.hypot(c.x - turtle.cx, c.z - turtle.cz) < (turtle.R || 24) + 80) continue;
       if (at) mesh.visible = false;
     }
   }
@@ -192,24 +225,6 @@
       if (radius < 4.5) bits.push(o);
     });
     pack.farBits = bits;
-    pack.homeFar = [];
-    const turtleIsle = CA.isl && CA.isl.L && CA.isl.L.find((isle) => isle.id === "turtle");
-    scene.traverse((o) => {
-      if (!o.isMesh || !o.geometry) return;
-      const n = o.name || "";
-      if (n === "v8-dust" || n === "v8-exhaust" || n === "v8-contact" || n === "isle-sign") return;
-      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
-      const e = o.matrixWorld.elements;
-      const sc = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10]));
-      const radius = (o.geometry.boundingSphere ? o.geometry.boundingSphere.radius : 1) * sc;
-      if (radius > 140) return;
-      const c = o.geometry.boundingSphere.center;
-      const wx = e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12];
-      const wz = e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14];
-      if (turtleIsle && Math.hypot(wx - turtleIsle.cx, wz - turtleIsle.cz) < (turtleIsle.R || 24) + 40) return;
-      if (Math.hypot(wx, wz) > 100) return;
-      pack.homeFar.push(o);
-    });
     pack.done = true;
     pack.meshCount = 0;
     scene.traverse((o) => { if (o.isMesh) pack.meshCount++; });

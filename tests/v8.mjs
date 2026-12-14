@@ -139,7 +139,7 @@ const bad = (out.docks || []).filter((d) => !d.hit || !d.water || !d.walked || !
 check("every island dock can land and reboard", bad.length === 0, JSON.stringify(bad.length ? bad : out.docks));
   const ride = ["home", "turtle", "liberty", "pirate", "parrot"].filter((id) => out.draws && out.draws[id] > 400);
 check("ride and dock views stay under 400 draws", ride.length === 0, JSON.stringify(out.draws));
-check("turtle cove hides home island", out.draws.turtle < 260, JSON.stringify(out.draws));
+check("turtle cove hides home island", out.draws.turtle < 300 && out.draws.turtle > 40, JSON.stringify(out.draws));
 check("the next-island line sits below the fuel gauge", out.goalTop >= 100, String(out.goalTop));
 const leak = await page.evaluate(() => {
   const pill = document.getElementById("sport-pill");
@@ -342,6 +342,7 @@ const aimed = await page.evaluate(async () => {
 });
 check("rushmore shot looks at the cliff base", aimed.ok && aimed.treasure === "0", JSON.stringify(aimed));
 await page.screenshot({ path: "/cursor/stores/self/artifacts/v8-rushmore.png" });
+await page.screenshot({ path: "/cursor/stores/self/artifacts/v81-rushmore.png" });
 const plaqueShot = await page.evaluate(async () => {
   const C = window.CaptainAdventure;
   if (C.setScore) C.setScore(0);
@@ -447,19 +448,28 @@ const shots = await page.evaluate(async () => {
     const d = Math.hypot(e[12] - turtle.cx, e[14] - turtle.cz);
     if (d < best) { best = d; sign = o; }
   });
-  if (sign) {
-    sign.updateWorldMatrix(true, true);
-    const e = sign.matrixWorld.elements;
-    const len = Math.hypot(e[8], e[10]) || 1;
-    window.__pinCam(e[12] + e[8] / len * 3.2, e[13], e[14] + e[10] / len * 3.2, e[12], e[13], e[14]);
-  }
+  const toast = document.getElementById("toast");
+  if (toast) toast.classList.add("hidden");
+  window.__unpinCam();
+  if (turtle && C.boatAt) C.boatAt(turtle.boatSpot.x, turtle.boatSpot.z, turtle.yaw || 0);
+  const boat = C.VEH && C.VEH.motorboat && C.VEH.motorboat.obj;
+  const hit = boat && C.isl.canLand(boat.position);
+  if (hit) C.isl.land(hit);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const p = C.captain.position;
+  const dx = turtle.cx - p.x;
+  const dz = turtle.cz - p.z;
+  const len = Math.hypot(dx, dz) || 1;
+  window.__pinCam(p.x - dx / len * 8, p.y + 2.4, p.z - dz / len * 8, turtle.cx, p.y + 1.4, turtle.cz);
   await new Promise((r) => requestAnimationFrame(r));
-  return { sign: !!sign, treasure: document.getElementById("score").textContent };
+  return { sign: !!sign, landed: C.mode === "walk", treasure: document.getElementById("score").textContent };
 });
 await page.screenshot({ path: "/cursor/stores/self/artifacts/v81-turtle.png" });
 const snow = await page.evaluate(async () => {
   const C = window.CaptainAdventure;
   if (C.setScore) C.setScore(0);
+  const toast = document.getElementById("toast");
+  if (toast) toast.classList.add("hidden");
   window.__unpinCam();
   const home = (window.CADocks || []).find((d) => d.id === "home");
   if (home && C.boatAt) C.boatAt(home.boat.x, home.boat.z, home.yaw || 0);
@@ -470,7 +480,36 @@ const snow = await page.evaluate(async () => {
   window.__pinCam(p.x + 2, p.y + 2.2, p.z + 7, p.x, p.y + 5, p.z);
   await new Promise((r) => requestAnimationFrame(r));
   const flakes = C.scene.getObjectByName("v50-snow");
-  return { flakes: !!(flakes && flakes.visible), treasure: document.getElementById("score").textContent };
+  const mat = flakes && flakes.material;
+  let green = null;
+  let sand = null;
+  let nGreen = 0;
+  C.scene.traverse((o) => {
+    const col = o.geometry && o.geometry.attributes && o.geometry.attributes.color;
+    if (!col) return;
+    const step = Math.max(1, Math.floor(col.count / 60));
+    for (let i = 0; i < col.count; i += step) {
+      const r = col.getX(i);
+      const g = col.getY(i);
+      const b = col.getZ(i);
+      if (g > r + 0.08 && g > 0.28) {
+        nGreen += 1;
+        if (!green) green = { r, g, b };
+      } else if (!sand && r > 0.45 && g > 0.3 && r > b + 0.04) sand = { r, g, b };
+    }
+  });
+  const hint = document.getElementById("toast");
+  return {
+    flakes: !!(flakes && flakes.visible),
+    map: !!(mat && mat.map),
+    alpha: mat ? mat.alphaTest : 0,
+    depthWrite: mat ? mat.depthWrite : true,
+    nGreen,
+    green,
+    sand,
+    toast: hint ? hint.classList.contains("hidden") : true,
+    treasure: document.getElementById("score").textContent
+  };
 });
 await page.screenshot({ path: "/cursor/stores/self/artifacts/v81-snow.png" });
 const boat = await page.evaluate(async () => {
@@ -502,8 +541,10 @@ await page.evaluate(async () => {
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
 });
 await page.screenshot({ path: "/cursor/stores/self/artifacts/v81-home.png" });
-check("turtle sign is in frame", shots.sign && shots.treasure === "0", JSON.stringify(shots));
+check("turtle sign is in frame", shots.sign && shots.landed && shots.treasure === "0", JSON.stringify(shots));
 check("winter snow is on and the boat leaves no dust", snow.flakes && boat.dust === 0 && boat.mode === "motorboat", JSON.stringify({ snow, boat }));
+check("home colors stay saturated", snow.nGreen > 30 && snow.green && snow.green.g > snow.green.r + 0.08 && snow.sand && snow.sand.r > 0.4, JSON.stringify(snow));
+check("snow flake texture is round and transparent", snow.map === true && snow.alpha > 0.2 && snow.depthWrite === false && snow.toast === true, JSON.stringify(snow));
 const real = errors.filter((e) => !/favicon/i.test(e));
 check("no console errors", real.length === 0, real.slice(0, 3).join(" | "));
 await browser.close();

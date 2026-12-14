@@ -921,13 +921,20 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
     const dot = document.createElement("canvas");
     dot.width = dot.height = 64;
     const g = dot.getContext("2d");
-    const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.clearRect(0, 0, 64, 64);
+    g.beginPath();
+    g.arc(32, 32, 22, 0, Math.PI * 2);
+    g.fillStyle = "rgba(255,255,255,0.95)";
+    g.fill();
+    const grd = g.createRadialGradient(32, 32, 4, 32, 32, 22);
     grd.addColorStop(0, "rgba(255,255,255,0.95)");
-    grd.addColorStop(0.28, "rgba(255,255,255,0.35)");
     grd.addColorStop(1, "rgba(255,255,255,0)");
+    g.globalCompositeOperation = "destination-in";
     g.fillStyle = grd;
     g.fillRect(0, 0, 64, 64);
     const tex = new (kit().CanvasTex)(dot);
+    tex.colorSpace = "srgb";
+    tex.premultiplyAlpha = false;
     tex.needsUpdate = true;
     return tex;
   }
@@ -1042,7 +1049,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
     const geo = new K.Geo();
     geo.setAttribute("position", new K.Attr(pos, 3));
     const tex = flakeTexture();
-    const mat = new K.PointsMat({ color: 0xffffff, size: 0.22, map: tex, transparent: true, depthWrite: false, sizeAttenuation: true, opacity: 0.9, alphaTest: 0.05 });
+    const mat = new K.PointsMat({ color: 0xffffff, size: 0.7, map: tex, alphaMap: tex, transparent: true, depthWrite: false, sizeAttenuation: true, opacity: 0.9, alphaTest: 0.45 });
     const pts = new K.Points(geo, mat);
     pts.name = "v50-snow";
     pts.frustumCulled = false;

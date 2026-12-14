@@ -110,18 +110,12 @@
 
   function addPosts(CA) {
     var scene = CA.scene;
-    var Inst = null;
-    var geo = null;
-    var mat = null;
-    scene.traverse(function (o) {
-      if (!Inst && o.isInstancedMesh) Inst = o.constructor;
-      if (!geo && o.isMesh && o.geometry && o.geometry.type === "BoxGeometry") geo = o.geometry;
-      if (!mat && o.isMesh && o.material && !o.material.transparent) mat = o.material;
-    });
-    if (!Inst || !geo || !mat || !CA.TRACK_MID) return;
-    var look = mat.clone();
-    look.map = null;
-    if (look.color) look.color.setHex(0xf4efe6);
+    var K = CA.gfxKit;
+    if (!K || !K.Instanced || !K.Box || !K.Lambert || !CA.TRACK_MID) return;
+    var Inst = K.Instanced;
+    var geo = new K.Box(1, 1, 1);
+    var look = new K.Lambert({ color: 0xf4efe6 });
+    look.fog = true;
     var n = 28;
     var mesh = new Inst(geo, look, n);
     mesh.name = "v8-posts";
@@ -199,7 +193,7 @@
       });
     }
     function pool(tex, name, opacity) {
-      var mat = CA.mat(name === "v8-dust" ? 0x8d6b45 : 0xd5dde6, { transparent: true, opacity: opacity, depthWrite: false, side: 2, emissive: name === "v8-dust" ? 0x8d6b45 : 0xd5dde6 });
+      var mat = CA.mat(name === "v8-dust" ? 0x8d6b45 : 0xd5dde6, { transparent: true, opacity: name === "v8-dust" ? 0.32 : opacity, depthWrite: false, side: 2, emissive: 0 });
       mat.map = tex;
       mat.color.setHex(0xffffff);
       mat.emissive.setHex(0x000000);
@@ -250,8 +244,8 @@
       var car = CA.VEH && CA.VEH.blueflame;
       var on = CA.mode === "blueflame" && car && car.obj && Math.abs(car.v) > 1;
       var wet = on && CA.deep && CA.deep.waterOk && CA.deep.waterOk(car.obj.position.x, car.obj.position.z, function () { return true; });
-      dust.count = on && !wet ? 16 : 0;
-      exhaust.count = on ? 16 : 0;
+      dust.count = on && !wet ? 4 : 0;
+      exhaust.count = on ? 8 : 0;
       if (!on) return;
       var time = ((root.performance ? root.performance.now() : Date.now()) - t0) / 1000;
       var pos = car.obj.position;
@@ -264,7 +258,7 @@
         side = i < 8 ? -1 : 1;
         t = (i % 8) / 7;
         w = offset(car.obj, side * (1.25 + t * 0.7), 0.18 + t * 0.4, -2.6 - t * 1.7 + Math.sin(time * 2.2 + i) * 0.08);
-        place(dust, i, w.x, w.y, w.z, 1.15 + t * 1.15);
+        place(dust, i, w.x, w.y, w.z, 0.12 + t * 0.08);
         w = offset(car.obj, side * (0.32 + t * 0.18), 1.05 + t * 1.45, -4.15 - t * 0.95 + Math.sin(time * 3.1 + i) * 0.05);
         place(exhaust, i, w.x, w.y, w.z, 0.55 + t * 0.75);
       }

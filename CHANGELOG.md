@@ -1,5 +1,13 @@
 # Changelog
 
+## 8.2 — Cruis'n, Rushmore v5, Arch, and the Lewis & Clark toboggan (Dec 14, 2026)
+
+- Turtle Cove keeps its beach: isle-statics-turtle is exempt from the triangle cull, and the keep radius reaches the lagoon ring. Home chunks come back when you leave.
+- BlueFlame uses a 1×1×1 post, an asphalt ring with curbs, and an N64 rocket car. The rally cars are rounded, and the time pill sits in the corner.
+- Mount Rushmore is the v5 carve (14,520 triangles, 4 draws). The rim feather did not close the egg gap, so the heads stay the v5 ovals. The Arch is light steel with sunk legs.
+- The Lewis & Clark toboggan starts at the Arch. Three questions pay 20 once. A wrong lane only slows the sled.
+- Home and Liberty render under 350k triangles and 400 draws. A shared sky environment is on at 0.30. Fog starts at 220–680 and the quality ladder can tighten it when the frame rate drops.
+
 ## 7.0 — Captain World Expansion + Blitz upgrade (Dec 7, 2026)
 
 - World expansion: spread islands, speedway and ocean.

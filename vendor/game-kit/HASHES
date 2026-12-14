@@ -1,0 +1,8 @@
+# sha256 of the vendored game-kit 0.4.0 sources (sky-env from cursor/sky-env-7710, other modules from 0.3.0 61db8cb)
+source feel.js ride.js clutter.js inst-jitter.js = 61db8cbcf95b8667deb0037d854128913c539f0d
+source sky-env.js = c8aff2b00ebfdcb48d192d3dfcf4853e8cee79f0
+222e65c798db8aab67106edcef48cf2ea9e33d4073e2fbc628aa99149b665b92  minigame/clutter.js
+15584cd03715ae6047cc7cca838070be3629a8d827e6a08284e894a37a243c38  minigame/feel.js
+a5a16842a94aafd0c5a8ef1a966aefb36a785b6e9285631be11d27e7d1db041e  minigame/ride.js
+9ec46d9f74c7f398a3ae294196eca87be916a2b760b74cbedd3cbea1bcb57991  scene/inst-jitter.js
+2df1fba8a4096ab96eb655084360ba1069cbc15e90f74315276d597f98c059ec  scene/sky-env.js

@@ -1,5 +1,9 @@
 # Credits
 
+## three.js
+
+The kit modules import three r186 (`vendor/three/three.module.js` and `three.core.js`). three.js is MIT, copyright 2010–2026 Three.js Authors.
+
 ## Mount Rushmore photograph
 
 The carved face on Liberty Isle uses a photograph of Mount Rushmore National Memorial.

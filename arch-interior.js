@@ -1180,6 +1180,7 @@
     plaque("Gateway Arch", interior, 0, 3.15, -4.48, 1.7, 0);
     plaque("E · Read the passage", interior, -3.4, 1.15, 2.4, 1.05, 0);
     plaque("E · Take the canoe\nThe Missouri only", interior, 6.95, 1.55, 3.85, 1.15, -Math.PI / 2);
+    plaque("E · Toboggan\nLewis and Clark", interior, -6.95, 1.55, 3.85, 1.15, Math.PI / 2);
     plaque("E · Go back down", interior, 0, 1.55, 5.15, 1.15, Math.PI);
     buildGuide(interior);
     guide.userData.hero = "guide";
@@ -1223,6 +1224,7 @@
     spots.length = 0;
     spots.push({ id: "read", x: AX, z: AZ + 2.15, label: "E · Read the passage" });
     spots.push({ id: "dock", x: AX + 5.7, z: AZ + 4.3, label: "E · Take the canoe" });
+    spots.push({ id: "sled", x: AX - 5.7, z: AZ + 4.3, label: "E · Lewis and Clark toboggan" });
     spots.push({ id: "out", x: AX, z: AZ + 5.15, label: "E · Go back down" });
   }
 
@@ -1689,6 +1691,7 @@
     if (!hit) return;
     if (hit.st.id === "read") return openReading();
     if (hit.st.id === "dock") return openTierSelect();
+    if (hit.st.id === "sled" && window.CAV82 && window.CAV82.startToboggan) return window.CAV82.startToboggan();
     if (hit.st.id === "out") return exit();
   }
   function onKey(e) {

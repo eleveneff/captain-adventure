@@ -1010,7 +1010,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
             const r = src[i * 3];
             const g = src[i * 3 + 1];
             const b = src[i * 3 + 2];
-            if (on && g > r + 0.02 && g > 0.2) col.setXYZ(i, r * 0.25 + 0.66, g * 0.25 + 0.74, b * 0.25 + 0.76);
+            if (on && g > r + 0.02 && g > 0.2) col.setXYZ(i, r * 0.62 + 0.28, g * 0.55 + 0.32, b * 0.5 + 0.34);
             else col.setXYZ(i, r, g, b);
           }
           col.needsUpdate = true;
@@ -1026,7 +1026,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
       }
       seen.add(m.uuid);
       c.setHex(m.userData.v50base);
-      if (on) c.lerp(cool, 0.72);
+      if (on) c.lerp(cool, 0.32);
     });
   }
   function drawWinter() {

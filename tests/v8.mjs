@@ -129,7 +129,7 @@ const out = await page.evaluate(async () => {
     hitStop: true
   };
 });
-check("version is 8.1", /8\.1/.test(out.ver || ""), out.ver);
+check("version is 8.2", /8\.2/.test(out.ver || ""), out.ver);
 check("a tap answers halftime", out.tap === true, JSON.stringify(out));
 check("a number key answers halftime", out.key === true);
 check("a tap leaves the quarter break", out.quarter === true, JSON.stringify(out));

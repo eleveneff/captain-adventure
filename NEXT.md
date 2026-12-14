@@ -1,6 +1,10 @@
 # NEXT — Captain Adventure
 
-## Current: `cursor/gateway-arch-build-7899` (draft, do not merge)
+## Current: `cursor/captain-v82-7710` (draft, do not merge)
+
+Captain Adventure 8.2. Game-kit sky env is draft PR eleveneff/game-kit#2. Rushmore is v5 (the rim blend did not close the egg gap). The toboggan gate pays 20 once. Do not merge until John says so.
+
+## Previous: `cursor/gateway-arch-build-7899` (draft, do not merge)
 
 The Gateway Arch lobby and the Missouri canoe are in `arch-interior.js`. Fade only, painted 1804–1806 window, Sacagawea, one set of three (lobby, then two canoe checkpoints) paying 20 once or 10 once. Do not merge until John says so.
 

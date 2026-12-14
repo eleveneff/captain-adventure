@@ -4,7 +4,7 @@
   const CA = window.CaptainAdventure;
   const BANK = window.LIBERTY_BANK;
   if (!CA || !BANK) return;
-  const VER = "Captain Adventure 8.1";
+  const VER = "Captain Adventure 8.2";
   const REGIONS = BANK.regions;
   let PACK = null;
   let ERAS = [];
@@ -137,15 +137,15 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
 #liberty-prompt.show{display:block}
 #liberty-prompt button{font:800 18px Trebuchet MS,sans-serif;background:#14336b;color:#fff;border:3px solid #ffc83d;border-radius:14px;padding:8px 14px}
 #v51-race{position:fixed;left:0;right:0;top:0;bottom:0;z-index:18;pointer-events:none;font:800 18px Trebuchet MS,sans-serif;color:#fff}
-#v51-race .hud{position:absolute;left:50%;top:96px;transform:translateX(-50%);background:#10234dd0;border:3px solid #ffc83d;border-radius:14px;padding:8px 14px;min-width:220px;text-align:center}
+#v51-race .hud{position:absolute;left:12px;top:12px;transform:none;background:#10234dd0;border:3px solid #ffc83d;border-radius:14px;padding:8px 14px;min-width:180px;text-align:left}
 #v51-race .hud b{color:#ffc83d}
 #v51-race .pad{position:absolute;left:0;right:0;bottom:18px;display:flex;justify-content:space-between;padding:0 18px;pointer-events:auto}
 #v51-race .pad button{font:800 16px Trebuchet MS,sans-serif;background:#14336b;color:#fff;border:3px solid #ffc83d;border-radius:14px;padding:12px 16px;min-width:74px}
 #v51-lines{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .12s linear}
 #v51-lines i{position:absolute;display:block;pointer-events:none}
-#v51-lines i:nth-child(1){left:0;top:0;bottom:0;width:14%;background:repeating-linear-gradient(104deg,transparent 0,transparent 28px,rgba(255,255,255,.5) 28px,rgba(255,255,255,.5) 30px);-webkit-mask-image:linear-gradient(90deg,#000 0%,transparent 100%);mask-image:linear-gradient(90deg,#000 0%,transparent 100%)}
-#v51-lines i:nth-child(2){right:0;top:0;bottom:0;width:14%;background:repeating-linear-gradient(76deg,transparent 0,transparent 28px,rgba(255,255,255,.5) 28px,rgba(255,255,255,.5) 30px);-webkit-mask-image:linear-gradient(270deg,#000 0%,transparent 100%);mask-image:linear-gradient(270deg,#000 0%,transparent 100%)}
-#v51-lines i:nth-child(3){left:8%;right:8%;top:0;height:12%;background:repeating-linear-gradient(6deg,transparent 0,transparent 34px,rgba(255,255,255,.4) 34px,rgba(255,255,255,.4) 36px);-webkit-mask-image:linear-gradient(180deg,#000 0%,transparent 100%);mask-image:linear-gradient(180deg,#000 0%,transparent 100%)}
+#v51-lines i:nth-child(1){left:0;top:0;bottom:0;width:7%;background:repeating-linear-gradient(104deg,transparent 0,transparent 36px,rgba(255,255,255,.16) 36px,rgba(255,255,255,.16) 37px);-webkit-mask-image:linear-gradient(90deg,#000 0%,transparent 100%);mask-image:linear-gradient(90deg,#000 0%,transparent 100%)}
+#v51-lines i:nth-child(2){right:0;top:0;bottom:0;width:7%;background:repeating-linear-gradient(76deg,transparent 0,transparent 36px,rgba(255,255,255,.16) 36px,rgba(255,255,255,.16) 37px);-webkit-mask-image:linear-gradient(270deg,#000 0%,transparent 100%);mask-image:linear-gradient(270deg,#000 0%,transparent 100%)}
+#v51-lines i:nth-child(3){left:18%;right:18%;top:0;height:6%;background:repeating-linear-gradient(6deg,transparent 0,transparent 40px,rgba(255,255,255,.12) 40px,rgba(255,255,255,.12) 41px);-webkit-mask-image:linear-gradient(180deg,#000 0%,transparent 100%);mask-image:linear-gradient(180deg,#000 0%,transparent 100%)}
 @media (max-width:700px){#liberty-layer{top:108px;right:70px;left:8px;bottom:8px;width:auto}#liberty-layer.compact{top:50%;right:auto;bottom:auto;left:50%;width:min(280px,calc(100vw - 28px));height:auto;transform:translate(-50%,-50%)}}
 `;
     document.head.appendChild(s);
@@ -1490,6 +1490,12 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       if (o.parent && o.parent.name === "v51-root") return;
       const name = o.name || "";
       if (/turtle|pirate|parrot|lair|whale|dolphin|light|buoy|boat/i.test(name)) return;
+      let up = o.parent;
+      while (up) {
+        const pn = up.name || "";
+        if (pn === "isle-statics-turtle" || /turtle/i.test(pn)) return;
+        up = up.parent;
+      }
       const pos = o.geometry.attributes.position;
       if (pos.count < 8000) return;
       const xz = (i) => ({ x: pos.getX(i), z: pos.getZ(i) });
@@ -1525,7 +1531,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
           const mz = (pa.z + pb.z + pc.z) / 3;
           const near = close(i) || close(i + 1) || close(i + 2);
           const land = pos.getY(i) > -0.48 || pos.getY(i + 1) > -0.48 || pos.getY(i + 2) > -0.48;
-          const allInTurtle = turtle && [i, i + 1, i + 2].every((k) => Math.hypot(pos.getX(k) - turtle.cx, pos.getZ(k) - turtle.cz) < turtle.R + 2);
+          const allInTurtle = turtle && [i, i + 1, i + 2].every((k) => Math.hypot(pos.getX(k) - turtle.cx, pos.getZ(k) - turtle.cz) < turtle.R + 10);
           if (near && land && !allInTurtle) {
             dropped++;
             continue;
@@ -1556,7 +1562,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
         const mz = (pa.z + pb.z + pc.z) / 3;
         const near = close(a) || close(b) || close(c);
         const land = pos.getY(a) > -0.48 || pos.getY(b) > -0.48 || pos.getY(c) > -0.48;
-        const allInTurtle = turtle && [a, b, c].every((k) => Math.hypot(pos.getX(k) - turtle.cx, pos.getZ(k) - turtle.cz) < turtle.R + 2);
+        const allInTurtle = turtle && [a, b, c].every((k) => Math.hypot(pos.getX(k) - turtle.cx, pos.getZ(k) - turtle.cz) < turtle.R + 10);
         if (near && land && !allInTurtle) {
           dropped++;
           continue;
@@ -2953,7 +2959,12 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     out.heading = Math.atan2(hx, hz);
     return out;
   }
-  function raceCar(K, color, cabin) {
+  function raceCar(K, color, cabin, kind) {
+    if (window.CAV82Cars && window.THREE) {
+      const car = window.CAV82Cars.buildRallyCar(window.THREE, color, cabin, kind || "rival");
+      car.name = "v51-race-car";
+      return car;
+    }
     const body = new K.Sphere(1, 10, 8);
     body.scale(0.58, 0.24, 1.25);
     const top = new K.Sphere(1, 8, 6);
@@ -3042,14 +3053,14 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     root.add(group);
     const colors = [0xc62828, 0x1565c0, 0x2e7d32, 0xf9a825];
     const cars = colors.map((color, i) => {
-      const mesh = raceCar(K, color, i === 0 ? 0xffe082 : 0xeceff1);
+      const mesh = raceCar(K, color, i === 0 ? 0xffe082 : 0xeceff1, i === 0 ? "player" : "rival");
       mesh.name = i === 0 ? "v51-race-player" : "v51-race-rival";
       group.add(mesh);
       const rates = [0.034, 0.04, 0.031, 0.027];
       return { mesh: mesh, u: 0.04 + i * 0.07, lat: (i - 1.5) * 0.15, rate: rates[i], lap: 0 };
     });
     const traffic = [0x78909c, 0x8d6e63, 0x546e7a, 0x90a4ae].map((color, i) => {
-      const mesh = raceCar(K, color, 0xcfd8dc);
+      const mesh = raceCar(K, color, 0xcfd8dc, "traffic");
       mesh.name = "v51-race-traffic";
       group.add(mesh);
       return { mesh: mesh, u: 0.18 + i * 0.22, lat: i % 2 ? 0.55 : -0.55, rate: 0.012 + i * 0.002, lap: 0 };
@@ -3143,11 +3154,13 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     player.u = (player.u + rate * dt + 1) % 1;
     if (rate >= 0 && player.u < prev) race.lap += 1;
     if (rate < 0 && player.u > prev && race.lap > 0) race.lap -= 1;
-    race.cars.slice(1).forEach((car) => {
+    race.cars.slice(1).forEach((car, idx) => {
       const was = car.u;
-      car.u = (car.u + car.rate * dt) % 1;
+      const nudge = window.CAV82 && window.CAV82.rivalNudge ? window.CAV82.rivalNudge(race, car) : 0;
+      car.u = (car.u + car.rate * (1 + nudge) * dt) % 1;
       if (car.u < was) car.lap = (car.lap || 0) + 1;
-      car.lat = Math.sin(car.u * 12 + car.rate * 20) * 0.35;
+      if (window.CAV82 && window.CAV82.rivalLat) car.lat += (window.CAV82.rivalLat(car, idx) - car.lat) * Math.min(1, dt * 3);
+      else car.lat = Math.sin(car.u * 12 + car.rate * 20) * 0.35;
       parkCar(car.mesh, coursePose(car.u, car.lat, poseScratch));
     });
     race.checks.forEach((gate) => {
@@ -5195,13 +5208,15 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       return;
     }
     if (race && !race.over && race.pose) {
-      const p = race.pose;
-      const hx = Math.sin(p.heading);
-      const hz = Math.cos(p.heading);
-      const rx = hz;
-      const rz = -hx;
-      cam.position.set(p.x - hx * 13 + rx * 7, p.y + 7.5, p.z - hz * 13 + rz * 7);
-      cam.lookAt(p.x + hx * 5, p.y + 0.6, p.z + hz * 5);
+      if (!(window.CAV82 && window.CAV82.aimRally && window.CAV82.aimRally(cam, race))) {
+        const p = race.pose;
+        const hx = Math.sin(p.heading);
+        const hz = Math.cos(p.heading);
+        const rx = hz;
+        const rz = -hx;
+        cam.position.set(p.x - hx * 13 + rx * 7, p.y + 7.5, p.z - hz * 13 + rz * 7);
+        cam.lookAt(p.x + hx * 5, p.y + 0.6, p.z + hz * 5);
+      }
       fadeChase();
       return;
     }

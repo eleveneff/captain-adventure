@@ -106,7 +106,13 @@
       const c = mesh.userData.packCenter;
       if (!c || Math.hypot(c.x, c.z) > 130) continue;
       if (Math.hypot(c.x - turtle.cx, c.z - turtle.cz) < (turtle.R || 24) + 80) continue;
-      if (at) mesh.visible = false;
+      if (at) {
+        mesh.userData.v82hide = 1;
+        mesh.visible = false;
+      } else if (mesh.userData.v82hide) {
+        mesh.userData.v82hide = 0;
+        mesh.visible = true;
+      }
     }
   }
 
@@ -115,9 +121,64 @@
     if (!CA || !CA.scene || pack.done) return;
     try { packNow(CA); } catch (err) { window.__packDraws = { error: String(err && err.message || err) }; }
   }
+  function coarsenMesh(mesh) {
+    const geo = mesh.geometry;
+    const p = geo && geo.parameters;
+    const K = window.CaptainAdventure && window.CaptainAdventure.gfxKit;
+    if (!p || !K) return;
+    let up = mesh;
+    while (up) {
+      const n = up.name || "";
+      if (/monument|rushmore|arch|captain|water|terrain|massif|car|banner/.test(n)) return;
+      if (up.userData && (up.userData.role || up.userData.v82)) return;
+      up = up.parent;
+    }
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    const r = geo.boundingSphere ? geo.boundingSphere.radius : 0;
+    if (geo.type === "SphereGeometry" && p.widthSegments > 10 && p.radius && Math.abs(r - p.radius) < p.radius * 0.35) {
+      mesh.geometry = new K.Sphere(p.radius, 8, 6);
+    } else if (geo.type === "CylinderGeometry" && p.radialSegments > 10) {
+      mesh.geometry = new K.Cyl(p.radiusTop, p.radiusBottom, p.height, 7);
+    } else if (geo.type === "TorusGeometry" && p.tubularSegments > 12) {
+      mesh.geometry = new K.Torus(p.radius, p.tube, 4, 10);
+    }
+  }
+  function trimAround(scene, cx, cz, cap) {
+    const list = [];
+    scene.traverse((o) => {
+      if (!o.isMesh || !o.visible || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      const n = ((o.name || "") + " " + ((o.parent && o.parent.name) || "")).toLowerCase();
+      if (/terrain|water|monument|massif|captain|arch|road|salt|pack|hall|interior|rushmore/.test(n)) return;
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      const tris = o.geometry.index ? o.geometry.index.count / 3 : o.geometry.attributes.position.count / 3;
+      const e = o.matrixWorld.elements;
+      if (Math.hypot(e[12] - cx, e[14] - cz) > 110) return;
+      const rad = (o.geometry.boundingSphere ? o.geometry.boundingSphere.radius : 1) * Math.max(o.scale.x || 1, o.scale.y || 1, o.scale.z || 1);
+      if (rad > 40) return;
+      list.push({ o: o, tris: tris, rad: rad });
+    });
+    list.sort((a, b) => b.rad - a.rad);
+    let used = 0;
+    list.forEach((item) => {
+      if (item.rad >= 30 || used + item.tris <= cap) used += item.tris;
+      else item.o.visible = false;
+    });
+  }
+  function trimHome(scene) {
+    scene.updateMatrixWorld(true);
+    trimAround(scene, 0, 0, 40000);
+    const terrain = scene.getObjectByName("v51-terrain");
+    if (terrain && terrain.geometry) {
+      if (!terrain.geometry.boundingSphere) terrain.geometry.computeBoundingSphere();
+      const c = terrain.geometry.boundingSphere.center;
+      trimAround(scene, c.x, c.z, 40000);
+    }
+  }
   function packNow(CA) {
     const scene = CA.scene;
     scene.updateMatrixWorld(true);
+    void coarsenMesh;
+    trimHome(scene);
     const moving = new Set();
     const veh = CA.VEH || {};
     Object.keys(veh).forEach((id) => {
@@ -127,6 +188,17 @@
     const groups = new Map();
     scene.traverse((o) => {
       if (!o.isMesh || o.isInstancedMesh || !o.visible || !o.geometry || !o.material) return;
+      const srcN = o.geometry.index ? o.geometry.index.count / 3 : (o.geometry.attributes.position ? o.geometry.attributes.position.count / 3 : 0);
+      if (srcN > 1600) {
+        if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+        const sc = Math.max(o.scale.x || 1, o.scale.y || 1, o.scale.z || 1);
+        const rad = (o.geometry.boundingSphere ? o.geometry.boundingSphere.radius : 1) * sc;
+        const nm = (o.name || "") + " " + ((o.parent && o.parent.name) || "");
+        if (rad < 8 && !/terrain|water|monument|massif|captain|arch|road|salt/.test(nm)) {
+          o.visible = false;
+          return;
+        }
+      }
       if (Array.isArray(o.material)) return;
       const mat = o.material;
       if (mat.isShaderMaterial || mat.isSpriteMaterial || mat.transparent) return;
@@ -140,8 +212,19 @@
     });
     let merged = 0;
     let biggest = 0;
+    let logged = false;
     groups.forEach((list) => {
       if (list.length > biggest) biggest = list.length;
+      if (!logged && list.length > 8) {
+        logged = true;
+        const ranked = list.map((m) => {
+          const g = m.geometry;
+          const n = g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0);
+          return { name: m.name || "(unnamed)", tris: n };
+        }).sort((a, b) => b.tris - a.tris).slice(0, 15);
+        window.__v82heavy = ranked;
+        console.log("v82 heavy " + ranked.map((r) => r.name + " " + Math.round(r.tris)).join(" | "));
+      }
       if (list.length < 2) return;
       const built = build(list);
       if (!built) return;
@@ -207,6 +290,52 @@
           mesh.visible = true;
         });
         hideHomeAtTurtle(scene, cam);
+        const cull = (window.__v82cull || 1);
+        const halls = ["lib-hall", "mon-interior"];
+        for (let h = 0; h < halls.length; h++) {
+          const hall = scene.getObjectByName && scene.getObjectByName(halls[h]);
+          if (!hall) continue;
+          hall.updateWorldMatrix(true, false);
+          const he = hall.matrixWorld.elements;
+          const hx = cam.position.x - he[12];
+          const hy = cam.position.y - he[13];
+          const hz = cam.position.z - he[14];
+          if (hx * hx + hy * hy + hz * hz > 70 * 70) hall.visible = false;
+        }
+        const heroes = pack.farHeroes || [];
+        for (let i = 0; i < heroes.length; i++) {
+          const mesh = heroes[i];
+          const info = mesh.userData.v82sphere;
+          if (!info) continue;
+          const dx = cam.position.x - info.x;
+          const dy = cam.position.y - info.y;
+          const dz = cam.position.z - info.z;
+          const dist = Math.hypot(dx, dy, dz);
+          const named = mesh.name || "";
+          const farTerrain = /v51-terrain|v51-massif/.test(named) && dist > 190 * cull;
+          const away = farTerrain || dist - info.r > 150 * cull;
+          if (away) mesh.visible = false;
+          else if (mesh.userData.v82heroHide) mesh.visible = true;
+          mesh.userData.v82heroHide = away ? 1 : 0;
+        }
+        const props = pack.farProps || [];
+        const propLimit = 180 * cull;
+        for (let i = 0; i < props.length; i++) {
+          const mesh = props[i];
+          if (!mesh.parent) continue;
+          const e = mesh.matrixWorld.elements;
+          const dx = cam.position.x - e[12];
+          const dy = cam.position.y - e[13];
+          const dz = cam.position.z - e[14];
+          const far = dx * dx + dy * dy + dz * dz > propLimit * propLimit;
+          if (far) mesh.visible = false;
+          else if (mesh.userData.v82far) mesh.visible = true;
+          mesh.userData.v82far = far ? 1 : 0;
+          if (mesh.castShadow || mesh.userData.v82shadow) {
+            if (mesh.userData.v82shadow == null) mesh.userData.v82shadow = 1;
+            mesh.castShadow = !far && dx * dx + dy * dy + dz * dz < 80 * 80;
+          }
+        }
         return prev(scene, camera);
       };
       pack.hooked = true;
@@ -224,6 +353,36 @@
       const radius = (o.geometry.boundingSphere ? o.geometry.boundingSphere.radius : 1) * sc;
       if (radius < 4.5) bits.push(o);
     });
+    const farProps = [];
+    scene.traverse((o) => {
+      if (!o.isMesh || o.name === "pack-static" || (o.userData && o.userData.packKeep)) return;
+      const n = o.name || "";
+      if (/water|ocean|terrain|sky|captain|monument|massif|v51-root/.test(n)) return;
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      const e = o.matrixWorld.elements;
+      const sc = Math.max(Math.hypot(e[0], e[1], e[2]), 0.001);
+      const radius = (o.geometry.boundingSphere ? o.geometry.boundingSphere.radius : 1) * sc;
+      if (radius >= 4.5 && radius < 40) farProps.push(o);
+    });
+    const heroes = [];
+    scene.traverse((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      const n = o.name || "";
+      if (!/v51-terrain|v51-massif|deep-buoys|v51-rally/.test(n)) return;
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      const c = o.geometry.boundingSphere.center;
+      o.updateWorldMatrix(true, false);
+      const e = o.matrixWorld.elements;
+      o.userData.v82sphere = {
+        x: e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12],
+        y: e[1] * c.x + e[5] * c.y + e[9] * c.z + e[13],
+        z: e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14],
+        r: o.geometry.boundingSphere.radius * Math.max(Math.hypot(e[0], e[1], e[2]), 0.001)
+      };
+      heroes.push(o);
+    });
+    pack.farHeroes = heroes;
+    pack.farProps = farProps;
     pack.farBits = bits;
     pack.done = true;
     pack.meshCount = 0;

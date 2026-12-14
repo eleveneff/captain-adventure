@@ -451,17 +451,27 @@ const shots = await page.evaluate(async () => {
   const toast = document.getElementById("toast");
   if (toast) toast.classList.add("hidden");
   window.__unpinCam();
+  ["toast", "prompt", "isl-goal"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add("hidden");
+  });
   if (turtle && C.boatAt) C.boatAt(turtle.boatSpot.x, turtle.boatSpot.z, turtle.yaw || 0);
   const boat = C.VEH && C.VEH.motorboat && C.VEH.motorboat.obj;
   const hit = boat && C.isl.canLand(boat.position);
   if (hit) C.isl.land(hit);
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  const p = C.captain.position;
-  const dx = turtle.cx - p.x;
-  const dz = turtle.cz - p.z;
+  const spot = turtle.boatSpot;
+  const dx = turtle.cx - spot.x;
+  const dz = turtle.cz - spot.z;
   const len = Math.hypot(dx, dz) || 1;
-  window.__pinCam(p.x - dx / len * 8, p.y + 2.4, p.z - dz / len * 8, turtle.cx, p.y + 1.4, turtle.cz);
+  const lookX = spot.x + dx / len * 14;
+  const lookZ = spot.z + dz / len * 14;
+  window.__pinCam(spot.x - dx / len * 6, 3.2, spot.z - dz / len * 6, lookX, 1.6, lookZ);
   await new Promise((r) => requestAnimationFrame(r));
+  ["toast", "prompt", "isl-goal"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add("hidden");
+  });
   return { sign: !!sign, landed: C.mode === "walk", treasure: document.getElementById("score").textContent };
 });
 await page.screenshot({ path: "/cursor/stores/self/artifacts/v81-turtle.png" });
@@ -534,6 +544,10 @@ await page.screenshot({ path: "/cursor/stores/self/artifacts/v81-boat.png" });
 await page.evaluate(async () => {
   const C = window.CaptainAdventure;
   if (C.setScore) C.setScore(0);
+  ["toast", "prompt", "isl-goal"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add("hidden");
+  });
   const home = (window.CADocks || []).find((d) => d.id === "home");
   if (home && C.boatAt) C.boatAt(home.boat.x, home.boat.z, home.yaw || 0);
   const hit = home && C.isl.canLand(home.boat);

@@ -106,15 +106,15 @@ export function buildGatewayArch(THREE, scene, opts = {}) {
   root.add(archMesh);
 
   // Pale stone plaza. The grey disc read as a plinth floating on the grass.
-  const plazaGeo = new THREE.BoxGeometry(span * 1.2, 0.16, span * 0.46);
+  const plazaGeo = new THREE.BoxGeometry(span * 1.55, 0.32, span * 0.92);
   const plazaMat = new THREE.MeshStandardMaterial({
-    color: 0xe7e4da,
-    roughness: 0.92,
+    color: 0xf4f0e6,
+    roughness: 0.88,
     metalness: 0.02,
     fog: true
   });
   const plaza = new THREE.Mesh(plazaGeo, plazaMat);
-  plaza.position.y = -0.34;
+  plaza.position.y = 0.02;
   plaza.name = "gateway-arch-plaza";
   plaza.receiveShadow = true;
   root.add(plaza);

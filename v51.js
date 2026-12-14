@@ -136,8 +136,9 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
 #liberty-prompt{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:16;display:none}
 #liberty-prompt.show{display:block}
 #liberty-prompt button{font:800 18px Trebuchet MS,sans-serif;background:#14336b;color:#fff;border:3px solid #ffc83d;border-radius:14px;padding:8px 14px}
-#v51-race{position:fixed;left:0;right:0;top:0;bottom:0;z-index:18;pointer-events:none;font:800 18px Trebuchet MS,sans-serif;color:#fff}
-#v51-race .hud{position:absolute;left:12px;top:12px;transform:none;background:#10234dd0;border:3px solid #ffc83d;border-radius:14px;padding:8px 14px;min-width:180px;text-align:left}
+#v51-race{display:none;position:fixed;left:0;right:0;top:0;bottom:0;z-index:18;pointer-events:none;font:800 18px Trebuchet MS,sans-serif;color:#fff}
+body.v51-racing #v51-race{display:block}
+#v51-race .hud{position:absolute;left:50%;top:86px;right:auto;transform:translateX(-50%);background:#10234dd0;border:3px solid #ffc83d;border-radius:14px;padding:8px 14px;min-width:180px;text-align:center}
 #v51-race .hud b{color:#ffc83d}
 #v51-race .pad{position:absolute;left:0;right:0;bottom:18px;display:flex;justify-content:space-between;padding:0 18px;pointer-events:auto}
 #v51-race .pad button{font:800 16px Trebuchet MS,sans-serif;background:#14336b;color:#fff;border:3px solid #ffc83d;border-radius:14px;padding:12px 16px;min-width:74px}
@@ -2963,6 +2964,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     if (window.CAV82Cars && window.THREE) {
       const car = window.CAV82Cars.buildRallyCar(window.THREE, color, cabin, kind || "rival");
       car.name = "v51-race-car";
+      car.scale.setScalar(kind === "traffic" ? 1.15 : 1.45);
       return car;
     }
     const body = new K.Sphere(1, 10, 8);
@@ -2978,7 +2980,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     ]);
   }
   function parkCar(mesh, pose) {
-    mesh.position.set(pose.x, pose.y, pose.z);
+    mesh.position.set(pose.x, pose.y + 0.22, pose.z);
     mesh.rotation.y = pose.heading;
   }
   function ensureRaceHud() {
@@ -2999,9 +3001,28 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
     });
     return ui.race;
   }
+  function hideRaceHud() {
+    document.body.classList.remove("v51-racing");
+    if (!ui.race) return;
+    ui.race.style.display = "none";
+    ["#v51-time", "#v51-speed", "#v51-banner", "#v51-checks"].forEach((sel) => {
+      const node = ui.race.querySelector(sel);
+      if (node) node.textContent = "";
+    });
+    const lines = ui.race.querySelector("#v51-lines");
+    if (lines) lines.style.opacity = "0";
+  }
+  function raceLive() {
+    return !!(race && !race.over);
+  }
   function paintRaceHud() {
+    if (!raceLive()) {
+      hideRaceHud();
+      return;
+    }
     const hud = ensureRaceHud();
-    hud.style.display = "block";
+    document.body.classList.add("v51-racing");
+    hud.style.display = "";
     const lines = hud.querySelector("#v51-lines");
     if (lines) lines.style.opacity = String(Math.max(0, Math.min(1, race.lines)));
     const clean = race.checks.filter((c) => c.hit).length;
@@ -3034,8 +3055,9 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       leftover.forEach(dropRaceGroup);
     }
     restoreChaseFade();
+    if (CA.captain) CA.captain.visible = !CA.mode || CA.mode === "walk";
     race = null;
-    if (ui.race) ui.race.style.display = "none";
+    hideRaceHud();
   }
   function startRace() {
     if (race && !race.over) return { ok: true, already: true, score: coins(), price: RACE_TICKET };
@@ -3084,6 +3106,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       clock: performance.now()
     };
     document.body.classList.add("v51-racing");
+    if (CA.captain) CA.captain.visible = false;
     session.phase = "race";
     if (ui.layer) ui.layer.classList.remove("show");
     CA.scene.traverse((o) => {
@@ -5208,6 +5231,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
       return;
     }
     if (race && !race.over && race.pose) {
+      if (CA.captain) CA.captain.visible = false;
       if (!(window.CAV82 && window.CAV82.aimRally && window.CAV82.aimRally(cam, race))) {
         const p = race.pose;
         const hx = Math.sin(p.heading);
@@ -5418,9 +5442,11 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
   }
   function frame() {
     if (!isle) return;
+    if (!raceLive()) hideRaceHud();
     if (race && !race.over) {
       stepRace(performance.now());
       if (CA.captain) {
+        CA.captain.visible = false;
         if (!race.hold) race.hold = { x: CA.captain.position.x, y: CA.captain.position.y, z: CA.captain.position.z };
         CA.captain.position.set(race.hold.x, race.hold.y, race.hold.z);
       }

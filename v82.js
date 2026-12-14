@@ -215,6 +215,26 @@ function swapRushmore(CA) {
     window.__v82rushmore = { tris: built.userData.tris, draws: built.userData.draws, blend: true };
 }
 
+function seatArchPlaza(CA, arch) {
+  const plaza = arch.getObjectByName("gateway-arch-plaza");
+  if (!plaza || !plaza.geometry || !plaza.geometry.parameters) return;
+  arch.updateWorldMatrix(true, true);
+  const e = arch.matrixWorld.elements;
+  const origin = new THREE.Vector3(e[12], e[13] + 40, e[14]);
+  const ray = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0), 0, 80);
+  const meshes = [];
+  CA.scene.traverse((o) => {
+    if (!o.isMesh || o === plaza || o.name === "gateway-arch-steel") return;
+    meshes.push(o);
+  });
+  const hits = ray.intersectObjects(meshes, false);
+  const ground = hits.find((h) => h.point.y < e[13] + 2.5);
+  if (!ground) return;
+  const localY = ground.point.y - e[13];
+  const h = plaza.geometry.parameters.height || 0.32;
+  plaza.position.y = localY + h * 0.5 + 0.06;
+}
+
 function swapArch(CA) {
   let old = null;
   CA.scene.traverse((o) => {
@@ -237,6 +257,7 @@ function swapArch(CA) {
   old.rotation.y = rot;
   old.userData.dispose = built.userData.dispose;
   old.userData.v82arch = 1;
+  seatArchPlaza(CA, old);
   if (sky) {
     old.traverse((o) => {
       const mats = o.material ? [].concat(o.material) : [];
@@ -313,6 +334,12 @@ function countView(CA, name) {
 }
 
 function beforeRender(CA, cam) {
+  if (document.body.classList.contains("v51-racing")) {
+    const road = CA.scene.getObjectByName("v51-rally-road");
+    if (road) road.visible = true;
+    const set = CA.scene.getObjectByName("v51-rally-set");
+    if (set) set.visible = true;
+  }
   if (window.__v82Ride) return;
   if (window.__libertyCam && window.__libertyCam.x != null) return;
   const mode = CA.mode;

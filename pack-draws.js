@@ -314,6 +314,11 @@
           const named = mesh.name || "";
           const farTerrain = /v51-terrain|v51-massif/.test(named) && dist > 190 * cull;
           const away = farTerrain || dist - info.r > 150 * cull;
+          if (/v51-rally/.test(named)) {
+            mesh.visible = !away || document.body.classList.contains("v51-racing");
+            mesh.userData.v82heroHide = mesh.visible ? 0 : 1;
+            continue;
+          }
           if (away) mesh.visible = false;
           else if (mesh.userData.v82heroHide) mesh.visible = true;
           mesh.userData.v82heroHide = away ? 1 : 0;

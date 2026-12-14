@@ -158,16 +158,16 @@ export function buildRushmore(THREE, scene) {
 
       if (emerge > 0.03) {
         // Hard brow shelf (sharper sigma_v = 0.085)
-        const brow = Math.exp(-Math.pow((v - 0.26) / 0.085, 2)) * Math.max(0, 1 - u * u * 1.35);
-        z += brow * 0.82;
+        const brow = Math.exp(-Math.pow((v - 0.26) / 0.065, 2)) * Math.max(0, 1 - u * u * 1.35);
+        z += brow * 1.15;
 
         // Carved eye sockets + raised granite eye pegs/pupils to catch light
         const eyeL = Math.exp(-(Math.pow((u + 0.29) / 0.145, 2) + Math.pow((v - 0.09) / 0.09, 2)));
         const eyeR = Math.exp(-(Math.pow((u - 0.29) / 0.145, 2) + Math.pow((v - 0.09) / 0.09, 2)));
         const pegL = Math.exp(-(Math.pow((u + 0.29) / 0.055, 2) + Math.pow((v - 0.085) / 0.042, 2)));
         const pegR = Math.exp(-(Math.pow((u - 0.29) / 0.055, 2) + Math.pow((v - 0.085) / 0.042, 2)));
-        z -= (eyeL + eyeR) * 0.62;
-        z += (pegL + pegR) * 0.32;
+        z -= (eyeL + eyeR) * 0.92;
+        z += (pegL + pegR) * 0.48;
         ao -= (eyeL + eyeR) * 0.22;
         ao += (pegL + pegR) * 0.22;
 
@@ -178,7 +178,7 @@ export function buildRushmore(THREE, scene) {
                      (0.84 + Math.max(0, -v) * 1.55);
         const nostrilL = Math.exp(-(Math.pow((u + 0.13) / 0.055, 2) + Math.pow((v + 0.16) / 0.045, 2)));
         const nostrilR = Math.exp(-(Math.pow((u - 0.13) / 0.055, 2) + Math.pow((v + 0.16) / 0.045, 2)));
-        z += nose * (kind === "jefferson" ? 1.34 : 1.20) + (nostrilL + nostrilR) * 0.24;
+        z += nose * (kind === "jefferson" ? 1.55 : 1.42) + (nostrilL + nostrilR) * 0.36;
 
         // Under-nose shadow cleft
         const noseShadow = Math.exp(-(Math.pow(u / 0.18, 2) + Math.pow((v + 0.24) / 0.06, 2)));
@@ -195,8 +195,8 @@ export function buildRushmore(THREE, scene) {
         const upperLip = lipW * Math.exp(-Math.pow((v + 0.31) / 0.038, 2));
         const mouth = Math.exp(-(Math.pow(u / 0.24, 2) + Math.pow((v + 0.36) / 0.032, 2)));
         const lowerLip = lipW * Math.exp(-Math.pow((v + 0.41) / 0.040, 2));
-        z += upperLip * 0.26 + lowerLip * 0.28;
-        z -= mouth * 0.28;
+        z += upperLip * 0.38 + lowerLip * 0.4;
+        z -= mouth * 0.42;
         ao -= mouth * 0.16;
 
         const chin = Math.exp(-(Math.pow(u / 0.30, 2) + Math.pow((v + 0.56) / 0.16, 2)));
@@ -217,7 +217,7 @@ export function buildRushmore(THREE, scene) {
           const rimL = Math.exp(-Math.pow((Math.hypot((u + 0.29) * 1.0, (v - 0.09) * 1.4) - 0.14) / 0.036, 2));
           const rimR = Math.exp(-Math.pow((Math.hypot((u - 0.29) * 1.0, (v - 0.09) * 1.4) - 0.14) / 0.036, 2));
           const bridge = Math.exp(-(Math.pow(u / 0.11, 2) + Math.pow((v - 0.10) / 0.03, 2)));
-          z += stache * 0.90 + (rimL + rimR + bridge * 0.8) * 0.26 + (cheekL + cheekR) * 0.22;
+          z += stache * 1.2 + (rimL + rimR + bridge * 0.8) * 0.38 + (cheekL + cheekR) * 0.22;
         } else if (kind === "lincoln") {
           z -= (cheekL + cheekR) * 0.36;
           const beard = Math.exp(-(Math.pow(u / 0.40, 2) + Math.pow((v + 0.60) / 0.22, 2))) * (1 + Math.sin(u * 24) * 0.06);
@@ -226,21 +226,16 @@ export function buildRushmore(THREE, scene) {
         }
       }
 
-      // Feather the crown and side rim into the cliff. Same vertices: no added triangles.
-      const sideRim = Math.max(0, Math.min(1, (Math.abs(u) - 0.62) / 0.36));
-      const crown = Math.max(0, Math.min(1, (v - 0.48) / 0.38));
-      const oval = Math.max(0, Math.min(1, (r2 - 0.8) / 0.38));
-      const feather = Math.min(1, Math.max(sideRim * 0.9, crown * 0.85, oval * 0.8));
-      if (feather > 0.001) {
-        z = z * (1 - feather) - 1.05 * feather;
-        ao = ao * (1 - feather * 0.4) + 0.56 * feather * 0.4;
-      }
-
+      // Color-only rim fade into the cliff tone. A hard z pull flattened the faces.
+      const rim = Math.max(0, Math.min(1, (Math.sqrt(Math.max(0, r2)) - 0.62) / 0.38));
+      if (rim > 0) z -= rim * rim * 0.4;
       pos.setZ(i, z);
       const cVal = Math.max(0.42, Math.min(1.0, ao));
-      col[i * 3] = cVal;
-      col[i * 3 + 1] = cVal * 0.97;
-      col[i * 3 + 2] = cVal * 0.93;
+      const rock = 0.86;
+      const mixed = cVal * (1 - rim) + rock * rim;
+      col[i * 3] = mixed;
+      col[i * 3 + 1] = mixed * (1 - rim * 0.02);
+      col[i * 3 + 2] = mixed * (1 - rim * 0.04);
     }
 
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
@@ -387,25 +382,34 @@ export function buildRushmore(THREE, scene) {
   pines.instanceMatrix.needsUpdate = true;
   root.add(pines);
 
-  // A low ridge of the existing massif sits over each crown so the hair reads as cliff, not an egg rim.
-  (function tuckCrowns() {
+  // Carve a pocket in the existing massif around each head so the face emerges from rock.
+  (function carvePockets() {
     const pos = massifGeo.attributes.position;
     const col = massifGeo.attributes.color;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const y = pos.getY(i);
-      const z = pos.getZ(i);
+      let z = pos.getZ(i);
+      let touched = 0;
       for (let h = 0; h < headSpecs.length; h++) {
         const spec = headSpecs[h];
-        const dx = (x - spec.x) / (2.5 * spec.sx);
-        const crownY = spec.y + 1.7 * spec.sy;
-        const dy = (y - crownY) / 1.5;
-        const d2 = dx * dx + dy * dy;
-        if (d2 < 1 && y > spec.y && z < spec.z + 0.6) {
-          const k = 1 - Math.sqrt(d2);
-          pos.setY(i, y + k * 0.7);
-          if (col) col.setXYZ(i, col.getX(i) * 0.9, col.getY(i) * 0.9, col.getZ(i) * 0.9);
+        const dx = (x - spec.x) / (2.05 * spec.sx);
+        const dy = (y - spec.y) / (2.45 * spec.sy);
+        const e = dx * dx + dy * dy;
+        if (e > 1.35) continue;
+        if (e < 0.92) {
+          const k = 1 - e / 0.92;
+          z -= k * 2.1;
+          touched = Math.max(touched, k);
+        } else {
+          const lip = 1 - Math.abs(e - 1.05) / 0.3;
+          if (lip > 0) z += lip * 0.45;
         }
+      }
+      pos.setZ(i, z);
+      if (col && touched > 0.2) {
+        const shade = 0.62 + (1 - touched) * 0.2;
+        col.setXYZ(i, shade, shade * 0.97, shade * 0.93);
       }
     }
     pos.needsUpdate = true;

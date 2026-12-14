@@ -229,16 +229,13 @@ export function buildRallyCar(THREE, color = 0xc62828, cabinColor = 0xffe082, ki
   const stripeCol = kind === "player" ? 0xffffff : kind === "rival" ? 0xffd54a : color;
 
   const parts = [
-    // Rounded body shell
-    { geo: new THREE.SphereGeometry(1, 12, 8), sx: 0.64, sy: 0.28, sz: 1.32, y: 0.44, color },
-    // Front hood & rear deck
-    { geo: new THREE.BoxGeometry(0.95, 0.24, 1.85), y: 0.42, color },
-    // Rounded cabin
-    { geo: new THREE.SphereGeometry(1, 10, 8), sx: 0.52, sy: isTraffic ? 0.34 : 0.28, sz: isTraffic ? 0.72 : 0.56, y: 0.74, z: -0.08, color: cabinColor },
-    // Tinted windshield + rear window
-    { geo: new THREE.SphereGeometry(1, 10, 6), sx: 0.46, sy: 0.22, sz: 0.44, y: 0.78, z: 0.18, color: 0x81d4fa },
+    // Rounded body shell. The cabin stays a low roof in the body color so it does not read as a helmet.
+    { geo: new THREE.SphereGeometry(1, 12, 8), sx: 0.58, sy: 0.22, sz: 1.2, y: 0.4, color },
+    { geo: new THREE.BoxGeometry(1.02, 0.34, 2.05), y: 0.4, color },
+    { geo: new THREE.SphereGeometry(1, 10, 8), sx: 0.46, sy: 0.14, sz: 0.4, y: 0.6, z: -0.06, color },
+    { geo: new THREE.SphereGeometry(1, 8, 6), sx: 0.36, sy: 0.1, sz: 0.18, y: 0.64, z: 0.28, color: cabinColor },
     // Center racing stripe (on player & rivals)
-    ...(isTraffic ? [] : [{ geo: new THREE.BoxGeometry(0.18, 0.04, 1.95), y: 0.72, z: 0.05, color: stripeCol }]),
+    ...(isTraffic ? [] : [{ geo: new THREE.BoxGeometry(0.16, 0.03, 1.7), y: 0.7, z: 0.02, color: stripeCol }]),
     // Rear spoiler (player & rivals)
     ...(isTraffic ? [] : [
       { geo: new THREE.BoxGeometry(1.16, 0.07, 0.26), y: 0.86, z: -1.06, color },

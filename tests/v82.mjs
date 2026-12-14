@@ -102,7 +102,30 @@ const out = await page.evaluate(async () => {
   const home = homeDock ? await sample(homeDock.boat.x, homeDock.boat.z) : null;
   const liberty = window.__libertyDock ? await sample(window.__libertyDock.x, window.__libertyDock.z) : null;
   const coins0 = C.state().score;
-  if (C.setScore) C.setScore(40);
+  if (C.setScore) C.setScore(80);
+  let raceHud = { started: false, shown: false, overlap: true, gone: false, capHidden: false };
+  try {
+    const st = C.liberty.stations().find((s) => s.id === "rally");
+    if (st) C.teleport(st.x, st.z);
+    C.liberty.open("rally");
+    const started = C.liberty.start();
+    raceHud.started = !!(started && started.ok);
+    const el = document.querySelector("#v51-race .hud");
+    const box = el ? el.getBoundingClientRect() : null;
+    const chips = [...document.querySelectorAll("#hud .chip")].map((n) => n.getBoundingClientRect());
+    const overlap = !box || chips.some((c) => c.width > 2 && box.left < c.right - 2 && box.right > c.left + 2 && box.top < c.bottom - 2 && box.bottom > c.top + 2);
+    const root = document.getElementById("v51-race");
+    const shown = document.body.classList.contains("v51-racing") && root && getComputedStyle(root).display !== "none";
+    raceHud.capHidden = !!(C.captain && C.captain.visible === false);
+    C.liberty.close();
+    const after = document.getElementById("v51-race");
+    raceHud.shown = shown;
+    raceHud.overlap = overlap;
+    raceHud.gone = !document.body.classList.contains("v51-racing") && (!after || getComputedStyle(after).display === "none");
+    raceHud.top = box ? Math.round(box.top) : null;
+  } catch (err) {
+    raceHud.error = String(err && err.message || err);
+  }
   const openType = typeof C.openMG;
   let opened = false;
   try {
@@ -121,7 +144,7 @@ const out = await page.evaluate(async () => {
     dockY, lagoonY, spots,
     holes: window.__v82turtleHoles,
     postBox, fog, rush, archSteel,
-    home, liberty,
+    home, liberty, raceHud,
     heavy: (window.__v82heavy || []).slice(0, 5),
     env: !!C.scene.environment,
     intensity: C.scene.environmentIntensity,
@@ -129,6 +152,8 @@ const out = await page.evaluate(async () => {
   };
 });
 console.log(JSON.stringify(out, null, 2));
+check("race HUD shows during a race and stopRace hides it", !!(out.raceHud && out.raceHud.started && out.raceHud.shown && out.raceHud.gone && out.raceHud.capHidden), JSON.stringify(out.raceHud));
+check("race HUD does not cover the treasure chips", !!(out.raceHud && out.raceHud.overlap === false), JSON.stringify(out.raceHud));
 check("public openMG opens a game", out.openType === "function" && out.opened);
 check("openMG does not mint coins", out.coins1 === out.coins0, String(out.coins0));
 check("turtle dock and beach have ground", out.spots.every((s) => s.y != null && s.y > -0.4) && out.dockY != null && out.dockY > -0.4, JSON.stringify({ dockY: out.dockY, spots: out.spots }));

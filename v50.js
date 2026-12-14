@@ -1042,7 +1042,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
     const geo = new K.Geo();
     geo.setAttribute("position", new K.Attr(pos, 3));
     const tex = flakeTexture();
-    const mat = new K.PointsMat({ color: 0xffffff, size: 0.85, map: tex, transparent: true, depthWrite: false, sizeAttenuation: true, opacity: 0.82 });
+    const mat = new K.PointsMat({ color: 0xffffff, size: 0.22, map: tex, transparent: true, depthWrite: false, sizeAttenuation: true, opacity: 0.9, alphaTest: 0.05 });
     const pts = new K.Points(geo, mat);
     pts.name = "v50-snow";
     pts.frustumCulled = false;

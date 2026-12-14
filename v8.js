@@ -246,10 +246,10 @@
       mesh.setMatrixAt(i, m);
     }
     function frame() {
-      root.requestAnimationFrame(frame);
       var car = CA.VEH && CA.VEH.blueflame;
       var on = CA.mode === "blueflame" && car && car.obj && Math.abs(car.v) > 1;
-      dust.count = on ? 16 : 0;
+      var wet = on && CA.deep && CA.deep.waterOk && CA.deep.waterOk(car.obj.position.x, car.obj.position.z, function () { return true; });
+      dust.count = on && !wet ? 16 : 0;
       exhaust.count = on ? 16 : 0;
       if (!on) return;
       var time = ((root.performance ? root.performance.now() : Date.now()) - t0) / 1000;
@@ -270,7 +270,7 @@
       dust.instanceMatrix.needsUpdate = true;
       exhaust.instanceMatrix.needsUpdate = true;
     }
-    frame();
+    root.__rideStep = frame;
     root.__rideFx = { dust: dust, exhaust: exhaust };
   }
 
@@ -324,7 +324,7 @@
       var n = o.name || "";
       if (n === "v8-dust" || n === "v8-exhaust" || n === "v8-contact") return;
       if (o.userData && o.userData.fxPart) return;
-      if (n !== "pack-static" && n.indexOf("v51-") !== 0 && n.indexOf("v50-") !== 0) return;
+      if (n !== "pack-static" && n.indexOf("v51-") !== 0 && n.indexOf("v50-") !== 0 && n.indexOf("isle-statics-") !== 0 && n.indexOf("isle-terrain") !== 0 && n.indexOf("mon-") !== 0) return;
       if (/flag|water|captain/i.test(n)) return;
       o.matrixAutoUpdate = false;
       o.updateMatrix();
@@ -380,6 +380,7 @@
     var fader = null;
     function tick() {
       root.requestAnimationFrame(tick);
+      if (root.__rideStep) root.__rideStep();
       if (root.GameKit) root.GameKit.wind.tick(0.016, modalOn());
       if (fader) fader.tick(0.016);
     }
@@ -412,7 +413,9 @@
       if (d < best) { best = d; id = isle.id; }
     });
     if (!TINT[id]) { hemi.groundColor.copy(hemiBase); return; }
-    hemi.groundColor.copy(hemiBase).multiplyScalar(0.72);
+    if (!tint.c && CA.gfxKit) tint.c = new CA.gfxKit.Color();
+    hemi.groundColor.copy(hemiBase).multiplyScalar(0.78);
+    if (tint.c) hemi.groundColor.lerp(tint.c.set(TINT[id]), 0.18);
   }
 
   root.CAV8 = { disposeGroup: disposeGroup, onExit: function () { onExit(); }, boot: boot, canvasTex: canvasTex };

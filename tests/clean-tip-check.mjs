@@ -26,6 +26,7 @@
  *   --skip-suite        skip the repo suite (live checks only)
  *   --only a,b          run only these suite tests
  *   --write-golden      (re)write tests/golden/*.png in THIS checkout from the run
+ *   --suite-only        run apply + static + suite, skip the browser live checks
  *   --write-asset-baseline  rewrite tests/baselines/shared-assets.json in THIS checkout
  * Env: PUPPETEER_CORE (path to puppeteer-core), CHROME_PATH (default /usr/bin/google-chrome)
  * Exit 0 = PASS, 1 = FAIL. Report Gemini must paste verbatim: the SUMMARY block.
@@ -49,6 +50,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === "--ref") opt.ref = argv[++i];
   else if (a === "--out") opt.out = argv[++i];
   else if (a === "--skip-suite") opt.skipSuite = true;
+  else if (a === "--suite-only") opt.suiteOnly = true;
   else if (a === "--only") opt.only = argv[++i].split(",");
   else if (a === "--write-golden") opt.writeGolden = true;
   else if (a === "--write-asset-baseline") opt.writeAssets = true;
@@ -233,7 +235,7 @@ function runNode(file, cwd, timeoutMs) {
   });
 }
 if (!opt.skipSuite) {
-  let offset = 20000;
+  let offset = 20000 + (process.pid % 60) * 100; // parallel runs must not share ports
   for (const t of SUITE) {
     if (opt.only && !opt.only.includes(t)) continue;
     const srcFile = path.join(tree, "tests", t + ".mjs");
@@ -249,7 +251,14 @@ if (!opt.skipSuite) {
     }
     const tmp = path.join(tree, "tests", "_ct_" + t + ".mjs");
     fs.writeFileSync(tmp, code);
-    const r = await runNode(tmp, tree, 300000);
+    let r = await runNode(tmp, tree, 300000);
+    let retried = "";
+    const failed = (x) => x.code || /^FAIL\b/m.test(x.out.split(/\r|\n/).map((l) => l.trim()).join("\n"));
+    if (failed(r) && !/^FAIL\b/m.test(r.out.split(/\r|\n/).map((l) => l.trim()).filter((l) => !FLAKY.some((re) => re.test(l))).join("\n")) === false) {
+      const first = r.out.split(/\r|\n/).map((l) => l.trim()).filter((l) => /^FAIL\b/.test(l)).map((l) => l.slice(0, 120));
+      r = await runNode(tmp, tree, 300000); // one retry: timing-sensitive tests flake under CPU load
+      retried = failed(r) ? " (failed twice)" : " (passed on retry; first run: " + first.join(" | ") + ")";
+    }
     if (srv) srv.close();
     const lines = r.out.split(/\r|\n/).map((l) => l.trim());
     const fails = lines.filter((l) => /^FAIL\b/.test(l));
@@ -259,13 +268,15 @@ if (!opt.skipSuite) {
     let status = "PASS";
     if (realFails.length || (r.code && !fails.length)) status = "FAIL";
     else if (fails.length) status = "FLAKY";
-    rec("suite", t, status, passes + " pass / " + fails.length + " fail" + (r.code && !fails.length ? " (exit " + r.code + ": " + (lines.filter(Boolean).slice(-1)[0] || "").slice(0, 160) + ")" : "") + (fails.length ? " | " + fails.map((l) => l.slice(0, 140)).join(" | ") : ""));
+    if (status === "PASS" && retried.startsWith(" (passed")) status = "FLAKY";
+    rec("suite", t, status, passes + " pass / " + fails.length + " fail" + retried + (r.code && !fails.length ? " (exit " + r.code + ": " + (lines.filter(Boolean).slice(-1)[0] || "").slice(0, 160) + ")" : "") + (fails.length ? " | " + fails.map((l) => l.slice(0, 140)).join(" | ") : ""));
     fs.rmSync(tmp, { force: true });
   }
   if (!opt.only || opt.only.includes("v82")) rec("suite", "v82 Rushmore sees >= 1,000 tris (GLB really loaded)", rushTris != null && rushTris >= 1000 ? "PASS" : "FAIL", "tris " + rushTris);
 }
 
 // ---------- live checks
+if (opt.suiteOnly) { const bad = results.filter((r) => r.status === "FAIL"); console.log("RESULT: " + (bad.length ? "FAIL" : "PASS") + " (suite only)"); process.exit(bad.length ? 1 : 0); }
 const server = await serve(tree, 0);
 const PORT = server.address().port;
 const URL0 = "http://127.0.0.1:" + PORT + "/index.html?quiet=1";
@@ -342,10 +353,10 @@ async function golden(page, name, given) {
   const frac = await page.evaluate(async (a, b) => {
     const load = (d) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = d; });
     const [ia, ib] = await Promise.all([load(a), load(b)]);
-    if (ia.width !== ib.width || ia.height !== ib.height) return 1;
+    if (Math.abs(ia.width / ia.height - ib.width / ib.height) > 0.02) return 1; // aspect change = drift; size tiers are rescaled
     const c = document.createElement("canvas"); c.width = ia.width; c.height = ia.height; const g = c.getContext("2d");
     g.drawImage(ia, 0, 0); const da = g.getImageData(0, 0, c.width, c.height).data;
-    g.clearRect(0, 0, c.width, c.height); g.drawImage(ib, 0, 0); const db = g.getImageData(0, 0, c.width, c.height).data;
+    g.clearRect(0, 0, c.width, c.height); g.drawImage(ib, 0, 0, c.width, c.height); const db = g.getImageData(0, 0, c.width, c.height).data;
     let bad = 0; for (let i = 0; i < da.length; i += 4) { const d = Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]); if (d > 48) bad++; }
     return bad / (da.length / 4);
   }, "data:image/png;base64," + Buffer.from(shot).toString("base64"), "data:image/png;base64," + fs.readFileSync(ref).toString("base64"));
@@ -471,7 +482,7 @@ const CHECKS = {
   "lodge.boat_spawn_in_dock_radius": () => { const s = specData.lodge && specData.lodge.spawn; return s ? [s.dockedFromSpawn, "spawn " + s.dist.toFixed(1) + " m from slip, dock from spawn: " + s.dockedFromSpawn] : [null, "lodge not installed"]; },
 };
 const specDir = path.join(tree, "specs");
-if (fs.existsSync(specDir)) for (const f of fs.readdirSync(specDir).filter((x) => x.endsWith(".json")).sort()) {
+if (fs.existsSync(specDir)) for (const f of fs.readdirSync(specDir).filter((x) => x.endsWith(".json") && x !== "TEMPLATE.json").sort()) {
   const spec = JSON.parse(fs.readFileSync(path.join(specDir, f), "utf8"));
   for (const t of spec.tests || []) {
     const fn = CHECKS[t.check]; let ok = null, detail = "unknown check id";

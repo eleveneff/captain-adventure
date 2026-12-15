@@ -22,7 +22,7 @@ Approved by John, Dec 15, 2026. Applies to every Gemini round on Captain Adventu
 - Player box and hero mesh fully inside the viewport in each interior and lodge room's entry shot.
 - v82 Rushmore >= 1,000 tris (a GLB that never loads fails).
 - Shared assets used by another module are unchanged (tests/baselines/shared-assets.json).
-- Golden screenshots (tests/golden/) within drift tolerance. Seed and clock are pinned.
+- Golden screenshots (tests/golden/), seed and clock pinned, 3% tolerance. Blocking only on the reference box (`npm run check:strict`); on CI or your machine drift prints as DRIFT and the reviewer checks it by eye before folding.
 - Spec tests marked `accepted` must pass. Open specs report XFAIL/XPASS and do not block.
 - Budget (iPad Pro 12.9 M1): about 400 draws / 300k tris, pixel ratio cap 1.5. Live loop at 1194x834 pr 0.75 plus one 2732x2048 frame at pr 1.5. Shown as OK/OVER on every line.
 

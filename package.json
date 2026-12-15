@@ -6,7 +6,8 @@
   "description": "Captain Adventure (no build step; static site)",
   "scripts": {
     "check": "node tests/clean-tip-check.mjs",
-    "check:staging": "node tests/clean-tip-check.mjs --repo https://github.com/eleveneff/captain-adventure-staging --ref main"
+    "check:staging": "node tests/clean-tip-check.mjs --repo https://github.com/eleveneff/captain-adventure-staging --ref main",
+    "check:strict": "GOLDEN_STRICT=1 node tests/clean-tip-check.mjs"
   },
   "devDependencies": {
     "puppeteer-core": "^24.0.0"

@@ -28,6 +28,8 @@
  *   --write-golden      (re)write tests/golden/*.png in THIS checkout from the run
  *   --suite-only        run apply + static + suite, skip the browser live checks
  *   --write-asset-baseline  rewrite tests/baselines/shared-assets.json in THIS checkout
+ * Env: GOLDEN_STRICT=1 makes golden drift blocking (reference box only; CI and other machines render
+ *      about 6% differently, so there drift is reported as DRIFT and reviewed by eye).
  * Env: PUPPETEER_CORE (path to puppeteer-core), CHROME_PATH (default /usr/bin/google-chrome)
  * Exit 0 = PASS, 1 = FAIL. Report Gemini must paste verbatim: the SUMMARY block.
  */
@@ -345,6 +347,7 @@ async function boxesOf(page, hero, W, H) { return page.evaluate("(" + BOXFN + ")
 const goldenDir = path.join(tree, "tests/golden");
 const goldenOut = path.join(work, "golden");
 fs.mkdirSync(goldenOut, { recursive: true });
+const GOLDEN_STRICT = process.env.GOLDEN_STRICT === "1"; // goldens block only on the reference box (same Chrome + SwiftShader); elsewhere drift is a warning
 const GOLDEN_TOL = 0.03; // calibrated Dec 15, 2026: two runs of the same tree drift at most 1.4% (Liberty)
 async function golden(page, name, given) {
   const shot = given || await page.screenshot({ type: "png" });
@@ -362,7 +365,7 @@ async function golden(page, name, given) {
     let bad = 0; for (let i = 0; i < da.length; i += 4) { const d = Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]); if (d > 48) bad++; }
     return bad / (da.length / 4);
   }, "data:image/png;base64," + Buffer.from(shot).toString("base64"), "data:image/png;base64," + fs.readFileSync(ref).toString("base64"));
-  rec("golden", name, frac <= GOLDEN_TOL ? "PASS" : "FAIL", (frac * 100).toFixed(2) + "% pixels drifted (tolerance " + GOLDEN_TOL * 100 + "%)");
+  rec("golden", name, frac <= GOLDEN_TOL ? "PASS" : (GOLDEN_STRICT ? "FAIL" : "DRIFT"), (frac * 100).toFixed(2) + "% pixels drifted (tolerance " + GOLDEN_TOL * 100 + "%)");
 }
 
 const specData = {};
@@ -513,8 +516,8 @@ const blocking = results.filter((r) => r.status === "FAIL");
 const count = (s) => results.filter((r) => r.status === s).length;
 console.log("\n===== SUMMARY (paste verbatim) =====");
 console.log("tree: " + (opt.here ? "working tree" : (opt.repo || "staging") + "@" + (opt.ref || "main")) + (opt.attach ? " + " + opt.attach : ""));
-console.log("PASS " + count("PASS") + " | FAIL " + count("FAIL") + " | FLAKY " + count("FLAKY") + " | XFAIL " + count("XFAIL") + " | XPASS " + count("XPASS") + " | SKIP " + count("SKIP") + " | OVER-BUDGET " + count("OVER"));
-for (const r of results.filter((r) => ["FAIL", "FLAKY", "OVER", "XPASS"].includes(r.status) || r.group === "budget")) console.log("  " + r.status.padEnd(6) + " [" + r.group + "] " + r.name + (r.detail ? " — " + r.detail : ""));
+console.log("PASS " + count("PASS") + " | FAIL " + count("FAIL") + " | FLAKY " + count("FLAKY") + " | XFAIL " + count("XFAIL") + " | XPASS " + count("XPASS") + " | DRIFT " + count("DRIFT") + " | SKIP " + count("SKIP") + " | OVER-BUDGET " + count("OVER"));
+for (const r of results.filter((r) => ["FAIL", "FLAKY", "OVER", "XPASS", "DRIFT"].includes(r.status) || r.group === "budget")) console.log("  " + r.status.padEnd(6) + " [" + r.group + "] " + r.name + (r.detail ? " — " + r.detail : ""));
 console.log("RESULT: " + (blocking.length ? "FAIL (" + blocking.length + " blocking)" : "PASS"));
 fs.writeFileSync(path.join(work, "clean-tip-report.json"), JSON.stringify({ results, specData }, null, 1));
 console.log("report: " + path.join(work, "clean-tip-report.json") + " | screenshots: " + goldenOut);

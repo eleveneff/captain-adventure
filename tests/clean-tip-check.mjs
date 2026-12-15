@@ -28,6 +28,7 @@
  *   --write-golden      (re)write tests/golden/*.png in THIS checkout from the run
  *   --suite-only        run apply + static + suite, skip the browser live checks
  *   --write-asset-baseline  rewrite tests/baselines/shared-assets.json in THIS checkout
+ *   --write-prop-baseline   rewrite tests/baselines/outdoor-props.json (coverage at 60/100/140 m, key props, ground sites, flat planes) in THIS checkout
  * Env: GOLDEN_STRICT=1 makes golden drift blocking (reference box only; CI and other machines render
  *      about 6% differently, so there drift is reported as DRIFT and reviewed by eye).
  * Env: PUPPETEER_CORE (path to puppeteer-core), CHROME_PATH (default /usr/bin/google-chrome)
@@ -374,6 +375,7 @@ async function golden(page, name, given) {
 // Coverage = visible triangles inside play range, counting every instance of an InstancedMesh and the
 // triangles of merged/batched geometry, so batching or instancing does not read as missing content.
 const INV_RANGE = 60;
+const INV_RANGES = [60, 100, 140]; // coverage is checked at three ranges so a trim ranked by the 60 m window cannot hide far content
 const INV_FN = function (RANGE) {
   const C = window.CaptainAdventure; const V = C.camera.position.constructor;
   const vis = (o) => { let q = o; while (q) { if (!q.visible) return false; q = q.parent; } return true; };
@@ -419,6 +421,65 @@ const INV_FN = function (RANGE) {
   });
   return { cover: Math.round(cover), anchors, cap: cap.toArray().map((x) => +x.toFixed(2)) };
 };
+
+// ---------- ground-layer and flat-plane guards (added Dec 15, 2026 after v83j r3 passed the 60 m props check while the island ground at z=-63 vanished and the hidden v50Roof plane showed on the sand)
+// Downward rays over the home sand, the 8 ring islands and the 3 far islands. A sample is "grounded" when a visible
+// mesh has a surface between y -0.25 and 2.6 there (water and shallows sit at -0.5 or lower), whether that surface is
+// the original mesh, a merged pack-static chunk or an instanced copy. Sites come from the baseline.
+const GROUND_FN = function (sites) {
+  const C = window.CaptainAdventure; const V = C.camera.position.constructor;
+  const vis = (o) => { let q = o; while (q) { if (!q.visible) return false; q = q.parent; } return true; };
+  C.scene.updateMatrixWorld(true);
+  const meshes = []; const planes = [];
+  C.scene.traverse((o) => {
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position || !vis(o)) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    if (!mats.some((m) => m && m.visible !== false && m.colorWrite !== false && !(m.transparent && m.opacity < 0.5))) return;
+    meshes.push(o);
+  });
+  const hitY = (m, x, z, out) => {
+    const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox();
+    const bb = g.boundingBox.clone().applyMatrix4(m.matrixWorld);
+    if (x < bb.min.x - 0.1 || x > bb.max.x + 0.1 || z < bb.min.z - 0.1 || z > bb.max.z + 0.1) return;
+    const pos = g.attributes.position, idx = g.index; const n = idx ? idx.count : pos.count;
+    const a = new V(), b = new V(), c = new V();
+    const mats = [];
+    if (m.isInstancedMesh) { const m4 = new m.matrixWorld.constructor(); for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, m4); m4.premultiply(m.matrixWorld); mats.push(m4); } } else mats.push(m.matrixWorld);
+    for (const M of mats) for (let i = 0; i < n; i += 3) {
+      const i0 = idx ? idx.getX(i) : i, i1 = idx ? idx.getX(i + 1) : i + 1, i2 = idx ? idx.getX(i + 2) : i + 2;
+      a.fromBufferAttribute(pos, i0).applyMatrix4(M); b.fromBufferAttribute(pos, i1).applyMatrix4(M); c.fromBufferAttribute(pos, i2).applyMatrix4(M);
+      const d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z); if (Math.abs(d) < 1e-12) continue;
+      const l1 = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d; const l2 = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d; const l3 = 1 - l1 - l2;
+      if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
+      out.push(l1 * a.y + l2 * b.y + l3 * c.y);
+    }
+  };
+  const offs = []; for (let dx = -14; dx <= 14; dx += 4) for (let dz = -14; dz <= 14; dz += 4) if (dx * dx + dz * dz <= 196) offs.push([dx, dz]);
+  const res = {};
+  for (const st of sites) {
+    let grounded = 0;
+    for (const [dx, dz] of offs) {
+      const ys = []; for (const m of meshes) hitY(m, st.x + dx, st.z + dz, ys);
+      if (ys.some((y) => y >= -0.25 && y <= 2.6)) grounded++;
+    }
+    res[st.name] = { grounded, samples: offs.length };
+  }
+  // flat planes: visible, near-horizontal, thin (<= 0.3 m), radius >= 20 m, >= 1000 tris, lying within 0.2 m of the sand top (y 0.08)
+  C.scene.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || !o.geometry || !o.geometry.attributes.position || !vis(o)) return;
+    const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+    const e = o.matrixWorld.elements; const sc = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10]));
+    const rad = g.boundingSphere.radius * sc; if (rad < 20) return;
+    // only large flat overlay planes (the v50Roof 50x50 m plane has 3072 tris); small animated lagoon/sand patches and merged chunks vary run to run
+    const n0 = g.index ? g.index.count / 3 : g.attributes.position.count / 3; if (n0 < 1000 || o.name === "pack-static" || /^v35-merged/.test(o.name || "")) return;
+    g.computeBoundingBox(); const bb = g.boundingBox.clone().applyMatrix4(o.matrixWorld);
+    if (bb.max.y - bb.min.y > 0.3) return;
+    if (bb.max.y < 0.08 - 0.2 || bb.min.y > 0.08 + 0.2) return;
+    const n = g.index ? g.index.count / 3 : g.attributes.position.count / 3;
+    planes.push({ key: (o.name || "-") + "|" + n + "|" + [(bb.min.x + bb.max.x) / 2, (bb.min.z + bb.max.z) / 2].map((v) => Math.round(v)).join(",") , rad: +rad.toFixed(1), tris: n, ud: Object.keys(o.userData || {}).join("|") });
+  });
+  return { sites: res, planes };
+};
 const rgb = (h) => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 function propInventory(inv, base) {
   const drop = 1 - inv.cover / base.cover;
@@ -441,8 +502,12 @@ const specData = {};
   rec("live", "no STAGING badge on a non-staging path (live site unchanged)", badgeLive ? "FAIL" : "PASS");
   await golden(page, "outdoor-start");
   {
-    const inv = await page.evaluate("(" + INV_FN.toString() + ")(" + INV_RANGE + ")");
+    const invs = {};
+    for (const R of INV_RANGES) invs[R] = await page.evaluate("(" + INV_FN.toString() + ")(" + R + ")");
+    const inv = invs[INV_RANGE];
     const bf = path.join(SELF, "tests/baselines/outdoor-props.json");
+    const GROUND_SITES = [{ name: "home", x: 0, z: 0 }, { name: "ring N", x: 0, z: -63 }, { name: "ring NE", x: 45, z: -44 }, { name: "ring E", x: 62, z: -2 }, { name: "ring SE", x: 44, z: 44 }, { name: "ring S", x: 1, z: 62 }, { name: "ring SW", x: -42, z: 44 }, { name: "ring W", x: -63, z: 0 }, { name: "ring NW", x: -44, z: -45 }, { name: "far turtle", x: 149, z: 283 }, { name: "far pirate", x: -266, z: 164 }, { name: "far parrot", x: -193, z: -258 }];
+    const gp = await page.evaluate("(" + GROUND_FN.toString() + ")(" + JSON.stringify(GROUND_SITES) + ")");
     if (opt.writeProps) {
       const keys = [];
       for (const a of inv.anchors) {
@@ -455,18 +520,46 @@ const specData = {};
         else if (k === "" && Math.abs(a[0] + 6.03) < 0.1 && Math.abs(a[2] - 14.55) < 0.1) kind = "post";
         if (kind) keys.push({ kind, x: +a[0].toFixed(2), y: +a[1].toFixed(2), z: +a[2].toFixed(2), color: a[3] });
       }
+      const cover = {}; for (const R of INV_RANGES) cover[R] = invs[R].cover;
+      const ground = {}; for (const st of GROUND_SITES) ground[st.name] = { x: st.x, z: st.z, ...gp.sites[st.name] };
       fs.mkdirSync(path.dirname(bf), { recursive: true });
-      fs.writeFileSync(bf, JSON.stringify({ source: "b8957b5 outdoor start, play range " + INV_RANGE + " m", cover: inv.cover, keys }, null, 1) + "\n");
-      console.log("WROTE  tests/baselines/outdoor-props.json cover " + inv.cover + " keys " + keys.length);
+      fs.writeFileSync(bf, JSON.stringify({ source: "1ac9cd4 outdoor start; coverage at 60/100/140 m around Captain; ground = downward-ray samples with a visible surface at y -0.25..2.6", cover: inv.cover, coverByRange: cover, keys, groundSites: ground, flatPlanes: gp.planes }, null, 1) + "\n");
+      console.log("WROTE  tests/baselines/outdoor-props.json cover " + JSON.stringify(cover) + " keys " + keys.length + " planes " + gp.planes.length);
     }
     if (!fs.existsSync(bf)) rec("props", "outdoor prop inventory", "FAIL", "missing tests/baselines/outdoor-props.json");
     else {
       const base = JSON.parse(fs.readFileSync(bf, "utf8"));
       const r = propInventory(inv, base);
       const miss = Object.entries(r.missing).map(([k, n]) => k + " " + n + "/" + r.total[k]);
-      const bad = r.drop > 0.05 || miss.length > 0;
-      rec("props", "outdoor start: visible content within " + INV_RANGE + " m stays within 5% of b8957b5 and every key prop is present", bad ? "FAIL" : "PASS",
-        "coverage " + inv.cover + " vs baseline " + base.cover + " tris (" + (r.drop >= 0 ? "-" : "+") + Math.abs(r.drop * 100).toFixed(1) + "%)" + (miss.length ? "; missing: " + miss.join(", ") : "; all " + base.keys.length + " key props present"));
+      const ranges = []; let rangeBad = false;
+      for (const R of INV_RANGES) {
+        const bc = base.coverByRange ? base.coverByRange[R] : (R === 60 ? base.cover : null);
+        if (bc == null) { ranges.push(R + " m: no baseline"); rangeBad = true; continue; }
+        const d = 1 - invs[R].cover / bc; if (d > 0.05) rangeBad = true;
+        ranges.push(R + " m " + invs[R].cover + "/" + bc + " (" + (d >= 0 ? "-" : "+") + Math.abs(d * 100).toFixed(1) + "%)");
+      }
+      const bad = rangeBad || miss.length > 0;
+      rec("props", "outdoor start: visible content within 60, 100 and 140 m stays within 5% of 1ac9cd4 and every key prop is present", bad ? "FAIL" : "PASS",
+        "coverage " + ranges.join(", ") + (miss.length ? "; missing: " + miss.join(", ") : "; all " + base.keys.length + " key props present"));
+      // ground-layer guard
+      if (!base.groundSites) rec("ground", "ground-layer guard", "FAIL", "baseline has no groundSites (re-record with --write-prop-baseline)");
+      else {
+        const lost = []; const rows = [];
+        for (const [name, b] of Object.entries(base.groundSites)) {
+          const now = gp.sites[name] || { grounded: 0, samples: b.samples };
+          rows.push(name + " " + now.grounded + "/" + b.grounded);
+          if (b.grounded >= 4 && now.grounded < b.grounded * 0.7) lost.push(name + " " + now.grounded + "/" + b.samples + " grounded (baseline " + b.grounded + ")");
+        }
+        rec("ground", "every ground/island site that has ground in 1ac9cd4 keeps it (downward rays, home + 8 ring islands + 3 far islands)", lost.length ? "FAIL" : "PASS", lost.length ? "ground lost: " + lost.join("; ") : "grounded samples now/baseline: " + rows.join(", "));
+      }
+      // flat-plane z-fight guard
+      if (!base.flatPlanes) rec("planes", "flat-plane guard", "FAIL", "baseline has no flatPlanes (re-record with --write-prop-baseline)");
+      else {
+        const known = new Set(base.flatPlanes.map((q) => q.key));
+        const extra = gp.planes.filter((q) => !known.has(q.key));
+        rec("planes", "no flat plane within 0.2 m of the sand top becomes newly visible (coplanar z-fight, e.g. the v50Roof 50x50 plane)", extra.length ? "FAIL" : "PASS",
+          extra.length ? "newly visible: " + extra.map((q) => q.key + " r" + q.rad + " [" + q.ud + "]").join("; ") : gp.planes.length + " visible flat plane(s), all in the 1ac9cd4 baseline");
+      }
     }
   }
   const veh = await page.evaluate(() => { const C = window.CaptainAdventure; if (!C.enterVehicle) return false; try { C.enterVehicle("motorboat", true); return true; } catch (e) { return false; } });

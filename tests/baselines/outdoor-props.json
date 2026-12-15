@@ -1,6 +1,11 @@
 {
- "source": "b8957b5 outdoor start, play range 60 m",
- "cover": 128401,
+ "source": "1ac9cd4 outdoor start; coverage at 60/100/140 m around Captain; ground = downward-ray samples with a visible surface at y -0.25..2.6",
+ "cover": 128434,
+ "coverByRange": {
+  "60": 128434,
+  "100": 179951,
+  "140": 235896
+ },
  "keys": [
   {
    "kind": "flag pole",
@@ -275,5 +280,80 @@
    "z": 0,
    "color": "e53935"
   }
- ]
+ ],
+ "groundSites": {
+  "home": {
+   "x": 0,
+   "z": 0,
+   "grounded": 32,
+   "samples": 32
+  },
+  "ring N": {
+   "x": 0,
+   "z": -63,
+   "grounded": 32,
+   "samples": 32
+  },
+  "ring NE": {
+   "x": 45,
+   "z": -44,
+   "grounded": 32,
+   "samples": 32
+  },
+  "ring E": {
+   "x": 62,
+   "z": -2,
+   "grounded": 32,
+   "samples": 32
+  },
+  "ring SE": {
+   "x": 44,
+   "z": 44,
+   "grounded": 32,
+   "samples": 32
+  },
+  "ring S": {
+   "x": 1,
+   "z": 62,
+   "grounded": 32,
+   "samples": 32
+  },
+  "ring SW": {
+   "x": -42,
+   "z": 44,
+   "grounded": 32,
+   "samples": 32
+  },
+  "ring W": {
+   "x": -63,
+   "z": 0,
+   "grounded": 32,
+   "samples": 32
+  },
+  "ring NW": {
+   "x": -44,
+   "z": -45,
+   "grounded": 32,
+   "samples": 32
+  },
+  "far turtle": {
+   "x": 149,
+   "z": 283,
+   "grounded": 32,
+   "samples": 32
+  },
+  "far pirate": {
+   "x": -266,
+   "z": 164,
+   "grounded": 32,
+   "samples": 32
+  },
+  "far parrot": {
+   "x": -193,
+   "z": -258,
+   "grounded": 32,
+   "samples": 32
+  }
+ },
+ "flatPlanes": []
 }

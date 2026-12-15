@@ -180,6 +180,8 @@ if (opt.attach) {
   const html = fs.readFileSync(path.join(tree, "index.html"), "utf8");
   const tags = [...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1]).filter((s) => !/^(https?:)?\/\//.test(s));
   const missing = tags.filter((s) => !fs.existsSync(path.join(tree, s.split("?")[0])));
+  const opens = (html.match(/<script\b/gi) || []).length, closes = (html.match(/<\/script>/gi) || []).length;
+  rec("static", "index.html <script> tags are balanced and the page closes", opens === closes && /<\/html>\s*$/i.test(html) && !/<\\\/script>\s*<\/body>/i.test(html) ? "PASS" : "FAIL", opens + " open / " + closes + " close");
   rec("static", "every <script src> file exists", missing.length ? "FAIL" : "PASS", missing.length ? missing.join(", ") : tags.length + " tags");
   const bad = [];
   for (const f of changed) if (/\.js$/.test(f) && fs.existsSync(path.join(tree, f))) {
@@ -212,7 +214,7 @@ if (opt.attach) {
 const MIME = { ".js": "text/javascript", ".mjs": "text/javascript", ".html": "text/html", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".glb": "model/gltf-binary", ".bin": "application/octet-stream", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".wav": "audio/wav", ".webp": "image/webp", ".ktx2": "image/ktx2" };
 function serve(root, port) {
   const s = http.createServer((req, res) => {
-    const u = decodeURIComponent(req.url.split("?")[0]);
+    const u = decodeURIComponent(req.url.split("?")[0]).replace(/^\/captain-adventure-staging(?=\/)/, "");
     const full = path.join(root, u === "/" ? "/index.html" : u);
     if (!full.startsWith(root) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) { res.writeHead(404); res.end("not found"); return; }
     res.writeHead(200, { "Content-Type": MIME[path.extname(full).toLowerCase()] || "application/octet-stream" });
@@ -343,7 +345,7 @@ async function boxesOf(page, hero, W, H) { return page.evaluate("(" + BOXFN + ")
 const goldenDir = path.join(tree, "tests/golden");
 const goldenOut = path.join(work, "golden");
 fs.mkdirSync(goldenOut, { recursive: true });
-const GOLDEN_TOL = 0.06;
+const GOLDEN_TOL = 0.03; // calibrated Dec 15, 2026: two runs of the same tree drift at most 1.4% (Liberty)
 async function golden(page, name, given) {
   const shot = given || await page.screenshot({ type: "png" });
   fs.writeFileSync(path.join(goldenOut, name + ".png"), shot);
@@ -369,9 +371,11 @@ const specData = {};
   const page = await openPage(VIEW.w, VIEW.h);
   await boot(page, VIEW.pr); await sleep(7000);
   budget("outdoor start (live loop, 1194x834 @0.75)", await liveInfo(page));
+  const badgeLive = await page.evaluate(() => !!document.getElementById("staging-badge"));
+  rec("live", "no STAGING badge on a non-staging path (live site unchanged)", badgeLive ? "FAIL" : "PASS");
   await golden(page, "outdoor-start");
   const veh = await page.evaluate(() => { const C = window.CaptainAdventure; if (!C.enterVehicle) return false; try { C.enterVehicle("motorboat", true); return true; } catch (e) { return false; } });
-  if (veh) { await sleep(3000); budget("boat camera (live loop)", await liveInfo(page)); await golden(page, "boat-camera"); }
+  if (veh) { await sleep(3000); budget("boat camera (live loop)", await liveInfo(page)); /* no golden: the boat spawns on island sand and its toast/wake vary run to run (47% drift); add one after a pinned on-water spawn exists */ }
   // rushmore hill spec data (front view 60 m)
   specData.hill = await page.evaluate(() => {
     const C = window.CaptainAdventure; const r = window.CAV82 && window.CAV82.rushmore && window.CAV82.rushmore(); if (!r) return null;
@@ -387,6 +391,15 @@ const specData = {};
     return { glb: true, frac: (Math.min(1, hi) - Math.max(-1, lo)) / 2, cropped: lo < -1 || hi > 1 };
   });
   allErrors.push(...page.__errs.map((e) => "outdoor: " + e));
+  await page.close();
+}
+// 1b) staging path shows the badge
+{
+  const page = await openPage(VIEW.w, VIEW.h);
+  await page.goto("http://127.0.0.1:" + PORT + "/captain-adventure-staging/index.html?quiet=1", { waitUntil: "domcontentloaded", timeout: 90000 });
+  await sleep(1500);
+  const has = await page.evaluate(() => !!document.getElementById("staging-badge"));
+  rec("live", "STAGING badge shows on a /captain-adventure-staging/ path", has ? "PASS" : "FAIL");
   await page.close();
 }
 // 2) big frame

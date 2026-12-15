@@ -63,7 +63,7 @@ const VIEW = { w: 1194, h: 834, pr: 0.75 };
 const BIG = { w: 2732, h: 2048, pr: 1.5 };
 const ROOMS = [
   { mod: "Monuments", label: "Washington", hero: "mon-map", golden: "room-washington" },
-  { mod: "LibertyInterior", label: "Liberty", hero: "lib-torch", golden: "room-liberty" },
+  { mod: "LibertyInterior", label: "Liberty", hero: "lib-torch", golden: "room-liberty", goldenPose: "goTorch" }, // entry camera faces a plain wall headless; golden uses the torch-hall pose
   { mod: "ArchInterior", label: "Arch", hero: "arch-model", golden: null },
   { mod: "RushmoreInterior", label: "Rushmore studio", hero: "rush-maquette", golden: "room-rushmore-studio" },
   { mod: "BellInterior", label: "Bell", hero: "bell-centerpiece", golden: "room-bell" },
@@ -333,8 +333,8 @@ const goldenDir = path.join(tree, "tests/golden");
 const goldenOut = path.join(work, "golden");
 fs.mkdirSync(goldenOut, { recursive: true });
 const GOLDEN_TOL = 0.06;
-async function golden(page, name) {
-  const shot = await page.screenshot({ type: "png" });
+async function golden(page, name, given) {
+  const shot = given || await page.screenshot({ type: "png" });
   fs.writeFileSync(path.join(goldenOut, name + ".png"), shot);
   if (opt.writeGolden) { fs.mkdirSync(path.join(SELF, "tests/golden"), { recursive: true }); fs.writeFileSync(path.join(SELF, "tests/golden", name + ".png"), shot); rec("golden", name, "WROTE"); return; }
   const ref = path.join(goldenDir, name + ".png");
@@ -359,7 +359,7 @@ const specData = {};
   await boot(page, VIEW.pr); await sleep(7000);
   budget("outdoor start (live loop, 1194x834 @0.75)", await liveInfo(page));
   await golden(page, "outdoor-start");
-  const veh = await page.evaluate(() => { const C = window.CaptainAdventure; if (!C.enterVehicle) return false; try { C.enterVehicle("motorboat"); return true; } catch (e) { return false; } });
+  const veh = await page.evaluate(() => { const C = window.CaptainAdventure; if (!C.enterVehicle) return false; try { C.enterVehicle("motorboat", true); return true; } catch (e) { return false; } });
   if (veh) { await sleep(3000); budget("boat camera (live loop)", await liveInfo(page)); await golden(page, "boat-camera"); }
   // rushmore hill spec data (front view 60 m)
   specData.hill = await page.evaluate(() => {
@@ -400,7 +400,10 @@ for (const room of ROOMS) {
   rec("rooms", room.label + ": player fully in the entry shot", inside(bx.cap, VIEW.w, VIEW.h) ? "PASS" : "FAIL", JSON.stringify(bx.cap));
   rec("rooms", room.label + ": hero '" + room.hero + "' fully in the entry shot", inside(bx.hero, VIEW.w, VIEW.h) ? "PASS" : "FAIL", JSON.stringify(bx.hero));
   budget(room.label + " (live loop)", await liveInfo(page));
-  if (room.golden) await golden(page, room.golden);
+  if (room.golden) {
+    if (room.goldenPose) { await page.evaluate((n, f) => window[n][f](), room.mod, room.goldenPose); await sleep(2500); }
+    await golden(page, room.golden);
+  }
   if (room.mod === "ArchInterior") specData.arch = { hero: bx.hero, compass: await page.evaluate(() => !!window.CaptainAdventure.scene.getObjectByName("arch-compass")), spots: await page.evaluate(() => (window.ArchInterior.spots || []).map((s) => s.id)) };
   if (room.mod === "BellInterior") specData.bell = await page.evaluate("(" + String(function (W, H) {
     const C = window.CaptainAdventure, cam = C.camera, V = cam.position.constructor, v = new V(); let best = null;
@@ -440,6 +443,17 @@ for (const room of ROOMS) {
   const page = await openPage(VIEW.w, VIEW.h, "assets/monuments/__missing_on_purpose__.glb");
   await boot(page, VIEW.pr); await sleep(8000);
   specData.fallback = await page.evaluate(() => { const r = window.CAV82 && window.CAV82.rushmore && window.CAV82.rushmore(); if (!r) return null; let heads = 0; r.traverse((o) => { if (o.isMesh && /head|face|president/i.test(o.name || "")) heads++; }); return { heads, tris: (window.__v82rushmore || {}).tris || 0 }; });
+  await page.close();
+}
+// accepted suite cameras (canoe ride, Liberty poses) compared to their goldens
+const GOLDEN_ARTIFACTS = { "canoe-rapids": "canoe-rapids/canoe-rapids.png", "canoe-eddy": "canoe-rapids/canoe-eddy.png", "canoe-speed": "arch/canoe-speed.png", "liberty-torch-hall": "liberty/torch-hall.png", "liberty-crown": "liberty/crown.png" };
+if (!opt.skipSuite) {
+  const page = await openPage(VIEW.w, VIEW.h);
+  await page.goto("http://127.0.0.1:" + PORT + "/tests/", { waitUntil: "domcontentloaded" }).catch(() => {});
+  for (const [name, rel] of Object.entries(GOLDEN_ARTIFACTS)) {
+    const f = path.join(art, rel);
+    if (fs.existsSync(f)) await golden(page, "suite-" + name, fs.readFileSync(f)); else rec("golden", "suite-" + name, "SKIP", "artifact not produced");
+  }
   await page.close();
 }
 rec("live", "no 404, page error or console error in the live loop", allErrors.length ? "FAIL" : "PASS", allErrors.slice(0, 8).join(" | "));

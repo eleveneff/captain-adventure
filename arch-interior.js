@@ -3348,6 +3348,14 @@
         aimCanoe();
       },
       splash: () => splashCount,
+      prepare() {
+        if (!canoe) buildCanoe();
+        if (!canoe) return false;
+        placeBoat();
+        aimCanoe();
+        return true;
+      },
+      scene: () => (canoe ? canoe.scene : null),
       render: () => { if (canoe && CA.renderer) CA.renderer.render(canoe.scene, canoe.cam); },
       npcInLane: () => 0,
       hasArch: () => false,

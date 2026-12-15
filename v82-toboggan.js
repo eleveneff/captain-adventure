@@ -464,8 +464,24 @@ export function installToboggan(THREE, CA, hooks) {
     return { ok: true, questions: ENTRY.length, pay: bag(CA).sledPaid ? 0 : 20 };
   }
 
+  function prepare() {
+    if (!scene) buildWorld();
+    return !!scene;
+  }
+  function render() {
+    if (!scene || !cam || !CA.renderer) return false;
+    const w = window.innerWidth || 1194;
+    const h = window.innerHeight || 834;
+    cam.aspect = w / h;
+    cam.updateProjectionMatrix();
+    aim(0.016, false);
+    CA.renderer.render(scene, cam);
+    return true;
+  }
+
   return {
-    start, stop, makeToboggan,
+    start, stop, makeToboggan, prepare, render,
+    world: () => scene,
     on: () => running || phase === "gate",
     phase: () => phase,
     gates: () => gates.map((g) => ({ z: g.z, correct: g.correct, hit: g.hit })),

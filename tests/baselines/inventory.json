@@ -1,0 +1,109 @@
+{
+  "rule": "Fail if a baseline spot id is missing, or named meshes or triangles drop more than 15%. Replace this file only in a reviewed update.",
+  "scenes": {
+    "washington": {
+      "kind": "room",
+      "namedMeshes": 59,
+      "tris": 85934,
+      "spots": [
+        "down",
+        "map",
+        "out",
+        "read",
+        "sign",
+        "up"
+      ]
+    },
+    "liberty": {
+      "kind": "room",
+      "namedMeshes": 36,
+      "tris": 98932,
+      "spots": [
+        "copper",
+        "down",
+        "ellis",
+        "iron",
+        "out",
+        "read",
+        "up"
+      ]
+    },
+    "arch": {
+      "kind": "room",
+      "namedMeshes": 46,
+      "tris": 7214,
+      "spots": [
+        "dock",
+        "out",
+        "read",
+        "sled"
+      ]
+    },
+    "canoe": {
+      "kind": "minigame",
+      "namedMeshes": 29,
+      "tris": 40502,
+      "spots": [
+        "canoe"
+      ]
+    },
+    "toboggan": {
+      "kind": "minigame",
+      "namedMeshes": 4,
+      "tris": 3850,
+      "spots": [
+        "sled",
+        "z250",
+        "z620",
+        "z960"
+      ]
+    },
+    "rally": {
+      "kind": "minigame",
+      "namedMeshes": 1,
+      "tris": 8492,
+      "spots": [
+        "Chicago",
+        "Golden Gate",
+        "Grand Canyon",
+        "Washington"
+      ]
+    },
+    "tecmo": {
+      "kind": "minigame",
+      "namedMeshes": 1,
+      "tris": 1,
+      "spots": [
+        "bomb",
+        "dive",
+        "off",
+        "out",
+        "pitch",
+        "screen",
+        "slant",
+        "sweep"
+      ]
+    },
+    "baseball": {
+      "kind": "minigame",
+      "namedMeshes": 1,
+      "tris": 1,
+      "spots": [
+        "changeup",
+        "curve",
+        "fastball",
+        "slider"
+      ]
+    },
+    "football": {
+      "kind": "minigame",
+      "namedMeshes": 1,
+      "tris": 1,
+      "spots": [
+        "easy",
+        "hard",
+        "normal"
+      ]
+    }
+  }
+}

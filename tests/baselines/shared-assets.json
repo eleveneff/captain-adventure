@@ -1,0 +1,239 @@
+{
+ "assets/characters/kenney-character-feminine.glb": {
+  "sha": "fe60ec103e172955",
+  "users": []
+ },
+ "assets/characters/kenney-character-large.glb": {
+  "sha": "f9eeefcd3a1516bc",
+  "users": []
+ },
+ "assets/characters/kenney-sacagawea.bin": {
+  "sha": "198aadfdee938d95",
+  "users": [
+   "arch-interior.js"
+  ]
+ },
+ "assets/characters/kenney-washington.bin": {
+  "sha": "4c52ccfe03452dbd",
+  "users": [
+   "monuments.js"
+  ]
+ },
+ "assets/monuments/bench.bin": {
+  "sha": "c2039b456755219a",
+  "users": []
+ },
+ "assets/monuments/chair.bin": {
+  "sha": "3056a77e90da96d2",
+  "users": []
+ },
+ "assets/monuments/chandelier.bin": {
+  "sha": "7f449970fcbf2941",
+  "users": []
+ },
+ "assets/monuments/plant.bin": {
+  "sha": "7ac70eb94dfc2bdc",
+  "users": []
+ },
+ "assets/monuments/rushmore.glb": {
+  "sha": "9a96feea7dee2f34",
+  "users": [
+   "landmarks-v2.js"
+  ]
+ },
+ "assets/monuments/ship.bin": {
+  "sha": "c3d46a563f601681",
+  "users": []
+ },
+ "assets/monuments/suitcase.bin": {
+  "sha": "217b048e2b49670d",
+  "users": []
+ },
+ "assets/monuments/washington.bin": {
+  "sha": "4e9651e9867218ee",
+  "users": [
+   "monuments.js"
+  ]
+ },
+ "assets/rushmore-faces.jpg": {
+  "sha": "8b52c4bf05047271",
+  "users": [
+   "v51.js"
+  ]
+ },
+ "assets/sfx/coin.ogg": {
+  "sha": "692ee3a6f1821402",
+  "users": [
+   "sfx.js"
+  ]
+ },
+ "assets/sfx/door.ogg": {
+  "sha": "a27c6bb0df7da1e6",
+  "users": [
+   "sfx.js"
+  ]
+ },
+ "assets/sfx/hit.ogg": {
+  "sha": "183eebee20eb0a53",
+  "users": [
+   "sfx.js"
+  ]
+ },
+ "assets/sfx/right.ogg": {
+  "sha": "063564703b6094d7",
+  "users": [
+   "sfx.js"
+  ]
+ },
+ "assets/sfx/wrong.ogg": {
+  "sha": "46e67425d1633977",
+  "users": [
+   "sfx.js"
+  ]
+ },
+ "assets/textures/foam-001-opacity.jpg": {
+  "sha": "c483691343591d97",
+  "users": [
+   "index.html"
+  ]
+ },
+ "assets/textures/granite-001a.jpg": {
+  "sha": "f098fac8d05b6801",
+  "users": [
+   "arch-interior.js",
+   "liberty-interior.js",
+   "v51.js"
+  ]
+ },
+ "assets/textures/limestone-plaster001.jpg": {
+  "sha": "08a1c07f0d14018a",
+  "users": [
+   "liberty-interior.js",
+   "monuments.js",
+   "v51.js"
+  ]
+ },
+ "assets/textures/metal-009-color.jpg": {
+  "sha": "e066e240ad0eaab6",
+  "users": [
+   "monuments.js"
+  ]
+ },
+ "assets/textures/metal-009-rough.jpg": {
+  "sha": "6d06dfe8c240d3b6",
+  "users": [
+   "monuments.js"
+  ]
+ },
+ "assets/textures/stone-tiles-diff.jpg": {
+  "sha": "4eec49c2e56010e3",
+  "users": [
+   "monuments.js"
+  ]
+ },
+ "assets/textures/wood-floor-worn-diff.jpg": {
+  "sha": "db386853009b92b9",
+  "users": [
+   "liberty-interior.js",
+   "monuments.js"
+  ]
+ },
+ "assets/textures/wood-floor-worn-rough.jpg": {
+  "sha": "9d7492db1197f138",
+  "users": [
+   "liberty-interior.js",
+   "monuments.js"
+  ]
+ },
+ "vendor/game-kit/HASHES": {
+  "sha": "5086c813b7578fbb",
+  "users": []
+ },
+ "vendor/game-kit/LICENSE": {
+  "sha": "9e1599de368645d8",
+  "users": []
+ },
+ "vendor/game-kit/VERSION": {
+  "sha": "40b8eb4000a913a7",
+  "users": [
+   "index.html",
+   "minigames/kit/lib.js",
+   "saveport.js",
+   "v51.js"
+  ]
+ },
+ "vendor/game-kit/game-kit.js": {
+  "sha": "40d122b664ff568e",
+  "users": [
+   "index.html"
+  ]
+ },
+ "vendor/game-kit/minigame/clutter.js": {
+  "sha": "222e65c798db8aab",
+  "users": [
+   "v82-toboggan.js"
+  ]
+ },
+ "vendor/game-kit/minigame/feel.js": {
+  "sha": "15584cd03715ae60",
+  "users": [
+   "index.html",
+   "minigames/kit/feel.js",
+   "v82-toboggan.js",
+   "v82.js"
+  ]
+ },
+ "vendor/game-kit/minigame/ride.js": {
+  "sha": "a5a16842a94aafd0",
+  "users": [
+   "v82-toboggan.js",
+   "v82.js"
+  ]
+ },
+ "vendor/game-kit/scene/inst-jitter.js": {
+  "sha": "9ec46d9f74c7f398",
+  "users": [
+   "v82.js"
+  ]
+ },
+ "vendor/game-kit/scene/sky-env.js": {
+  "sha": "2df1fba8a4096ab9",
+  "users": [
+   "v82.js"
+  ]
+ },
+ "vendor/three/addons/BufferGeometryUtils.js": {
+  "sha": "9fb63427ce6641fa",
+  "users": []
+ },
+ "vendor/three/addons/libs/meshopt_decoder.module.js": {
+  "sha": "d428e73a000057c6",
+  "users": [
+   "landmarks-v2.js"
+  ]
+ },
+ "vendor/three/addons/loaders/GLTFLoader.js": {
+  "sha": "131c0f78c01d1936",
+  "users": [
+   "landmarks-v2.js"
+  ]
+ },
+ "vendor/three/addons/utils/BufferGeometryUtils.js": {
+  "sha": "9fb63427ce6641fa",
+  "users": []
+ },
+ "vendor/three/addons/utils/SkeletonUtils.js": {
+  "sha": "b1632a703206c3d8",
+  "users": []
+ },
+ "vendor/three/three.core.js": {
+  "sha": "9edde002b066a9a0",
+  "users": []
+ },
+ "vendor/three/three.module.js": {
+  "sha": "9052042d676cb0fd",
+  "users": [
+   "index.html"
+  ]
+ }
+}

@@ -54,6 +54,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === "--out") opt.out = argv[++i];
   else if (a === "--skip-suite") opt.skipSuite = true;
   else if (a === "--suite-only") opt.suiteOnly = true;
+  else if (a === "--guards-only") opt.guardsOnly = true; // outdoor guards only (props, ground, identity, planes, prop classes, hold-out cameras); the full check stays the gate
   else if (a === "--only") opt.only = argv[++i].split(",");
   else if (a === "--write-golden") opt.writeGolden = true;
   else if (a === "--write-asset-baseline") opt.writeAssets = true;
@@ -297,6 +298,7 @@ async function openPage(w, h, extraInit) {
     const RD = Date; const start = RD.now();
     class PD extends RD { constructor(...a) { super(...(a.length ? a : [t + (RD.now() - start)])); } static now() { return t + (RD.now() - start); } }
     window.Date = PD;
+    window.__v82lock = true; // set before the scripts run so the adaptive ladder (cull 0.7 after a slow first second) never changes the scene
     if (extra) window.__rushmoreGlbUrl = extra;
   }, PIN_TIME, extraInit || null);
   const errs = [];
@@ -317,6 +319,40 @@ async function boot(page, pr) {
     const orig = r.render.bind(r); window.__rl = [];
     r.render = function (s, c) { orig(s, c); window.__rl.push([r.info.render.calls, r.info.render.triangles]); if (window.__rl.length > 8) window.__rl.shift(); };
   }, pr);
+}
+// Pack-state-deterministic boot (Dec 15, 2026). pack-draws.js packs at liberty.ready + 800 ms and repacks at 2.5 s / 5 s; which of those
+// passes sees the late-built scenery depends on load timing. The result is two states: GOOD (__packDraws.shaved === 0: ~35 merged, island
+// tops packed or visible) and BAD (shaved 70-310: ring-island ground meshes end up hidden and unpacked, so the guards read 0/32). A guard
+// that reads either state at random is a flaky guard, so boot until the GOOD state, up to 10 boots, and report every state seen.
+const PACK_LOG = [];
+const RING_SITES = [{ name: "home", x: 0, z: 0 }, { name: "ring N", x: 0, z: -63 }, { name: "ring NE", x: 45, z: -44 }, { name: "ring E", x: 62, z: -2 }, { name: "ring SE", x: 44, z: 44 }, { name: "ring S", x: 1, z: 62 }, { name: "ring SW", x: -42, z: 44 }, { name: "ring W", x: -63, z: 0 }, { name: "ring NW", x: -44, z: -45 }];
+async function bootGood(page, pr, tag) {
+  const seen = [];
+  for (let a = 1; a <= 10; a++) {
+    await boot(page, pr);
+    let st = null; let last = "";
+    for (let i = 0; i < 45; i++) {
+      await sleep(1000);
+      st = await page.evaluate(() => { let n = 0; window.CaptainAdventure.scene.traverse((o) => { if (o.isMesh) n++; }); return { pd: window.__packDraws || null, n, cull: window.__v82cull == null ? 1 : window.__v82cull }; });
+      const sig = JSON.stringify(st);
+      if (st.pd && i >= 7 && sig === last) break;
+      last = sig;
+    }
+    const good = !!(st && st.pd && !st.pd.error && st.pd.shaved === 0 && st.cull >= 1);
+    // canary: a pack state can read "good" (shaved 0) and still leave the ring-island tops hidden and unpacked (seen: merged 35/shaved 0, ring E 0/32).
+    // So a boot only counts when home and all 8 ring islands show >= 22/32 grounded samples; a real regression fails this on every boot and is then reported by the guards below.
+    let canary = "";
+    if (good) {
+      const cg = await page.evaluate("(" + GROUND_FN.toString() + ")(" + JSON.stringify(RING_SITES) + ")");
+      const low = RING_SITES.filter((q) => cg.sites[q.name].grounded < 22).map((q) => q.name.replace("ring ", "") + " " + cg.sites[q.name].grounded);
+      canary = low.length ? " ground " + low.join(",") : "";
+      if (!low.length) { PACK_LOG.push(tag + ": settled on boot " + a + " (" + seen.concat(["merged " + st.pd.merged + "/shaved " + st.pd.shaved + " ok"]).join(" -> ") + ")"); return true; }
+    }
+    seen.push(st && st.pd ? "merged " + st.pd.merged + "/shaved " + st.pd.shaved + "/cull " + st.cull + canary : "no pack");
+  }
+  PACK_LOG.push(tag + ": NO good pack state in 10 boots (" + seen.join(" -> ") + ")");
+  rec("pack", tag + ": page settles (pack state shaved 0 and home + 8 ring islands >= 22/32 grounded) within 10 boots", "FAIL", seen.join(" -> "));
+  return false;
 }
 const liveInfo = (page) => page.evaluate(() => { const l = window.__rl.slice(-4); const C = window.CaptainAdventure; return { draws: l.length ? l[l.length - 1][0] : 0, tris: l.length ? l[l.length - 1][1] : 0, peakDraws: Math.max(0, ...l.map((x) => x[0])), peakTris: Math.max(0, ...l.map((x) => x[1])), pr: C.renderer.getPixelRatio() }; });
 function budget(name, i) {
@@ -451,19 +487,43 @@ const GROUND_FN = function (sites) {
       const d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z); if (Math.abs(d) < 1e-12) continue;
       const l1 = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d; const l2 = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d; const l3 = 1 - l1 - l2;
       if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
-      out.push(l1 * a.y + l2 * b.y + l3 * c.y);
+      out.push({ y: l1 * a.y + l2 * b.y + l3 * c.y, m, i0 });
     }
+  };
+  // identity of the TOP surface at a sample: water-class (name says water, or colour is blue/teal) vs land (sand, grass, court, deck)
+  const waterTop = (h) => {
+    const m = h.m; const mt = Array.isArray(m.material) ? m.material[0] : m.material; let nm = ""; let q = m;
+    while (q && q !== C.scene) { nm += " " + (q.name || ""); q = q.parent; }
+    if (/water|lagoon|ocean|moat/i.test(nm)) return true;
+    const col = m.geometry.attributes.color; let r, g, b;
+    if (col) { r = col.getX(h.i0); g = col.getY(h.i0); b = col.getZ(h.i0); } else if (mt && mt.color) { r = mt.color.r; g = mt.color.g; b = mt.color.b; } else return false;
+    return b > r + 0.12 && b >= g - 0.06;
   };
   const offs = []; for (let dx = -14; dx <= 14; dx += 4) for (let dz = -14; dz <= 14; dz += 4) if (dx * dx + dz * dz <= 196) offs.push([dx, dz]);
   const res = {};
   for (const st of sites) {
-    let grounded = 0;
+    let grounded = 0; let water = 0;
     for (const [dx, dz] of offs) {
-      const ys = []; for (const m of meshes) hitY(m, st.x + dx, st.z + dz, ys);
-      if (ys.some((y) => y >= -0.25 && y <= 2.6)) grounded++;
+      const hs = []; for (const m of meshes) hitY(m, st.x + dx, st.z + dz, hs);
+      const land = hs.filter((h) => h.y >= -0.25 && h.y <= 2.6).sort((p, q) => q.y - p.y);
+      if (land.length) { grounded++; if (waterTop(land[0])) water++; }
     }
-    res[st.name] = { grounded, samples: offs.length };
+    res[st.name] = { grounded, samples: offs.length, water };
   }
+  // source identity: every ground slab (>= 8 m wide, <= 1.2 m thick, top between -0.15 and 0.5 m) under each site, whatever its visibility or packing
+  const slabs = [];
+  C.scene.traverse((m) => {
+    if (!m.isMesh || !m.geometry || !m.geometry.attributes || !m.geometry.attributes.position || /^pack-static/.test(m.name || "")) return;
+    const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const bb = g.boundingBox.clone().applyMatrix4(m.matrixWorld);
+    const sx = bb.max.x - bb.min.x, sz = bb.max.z - bb.min.z, sy = bb.max.y - bb.min.y;
+    if (sx < 8 || sz < 8 || sy > 1.2 || bb.max.y < -0.15 || bb.max.y > 0.5) return;
+    const ch = []; let q = m; while (q && q !== C.scene) { ch.push(q.name || "-"); q = q.parent; }
+    const mt = Array.isArray(m.material) ? m.material[0] : m.material;
+    if (mt && mt.color && mt.color.getHexString() === "ffffff") return; // animated white foam rings come and go with the wave phase
+    slabs.push({ bb, key: ch.slice(0, 2).join("<") + "|" + (g.index ? g.index.count / 3 : g.attributes.position.count / 3) + "|" + (mt && mt.color ? mt.color.getHexString() : "?") + "|" + Math.round(sx) + "x" + Math.round(sz) });
+  });
+  const src = {};
+  for (const st of sites) src[st.name] = slabs.filter((s) => st.x >= s.bb.min.x && st.x <= s.bb.max.x && st.z >= s.bb.min.z && st.z <= s.bb.max.z).map((s) => s.key).sort();
   // flat planes: visible, near-horizontal, thin (<= 0.3 m), radius >= 20 m, >= 1000 tris, lying within 0.2 m of the sand top (y 0.08)
   C.scene.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh || !o.geometry || !o.geometry.attributes.position || !vis(o)) return;
@@ -478,8 +538,38 @@ const GROUND_FN = function (sites) {
     const n = g.index ? g.index.count / 3 : g.attributes.position.count / 3;
     planes.push({ key: (o.name || "-") + "|" + n + "|" + [(bb.min.x + bb.max.x) / 2, (bb.min.z + bb.max.z) / 2].map((v) => Math.round(v)).join(",") , rad: +rad.toFixed(1), tris: n, ud: Object.keys(o.userData || {}).join("|") });
   });
-  return { sites: res, planes };
+  return { sites: res, planes, src };
 };
+// Small-prop classes counted within RANGE of Captain. "rendered" = the mesh is visible, or it was merged into a pack-static chunk (v83packed:
+// its own visible getter is false by design, the chunk draws it). A trim that drops a class without packing it lowers "rendered".
+const CLS_FN = function (RANGE) {
+  const C = window.CaptainAdventure; const cap = C.captain.position;
+  const vis = (o) => { let q = o; while (q) { if (!q.visible) return false; q = q.parent; } return true; };
+  const cls = { flowers: /-flower|petal/i, wreaths: /-wreath/i, ropes: /-rope/i, rails: /-rail/i, palms: /-palm/i };
+  const out = {}; for (const k in cls) out[k] = { n: 0, rendered: 0 };
+  C.scene.updateMatrixWorld(true);
+  C.scene.traverse((o) => {
+    if (!o.isMesh || /^pack-static/.test(o.name || "")) return;
+    const e = o.matrixWorld.elements; if (Math.hypot(e[12] - cap.x, e[14] - cap.z) > RANGE) return;
+    let nm = ""; let q = o; while (q && q !== C.scene) { nm += "<" + (q.name || ""); q = q.parent; }
+    const w = o.isInstancedMesh ? o.count : 1; const ok = vis(o) || !!(o.userData && o.userData.v83packed);
+    for (const k in cls) if (cls[k].test(nm)) { out[k].n += w; if (ok) out[k].rendered += w; }
+  });
+  return out;
+};
+// share of deep-sea (teal-blue water) pixels in the lower 45% of a screenshot (what a child sees under and around Captain)
+// sea teal-blue only: a blue tennis court (b-g ~80) or pale turquoise shallows (b < g) do not count
+const PIX_FN = function (b64) {
+  return new Promise((res) => {
+    const im = new Image();
+    im.onload = () => { const cv = document.createElement("canvas"); cv.width = im.width; cv.height = im.height; const x = cv.getContext("2d"); x.drawImage(im, 0, 0);
+      const y0 = Math.floor(im.height * 0.55); const d = x.getImageData(0, y0, im.width, im.height - y0).data; let w = 0, n = 0;
+      for (let i = 0; i < d.length; i += 16) { const r = d[i], g = d[i + 1], b = d[i + 2]; n++; if (b > r + 80 && b - g >= 10 && b - g <= 60 && b > 110) w++; }
+      res(w / n); };
+    im.src = "data:image/png;base64," + b64;
+  });
+};
+const HOLD_SITES = [{ name: "ring N", x: 0, z: -63 }, { name: "ring E", x: 62, z: -2 }, { name: "ring S", x: 1, z: 62 }, { name: "ring SW", x: -42, z: 44 }, { name: "ring NW", x: -44, z: -45 }];
 const rgb = (h) => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 function propInventory(inv, base) {
   const drop = 1 - inv.cover / base.cover;
@@ -496,7 +586,7 @@ const specData = {};
 // 1) outdoor live loop + goldens of outdoor cameras
 {
   const page = await openPage(VIEW.w, VIEW.h);
-  await boot(page, VIEW.pr); await sleep(7000);
+  await bootGood(page, VIEW.pr, "outdoor");
   budget("outdoor start (live loop, 1194x834 @0.75)", await liveInfo(page)); specData.outLow = (await liveInfo(page)).peakDraws;
   const badgeLive = await page.evaluate(() => !!document.getElementById("staging-badge"));
   rec("live", "no STAGING badge on a non-staging path (live site unchanged)", badgeLive ? "FAIL" : "PASS");
@@ -508,6 +598,7 @@ const specData = {};
     const bf = path.join(SELF, "tests/baselines/outdoor-props.json");
     const GROUND_SITES = [{ name: "home", x: 0, z: 0 }, { name: "ring N", x: 0, z: -63 }, { name: "ring NE", x: 45, z: -44 }, { name: "ring E", x: 62, z: -2 }, { name: "ring SE", x: 44, z: 44 }, { name: "ring S", x: 1, z: 62 }, { name: "ring SW", x: -42, z: 44 }, { name: "ring W", x: -63, z: 0 }, { name: "ring NW", x: -44, z: -45 }, { name: "far turtle", x: 149, z: 283 }, { name: "far pirate", x: -266, z: 164 }, { name: "far parrot", x: -193, z: -258 }];
     const gp = await page.evaluate("(" + GROUND_FN.toString() + ")(" + JSON.stringify(GROUND_SITES) + ")");
+    const cls60 = await page.evaluate("(" + CLS_FN.toString() + ")(60)");
     if (opt.writeProps) {
       const keys = [];
       for (const a of inv.anchors) {
@@ -523,7 +614,7 @@ const specData = {};
       const cover = {}; for (const R of INV_RANGES) cover[R] = invs[R].cover;
       const ground = {}; for (const st of GROUND_SITES) ground[st.name] = { x: st.x, z: st.z, ...gp.sites[st.name] };
       fs.mkdirSync(path.dirname(bf), { recursive: true });
-      fs.writeFileSync(bf, JSON.stringify({ source: "1ac9cd4 outdoor start; coverage at 60/100/140 m around Captain; ground = downward-ray samples with a visible surface at y -0.25..2.6", cover: inv.cover, coverByRange: cover, keys, groundSites: ground, flatPlanes: gp.planes }, null, 1) + "\n");
+      fs.writeFileSync(bf, JSON.stringify({ source: "1ac9cd4 outdoor start; coverage at 60/100/140 m around Captain; ground = downward-ray samples with a visible surface at y -0.25..2.6", cover: inv.cover, coverByRange: cover, keys, groundSites: ground, groundSrc: gp.src, propClasses60: cls60, flatPlanes: gp.planes }, null, 1) + "\n");
       console.log("WROTE  tests/baselines/outdoor-props.json cover " + JSON.stringify(cover) + " keys " + keys.length + " planes " + gp.planes.length);
     }
     if (!fs.existsSync(bf)) rec("props", "outdoor prop inventory", "FAIL", "missing tests/baselines/outdoor-props.json");
@@ -551,6 +642,31 @@ const specData = {};
           if (b.grounded >= 4 && now.grounded < b.grounded * 0.7) lost.push(name + " " + now.grounded + "/" + b.samples + " grounded (baseline " + b.grounded + ")");
         }
         rec("ground", "every ground/island site that has ground in 1ac9cd4 keeps it (downward rays, home + 8 ring islands + 3 far islands)", lost.length ? "FAIL" : "PASS", lost.length ? "ground lost: " + lost.join("; ") : "grounded samples now/baseline: " + rows.join(", "));
+      }
+      // top-surface identity: the highest surface under each grounded sample must not turn into water, and every ground slab (by name, tris, colour, footprint) must still exist
+      if (!base.groundSrc) rec("groundid", "ground identity guard", "FAIL", "baseline has no groundSrc (re-record with --write-prop-baseline)");
+      else {
+        const wet = []; const gone = [];
+        for (const [name, b] of Object.entries(base.groundSites)) {
+          const now = gp.sites[name]; if (!now || b.grounded < 4) continue;
+          const bw = b.water || 0; if (now.water > bw + Math.ceil(b.samples * 0.25)) wet.push(name + " water-top " + now.water + "/" + now.grounded + " (baseline " + bw + "/" + b.grounded + ")");
+        }
+        for (const [name, keys] of Object.entries(base.groundSrc)) {
+          const have = new Set(gp.src[name] || []); const miss = keys.filter((k) => !have.has(k));
+          if (miss.length) gone.push(name + " lost " + miss.length + ": " + miss.slice(0, 3).join("; "));
+        }
+        rec("groundid", "ground identity: top surface stays land (no water/pier layer over a baseline island) and every baseline ground slab still exists (home + 8 ring + 3 far sites)", wet.length || gone.length ? "FAIL" : "PASS",
+          wet.length || gone.length ? (wet.length ? "water on top: " + wet.join("; ") + ". " : "") + (gone.length ? "slabs gone: " + gone.join(" | ") : "") : "top surfaces stay land and " + Object.values(base.groundSrc).reduce((a, k) => a + k.length, 0) + " baseline ground slabs present");
+      }
+      // small-prop classes at 60 m
+      if (!base.propClasses60) rec("propclass", "small-prop class guard", "FAIL", "baseline has no propClasses60 (re-record with --write-prop-baseline)");
+      else {
+        const bad2 = []; const rows2 = [];
+        for (const [k, b] of Object.entries(base.propClasses60)) {
+          const n = cls60[k] || { n: 0, rendered: 0 }; rows2.push(k + " " + n.rendered + "/" + b.rendered);
+          if (n.rendered < b.rendered * 0.9 || n.n < b.n * 0.9) bad2.push(k + " rendered " + n.rendered + "/" + b.rendered + " (present " + n.n + "/" + b.n + ")");
+        }
+        rec("propclass", "small props within 60 m (flowers+petals, wreaths, ropes, rails, palms): rendered count stays within 10% of 1ac9cd4", bad2.length ? "FAIL" : "PASS", bad2.length ? "dropped: " + bad2.join("; ") : "rendered now/baseline: " + rows2.join(", "));
       }
       // flat-plane z-fight guard
       if (!base.flatPlanes) rec("planes", "flat-plane guard", "FAIL", "baseline has no flatPlanes (re-record with --write-prop-baseline)");
@@ -580,6 +696,43 @@ const specData = {};
   });
   allErrors.push(...page.__errs.map((e) => "outdoor: " + e));
   await page.close();
+}
+// 1c) hold-out cameras: Captain teleported to ring islands N, E, S, SW, NW, camera 3.2 m up and 4.5 m out, two yaws; share of deep-sea blue in the lower 45% of the frame
+{
+  const page = await openPage(VIEW.w, VIEW.h);
+  await bootGood(page, VIEW.pr, "hold-out");
+  await page.evaluate(() => { const C = window.CaptainAdventure; const r = C.renderer; const orig = r.render.bind(r); window.__hold = 0;
+    r.render = function (s, c) { if (c === C.camera) { const q = C.captain.position; const y = window.__hold; c.position.set(q.x + Math.sin(y) * 4.5, q.y + 3.2, q.z + Math.cos(y) * 4.5); c.lookAt(q.x - Math.sin(y) * 6, q.y - 1.5, q.z - Math.cos(y) * 6); c.updateMatrixWorld(true); } return orig(s, c); }; });
+  const holdNow = {};
+  for (const st of HOLD_SITES) {
+    await page.evaluate((x, z) => { const C = window.CaptainAdventure; C.captain.position.set(x, C.captain.position.y, z); }, st.x, st.z);
+    await sleep(2500);
+    const fr = [];
+    for (const yaw of [0, Math.PI]) {
+      await page.evaluate((y) => { window.__hold = y; }, yaw); await sleep(900);
+      const b64 = await page.screenshot({ encoding: "base64" });
+      fr.push(await page.evaluate("(" + PIX_FN.toString() + ")(" + JSON.stringify(b64) + ")"));
+    }
+    holdNow[st.name] = { water: +((fr[0] + fr[1]) / 2).toFixed(3), views: fr.map((v) => +v.toFixed(3)) };
+  }
+  const bf2 = path.join(SELF, "tests/baselines/outdoor-props.json");
+  if (opt.writeProps && fs.existsSync(bf2)) { const j = JSON.parse(fs.readFileSync(bf2, "utf8")); j.holdSites = holdNow; fs.writeFileSync(bf2, JSON.stringify(j, null, 1) + "\n"); console.log("WROTE  holdSites " + JSON.stringify(holdNow)); }
+  const bj = fs.existsSync(bf2) ? JSON.parse(fs.readFileSync(bf2, "utf8")) : {};
+  if (!bj.holdSites) rec("hold", "hold-out camera guard", "FAIL", "baseline has no holdSites (re-record with --write-prop-baseline)");
+  else {
+    const bad3 = []; const rows3 = [];
+    for (const [name, b] of Object.entries(bj.holdSites)) { const n = holdNow[name]; rows3.push(name + " " + (n ? n.water : "?") + " (baseline " + b.water + ")"); if (!n || n.water > b.water + 0.2) bad3.push(name + " deep-sea share " + (n ? n.water : "n/a") + " vs baseline " + b.water); }
+    rec("hold", "hold-out cameras at ring N, E, S, SW, NW: deep-sea blue in the lower 45% of the frame stays within +0.20 of 1ac9cd4 (ground under Captain stays land)", bad3.length ? "FAIL" : "PASS", bad3.length ? bad3.join("; ") : rows3.join(", "));
+  }
+  allErrors.push(...page.__errs.map((e) => "hold-out: " + e));
+  await page.close();
+}
+if (opt.guardsOnly) {
+  await browser.close(); server.close();
+  const g = results.filter((r) => ["props", "ground", "groundid", "planes", "propclass", "hold", "pack"].includes(r.group));
+  for (const l of PACK_LOG) console.log("pack state: " + l);
+  for (const r of g) console.log("  " + r.status.padEnd(5) + " [" + r.group + "] " + r.name.slice(0, 90) + (r.detail ? " — " + r.detail : ""));
+  const bad = g.filter((r) => r.status === "FAIL"); console.log("GUARDS: " + (bad.length ? "FAIL (" + bad.map((r) => r.group).join(",") + ")" : "PASS")); process.exit(bad.length ? 1 : 0);
 }
 // 1b) staging path shows the badge
 {
@@ -730,6 +883,7 @@ const blocking = results.filter((r) => r.status === "FAIL");
 const count = (s) => results.filter((r) => r.status === s).length;
 console.log("\n===== SUMMARY (paste verbatim) =====");
 console.log("tree: " + (opt.here ? "working tree" : (opt.repo || "staging") + "@" + (opt.ref || "main")) + (opt.attach ? " + " + opt.attach : ""));
+for (const l of PACK_LOG) console.log("pack state: " + l);
 console.log("PASS " + count("PASS") + " | FAIL " + count("FAIL") + " | FLAKY " + count("FLAKY") + " | XFAIL " + count("XFAIL") + " | XPASS " + count("XPASS") + " | DRIFT " + count("DRIFT") + " | SKIP " + count("SKIP") + " | OVER-BUDGET " + count("OVER"));
 for (const r of results.filter((r) => ["FAIL", "FLAKY", "OVER", "XPASS", "DRIFT"].includes(r.status) || r.group === "budget")) console.log("  " + r.status.padEnd(6) + " [" + r.group + "] " + r.name + (r.detail ? " — " + r.detail : ""));
 console.log("RESULT: " + (blocking.length ? "FAIL (" + blocking.length + " blocking)" : "PASS"));

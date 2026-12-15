@@ -1,10 +1,10 @@
 {
  "source": "1ac9cd4 outdoor start; coverage at 60/100/140 m around Captain; ground = downward-ray samples with a visible surface at y -0.25..2.6",
- "cover": 128434,
+ "cover": 128374,
  "coverByRange": {
-  "60": 128434,
-  "100": 179951,
-  "140": 235896
+  "60": 128374,
+  "100": 179861,
+  "140": 235768
  },
  "keys": [
   {
@@ -286,74 +286,244 @@
    "x": 0,
    "z": 0,
    "grounded": 32,
-   "samples": 32
+   "samples": 32,
+   "water": 0
   },
   "ring N": {
    "x": 0,
    "z": -63,
    "grounded": 32,
-   "samples": 32
+   "samples": 32,
+   "water": 0
   },
   "ring NE": {
    "x": 45,
    "z": -44,
    "grounded": 32,
-   "samples": 32
+   "samples": 32,
+   "water": 0
   },
   "ring E": {
    "x": 62,
    "z": -2,
    "grounded": 32,
-   "samples": 32
+   "samples": 32,
+   "water": 0
   },
   "ring SE": {
    "x": 44,
    "z": 44,
    "grounded": 32,
-   "samples": 32
+   "samples": 32,
+   "water": 0
   },
   "ring S": {
    "x": 1,
    "z": 62,
    "grounded": 32,
-   "samples": 32
+   "samples": 32,
+   "water": 0
   },
   "ring SW": {
    "x": -42,
    "z": 44,
    "grounded": 32,
-   "samples": 32
+   "samples": 32,
+   "water": 0
   },
   "ring W": {
    "x": -63,
    "z": 0,
    "grounded": 32,
-   "samples": 32
+   "samples": 32,
+   "water": 0
   },
   "ring NW": {
    "x": -44,
    "z": -45,
    "grounded": 32,
-   "samples": 32
+   "samples": 32,
+   "water": 0
   },
   "far turtle": {
    "x": 149,
    "z": 283,
    "grounded": 32,
-   "samples": 32
+   "samples": 32,
+   "water": 0
   },
   "far pirate": {
    "x": -266,
    "z": 164,
    "grounded": 32,
-   "samples": 32
+   "samples": 32,
+   "water": 0
   },
   "far parrot": {
    "x": -193,
    "z": -258,
    "grounded": 32,
-   "samples": 32
+   "samples": 32,
+   "water": 0
   }
  },
- "flatPlanes": []
+ "groundSrc": {
+  "home": [
+   "-<-|192|f2d49b|52x52",
+   "-<-|432|edd7a4|58x58",
+   "track-edge|314|ff6d00|206x206",
+   "track-edge|314|ff6d00|238x238",
+   "track-salt|314|f6f3ea|239x239",
+   "v50-frost|80|e9f6ff|47x47",
+   "v82-salt<v82-bf-scenery|72|f7f4ea|312x312"
+  ],
+  "ring N": [
+   "-<-|192|5a4a44|34x34",
+   "-<-|432|edd7a4|36x46",
+   "track-edge|314|ff6d00|206x206",
+   "track-edge|314|ff6d00|238x238",
+   "track-salt|314|f6f3ea|239x239",
+   "v50-frost|80|e9f6ff|35x35",
+   "v82-salt<v82-bf-scenery|72|f7f4ea|312x312"
+  ],
+  "ring NE": [
+   "-<-|12|c9ad74|32x32",
+   "-<-|192|d9c08a|34x34",
+   "-<-|432|edd7a4|36x46",
+   "track-edge|314|ff6d00|206x206",
+   "track-edge|314|ff6d00|238x238",
+   "track-salt|314|f6f3ea|239x239",
+   "v35-merged<-|300|222222|32x32",
+   "v50-frost|80|e9f6ff|35x35",
+   "v82-salt<v82-bf-scenery|72|f7f4ea|312x312"
+  ],
+  "ring E": [
+   "-<-|192|afdda8|34x34",
+   "-<-|432|edd7a4|37x45",
+   "track-edge|314|ff6d00|206x206",
+   "track-edge|314|ff6d00|238x238",
+   "track-salt|314|f6f3ea|239x239",
+   "v50-frost|80|e9f6ff|35x35",
+   "v82-salt<v82-bf-scenery|72|f7f4ea|312x312"
+  ],
+  "ring SE": [
+   "-<-|192|f2d49b|34x34",
+   "-<-|432|edd7a4|39x39",
+   "track-edge|314|ff6d00|206x206",
+   "track-edge|314|ff6d00|238x238",
+   "track-salt|314|f6f3ea|239x239",
+   "v50-frost|80|e9f6ff|35x35",
+   "v82-salt<v82-bf-scenery|72|f7f4ea|312x312"
+  ],
+  "ring S": [
+   "-<-|192|f2d49b|34x34",
+   "-<-|432|edd7a4|46x38",
+   "track-edge|314|ff6d00|206x206",
+   "track-edge|314|ff6d00|238x238",
+   "track-salt|314|f6f3ea|239x239",
+   "v50-frost|80|e9f6ff|35x35",
+   "v82-salt<v82-bf-scenery|72|f7f4ea|312x312"
+  ],
+  "ring SW": [
+   "-<-|192|afdda8|34x34",
+   "-<-|432|edd7a4|46x36",
+   "track-edge|314|ff6d00|206x206",
+   "track-edge|314|ff6d00|238x238",
+   "track-salt|314|f6f3ea|239x239",
+   "v50-frost|80|e9f6ff|35x35",
+   "v82-salt<v82-bf-scenery|72|f7f4ea|312x312"
+  ],
+  "ring W": [
+   "-<-|12|aadca7|9x9",
+   "-<-|192|afdda8|34x34",
+   "-<-|432|edd7a4|45x38",
+   "track-edge|314|ff6d00|206x206",
+   "track-edge|314|ff6d00|238x238",
+   "track-salt|314|f6f3ea|239x239",
+   "v50-frost|80|e9f6ff|35x35",
+   "v82-salt<v82-bf-scenery|72|f7f4ea|312x312"
+  ],
+  "ring NW": [
+   "-<-|12|1d2335|21x21",
+   "-<-|12|2f6bff|11x11",
+   "-<-|12|2f6bff|11x11",
+   "-<-|12|2f6bff|11x11",
+   "-<-|12|2f6bff|11x11",
+   "-<-|12|2f6bff|11x11",
+   "-<-|12|2f6bff|11x11",
+   "-<-|192|3a4258|34x34",
+   "-<-|432|edd7a4|36x46",
+   "track-edge|314|ff6d00|206x206",
+   "track-edge|314|ff6d00|238x238",
+   "track-salt|314|f6f3ea|239x239",
+   "v50-frost|80|e9f6ff|35x35",
+   "v82-salt<v82-bf-scenery|72|f7f4ea|312x312"
+  ],
+  "far turtle": [
+   "v82-turtle-lagoon<v82-turtle-floor|72|c6b48a|62x62",
+   "v82-turtle-sand<v82-turtle-floor|28|e6d3a4|41x41"
+  ],
+  "far pirate": [],
+  "far parrot": []
+ },
+ "propClasses60": {
+  "flowers": {
+   "n": 38,
+   "rendered": 35
+  },
+  "wreaths": {
+   "n": 16,
+   "rendered": 16
+  },
+  "ropes": {
+   "n": 24,
+   "rendered": 24
+  },
+  "rails": {
+   "n": 15,
+   "rendered": 15
+  },
+  "palms": {
+   "n": 30,
+   "rendered": 30
+  }
+ },
+ "flatPlanes": [],
+ "holdSites": {
+  "ring N": {
+   "water": 0,
+   "views": [
+    0,
+    0
+   ]
+  },
+  "ring E": {
+   "water": 0.446,
+   "views": [
+    0.892,
+    0
+   ]
+  },
+  "ring S": {
+   "water": 0,
+   "views": [
+    0,
+    0
+   ]
+  },
+  "ring SW": {
+   "water": 0,
+   "views": [
+    0,
+    0
+   ]
+  },
+  "ring NW": {
+   "water": 0,
+   "views": [
+    0,
+    0
+   ]
+  }
+ }
 }

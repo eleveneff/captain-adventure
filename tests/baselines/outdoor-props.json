@@ -1,0 +1,279 @@
+{
+ "source": "b8957b5 outdoor start, play range 60 m",
+ "cover": 128401,
+ "keys": [
+  {
+   "kind": "flag pole",
+   "x": 3.5,
+   "y": 2.5,
+   "z": 2.5,
+   "color": "eeeeee"
+  },
+  {
+   "kind": "flag",
+   "x": 3.8,
+   "y": 4.8,
+   "z": 2.5,
+   "color": "14336b"
+  },
+  {
+   "kind": "post",
+   "x": -6.03,
+   "y": 0.57,
+   "z": 14.55,
+   "color": "ffffff"
+  },
+  {
+   "kind": "beach rocks",
+   "x": 7.99,
+   "y": 0.16,
+   "z": 0,
+   "color": "c4b8a4"
+  },
+  {
+   "kind": "grass patches",
+   "x": 8.69,
+   "y": 0.14,
+   "z": 2.7,
+   "color": "92ba9b"
+  },
+  {
+   "kind": "beach rocks",
+   "x": 8.24,
+   "y": 0.16,
+   "z": 6,
+   "color": "9aa098"
+  },
+  {
+   "kind": "grass patches",
+   "x": 6.77,
+   "y": 0.14,
+   "z": 9.06,
+   "color": "92ba9b"
+  },
+  {
+   "kind": "beach rocks",
+   "x": 3.81,
+   "y": 0.16,
+   "z": 11.79,
+   "color": "c4b8a4"
+  },
+  {
+   "kind": "grass patches",
+   "x": 0.19,
+   "y": 0.14,
+   "z": 13.51,
+   "color": "92ba9b"
+  },
+  {
+   "kind": "beach rocks",
+   "x": -2.48,
+   "y": 0.16,
+   "z": 7.61,
+   "color": "9aa098"
+  },
+  {
+   "kind": "grass patches",
+   "x": -5.24,
+   "y": 0.14,
+   "z": 7.45,
+   "color": "92ba9b"
+  },
+  {
+   "kind": "beach rocks",
+   "x": -8.27,
+   "y": 0.16,
+   "z": 6,
+   "color": "c4b8a4"
+  },
+  {
+   "kind": "grass patches",
+   "x": -10.7,
+   "y": 0.14,
+   "z": 3.65,
+   "color": "92ba9b"
+  },
+  {
+   "kind": "beach rocks",
+   "x": -12.42,
+   "y": 0.16,
+   "z": 0,
+   "color": "9aa098"
+  },
+  {
+   "kind": "grass patches",
+   "x": -12.9,
+   "y": 0.14,
+   "z": -3.98,
+   "color": "92ba9b"
+  },
+  {
+   "kind": "beach rocks",
+   "x": -6.48,
+   "y": 0.16,
+   "z": -4.7,
+   "color": "c4b8a4"
+  },
+  {
+   "kind": "grass patches",
+   "x": -5.45,
+   "y": 0.14,
+   "z": -7.28,
+   "color": "92ba9b"
+  },
+  {
+   "kind": "beach rocks",
+   "x": -3.17,
+   "y": 0.16,
+   "z": -9.7,
+   "color": "9aa098"
+  },
+  {
+   "kind": "grass patches",
+   "x": -0.16,
+   "y": 0.14,
+   "z": -11.29,
+   "color": "92ba9b"
+  },
+  {
+   "kind": "beach rocks",
+   "x": 3.81,
+   "y": 0.16,
+   "z": -11.79,
+   "color": "c4b8a4"
+  },
+  {
+   "kind": "grass patches",
+   "x": 7.78,
+   "y": 0.14,
+   "z": -11.02,
+   "color": "92ba9b"
+  },
+  {
+   "kind": "beach rocks",
+   "x": 6.46,
+   "y": 0.16,
+   "z": -4.7,
+   "color": "9aa098"
+  },
+  {
+   "kind": "grass patches",
+   "x": 8.61,
+   "y": 0.14,
+   "z": -2.92,
+   "color": "92ba9b"
+  },
+  {
+   "kind": "beach rocks",
+   "x": 16.85,
+   "y": 0.22,
+   "z": 4.67,
+   "color": "b7aa96"
+  },
+  {
+   "kind": "grass patches",
+   "x": 15.52,
+   "y": 0.2,
+   "z": 3.49,
+   "color": "92ba9b"
+  },
+  {
+   "kind": "beach rocks",
+   "x": 17.24,
+   "y": 0.22,
+   "z": 6.9,
+   "color": "8e877c"
+  },
+  {
+   "kind": "grass patches",
+   "x": 16.08,
+   "y": 0.2,
+   "z": 5.53,
+   "color": "92ba9b"
+  },
+  {
+   "kind": "beach rocks",
+   "x": 17.34,
+   "y": 0.22,
+   "z": 9.28,
+   "color": "b7aa96"
+  },
+  {
+   "kind": "grass patches",
+   "x": 16.37,
+   "y": 0.2,
+   "z": 7.73,
+   "color": "92ba9b"
+  },
+  {
+   "kind": "beach rocks",
+   "x": 14.39,
+   "y": 0.22,
+   "z": 9.88,
+   "color": "8e877c"
+  },
+  {
+   "kind": "grass patches",
+   "x": 13.55,
+   "y": 0.2,
+   "z": 8.33,
+   "color": "92ba9b"
+  },
+  {
+   "kind": "beach rocks",
+   "x": 14.08,
+   "y": 0.22,
+   "z": 12.13,
+   "color": "b7aa96"
+  },
+  {
+   "kind": "grass patches",
+   "x": 13.43,
+   "y": 0.2,
+   "z": 10.44,
+   "color": "92ba9b"
+  },
+  {
+   "kind": "beach rocks",
+   "x": 13.41,
+   "y": 0.22,
+   "z": 14.41,
+   "color": "8e877c"
+  },
+  {
+   "kind": "grass patches",
+   "x": 12.99,
+   "y": 0.2,
+   "z": 12.62,
+   "color": "92ba9b"
+  },
+  {
+   "kind": "beach rocks",
+   "x": 10.42,
+   "y": 0.22,
+   "z": 14.03,
+   "color": "b7aa96"
+  },
+  {
+   "kind": "grass patches",
+   "x": 10.13,
+   "y": 0.2,
+   "z": 12.27,
+   "color": "92ba9b"
+  },
+  {
+   "kind": "buoy",
+   "x": 0,
+   "y": 0.9,
+   "z": 0,
+   "color": "f7f7f2"
+  },
+  {
+   "kind": "buoy",
+   "x": -0.01,
+   "y": 1.18,
+   "z": 0,
+   "color": "e53935"
+  }
+ ]
+}

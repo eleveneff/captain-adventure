@@ -11,6 +11,10 @@
     {
       "check": "arch.compass_and_clues",
       "want": "compass rose mesh 'arch-compass' exists and spots kiosk_clue, window_clue, compass_clue are present"
+    },
+    {
+      "check": "arch.compass_visible",
+      "want": "in the Arch entry shot, >= 3% of pixels inside the arch-compass projected bbox have colours not found in the surrounding carpet (patterned carpet alone gives ~0.1%; a drawn compass gave 6.8%). Plain 'differs from carpet' does not work because the carpet pattern itself differs."
     }
   ]
 }

@@ -44,7 +44,7 @@ import { fileURLToPath } from "url";
 
 const SELF = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
-const opt = { here: false, repo: null, ref: null, out: null, skipSuite: false, only: null, writeGolden: false, writeAssets: false, attach: null };
+const opt = { here: false, repo: null, ref: null, out: null, skipSuite: false, only: null, writeGolden: false, writeAssets: false, writeProps: false, attach: null };
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === "--here") opt.here = true;
@@ -56,6 +56,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === "--only") opt.only = argv[++i].split(",");
   else if (a === "--write-golden") opt.writeGolden = true;
   else if (a === "--write-asset-baseline") opt.writeAssets = true;
+  else if (a === "--write-prop-baseline") opt.writeProps = true;
   else if (!a.startsWith("--")) opt.attach = path.resolve(a);
 }
 if (!opt.repo && !opt.ref) opt.here = true;
@@ -368,6 +369,68 @@ async function golden(page, name, given) {
   rec("golden", name, frac <= GOLDEN_TOL ? "PASS" : (GOLDEN_STRICT ? "FAIL" : "DRIFT"), (frac * 100).toFixed(2) + "% pixels drifted (tolerance " + GOLDEN_TOL * 100 + "%)");
 }
 
+
+// ---------- outdoor prop inventory (added Dec 15, 2026 after v83j hid 1,005 outdoor meshes to pass the draw budget)
+// Coverage = visible triangles inside play range, counting every instance of an InstancedMesh and the
+// triangles of merged/batched geometry, so batching or instancing does not read as missing content.
+const INV_RANGE = 60;
+const INV_FN = function (RANGE) {
+  const C = window.CaptainAdventure; const V = C.camera.position.constructor;
+  const vis = (o) => { let q = o; while (q) { if (!q.visible) return false; q = q.parent; } return true; };
+  const cap = C.captain.position; const anchors = []; let cover = 0;
+  const m4 = new (C.camera.matrixWorld.constructor)(); const wp = new V(); const tmp = new V();
+  const chain = (o) => { const c = []; let q = o; while (q && q !== C.scene) { if (q.name) c.push(q.name); q = q.parent; } return c.join("<"); };
+  C.scene.updateMatrixWorld(true);
+  C.scene.traverse((o) => {
+    if (!(o.isMesh || o.isInstancedMesh) || o.isPoints || !o.geometry || !o.geometry.attributes.position || !vis(o)) return;
+    const ms = Array.isArray(o.material) ? o.material : [o.material];
+    if (!ms.some((m) => m && m.visible !== false && m.colorWrite !== false && !(m.transparent && m.opacity < 0.05))) return;
+    const nm = chain(o); if (/shadow|snow|flake|cloud|smoke|dust|spark|particle/i.test(nm) || (o.userData && o.userData.v82shadow)) return;
+    const g = o.geometry; const pos = g.attributes.position; const col = g.attributes.color;
+    const tris = g.index ? g.index.count / 3 : pos.count / 3;
+    const mat = ms[0]; const mcol = mat && mat.color ? mat.color.getHexString() : "-";
+    if (o.isInstancedMesh) {
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m4); m4.premultiply(o.matrixWorld); wp.setFromMatrixPosition(m4);
+        const sc = new V().setFromMatrixScale(m4); if (sc.x < 0.01 && sc.y < 0.01) continue; // parked instance
+        if (Math.hypot(wp.x - cap.x, wp.z - cap.z) > RANGE) continue;
+        cover += tris; anchors.push([wp.x, wp.y, wp.z, mcol, nm]);
+      }
+      return;
+    }
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    const bs = g.boundingSphere; const c = bs.center.clone().applyMatrix4(o.matrixWorld);
+    const big = bs.radius * Math.max(o.scale.x, o.scale.y, o.scale.z) > 25;
+    const merged = big || nm === "pack-static" || /merged/.test(nm);
+    if (!big && Math.hypot(c.x - cap.x, c.z - cap.z) > RANGE) return;
+    let inside = 0, total = 0; const step = Math.max(1, Math.floor(pos.count / 400));
+    for (let k = 0; k < pos.count; k += step) { tmp.fromBufferAttribute(pos, k).applyMatrix4(o.matrixWorld); total++; if (!big || Math.hypot(tmp.x - cap.x, tmp.z - cap.z) <= RANGE) inside++; }
+    const frac = big ? inside / Math.max(1, total) : 1;
+    if (frac <= 0) return;
+    cover += tris * frac;
+    if (!merged) { anchors.push([c.x, c.y, c.z, mcol, nm]); return; }
+    const seen = new Set(); const st2 = Math.max(1, Math.floor(pos.count / 6000));
+    for (let k = 0; k < pos.count; k += st2) {
+      tmp.fromBufferAttribute(pos, k).applyMatrix4(o.matrixWorld); if (Math.hypot(tmp.x - cap.x, tmp.z - cap.z) > RANGE) continue;
+      const key = Math.round(tmp.x / 0.5) + "," + Math.round(tmp.y / 0.5) + "," + Math.round(tmp.z / 0.5); if (seen.has(key)) continue; seen.add(key);
+      const vc = col ? new mat.color.constructor().setRGB(col.getX(k), col.getY(k), col.getZ(k)).getHexString() : mcol;
+      anchors.push([tmp.x, tmp.y, tmp.z, vc, nm]);
+    }
+  });
+  return { cover: Math.round(cover), anchors, cap: cap.toArray().map((x) => +x.toFixed(2)) };
+};
+const rgb = (h) => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+function propInventory(inv, base) {
+  const drop = 1 - inv.cover / base.cover;
+  const missing = {}; const total = {};
+  for (const k of base.keys) {
+    total[k.kind] = (total[k.kind] || 0) + 1;
+    const kc = rgb(k.color);
+    const found = inv.anchors.some((a) => Math.hypot(a[0] - k.x, a[1] - k.y, a[2] - k.z) <= 0.8 && a[3] !== "-" && Math.hypot(...rgb(a[3]).map((v, i) => v - kc[i])) <= 48);
+    if (!found) missing[k.kind] = (missing[k.kind] || 0) + 1;
+  }
+  return { drop, missing, total };
+}
 const specData = {};
 // 1) outdoor live loop + goldens of outdoor cameras
 {
@@ -377,6 +440,35 @@ const specData = {};
   const badgeLive = await page.evaluate(() => !!document.getElementById("staging-badge"));
   rec("live", "no STAGING badge on a non-staging path (live site unchanged)", badgeLive ? "FAIL" : "PASS");
   await golden(page, "outdoor-start");
+  {
+    const inv = await page.evaluate("(" + INV_FN.toString() + ")(" + INV_RANGE + ")");
+    const bf = path.join(SELF, "tests/baselines/outdoor-props.json");
+    if (opt.writeProps) {
+      const keys = [];
+      for (const a of inv.anchors) {
+        const k = a[4]; let kind = null;
+        if (k.startsWith("v50-buoy")) kind = "buoy";
+        else if (k.startsWith("v50-rock")) kind = "beach rocks";
+        else if (k.startsWith("v50-grass")) kind = "grass patches";
+        else if (k === "" && Math.abs(a[0] - 3.5) < 0.1 && Math.abs(a[1] - 2.5) < 0.1) kind = "flag pole";
+        else if (k === "" && a[3] === "14336b" && Math.abs(a[2] - 2.5) < 0.1) kind = "flag";
+        else if (k === "" && Math.abs(a[0] + 6.03) < 0.1 && Math.abs(a[2] - 14.55) < 0.1) kind = "post";
+        if (kind) keys.push({ kind, x: +a[0].toFixed(2), y: +a[1].toFixed(2), z: +a[2].toFixed(2), color: a[3] });
+      }
+      fs.mkdirSync(path.dirname(bf), { recursive: true });
+      fs.writeFileSync(bf, JSON.stringify({ source: "b8957b5 outdoor start, play range " + INV_RANGE + " m", cover: inv.cover, keys }, null, 1) + "\n");
+      console.log("WROTE  tests/baselines/outdoor-props.json cover " + inv.cover + " keys " + keys.length);
+    }
+    if (!fs.existsSync(bf)) rec("props", "outdoor prop inventory", "FAIL", "missing tests/baselines/outdoor-props.json");
+    else {
+      const base = JSON.parse(fs.readFileSync(bf, "utf8"));
+      const r = propInventory(inv, base);
+      const miss = Object.entries(r.missing).map(([k, n]) => k + " " + n + "/" + r.total[k]);
+      const bad = r.drop > 0.05 || miss.length > 0;
+      rec("props", "outdoor start: visible content within " + INV_RANGE + " m stays within 5% of b8957b5 and every key prop is present", bad ? "FAIL" : "PASS",
+        "coverage " + inv.cover + " vs baseline " + base.cover + " tris (" + (r.drop >= 0 ? "-" : "+") + Math.abs(r.drop * 100).toFixed(1) + "%)" + (miss.length ? "; missing: " + miss.join(", ") : "; all " + base.keys.length + " key props present"));
+    }
+  }
   const veh = await page.evaluate(() => { const C = window.CaptainAdventure; if (!C.enterVehicle) return false; try { C.enterVehicle("motorboat", true); return true; } catch (e) { return false; } });
   if (veh) { await sleep(3000); budget("boat camera (live loop)", await liveInfo(page)); /* no golden: the boat spawns on island sand and its toast/wake vary run to run (47% drift); add one after a pinned on-water spawn exists */ }
   // rushmore hill spec data (front view 60 m)
@@ -432,6 +524,33 @@ for (const room of ROOMS) {
     await golden(page, room.golden);
   }
   if (room.mod === "ArchInterior") specData.arch = { hero: bx.hero, compass: await page.evaluate(() => !!window.CaptainAdventure.scene.getObjectByName("arch-compass")), spots: await page.evaluate(() => (window.ArchInterior.spots || []).map((s) => s.id)) };
+  if (room.mod === "ArchInterior" && specData.arch.compass) {
+    const shot = await page.screenshot({ type: "png", encoding: "base64" });
+    specData.arch.compassVis = await page.evaluate(async (png, W, H) => {
+      const C = window.CaptainAdventure, cam = C.camera, V = cam.position.constructor, v = new V(); cam.updateMatrixWorld(true);
+      const grp = C.scene.getObjectByName("arch-compass"); let a = [9, 9], b = [-9, -9], n = 0;
+      const vis = (o) => { let q = o; while (q) { if (!q.visible) return false; q = q.parent; } return true; };
+      grp.traverse((o) => { if (!o.isMesh || !o.geometry || !vis(o)) return; o.updateWorldMatrix(true, false); const p = o.geometry.attributes.position; for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k).applyMatrix4(o.matrixWorld).project(cam); if (v.z > -1 && v.z < 1) { n++; a[0] = Math.min(a[0], v.x); a[1] = Math.min(a[1], v.y); b[0] = Math.max(b[0], v.x); b[1] = Math.max(b[1], v.y); } } });
+      if (!n) return { visibleFrac: 0, why: "compass projects nowhere" };
+      const box = [Math.max(0, Math.round((a[0] + 1) / 2 * W)), Math.max(0, Math.round((1 - b[1]) / 2 * H)), Math.min(W, Math.round((b[0] + 1) / 2 * W)), Math.min(H - 90, Math.round((1 - a[1]) / 2 * H))]; // bottom 90 px = HUD bar
+      const img = await new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = "data:image/png;base64," + png; });
+      const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data; const sx = img.width / W, sy = img.height / H;
+      const px = (x, y) => { const i = (Math.round(y * sy) * img.width + Math.round(x * sx)) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+      // carpet reference: strips 4-30 px left and right of the bbox, same rows, excluding HUD.
+      // The carpet is patterned, so compare colour sets: a pixel is "new" if its quantised colour
+      // (12-level bins, +/-1 bin) does not appear in the surrounding carpet. Plain carpet gives ~0.1%;
+      // a drawn compass rose gave 6.8% (raised above the floor, Dec 15, 2026).
+      const q = (c) => c.map((v) => Math.floor(v / 12));
+      const ref = new Set();
+      for (let y = box[1]; y < box[3]; y += 2) for (const [x0, x1] of [[box[0] - 30, box[0] - 4], [box[2] + 4, box[2] + 30]]) for (let x = x0; x < x1; x += 2) if (x >= 0 && x < W) ref.add(q(px(x, y)).join(","));
+      const known = (c) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let d2 = -1; d2 <= 1; d2++) if (ref.has([c[0] + a, c[1] + b, c[2] + d2].join(","))) return true; return false; };
+      if (!ref.size || box[2] - box[0] < 4 || box[3] - box[1] < 4) return { visibleFrac: 0, why: "no carpet reference", box };
+      let diff = 0, tot = 0;
+      for (let y = box[1]; y < box[3]; y += 2) for (let x = box[0]; x < box[2]; x += 2) { tot++; if (!known(q(px(x, y)))) diff++; }
+      return { box, visibleFrac: +(diff / Math.max(1, tot)).toFixed(3) };
+    }, shot, VIEW.w, VIEW.h);
+  }
   if (room.mod === "BellInterior") specData.bell = await page.evaluate("(" + String(function (W, H) {
     const C = window.CaptainAdventure, cam = C.camera, V = cam.position.constructor, v = new V(); let best = null;
     C.scene.traverse((o) => { const m = o.material; if (!o.isMesh || !m || !m.map || !m.map.image || m.map.image.tagName !== "CANVAS" || !o.geometry.parameters || Math.abs((o.geometry.parameters.width || 0) - 2.2) > 0.01) return;
@@ -490,6 +609,7 @@ const CHECKS = {
   "budget.outdoor_draws_400": () => { const v = [specData.outLow, specData.outBig].filter((x) => x != null); return v.length < 2 ? [false, "outdoor draws not measured"] : [v.every((x) => x <= 400), "outdoor peak draws " + v.join(" / ") + " (1194x834 pr 0.75 / 2732x2048 pr 1.5), limit 400"]; },
   "arch.hero_frac_30": () => { const h = specData.arch && specData.arch.hero; return h ? [((h[2] - h[0]) / VIEW.w) >= 0.30, "arch width " + (((h[2] - h[0]) / VIEW.w) * 100).toFixed(1) + "% of frame"] : [false, "no arch hero box"]; },
   "arch.compass_and_clues": () => { const a = specData.arch; if (!a) return [false, "arch room missing"]; const need = ["kiosk_clue", "window_clue", "compass_clue"]; const ok = a.compass && need.every((n) => a.spots.includes(n)); return [ok, "compass " + a.compass + ", spots " + a.spots.join(",")]; },
+  "arch.compass_visible": () => { const a = specData.arch; if (!a || !a.compass) return [false, "arch-compass mesh missing"]; const c = a.compassVis; return c ? [c.visibleFrac >= 0.03, (c.visibleFrac * 100).toFixed(1) + "% of pixels in the compass bbox " + JSON.stringify(c.box) + " differ from the surrounding carpet (need >= 3%)" + (c.why ? "; " + c.why : "")] : [false, "compass pixels not measured"]; },
   "bell.plaque_margin_24": () => { const b = specData.bell; return b ? [b.margin >= 24, "plaque " + JSON.stringify(b.plaque) + " margin " + b.margin + " px"] : [false, "plaque not found"]; },
   "rush.hill_faces_40_dock": () => { const h = specData.hill; if (!h || !h.glb) return [false, "hill GLB not loaded"]; return [h.frac >= 0.35 && h.frac <= 0.5 && !h.cropped, "faces " + (h.frac * 100).toFixed(1) + "% of frame" + (h.cropped ? ", cropped" : "")]; },
   "rush.fallback_4_heads": () => { const f = specData.fallback; return f ? [f.heads >= 4, f.heads + " head meshes in fallback, " + f.tris + " tris"] : [false, "no fallback group"]; },

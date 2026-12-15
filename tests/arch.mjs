@@ -473,7 +473,11 @@ const video = await page.evaluate(() => {
 });
 check("the Arch video pauses the world and does not pay", video.opened && video.paused === 1 && video.mid === video.before && video.after === video.before && !video.pauseAfter, JSON.stringify(video));
 
-await page.setViewport({ width: 1024, height: 768 });
+await page.setViewport({ width: 1024, height: 768, deviceScaleFactor: 1 });
+// Pin the drawing buffer so the canoe-eddy golden is always 1024x768 (adaptive quality changed it between runs).
+await page.evaluate(() => { const r = window.CaptainAdventure.renderer; window.__v82lock = true; r.setPixelRatio(1); r.setSize(1024, 768); window.dispatchEvent(new Event("resize")); r.setPixelRatio(1); r.setSize(1024, 768); });
+await new Promise((r) => setTimeout(r, 400));
+await page.evaluate(() => { const r = window.CaptainAdventure.renderer; r.setPixelRatio(1); r.setSize(1024, 768); });
 const kit = await page.evaluate(() => {
   const C = window.CAKit;
   return { version: C && C.KIT_VERSION, feel: !!(C && C.feel), runner: !!(C && C.runner), sfx: !!(C && C.sfx), input: !!(C && C.input) };

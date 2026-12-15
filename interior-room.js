@@ -7,7 +7,8 @@
       minZ: spec.minZ, maxZ: spec.maxZ,
       floor: spec.floor || 0,
       ceil: spec.ceil || 12,
-      margin: spec.margin == null ? 1.1 : spec.margin
+      margin: spec.margin == null ? 1.1 : spec.margin,
+      onCam: spec.onCam || null
     };
   }
 
@@ -34,35 +35,53 @@
   }
 
   let watched = null;
+  let hooked = false;
+
+  function hookRender() {
+    if (hooked) return;
+    const CA = root.CaptainAdventure;
+    if (!CA || !CA.renderer) return;
+    hooked = true;
+    const prev = CA.renderer.render.bind(CA.renderer);
+    CA.renderer.render = function (scene, camera) {
+      if (watched && scene === CA.scene) hold(watched);
+      return prev(scene, camera);
+    };
+  }
 
   function hold(spec) {
     const CA = root.CaptainAdventure;
     if (!CA || !CA.captain || !spec) return null;
+    hookRender();
     watched = spec;
     const box = boxOf(spec);
     root.InteriorRoom.last = box;
     clampPos(CA.captain.position, box);
     const cam = CA.camera;
     if (cam) {
-      const m = 0.5;
-      const x0 = box.minX + m;
-      const x1 = box.maxX - m;
-      const z0 = box.minZ + m;
-      const z1 = box.maxZ - m;
-      const y0 = box.floor + 0.8;
-      const y1 = box.floor + box.ceil - 0.6;
-      const outside = cam.position.x < x0 || cam.position.x > x1 || cam.position.z < z0 || cam.position.z > z1 || cam.position.y < y0 || cam.position.y > y1;
-      if (outside) {
-        const dx = cam.position.x - CA.captain.position.x;
-        const dz = cam.position.z - CA.captain.position.z;
-        const dist = Math.hypot(dx, dz) || 1;
-        const keep = Math.min(dist, 3.6);
-        cam.position.set(
-          Math.min(x1, Math.max(x0, CA.captain.position.x + (dx / dist) * keep)),
-          Math.min(y1, Math.max(y0, CA.captain.position.y + 1.7)),
-          Math.min(z1, Math.max(z0, CA.captain.position.z + (dz / dist) * keep))
-        );
-        if (cam.lookAt) cam.lookAt(CA.captain.position.x, CA.captain.position.y + 1.3, CA.captain.position.z);
+      if (typeof box.onCam === "function") {
+        box.onCam(cam, CA.captain, box);
+      } else {
+        const m = 0.5;
+        const x0 = box.minX + m;
+        const x1 = box.maxX - m;
+        const z0 = box.minZ + m;
+        const z1 = box.maxZ - m;
+        const y0 = box.floor + 0.8;
+        const y1 = box.floor + box.ceil - 0.6;
+        const outside = cam.position.x < x0 || cam.position.x > x1 || cam.position.z < z0 || cam.position.z > z1 || cam.position.y < y0 || cam.position.y > y1;
+        if (outside) {
+          const dx = cam.position.x - CA.captain.position.x;
+          const dz = cam.position.z - CA.captain.position.z;
+          const dist = Math.hypot(dx, dz) || 1;
+          const keep = Math.min(dist, 4.2);
+          cam.position.set(
+            Math.min(x1, Math.max(x0, CA.captain.position.x + (dx / dist) * keep)),
+            Math.min(y1, Math.max(y0, CA.captain.position.y + 1.85)),
+            Math.min(z1, Math.max(z0, CA.captain.position.z + (dz / dist) * keep))
+          );
+          if (cam.lookAt) cam.lookAt(CA.captain.position.x, CA.captain.position.y + 1.35, CA.captain.position.z - 4.0);
+        }
       }
     }
     return box;
@@ -147,5 +166,60 @@
     });
   }
 
-  root.InteriorRoom = { hold: hold, rest: rest, ground: ground, marker: marker, contains: contains, clampPos: clampPos, soften: soften };
+  function noteBag(roomKey) {
+    const CA = root.CaptainAdventure;
+    const s = CA && CA.state ? CA.state() : {};
+    if (!s.v51 || typeof s.v51 !== "object") s.v51 = {};
+    if (!s.v51.notes || typeof s.v51.notes !== "object") s.v51.notes = {};
+    if (!s.v51.notes[roomKey] || typeof s.v51.notes[roomKey] !== "object") s.v51.notes[roomKey] = { clues: {}, stamp: 0 };
+    if (!s.v51.notes[roomKey].clues || typeof s.v51.notes[roomKey].clues !== "object") s.v51.notes[roomKey].clues = {};
+    return s.v51.notes[roomKey];
+  }
+
+  function recordClue(roomKey, clueId) {
+    const b = noteBag(roomKey);
+    b.clues[clueId] = 1;
+    b.stamp = 1;
+    const CA = root.CaptainAdventure;
+    if (CA && CA.save) CA.save();
+    return Object.keys(b.clues).length;
+  }
+
+  function clueCount(roomKey) {
+    const b = noteBag(roomKey);
+    return Object.keys(b.clues).length;
+  }
+
+  function hasClue(roomKey, clueId) {
+    const b = noteBag(roomKey);
+    return Boolean(b.clues && b.clues[clueId]);
+  }
+
+  function pulseMarker(mesh, now, found) {
+    if (!mesh || !mesh.material) return;
+    if (found) {
+      mesh.material.color.setHex(0x6fe38f);
+      mesh.material.opacity = 0.32;
+      mesh.scale.setScalar(0.92);
+    } else {
+      const t = 0.5 + 0.5 * Math.sin(now * 0.0045);
+      mesh.material.color.setHex(0xffd23f);
+      mesh.material.opacity = 0.45 + 0.35 * t;
+      mesh.scale.setScalar(0.96 + 0.14 * t);
+    }
+  }
+
+  root.InteriorRoom = {
+    hold: hold,
+    rest: rest,
+    ground: ground,
+    marker: marker,
+    contains: contains,
+    clampPos: clampPos,
+    soften: soften,
+    recordClue: recordClue,
+    clueCount: clueCount,
+    hasClue: hasClue,
+    pulseMarker: pulseMarker
+  };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1430,7 +1430,8 @@
       hideWorld();
       ensureDisk();
       inside = true;
-      stand(AX, 0, AZ + 3.1, Math.PI);
+      if (CA.setCam) CA.setCam(1.25, 1.95, 4.7);
+      stand(AX - 0.35, 0, AZ + 0.85, Math.PI - 0.18);
       pin();
     });
     return true;
@@ -1448,6 +1449,7 @@
       closeCard();
       disposeLobby();
       if (window.CAV8) window.CAV8.onExit();
+      if (CA.setCam) CA.setCam(0, 7.4, 10);
       stand(back.x, back.y, back.z + 1.2, 0);
     });
     return true;

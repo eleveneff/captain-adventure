@@ -373,7 +373,7 @@ const specData = {};
 {
   const page = await openPage(VIEW.w, VIEW.h);
   await boot(page, VIEW.pr); await sleep(7000);
-  budget("outdoor start (live loop, 1194x834 @0.75)", await liveInfo(page));
+  budget("outdoor start (live loop, 1194x834 @0.75)", await liveInfo(page)); specData.outLow = (await liveInfo(page)).peakDraws;
   const badgeLive = await page.evaluate(() => !!document.getElementById("staging-badge"));
   rec("live", "no STAGING badge on a non-staging path (live site unchanged)", badgeLive ? "FAIL" : "PASS");
   await golden(page, "outdoor-start");
@@ -409,7 +409,7 @@ const specData = {};
 {
   const page = await openPage(BIG.w, BIG.h);
   await boot(page, BIG.pr); await sleep(7000);
-  budget("outdoor start (live loop, 2732x2048 @1.5)", await liveInfo(page));
+  budget("outdoor start (live loop, 2732x2048 @1.5)", await liveInfo(page)); specData.outBig = (await liveInfo(page)).peakDraws;
   allErrors.push(...page.__errs.map((e) => "big: " + e));
   await page.close();
 }
@@ -487,6 +487,7 @@ rec("live", "no 404, page error or console error in the live loop", allErrors.le
 
 // ---------- specs (test-first acceptance; open specs are expected-fail and never block)
 const CHECKS = {
+  "budget.outdoor_draws_400": () => { const v = [specData.outLow, specData.outBig].filter((x) => x != null); return v.length < 2 ? [false, "outdoor draws not measured"] : [v.every((x) => x <= 400), "outdoor peak draws " + v.join(" / ") + " (1194x834 pr 0.75 / 2732x2048 pr 1.5), limit 400"]; },
   "arch.hero_frac_30": () => { const h = specData.arch && specData.arch.hero; return h ? [((h[2] - h[0]) / VIEW.w) >= 0.30, "arch width " + (((h[2] - h[0]) / VIEW.w) * 100).toFixed(1) + "% of frame"] : [false, "no arch hero box"]; },
   "arch.compass_and_clues": () => { const a = specData.arch; if (!a) return [false, "arch room missing"]; const need = ["kiosk_clue", "window_clue", "compass_clue"]; const ok = a.compass && need.every((n) => a.spots.includes(n)); return [ok, "compass " + a.compass + ", spots " + a.spots.join(",")]; },
   "bell.plaque_margin_24": () => { const b = specData.bell; return b ? [b.margin >= 24, "plaque " + JSON.stringify(b.plaque) + " margin " + b.margin + " px"] : [false, "plaque not found"]; },

@@ -1,0 +1,13 @@
+{
+  "id": "outdoor-draws-v83j",
+  "stream": "Landmarks v83j",
+  "status": "open",
+  "request": "Landmarks v83j must bring the outdoor scene back within the draw budget.",
+  "tests": [
+    {
+      "check": "budget.outdoor_draws_400",
+      "want": "outdoor start view peak draws <= 400, at 1194x834 pr 0.75 and at 2732x2048 pr 1.5"
+    }
+  ],
+  "notes": "Measured from the live loop with the pixel ratio pinned. Baseline at fold (Dec 15, 2026): 480 / 484 draws."
+}

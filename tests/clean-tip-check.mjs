@@ -348,7 +348,7 @@ const goldenDir = path.join(tree, "tests/golden");
 const goldenOut = path.join(work, "golden");
 fs.mkdirSync(goldenOut, { recursive: true });
 const GOLDEN_STRICT = process.env.GOLDEN_STRICT === "1"; // goldens block only on the reference box (same Chrome + SwiftShader); elsewhere drift is a warning
-const GOLDEN_TOL = 0.03; // calibrated Dec 15, 2026: two runs of the same tree drift at most 1.4% (Liberty)
+const GOLDEN_TOL = 0.06; // calibrated Dec 15, 2026 over 3 same-tree runs on the box: max drift 4.16% (outdoor start), 3.39% (Rushmore studio)
 async function golden(page, name, given) {
   const shot = given || await page.screenshot({ type: "png" });
   fs.writeFileSync(path.join(goldenOut, name + ".png"), shot);

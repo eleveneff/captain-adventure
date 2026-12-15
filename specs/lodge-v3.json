@@ -1,0 +1,20 @@
+{
+  "id": "lodge-v3",
+  "stream": "Harbor Lodge v3",
+  "status": "open",
+  "request": "Lodge rooms frame Captain, run clean, and launched boats are dockable.",
+  "tests": [
+    {
+      "check": "lodge.captain_in_frame_6rooms",
+      "want": "Captain fully in the entry shot in all 6 rooms"
+    },
+    {
+      "check": "lodge.zero_page_errors",
+      "want": "0 page/console errors and 0 404s"
+    },
+    {
+      "check": "lodge.boat_spawn_in_dock_radius",
+      "want": "a launched boat spawns inside the dock radius"
+    }
+  ]
+}

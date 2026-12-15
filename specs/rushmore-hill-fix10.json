@@ -1,0 +1,20 @@
+{
+  "id": "rushmore-hill-fix10",
+  "stream": "Rushmore hill fix10",
+  "status": "open",
+  "request": "Faces on the hill read clearly from the dock, uncropped; the fallback still shows four heads; the studio GLB is untouched.",
+  "tests": [
+    {
+      "check": "rush.hill_faces_40_dock",
+      "want": "GLB faces span 35-50% (target 40%) of the front frame from the dock, not cropped"
+    },
+    {
+      "check": "rush.fallback_4_heads",
+      "want": "with the GLB forced to fail, >= 4 head meshes are visible"
+    },
+    {
+      "check": "rush.glb_unchanged",
+      "want": "assets/monuments/rushmore.glb sha equals tests/baselines/shared-assets.json"
+    }
+  ]
+}

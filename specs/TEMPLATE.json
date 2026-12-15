@@ -1,0 +1,13 @@
+{
+  "id": "stream-name",
+  "stream": "Name as in docs/QUEUE.md",
+  "status": "open",
+  "request": "One sentence: what John wants.",
+  "tests": [
+    {
+      "check": "check.id",
+      "want": "Plain-language pass condition with a number"
+    }
+  ],
+  "notes": "Measured at 1194x834 pr 0.75 unless stated."
+}

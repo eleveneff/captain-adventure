@@ -1,0 +1,16 @@
+{
+  "id": "arch-v83j",
+  "stream": "Landmarks v83j",
+  "status": "open",
+  "request": "The Arch fills the entry shot and the compass rose and clue spots come back.",
+  "tests": [
+    {
+      "check": "arch.hero_frac_30",
+      "want": "Arch model is >= 30% of the entry-shot width"
+    },
+    {
+      "check": "arch.compass_and_clues",
+      "want": "compass rose mesh 'arch-compass' exists and spots kiosk_clue, window_clue, compass_clue are present"
+    }
+  ]
+}

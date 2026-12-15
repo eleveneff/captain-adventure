@@ -1,0 +1,14 @@
+{
+  "name": "captain-adventure",
+  "private": true,
+  "version": "8.2.0",
+  "type": "module",
+  "description": "Captain Adventure (no build step; static site)",
+  "scripts": {
+    "check": "node tests/clean-tip-check.mjs",
+    "check:staging": "node tests/clean-tip-check.mjs --repo https://github.com/eleveneff/captain-adventure-staging --ref main"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.0.0"
+  }
+}

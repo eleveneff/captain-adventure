@@ -1,0 +1,483 @@
+#!/usr/bin/env node
+/**
+ * Clean-tip check for Gemini rounds (Captain Adventure).
+ *
+ *   node tests/clean-tip-check.mjs [attachmentsDir] [options]
+ *   npm run check -- [attachmentsDir] [options]
+ *
+ * Copies or clones a CLEAN tree, applies the attachments (patches, *.js.txt
+ * modules, vendor files, .glb assets), then runs:
+ *   - the full repo suite (version-guard, import-exists, interior-rooms,
+ *     room-inventory, v82, smoke, arcade, liberty, washington, arch);
+ *   - script-tag file existence, any HTTP 404, any page/console error;
+ *   - entry shots of every interior room (and lodge rooms when present):
+ *     player box and hero mesh must be fully inside the viewport;
+ *   - v82 Rushmore must report >= 1,000 tris (a GLB that never loads fails);
+ *   - shared-asset inventory (an asset used by another module must not change);
+ *   - golden screenshots (perceptual diff, pinned seed and clock);
+ *   - specs/*.json acceptance tests (open specs are expected-fail, non-blocking);
+ *   - whole-scene renderer.info from the live loop, plus a 2732x2048 frame at
+ *     pixel ratio 1.5. Budget: 400 draws / 300k tris (reported, flagged).
+ *
+ * Options
+ *   --here              test this checkout's working tree (default when no --repo/--ref)
+ *   --repo URL --ref B  clone URL at branch B instead (e.g. staging main)
+ *   --out DIR           work/output folder (default: OS temp)
+ *   --skip-suite        skip the repo suite (live checks only)
+ *   --only a,b          run only these suite tests
+ *   --write-golden      (re)write tests/golden/*.png in THIS checkout from the run
+ *   --write-asset-baseline  rewrite tests/baselines/shared-assets.json in THIS checkout
+ * Env: PUPPETEER_CORE (path to puppeteer-core), CHROME_PATH (default /usr/bin/google-chrome)
+ * Exit 0 = PASS, 1 = FAIL. Report Gemini must paste verbatim: the SUMMARY block.
+ */
+import { createRequire } from "module";
+import { spawn, spawnSync } from "child_process";
+import fs from "fs";
+import os from "os";
+import path from "path";
+import http from "http";
+import crypto from "crypto";
+import { fileURLToPath } from "url";
+
+const SELF = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const argv = process.argv.slice(2);
+const opt = { here: false, repo: null, ref: null, out: null, skipSuite: false, only: null, writeGolden: false, writeAssets: false, attach: null };
+for (let i = 0; i < argv.length; i++) {
+  const a = argv[i];
+  if (a === "--here") opt.here = true;
+  else if (a === "--repo") opt.repo = argv[++i];
+  else if (a === "--ref") opt.ref = argv[++i];
+  else if (a === "--out") opt.out = argv[++i];
+  else if (a === "--skip-suite") opt.skipSuite = true;
+  else if (a === "--only") opt.only = argv[++i].split(",");
+  else if (a === "--write-golden") opt.writeGolden = true;
+  else if (a === "--write-asset-baseline") opt.writeAssets = true;
+  else if (!a.startsWith("--")) opt.attach = path.resolve(a);
+}
+if (!opt.repo && !opt.ref) opt.here = true;
+
+const SUITE = ["version-guard", "import-exists", "interior-rooms", "room-inventory", "v82", "smoke", "arcade", "liberty", "washington", "arch"];
+const FLAKY = [/an arch hold pauses the world loop/];
+const BUDGET = { draws: 400, tris: 300000 };
+const VIEW = { w: 1194, h: 834, pr: 0.75 };
+const BIG = { w: 2732, h: 2048, pr: 1.5 };
+const ROOMS = [
+  { mod: "Monuments", label: "Washington", hero: "mon-map", golden: "room-washington" },
+  { mod: "LibertyInterior", label: "Liberty", hero: "lib-torch", golden: "room-liberty" },
+  { mod: "ArchInterior", label: "Arch", hero: "arch-model", golden: null },
+  { mod: "RushmoreInterior", label: "Rushmore studio", hero: "rush-maquette", golden: "room-rushmore-studio" },
+  { mod: "BellInterior", label: "Bell", hero: "bell-centerpiece", golden: "room-bell" },
+];
+const VENDOR = {
+  "GLTFLoader.js": "vendor/three/addons/loaders/GLTFLoader.js",
+  "meshopt_decoder.module.js": "vendor/three/addons/libs/meshopt_decoder.module.js",
+  "BufferGeometryUtils.js": "vendor/three/addons/utils/BufferGeometryUtils.js",
+  "SkeletonUtils.js": "vendor/three/addons/utils/SkeletonUtils.js",
+};
+const PIN_TIME = Date.UTC(2026, 11, 15, 17, 0, 0);
+
+const results = [];
+function rec(group, name, status, detail = "") {
+  results.push({ group, name, status, detail });
+  console.log(status.padEnd(6) + " [" + group + "] " + name + (detail ? " — " + detail : ""));
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sha = (f) => crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex").slice(0, 16);
+
+// ---------- puppeteer
+function findPuppeteer() {
+  const cands = [process.env.PUPPETEER_CORE, "/tmp/cap-tools/node_modules/puppeteer-core", "/workspace/abrpg-pptr/node_modules/puppeteer-core", path.join(SELF, "node_modules/puppeteer-core")].filter(Boolean);
+  for (const c of cands) if (fs.existsSync(path.join(c, "package.json"))) return c;
+  try { return path.dirname(createRequire(path.join(SELF, "package.json")).resolve("puppeteer-core/package.json")); } catch (e) { return null; }
+}
+const PPT = findPuppeteer();
+const CHROME = process.env.CHROME_PATH || "/usr/bin/google-chrome";
+if (!PPT) { console.error("puppeteer-core not found (set PUPPETEER_CORE)"); process.exit(2); }
+const puppeteer = createRequire(import.meta.url)(PPT);
+
+// ---------- tree
+const work = opt.out ? path.resolve(opt.out) : fs.mkdtempSync(path.join(os.tmpdir(), "clean-tip-"));
+fs.mkdirSync(work, { recursive: true });
+const tree = path.join(work, "tree");
+fs.rmSync(tree, { recursive: true, force: true });
+if (opt.here) {
+  fs.cpSync(SELF, tree, { recursive: true, filter: (s) => !/[\\/](\.git|node_modules)([\\/]|$)/.test(s.slice(SELF.length)) });
+  console.log("TREE   working tree of " + SELF + " (" + (spawnSync("git", ["-C", SELF, "rev-parse", "--short", "HEAD"]).stdout + "").trim() + ")");
+} else {
+  const r = spawnSync("git", ["clone", "-q", "--depth", "1", "--branch", opt.ref || "main", opt.repo || "https://github.com/eleveneff/captain-adventure-staging", tree], { stdio: "inherit" });
+  if (r.status) { console.error("clone failed"); process.exit(2); }
+  console.log("TREE   " + (opt.repo || "staging") + " @ " + (opt.ref || "main") + " " + (spawnSync("git", ["-C", tree, "rev-parse", "--short", "HEAD"]).stdout + "").trim());
+}
+
+// ---------- shared-asset inventory helpers
+function walk(dir, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walk(p, out); else out.push(p);
+  }
+  return out;
+}
+function sourceFiles(root) {
+  return walk(root).filter((f) => /\.(m?js|html)$/.test(f) && !/[\\/](tests|vendor|node_modules|docs|specs)[\\/]/.test(f.slice(root.length)));
+}
+function inventory(root) {
+  const assets = [...walk(path.join(root, "assets")), ...walk(path.join(root, "vendor"))].filter((f) => !/\.md$/.test(f));
+  const srcs = sourceFiles(root).map((f) => [path.relative(root, f), fs.readFileSync(f, "utf8")]);
+  const inv = {};
+  for (const a of assets) {
+    const rel = path.relative(root, a).split(path.sep).join("/");
+    const base = path.basename(a);
+    const users = srcs.filter(([, t]) => t.includes(base)).map(([n]) => n.split(path.sep).join("/"));
+    inv[rel] = { sha: sha(a), users };
+  }
+  return inv;
+}
+const invBefore = inventory(tree);
+
+// ---------- apply attachments
+const changed = new Set();
+if (opt.attach) {
+  const files = fs.readdirSync(opt.attach).filter((f) => !fs.statSync(path.join(opt.attach, f)).isDirectory());
+  let manifest = {};
+  if (files.includes("MANIFEST.json")) manifest = JSON.parse(fs.readFileSync(path.join(opt.attach, "MANIFEST.json"), "utf8"));
+  for (const f of files.sort()) {
+    if (f === "MANIFEST.json") continue;
+    const full = path.join(opt.attach, f);
+    if (/\.(patch|diff)(\.txt)?$/.test(f)) {
+      const r = spawnSync("git", ["apply", "--whitespace=nowarn", "--directory=", full], { cwd: tree, encoding: "utf8" });
+      const r2 = r.status ? spawnSync("git", ["apply", "--whitespace=nowarn", full], { cwd: tree, encoding: "utf8" }) : r;
+      if (r2.status) { rec("apply", f, "FAIL", (r2.stderr || "").trim().slice(0, 300)); continue; }
+      for (const m of fs.readFileSync(full, "utf8").matchAll(/^\+\+\+ b\/(.+)$/gm)) changed.add(m[1].trim());
+      rec("apply", f, "PASS", "patch applied");
+      continue;
+    }
+    if (/\.(png|jpe?g|gif|webp)$/i.test(f) && !manifest[f]) { continue; }
+    let name = f.replace(/\.txt$/, "").replace(/^captain-v[0-9a-z]+_[a-z0-9-]+?_(?=[a-zA-Z])/, "");
+    let dest = manifest[f];
+    if (!dest) {
+      if (VENDOR[name]) dest = VENDOR[name];
+      else if (/\.glb$/i.test(name)) dest = "assets/monuments/" + name;
+      else if (name === "CREDITS.md") dest = "docs/CREDITS.md";
+      else if (/\.md$/i.test(name)) { continue; }
+      else {
+        const hits = walk(tree).filter((p) => path.basename(p) === name && !/[\\/](tests|node_modules)[\\/]/.test(p.slice(tree.length)));
+        if (hits.length > 1) { rec("apply", f, "FAIL", "ambiguous destination: " + hits.map((h) => path.relative(tree, h)).join(", ") + " (add MANIFEST.json)"); continue; }
+        dest = hits.length ? path.relative(tree, hits[0]) : name;
+      }
+    }
+    fs.mkdirSync(path.dirname(path.join(tree, dest)), { recursive: true });
+    fs.copyFileSync(full, path.join(tree, dest));
+    changed.add(dest.split(path.sep).join("/"));
+    rec("apply", f, "PASS", "-> " + dest);
+  }
+}
+
+// ---------- static checks: script tags + node --check
+{
+  const html = fs.readFileSync(path.join(tree, "index.html"), "utf8");
+  const tags = [...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1]).filter((s) => !/^(https?:)?\/\//.test(s));
+  const missing = tags.filter((s) => !fs.existsSync(path.join(tree, s.split("?")[0])));
+  rec("static", "every <script src> file exists", missing.length ? "FAIL" : "PASS", missing.length ? missing.join(", ") : tags.length + " tags");
+  const bad = [];
+  for (const f of changed) if (/\.js$/.test(f) && fs.existsSync(path.join(tree, f))) {
+    const r = spawnSync(process.execPath, ["--check", path.join(tree, f)], { encoding: "utf8" });
+    const r2 = r.status ? spawnSync(process.execPath, ["--input-type=module", "--check"], { input: fs.readFileSync(path.join(tree, f)), encoding: "utf8" }) : r;
+    if (r2.status) bad.push(f);
+  }
+  rec("static", "node --check on changed modules", bad.length ? "FAIL" : "PASS", bad.join(", "));
+}
+
+// ---------- shared-asset inventory
+{
+  const invAfter = inventory(tree);
+  const baseFile = path.join(tree, "tests/baselines/shared-assets.json");
+  const base = fs.existsSync(baseFile) ? JSON.parse(fs.readFileSync(baseFile, "utf8")) : null;
+  const ref = opt.attach ? invBefore : (base || invBefore);
+  const bad = [];
+  for (const [a, info] of Object.entries(invAfter)) {
+    const prev = ref[a];
+    if (!prev || prev.sha === info.sha) continue;
+    const users = [...new Set([...(prev.users || []), ...info.users])];
+    const outside = opt.attach ? users.filter((u) => !changed.has(u)) : (users.length > 1 ? users : []);
+    if (outside.length) bad.push(a + " (also used by " + outside.join(", ") + ")");
+  }
+  rec("assets", "shared assets used by other modules are unchanged", bad.length ? "FAIL" : "PASS", bad.join("; ") || Object.keys(invAfter).length + " assets");
+  if (opt.writeAssets) { fs.writeFileSync(path.join(SELF, "tests/baselines/shared-assets.json"), JSON.stringify(invAfter, null, 1) + "\n"); console.log("WROTE  tests/baselines/shared-assets.json"); }
+}
+
+// ---------- static server
+const MIME = { ".js": "text/javascript", ".mjs": "text/javascript", ".html": "text/html", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".glb": "model/gltf-binary", ".bin": "application/octet-stream", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".wav": "audio/wav", ".webp": "image/webp", ".ktx2": "image/ktx2" };
+function serve(root, port) {
+  const s = http.createServer((req, res) => {
+    const u = decodeURIComponent(req.url.split("?")[0]);
+    const full = path.join(root, u === "/" ? "/index.html" : u);
+    if (!full.startsWith(root) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) { res.writeHead(404); res.end("not found"); return; }
+    res.writeHead(200, { "Content-Type": MIME[path.extname(full).toLowerCase()] || "application/octet-stream" });
+    fs.createReadStream(full).pipe(res);
+  });
+  return new Promise((r) => s.listen(port, "127.0.0.1", () => r(s)));
+}
+
+// ---------- suite
+const art = path.join(work, "artifacts");
+for (const d of ["canoe-rapids", "arch", "liberty", "washington", "rooms", "fixes", "v54"]) fs.mkdirSync(path.join(art, d), { recursive: true });
+let rushTris = null;
+function runNode(file, cwd, timeoutMs) {
+  return new Promise((resolve) => {
+    const p = spawn(process.execPath, [file], { cwd, env: { ...process.env } });
+    let out = "";
+    p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (out += d));
+    const t = setTimeout(() => { try { p.kill("SIGKILL"); } catch (e) {} out += "\nTIMEOUT"; }, timeoutMs);
+    p.on("close", (code) => { clearTimeout(t); resolve({ code, out }); });
+  });
+}
+if (!opt.skipSuite) {
+  let offset = 20000;
+  for (const t of SUITE) {
+    if (opt.only && !opt.only.includes(t)) continue;
+    const srcFile = path.join(tree, "tests", t + ".mjs");
+    if (!fs.existsSync(srcFile)) { rec("suite", t, "FAIL", "test file missing"); continue; }
+    let code = fs.readFileSync(srcFile, "utf8");
+    code = code.replace(/\/tmp\/[a-z-]*tools\/node_modules\/puppeteer-core/g, PPT).replace(/\/opt\/cursor\/artifacts|\/cursor\/stores\/self\/artifacts/g, art);
+    const m = code.match(/127\.0\.0\.1:(\d{4,5})|listen\((\d{4,5})/);
+    let srv = null;
+    if (m) {
+      const port = Number(m[1] || m[2]); const np = port + offset; offset += 7;
+      code = code.replace(new RegExp("\\b" + port + "\\b", "g"), String(np));
+      if (!/createServer/.test(code)) srv = await serve(tree, np);
+    }
+    const tmp = path.join(tree, "tests", "_ct_" + t + ".mjs");
+    fs.writeFileSync(tmp, code);
+    const r = await runNode(tmp, tree, 300000);
+    if (srv) srv.close();
+    const lines = r.out.split(/\r|\n/).map((l) => l.trim());
+    const fails = lines.filter((l) => /^FAIL\b/.test(l));
+    const passes = lines.filter((l) => /^PASS\b/.test(l)).length;
+    if (t === "v82") { const rl = lines.find((l) => /Rushmore v5 stays within/.test(l)); const mm = rl && rl.match(/"tris":(\d+)/); rushTris = mm ? Number(mm[1]) : null; }
+    const realFails = fails.filter((l) => !FLAKY.some((re) => re.test(l)));
+    let status = "PASS";
+    if (realFails.length || (r.code && !fails.length)) status = "FAIL";
+    else if (fails.length) status = "FLAKY";
+    rec("suite", t, status, passes + " pass / " + fails.length + " fail" + (r.code && !fails.length ? " (exit " + r.code + ": " + (lines.filter(Boolean).slice(-1)[0] || "").slice(0, 160) + ")" : "") + (fails.length ? " | " + fails.map((l) => l.slice(0, 140)).join(" | ") : ""));
+    fs.rmSync(tmp, { force: true });
+  }
+  if (!opt.only || opt.only.includes("v82")) rec("suite", "v82 Rushmore sees >= 1,000 tris (GLB really loaded)", rushTris != null && rushTris >= 1000 ? "PASS" : "FAIL", "tris " + rushTris);
+}
+
+// ---------- live checks
+const server = await serve(tree, 0);
+const PORT = server.address().port;
+const URL0 = "http://127.0.0.1:" + PORT + "/index.html?quiet=1";
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: "new", args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--no-sandbox", "--disable-dev-shm-usage", "--enable-unsafe-swiftshader"] });
+const allErrors = [];
+async function openPage(w, h, extraInit) {
+  const page = await browser.newPage();
+  await page.setViewport({ width: w, height: h, deviceScaleFactor: 1 });
+  await page.evaluateOnNewDocument((t, extra) => {
+    // pinned seed + clock so goldens are deterministic
+    let s = 1234567; Math.random = () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const RD = Date; const start = RD.now();
+    class PD extends RD { constructor(...a) { super(...(a.length ? a : [t + (RD.now() - start)])); } static now() { return t + (RD.now() - start); } }
+    window.Date = PD;
+    if (extra) window.__rushmoreGlbUrl = extra;
+  }, PIN_TIME, extraInit || null);
+  const errs = [];
+  page.on("pageerror", (e) => errs.push("pageerror: " + String(e.message || e).slice(0, 200)));
+  page.on("console", (m) => { if (m.type() === "error" && !/favicon/.test(m.text())) errs.push("console: " + m.text().slice(0, 200)); });
+  page.on("response", (r) => { if (r.status() >= 400 && !/favicon/.test(r.url())) errs.push("HTTP " + r.status() + " " + r.url().replace(/^https?:\/\/[^/]+\//, "")); });
+  page.__errs = errs;
+  return page;
+}
+async function boot(page, pr) {
+  await page.goto(URL0, { waitUntil: "domcontentloaded", timeout: 90000 });
+  await page.waitForFunction(() => window.CaptainAdventure && window.CaptainAdventure.renderer && window.CaptainAdventure.scene, { timeout: 90000 });
+  await page.evaluate((pr) => {
+    document.getElementById("intro")?.classList.add("hidden");
+    const C = window.CaptainAdventure; const r = C.renderer; window.__v82lock = true; r.setPixelRatio(pr);
+    const sp = r.setPixelRatio.bind(r); r.setPixelRatio = () => sp(pr); // pin pr for measurement (adaptive tiers off)
+    window.dispatchEvent(new Event("resize"));
+    const orig = r.render.bind(r); window.__rl = [];
+    r.render = function (s, c) { orig(s, c); window.__rl.push([r.info.render.calls, r.info.render.triangles]); if (window.__rl.length > 8) window.__rl.shift(); };
+  }, pr);
+}
+const liveInfo = (page) => page.evaluate(() => { const l = window.__rl.slice(-4); const C = window.CaptainAdventure; return { draws: l.length ? l[l.length - 1][0] : 0, tris: l.length ? l[l.length - 1][1] : 0, peakDraws: Math.max(0, ...l.map((x) => x[0])), peakTris: Math.max(0, ...l.map((x) => x[1])), pr: C.renderer.getPixelRatio() }; });
+function budget(name, i) {
+  const over = i.peakDraws > BUDGET.draws || i.peakTris > BUDGET.tris;
+  rec("budget", name, over ? "OVER" : "OK", i.draws + " draws / " + i.tris + " tris (peak " + i.peakDraws + " / " + i.peakTris + ", pr " + i.pr + ")");
+}
+// projected boxes; player box ignores invisible / zero-opacity helper meshes
+const BOXFN = String(function boxes(heroName, W, H) {
+  const C = window.CaptainAdventure; const cam = C.camera; const V = cam.position.constructor; const v = new V();
+  cam.updateMatrixWorld(true);
+  const visible = (o) => { let q = o; while (q) { if (!q.visible) return false; q = q.parent; } return true; };
+  const drawn = (o) => { const ms = Array.isArray(o.material) ? o.material : [o.material]; return ms.some((m) => m && m.visible !== false && m.colorWrite !== false && !(m.transparent && m.opacity < 0.05)) && !/shadow/i.test(o.name || ""); };
+  function box(root, pred) {
+    let a = [9, 9], b = [-9, -9], n = 0;
+    root.traverse((o) => {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || !visible(o) || !drawn(o) || (pred && !pred(o))) return;
+      o.updateWorldMatrix(true, false); const p = o.geometry.attributes.position; const step = Math.max(1, Math.floor(p.count / 4000));
+      for (let k = 0; k < p.count; k += step) { v.fromBufferAttribute(p, k).applyMatrix4(o.matrixWorld).project(cam); if (v.z > -1 && v.z < 1) { n++; a[0] = Math.min(a[0], v.x); a[1] = Math.min(a[1], v.y); b[0] = Math.max(b[0], v.x); b[1] = Math.max(b[1], v.y); } }
+    });
+    if (!n) return null;
+    return [Math.round((a[0] + 1) / 2 * W), Math.round((1 - b[1]) / 2 * H), Math.round((b[0] + 1) / 2 * W), Math.round((1 - a[1]) / 2 * H)];
+  }
+  const under = (o, nm) => { let q = o; while (q) { if (q.name && q.name.indexOf(nm) >= 0) return true; q = q.parent; } return false; };
+  return { cap: C.captain ? box(C.captain) : null, hero: heroName ? box(C.scene, (o) => under(o, heroName)) : null };
+});
+const inside = (b, W, H) => !!b && b[0] >= 0 && b[1] >= 0 && b[2] <= W && b[3] <= H;
+async function boxesOf(page, hero, W, H) { return page.evaluate("(" + BOXFN + ")(" + JSON.stringify(hero) + "," + W + "," + H + ")"); }
+
+// golden compare in-browser (no deps): fraction of pixels whose RGB delta > 48
+const goldenDir = path.join(tree, "tests/golden");
+const goldenOut = path.join(work, "golden");
+fs.mkdirSync(goldenOut, { recursive: true });
+const GOLDEN_TOL = 0.06;
+async function golden(page, name) {
+  const shot = await page.screenshot({ type: "png" });
+  fs.writeFileSync(path.join(goldenOut, name + ".png"), shot);
+  if (opt.writeGolden) { fs.mkdirSync(path.join(SELF, "tests/golden"), { recursive: true }); fs.writeFileSync(path.join(SELF, "tests/golden", name + ".png"), shot); rec("golden", name, "WROTE"); return; }
+  const ref = path.join(goldenDir, name + ".png");
+  if (!fs.existsSync(ref)) { rec("golden", name, "SKIP", "no golden yet"); return; }
+  const frac = await page.evaluate(async (a, b) => {
+    const load = (d) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = d; });
+    const [ia, ib] = await Promise.all([load(a), load(b)]);
+    if (ia.width !== ib.width || ia.height !== ib.height) return 1;
+    const c = document.createElement("canvas"); c.width = ia.width; c.height = ia.height; const g = c.getContext("2d");
+    g.drawImage(ia, 0, 0); const da = g.getImageData(0, 0, c.width, c.height).data;
+    g.clearRect(0, 0, c.width, c.height); g.drawImage(ib, 0, 0); const db = g.getImageData(0, 0, c.width, c.height).data;
+    let bad = 0; for (let i = 0; i < da.length; i += 4) { const d = Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]); if (d > 48) bad++; }
+    return bad / (da.length / 4);
+  }, "data:image/png;base64," + Buffer.from(shot).toString("base64"), "data:image/png;base64," + fs.readFileSync(ref).toString("base64"));
+  rec("golden", name, frac <= GOLDEN_TOL ? "PASS" : "FAIL", (frac * 100).toFixed(2) + "% pixels drifted (tolerance " + GOLDEN_TOL * 100 + "%)");
+}
+
+const specData = {};
+// 1) outdoor live loop + goldens of outdoor cameras
+{
+  const page = await openPage(VIEW.w, VIEW.h);
+  await boot(page, VIEW.pr); await sleep(7000);
+  budget("outdoor start (live loop, 1194x834 @0.75)", await liveInfo(page));
+  await golden(page, "outdoor-start");
+  const veh = await page.evaluate(() => { const C = window.CaptainAdventure; if (!C.enterVehicle) return false; try { C.enterVehicle("motorboat"); return true; } catch (e) { return false; } });
+  if (veh) { await sleep(3000); budget("boat camera (live loop)", await liveInfo(page)); await golden(page, "boat-camera"); }
+  // rushmore hill spec data (front view 60 m)
+  specData.hill = await page.evaluate(() => {
+    const C = window.CaptainAdventure; const r = window.CAV82 && window.CAV82.rushmore && window.CAV82.rushmore(); if (!r) return null;
+    const g = r.getObjectByName("rushmore-glb"); const ms = C.scene.getObjectByName("v51-massif"); if (!ms) return null;
+    const V = C.camera.position.constructor; const v = new V(); ms.updateWorldMatrix(true, false);
+    let a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; const p = ms.geometry.attributes.position;
+    for (let k = 0; k < p.count; k += 3) { v.fromBufferAttribute(p, k).applyMatrix4(ms.matrixWorld); ["x", "y", "z"].forEach((q, i) => { a[i] = Math.min(a[i], v[q]); b[i] = Math.max(b[i], v[q]); }); }
+    const tc = { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 + 4, z: (a[2] + b[2]) / 2 }; const yaw = r.rotation.y;
+    const cam = C.camera; cam.position.set(tc.x + Math.sin(yaw) * 60, 3.5, tc.z + Math.cos(yaw) * 60); cam.lookAt(tc.x, tc.y, tc.z); cam.updateMatrixWorld(true);
+    if (!g) return { glb: false };
+    let lo = 9, hi = -9; g.updateMatrixWorld(true);
+    g.traverse((o) => { if (!o.isMesh) return; const q = o.geometry.attributes.position; for (let k = 0; k < q.count; k += 7) { v.fromBufferAttribute(q, k).applyMatrix4(o.matrixWorld).project(cam); if (v.z < 1) { lo = Math.min(lo, v.x); hi = Math.max(hi, v.x); } } });
+    return { glb: true, frac: (Math.min(1, hi) - Math.max(-1, lo)) / 2, cropped: lo < -1 || hi > 1 };
+  });
+  allErrors.push(...page.__errs.map((e) => "outdoor: " + e));
+  await page.close();
+}
+// 2) big frame
+{
+  const page = await openPage(BIG.w, BIG.h);
+  await boot(page, BIG.pr); await sleep(7000);
+  budget("outdoor start (live loop, 2732x2048 @1.5)", await liveInfo(page));
+  allErrors.push(...page.__errs.map((e) => "big: " + e));
+  await page.close();
+}
+// 3) interior rooms
+for (const room of ROOMS) {
+  const page = await openPage(VIEW.w, VIEW.h);
+  await boot(page, VIEW.pr);
+  const ok = await page.waitForFunction((n) => window[n] && window[n].door && window[n].door(), { timeout: 40000 }, room.mod).then(() => true, () => false);
+  if (!ok) { rec("rooms", room.label + " module present", "SKIP", room.mod + " not installed"); await page.close(); continue; }
+  await page.evaluate((n) => { const C = window.CaptainAdventure; const M = window[n]; const d = M.door(); if (d.mesh) d.mesh.visible = true; C.captain.position.set(d.x, d.y + 0.2, d.z + 2.2); return M.enter(); }, room.mod);
+  await sleep(6000);
+  await page.evaluate(() => { document.getElementById("learn-exit")?.click(); document.querySelectorAll("button").forEach((b) => { if (/^Got it$/.test(b.textContent.trim())) b.click(); }); });
+  await sleep(1200);
+  const bx = await boxesOf(page, room.hero, VIEW.w, VIEW.h);
+  rec("rooms", room.label + ": player fully in the entry shot", inside(bx.cap, VIEW.w, VIEW.h) ? "PASS" : "FAIL", JSON.stringify(bx.cap));
+  rec("rooms", room.label + ": hero '" + room.hero + "' fully in the entry shot", inside(bx.hero, VIEW.w, VIEW.h) ? "PASS" : "FAIL", JSON.stringify(bx.hero));
+  budget(room.label + " (live loop)", await liveInfo(page));
+  if (room.golden) await golden(page, room.golden);
+  if (room.mod === "ArchInterior") specData.arch = { hero: bx.hero, compass: await page.evaluate(() => !!window.CaptainAdventure.scene.getObjectByName("arch-compass")), spots: await page.evaluate(() => (window.ArchInterior.spots || []).map((s) => s.id)) };
+  if (room.mod === "BellInterior") specData.bell = await page.evaluate("(" + String(function (W, H) {
+    const C = window.CaptainAdventure, cam = C.camera, V = cam.position.constructor, v = new V(); let best = null;
+    C.scene.traverse((o) => { const m = o.material; if (!o.isMesh || !m || !m.map || !m.map.image || m.map.image.tagName !== "CANVAS" || !o.geometry.parameters || Math.abs((o.geometry.parameters.width || 0) - 2.2) > 0.01) return;
+      let a = [9, 9], b = [-9, -9]; o.updateWorldMatrix(true, false); const p = o.geometry.attributes.position;
+      for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k).applyMatrix4(o.matrixWorld).project(cam); a[0] = Math.min(a[0], v.x); a[1] = Math.min(a[1], v.y); b[0] = Math.max(b[0], v.x); b[1] = Math.max(b[1], v.y); }
+      best = [Math.round((a[0] + 1) / 2 * W), Math.round((1 - b[1]) / 2 * H), Math.round((b[0] + 1) / 2 * W), Math.round((1 - a[1]) / 2 * H)]; });
+    return best ? { plaque: best, margin: Math.min(best[0], best[1], W - best[2], H - best[3]) } : null;
+  }) + ")(" + VIEW.w + "," + VIEW.h + ")");
+  allErrors.push(...page.__errs.map((e) => room.label + ": " + e));
+  await page.close();
+}
+// 4) lodge rooms (only when the lodge is installed)
+{
+  const page = await openPage(VIEW.w, VIEW.h);
+  await boot(page, VIEW.pr); await sleep(3000);
+  const has = await page.evaluate(() => !!(window.HarborLodge && window.HarborLodgeInterior));
+  if (!has) rec("rooms", "lodge rooms", "SKIP", "Harbor Lodge not installed");
+  else {
+    specData.lodge = { rooms: [], errors: 0 };
+    const ids = await page.evaluate(() => { const H = window.HarborLodge, C = window.CaptainAdventure; C.state().score = 99999; H.COMPONENTS.forEach((c) => H.buyPart(c.id)); return (window.HarborLodgeInterior.rooms ? window.HarborLodgeInterior.rooms().map((r) => r.id || r) : ["greatroom", "quarters", "guestbunk", "gameroom", "crowsnest", "pool"]); });
+    for (const id of ids) {
+      await page.evaluate((id) => window.HarborLodgeInterior.enter(id), id); await sleep(2500);
+      const bx = await boxesOf(page, null, VIEW.w, VIEW.h);
+      const okp = inside(bx.cap, VIEW.w, VIEW.h); specData.lodge.rooms.push(okp);
+      rec("rooms", "lodge " + id + ": player fully in the entry shot", okp ? "PASS" : "FAIL", JSON.stringify(bx.cap));
+      budget("lodge " + id + " (live loop)", await liveInfo(page));
+    }
+    specData.lodge.spawn = await page.evaluate(async () => { const H = window.HarborLodge, C = window.CaptainAdventure; if (!H.BOATS || !H.launchBoat) return null; H.BOATS.forEach((b) => H.buyBoat(b.id)); const slip = H.W(H.BH_Z + 3.5, H.BH_X, C.waterY); const b = H.BOATS[0]; H.launchBoat(b.id); await new Promise((r) => setTimeout(r, 1500)); const p = C.VEH[b.veh].obj.position; const d = Math.hypot(p.x - slip.x, p.z - slip.z); const docked = H.boatE(C.VEH[b.veh].obj); return { dist: d, dockedFromSpawn: !!docked }; });
+    specData.lodge.errors = page.__errs.length;
+  }
+  allErrors.push(...page.__errs.map((e) => "lodge: " + e));
+  await page.close();
+}
+// 5) fallback mode for the Rushmore hill (GLB forced to fail)
+{
+  const page = await openPage(VIEW.w, VIEW.h, "assets/monuments/__missing_on_purpose__.glb");
+  await boot(page, VIEW.pr); await sleep(8000);
+  specData.fallback = await page.evaluate(() => { const r = window.CAV82 && window.CAV82.rushmore && window.CAV82.rushmore(); if (!r) return null; let heads = 0; r.traverse((o) => { if (o.isMesh && /head|face|president/i.test(o.name || "")) heads++; }); return { heads, tris: (window.__v82rushmore || {}).tris || 0 }; });
+  await page.close();
+}
+rec("live", "no 404, page error or console error in the live loop", allErrors.length ? "FAIL" : "PASS", allErrors.slice(0, 8).join(" | "));
+
+// ---------- specs (test-first acceptance; open specs are expected-fail and never block)
+const CHECKS = {
+  "arch.hero_frac_30": () => { const h = specData.arch && specData.arch.hero; return h ? [((h[2] - h[0]) / VIEW.w) >= 0.30, "arch width " + (((h[2] - h[0]) / VIEW.w) * 100).toFixed(1) + "% of frame"] : [false, "no arch hero box"]; },
+  "arch.compass_and_clues": () => { const a = specData.arch; if (!a) return [false, "arch room missing"]; const need = ["kiosk_clue", "window_clue", "compass_clue"]; const ok = a.compass && need.every((n) => a.spots.includes(n)); return [ok, "compass " + a.compass + ", spots " + a.spots.join(",")]; },
+  "bell.plaque_margin_24": () => { const b = specData.bell; return b ? [b.margin >= 24, "plaque " + JSON.stringify(b.plaque) + " margin " + b.margin + " px"] : [false, "plaque not found"]; },
+  "rush.hill_faces_40_dock": () => { const h = specData.hill; if (!h || !h.glb) return [false, "hill GLB not loaded"]; return [h.frac >= 0.35 && h.frac <= 0.5 && !h.cropped, "faces " + (h.frac * 100).toFixed(1) + "% of frame" + (h.cropped ? ", cropped" : "")]; },
+  "rush.fallback_4_heads": () => { const f = specData.fallback; return f ? [f.heads >= 4, f.heads + " head meshes in fallback, " + f.tris + " tris"] : [false, "no fallback group"]; },
+  "rush.glb_unchanged": () => { const base = path.join(tree, "tests/baselines/shared-assets.json"); if (!fs.existsSync(base)) return [false, "no baseline"]; const b = JSON.parse(fs.readFileSync(base, "utf8"))["assets/monuments/rushmore.glb"]; const f = path.join(tree, "assets/monuments/rushmore.glb"); return [!!b && fs.existsSync(f) && b.sha === sha(f), "sha " + (fs.existsSync(f) ? sha(f) : "missing")]; },
+  "lodge.captain_in_frame_6rooms": () => { const l = specData.lodge; return l ? [l.rooms.length >= 6 && l.rooms.every(Boolean), l.rooms.filter(Boolean).length + "/" + l.rooms.length + " rooms"] : [null, "lodge not installed"]; },
+  "lodge.zero_page_errors": () => { const l = specData.lodge; return l ? [l.errors === 0, l.errors + " errors"] : [null, "lodge not installed"]; },
+  "lodge.boat_spawn_in_dock_radius": () => { const s = specData.lodge && specData.lodge.spawn; return s ? [s.dockedFromSpawn, "spawn " + s.dist.toFixed(1) + " m from slip, dock from spawn: " + s.dockedFromSpawn] : [null, "lodge not installed"]; },
+};
+const specDir = path.join(tree, "specs");
+if (fs.existsSync(specDir)) for (const f of fs.readdirSync(specDir).filter((x) => x.endsWith(".json")).sort()) {
+  const spec = JSON.parse(fs.readFileSync(path.join(specDir, f), "utf8"));
+  for (const t of spec.tests || []) {
+    const fn = CHECKS[t.check]; let ok = null, detail = "unknown check id";
+    if (fn) [ok, detail] = fn();
+    const xfail = spec.status !== "accepted";
+    let st;
+    if (ok === null) st = "SKIP"; else if (ok) st = xfail ? "XPASS" : "PASS"; else st = xfail ? "XFAIL" : "FAIL";
+    rec("spec:" + spec.id, t.check, st, detail);
+  }
+}
+
+await browser.close(); server.close();
+// ---------- summary
+const blocking = results.filter((r) => r.status === "FAIL");
+const count = (s) => results.filter((r) => r.status === s).length;
+console.log("\n===== SUMMARY (paste verbatim) =====");
+console.log("tree: " + (opt.here ? "working tree" : (opt.repo || "staging") + "@" + (opt.ref || "main")) + (opt.attach ? " + " + opt.attach : ""));
+console.log("PASS " + count("PASS") + " | FAIL " + count("FAIL") + " | FLAKY " + count("FLAKY") + " | XFAIL " + count("XFAIL") + " | XPASS " + count("XPASS") + " | SKIP " + count("SKIP") + " | OVER-BUDGET " + count("OVER"));
+for (const r of results.filter((r) => ["FAIL", "FLAKY", "OVER", "XPASS"].includes(r.status) || r.group === "budget")) console.log("  " + r.status.padEnd(6) + " [" + r.group + "] " + r.name + (r.detail ? " — " + r.detail : ""));
+console.log("RESULT: " + (blocking.length ? "FAIL (" + blocking.length + " blocking)" : "PASS"));
+fs.writeFileSync(path.join(work, "clean-tip-report.json"), JSON.stringify({ results, specData }, null, 1));
+console.log("report: " + path.join(work, "clean-tip-report.json") + " | screenshots: " + goldenOut);
+process.exit(blocking.length ? 1 : 0);

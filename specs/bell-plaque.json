@@ -1,0 +1,12 @@
+{
+  "id": "bell-plaque",
+  "stream": "Landmarks v83j",
+  "status": "open",
+  "request": "The Liberty Bell plaque is not jammed against the frame edge.",
+  "tests": [
+    {
+      "check": "bell.plaque_margin_24",
+      "want": ">= 24 px between the plaque and every frame edge in the entry shot"
+    }
+  ]
+}

@@ -580,6 +580,32 @@ const DRAWN_FN = function (RANGE) {
   });
   return { drawn: drawn.sort(), hidden: hidden.sort() };
 };
+// Mode-scoped scenery guard (added after v83j r6): meshes that belong to a mini-game (Blue Flame salt flat / race track: parent v82-bf-scenery,
+// names track-*, v82-salt, v82-bf-*) must not be drawn in the home world beyond what 1ac9cd4 already draws.
+// "Drawn" is decided by geometry, not by flags: chain-visible, or the mesh's first and middle vertices (world space) are found inside a visible
+// pack-static chunk. r6 packed 2 extra Blue Flame salt-palm trunks into home chunks. (The base already draws the track/salt discs over the lagoon; that is a separate base bug.)
+const MODE_FN = function () {
+  const C = window.CaptainAdventure; C.scene.updateMatrixWorld(true);
+  const vis = (o) => { let q = o; while (q) { if (!q.visible) return false; q = q.parent; } return true; };
+  const chunks = []; C.scene.traverse((o) => { if (o.isMesh && o.name === "pack-static" && vis(o)) chunks.push(o); });
+  const keys = new Map(); for (const ch of chunks) { const P = ch.geometry.attributes.position; const e = ch.matrixWorld.elements;
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); const wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14]; keys.set(Math.round(wx * 50) + "," + Math.round(wy * 50) + "," + Math.round(wz * 50), 1); } }
+  const inChunk = (o) => { const P = o.geometry.attributes.position; if (!P || !P.count) return false; const e = o.matrixWorld.elements; let hit = 0;
+    for (const i of [0, Math.floor(P.count / 2)]) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); const wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14];
+      let f = false; for (let dx = -1; dx <= 1 && !f; dx++) for (let dy = -1; dy <= 1 && !f; dy++) for (let dz = -1; dz <= 1 && !f; dz++) if (keys.has((Math.round(wx * 50) + dx) + "," + (Math.round(wy * 50) + dy) + "," + (Math.round(wz * 50) + dz))) f = true; if (f) hit++; }
+    return hit === 2; };
+  const drawn = [];
+  C.scene.traverse((o) => {
+    if (!o.isMesh || o.name === "pack-static" || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+    let nm = ""; let q = o; while (q && q !== C.scene) { nm += "<" + (q.name || "-"); q = q.parent; }
+    const scoped = /<v82-bf-scenery|^<track-|^<v82-salt|^<v82-bf-/.test(nm);
+    if (!scoped) return;
+    const d = Object.getOwnPropertyDescriptor(o, "visible"); const live = !(d && d.get) && vis(o);
+    if (live || inChunk(o)) { const g = o.geometry; const tris = (g.index ? g.index.count : g.attributes.position.count) / 3; if (!g.boundingSphere) g.computeBoundingSphere(); const c = g.boundingSphere.center.clone().applyMatrix4(o.matrixWorld);
+      drawn.push(nm.slice(1).split("<").slice(0, 2).join("<") + "|" + Math.round(tris) + "|" + Math.round(c.x / 4) * 4 + "," + Math.round(c.z / 4) * 4); }
+  });
+  return drawn.sort();
+};
 // share of deep-sea (teal-blue water) pixels in the lower 45% of a screenshot (what a child sees under and around Captain)
 // sea teal-blue only: a blue tennis court (b-g ~80) or pale turquoise shallows (b < g) do not count
 const PIX_FN = function (b64) {
@@ -623,6 +649,7 @@ const specData = {};
     const gp = await page.evaluate("(" + GROUND_FN.toString() + ")(" + JSON.stringify(GROUND_SITES) + ")");
     const cls60 = await page.evaluate("(" + CLS_FN.toString() + ")(60)");
     const drawn140 = await page.evaluate("(" + DRAWN_FN.toString() + ")(140)");
+    const modeDrawn = await page.evaluate("(" + MODE_FN.toString() + ")()");
     if (opt.writeProps) {
       const keys = [];
       for (const a of inv.anchors) {
@@ -638,7 +665,7 @@ const specData = {};
       const cover = {}; for (const R of INV_RANGES) cover[R] = invs[R].cover;
       const ground = {}; for (const st of GROUND_SITES) ground[st.name] = { x: st.x, z: st.z, ...gp.sites[st.name] };
       fs.mkdirSync(path.dirname(bf), { recursive: true });
-      fs.writeFileSync(bf, JSON.stringify({ source: "1ac9cd4 outdoor start; coverage at 60/100/140 m around Captain; ground = downward-ray samples with a visible surface at y -0.25..2.6", cover: inv.cover, coverByRange: cover, keys, groundSites: ground, groundSrc: gp.src, propClasses60: cls60, drawn140: drawn140.drawn, flatPlanes: gp.planes }, null, 1) + "\n");
+      fs.writeFileSync(bf, JSON.stringify({ source: "1ac9cd4 outdoor start; coverage at 60/100/140 m around Captain; ground = downward-ray samples with a visible surface at y -0.25..2.6", cover: inv.cover, coverByRange: cover, keys, groundSites: ground, groundSrc: gp.src, propClasses60: cls60, drawn140: drawn140.drawn, modeDrawn, flatPlanes: gp.planes }, null, 1) + "\n");
       console.log("WROTE  tests/baselines/outdoor-props.json cover " + JSON.stringify(cover) + " keys " + keys.length + " planes " + gp.planes.length);
     }
     if (!fs.existsSync(bf)) rec("props", "outdoor prop inventory", "FAIL", "missing tests/baselines/outdoor-props.json");
@@ -700,6 +727,13 @@ const specData = {};
         rec("drawn", "every mesh >= 500 tris within 140 m that 1ac9cd4 draws (visible or packed) is still drawn", lost.length ? "FAIL" : "PASS",
           lost.length ? lost.length + " no longer drawn: " + lost.slice(0, 24).join("; ") : base.drawn140.length + " baseline meshes all drawn");
       }
+      // mode-scoped scenery guard
+      if (!base.modeDrawn) rec("mode", "mode-scoped scenery guard", "FAIL", "baseline has no modeDrawn (re-record with --write-prop-baseline)");
+      else {
+        const known = new Set(base.modeDrawn); const extra = modeDrawn.filter((k) => !known.has(k));
+        rec("mode", "mini-game scenery (Blue Flame salt flat and scenery group, race track) drawn in the home world does not grow beyond 1ac9cd4", extra.length ? "FAIL" : "PASS",
+          extra.length ? extra.length + " newly drawn in home: " + extra.slice(0, 10).join("; ") : modeDrawn.length + " drawn (all in the 1ac9cd4 baseline: " + base.modeDrawn.length + ")");
+      }
       // flat-plane z-fight guard
       if (!base.flatPlanes) rec("planes", "flat-plane guard", "FAIL", "baseline has no flatPlanes (re-record with --write-prop-baseline)");
       else {
@@ -735,7 +769,7 @@ const specData = {};
   await bootGood(page, VIEW.pr, "hold-out");
   await page.evaluate(() => { const C = window.CaptainAdventure; const r = C.renderer; const orig = r.render.bind(r); window.__hold = 0;
     r.render = function (s, c) { if (c === C.camera) { const q = C.captain.position; const y = window.__hold; c.position.set(q.x + Math.sin(y) * 4.5, q.y + 3.2, q.z + Math.cos(y) * 4.5); c.lookAt(q.x - Math.sin(y) * 6, q.y - 1.5, q.z - Math.cos(y) * 6); c.updateMatrixWorld(true); } return orig(s, c); }; });
-  const holdNow = {};
+  const holdNow = {}; const farNow = {};
   for (const st of HOLD_SITES) {
     await page.evaluate((x, z) => { const C = window.CaptainAdventure; C.captain.position.set(x, C.captain.position.y, z); }, st.x, st.z);
     await sleep(2500);
@@ -746,9 +780,10 @@ const specData = {};
       fr.push(await page.evaluate("(" + PIX_FN.toString() + ")(" + JSON.stringify(b64) + ")"));
     }
     holdNow[st.name] = { water: +((fr[0] + fr[1]) / 2).toFixed(3), views: fr.map((v) => +v.toFixed(3)) };
+    farNow[st.name] = (await page.evaluate("(" + DRAWN_FN.toString() + ")(400)")).drawn;
   }
   const bf2 = path.join(SELF, "tests/baselines/outdoor-props.json");
-  if (opt.writeProps && fs.existsSync(bf2)) { const j = JSON.parse(fs.readFileSync(bf2, "utf8")); j.holdSites = holdNow; fs.writeFileSync(bf2, JSON.stringify(j, null, 1) + "\n"); console.log("WROTE  holdSites " + JSON.stringify(holdNow)); }
+  if (opt.writeProps && fs.existsSync(bf2)) { const j = JSON.parse(fs.readFileSync(bf2, "utf8")); j.holdSites = holdNow; j.drawnFar = farNow; fs.writeFileSync(bf2, JSON.stringify(j, null, 1) + "\n"); console.log("WROTE  holdSites " + JSON.stringify(holdNow)); }
   const bj = fs.existsSync(bf2) ? JSON.parse(fs.readFileSync(bf2, "utf8")) : {};
   if (!bj.holdSites) rec("hold", "hold-out camera guard", "FAIL", "baseline has no holdSites (re-record with --write-prop-baseline)");
   else {
@@ -756,12 +791,23 @@ const specData = {};
     for (const [name, b] of Object.entries(bj.holdSites)) { const n = holdNow[name]; rows3.push(name + " " + (n ? n.water : "?") + " (baseline " + b.water + ")"); if (!n || n.water > b.water + 0.2) bad3.push(name + " deep-sea share " + (n ? n.water : "n/a") + " vs baseline " + b.water); }
     rec("hold", "hold-out cameras at ring N, E, S, SW, NW: deep-sea blue in the lower 45% of the frame stays within +0.20 of 1ac9cd4 (ground under Captain stays land)", bad3.length ? "FAIL" : "PASS", bad3.length ? bad3.join("; ") : rows3.join(", "));
   }
+  // far drawn-source guard (added after v83j r6): from each ring site, every >= 500-tri mesh up to 400 m that 1ac9cd4 draws must still be drawn.
+  // r6 left 9 of the 22 ring/far tree canopies unpacked; farBits then culled them past 150 m, just outside the 140 m drawn guard.
+  if (!bj.drawnFar) rec("drawnfar", "far drawn-source guard", "FAIL", "baseline has no drawnFar (re-record with --write-prop-baseline)");
+  else {
+    const badF = []; let tot = 0;
+    const MOVING = /dolphin|whale|fish|gull|bird|turtle-swim|boat|yacht|vehicle/i;
+    for (const [name, keys0] of Object.entries(bj.drawnFar)) { const site = HOLD_SITES.find((h) => h.name === name) || { x: 0, z: 0 };
+      // skip moving sea life and anything within 12 m of the Captain (proximity-toggled props such as camera-fade roofs); this guard is about far content
+      const keys = keys0.filter((k) => { if (MOVING.test(k)) return false; const xz = k.split("|").pop().split(",").map(Number); return Math.hypot(xz[0] - site.x, xz[1] - site.z) > 12; }); tot += keys.length; const now = new Set(farNow[name] || []); const lost = keys.filter((k) => !now.has(k)); if (lost.length) badF.push(name + " lost " + lost.length + ": " + lost.slice(0, 6).join("; ")); }
+    rec("drawnfar", "from ring N, E, S, SW, NW every mesh >= 500 tris within 400 m that 1ac9cd4 draws (visible or packed) is still drawn", badF.length ? "FAIL" : "PASS", badF.length ? badF.join(" | ") : tot + " baseline site-meshes all drawn");
+  }
   allErrors.push(...page.__errs.map((e) => "hold-out: " + e));
   await page.close();
 }
 if (opt.guardsOnly) {
   await browser.close(); server.close();
-  const g = results.filter((r) => ["props", "ground", "groundid", "planes", "propclass", "hold", "pack", "drawn"].includes(r.group));
+  const g = results.filter((r) => ["props", "ground", "groundid", "planes", "propclass", "hold", "pack", "drawn", "mode", "drawnfar"].includes(r.group));
   for (const l of PACK_LOG) console.log("pack state: " + l);
   for (const r of g) console.log("  " + r.status.padEnd(5) + " [" + r.group + "] " + r.name.slice(0, 90) + (r.detail ? " — " + r.detail : ""));
   const bad = g.filter((r) => r.status === "FAIL"); console.log("GUARDS: " + (bad.length ? "FAIL (" + bad.map((r) => r.group).join(",") + ")" : "PASS")); process.exit(bad.length ? 1 : 0);

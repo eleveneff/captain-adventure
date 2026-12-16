@@ -557,6 +557,29 @@ const CLS_FN = function (RANGE) {
   });
   return out;
 };
+// Drawn-source inventory (added after v83j r5): every mesh of >= 500 tris within RANGE of Captain that 1ac9cd4 actually DRAWS must still be
+// drawn. "Drawn" = visible through its parents, or merged into a pack-static chunk (v83packed on trees that set it; on older trees a locked
+// visible getter that is not an fxPart). Catches unnamed content such as the 19,704-tri home flower-field blob that r4/r5 hid before packing.
+const DRAWN_FN = function (RANGE) {
+  const C = window.CaptainAdventure; const cap = C.captain.position; C.scene.updateMatrixWorld(true);
+  const vis = (o) => { let q = o; while (q) { if (!q.visible) return false; q = q.parent; } return true; };
+  let hasV83 = false; C.scene.traverse((o) => { if (o.userData && o.userData.v83packed) hasV83 = true; });
+  const drawn = []; const hidden = [];
+  C.scene.traverse((o) => {
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position || o.name === "pack-static") return;
+    if (o.userData && o.userData.fxPart) return;
+    let nm = ""; let q = o; while (q && q !== C.scene) { nm += "<" + (q.name || "-"); q = q.parent; }
+    if (/snow|cloud|smoke|spray|wake|splash|captain|lib-|mon-|arch-|rush|hall|interior/i.test(nm)) return;
+    const g = o.geometry; const tris = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); if (tris < 500) return;
+    if (!g.boundingSphere) g.computeBoundingSphere(); const c = g.boundingSphere.center; const e = o.matrixWorld.elements;
+    const wx = e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12], wz = e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14];
+    if (Math.hypot(wx - cap.x, wz - cap.z) > RANGE) return;
+    const d = Object.getOwnPropertyDescriptor(o, "visible"); const packed = hasV83 ? !!(o.userData && o.userData.v83packed) : !!(d && d.get);
+    const key = nm.slice(1).split("<").slice(0, 2).join("<") + "|" + Math.round(tris) + "|" + Math.round(wx / 4) * 4 + "," + Math.round(wz / 4) * 4;
+    (vis(o) || packed ? drawn : hidden).push(key);
+  });
+  return { drawn: drawn.sort(), hidden: hidden.sort() };
+};
 // share of deep-sea (teal-blue water) pixels in the lower 45% of a screenshot (what a child sees under and around Captain)
 // sea teal-blue only: a blue tennis court (b-g ~80) or pale turquoise shallows (b < g) do not count
 const PIX_FN = function (b64) {
@@ -599,6 +622,7 @@ const specData = {};
     const GROUND_SITES = [{ name: "home", x: 0, z: 0 }, { name: "ring N", x: 0, z: -63 }, { name: "ring NE", x: 45, z: -44 }, { name: "ring E", x: 62, z: -2 }, { name: "ring SE", x: 44, z: 44 }, { name: "ring S", x: 1, z: 62 }, { name: "ring SW", x: -42, z: 44 }, { name: "ring W", x: -63, z: 0 }, { name: "ring NW", x: -44, z: -45 }, { name: "far turtle", x: 149, z: 283 }, { name: "far pirate", x: -266, z: 164 }, { name: "far parrot", x: -193, z: -258 }];
     const gp = await page.evaluate("(" + GROUND_FN.toString() + ")(" + JSON.stringify(GROUND_SITES) + ")");
     const cls60 = await page.evaluate("(" + CLS_FN.toString() + ")(60)");
+    const drawn140 = await page.evaluate("(" + DRAWN_FN.toString() + ")(140)");
     if (opt.writeProps) {
       const keys = [];
       for (const a of inv.anchors) {
@@ -614,7 +638,7 @@ const specData = {};
       const cover = {}; for (const R of INV_RANGES) cover[R] = invs[R].cover;
       const ground = {}; for (const st of GROUND_SITES) ground[st.name] = { x: st.x, z: st.z, ...gp.sites[st.name] };
       fs.mkdirSync(path.dirname(bf), { recursive: true });
-      fs.writeFileSync(bf, JSON.stringify({ source: "1ac9cd4 outdoor start; coverage at 60/100/140 m around Captain; ground = downward-ray samples with a visible surface at y -0.25..2.6", cover: inv.cover, coverByRange: cover, keys, groundSites: ground, groundSrc: gp.src, propClasses60: cls60, flatPlanes: gp.planes }, null, 1) + "\n");
+      fs.writeFileSync(bf, JSON.stringify({ source: "1ac9cd4 outdoor start; coverage at 60/100/140 m around Captain; ground = downward-ray samples with a visible surface at y -0.25..2.6", cover: inv.cover, coverByRange: cover, keys, groundSites: ground, groundSrc: gp.src, propClasses60: cls60, drawn140: drawn140.drawn, flatPlanes: gp.planes }, null, 1) + "\n");
       console.log("WROTE  tests/baselines/outdoor-props.json cover " + JSON.stringify(cover) + " keys " + keys.length + " planes " + gp.planes.length);
     }
     if (!fs.existsSync(bf)) rec("props", "outdoor prop inventory", "FAIL", "missing tests/baselines/outdoor-props.json");
@@ -667,6 +691,14 @@ const specData = {};
           if (n.rendered < b.rendered * 0.9 || n.n < b.n * 0.9) bad2.push(k + " rendered " + n.rendered + "/" + b.rendered + " (present " + n.n + "/" + b.n + ")");
         }
         rec("propclass", "small props within 60 m (flowers+petals, wreaths, ropes, rails, palms): rendered count stays within 10% of 1ac9cd4", bad2.length ? "FAIL" : "PASS", bad2.length ? "dropped: " + bad2.join("; ") : "rendered now/baseline: " + rows2.join(", "));
+      }
+      // drawn-source inventory
+      if (!base.drawn140) rec("drawn", "drawn-source guard", "FAIL", "baseline has no drawn140 (re-record with --write-prop-baseline)");
+      else {
+        const nowD = new Set(drawn140.drawn); const nowH = new Set(drawn140.hidden);
+        const lost = base.drawn140.filter((k) => !nowD.has(k)).map((k) => k + (nowH.has(k) ? " (hidden)" : " (absent)"));
+        rec("drawn", "every mesh >= 500 tris within 140 m that 1ac9cd4 draws (visible or packed) is still drawn", lost.length ? "FAIL" : "PASS",
+          lost.length ? lost.length + " no longer drawn: " + lost.slice(0, 24).join("; ") : base.drawn140.length + " baseline meshes all drawn");
       }
       // flat-plane z-fight guard
       if (!base.flatPlanes) rec("planes", "flat-plane guard", "FAIL", "baseline has no flatPlanes (re-record with --write-prop-baseline)");
@@ -729,7 +761,7 @@ const specData = {};
 }
 if (opt.guardsOnly) {
   await browser.close(); server.close();
-  const g = results.filter((r) => ["props", "ground", "groundid", "planes", "propclass", "hold", "pack"].includes(r.group));
+  const g = results.filter((r) => ["props", "ground", "groundid", "planes", "propclass", "hold", "pack", "drawn"].includes(r.group));
   for (const l of PACK_LOG) console.log("pack state: " + l);
   for (const r of g) console.log("  " + r.status.padEnd(5) + " [" + r.group + "] " + r.name.slice(0, 90) + (r.detail ? " — " + r.detail : ""));
   const bad = g.filter((r) => r.status === "FAIL"); console.log("GUARDS: " + (bad.length ? "FAIL (" + bad.map((r) => r.group).join(",") + ")" : "PASS")); process.exit(bad.length ? 1 : 0);

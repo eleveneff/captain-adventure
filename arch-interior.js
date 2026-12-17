@@ -1134,24 +1134,77 @@
     glass.userData.occlude = "skip";
     const wood = new K.Lambert({ color: 0x6d4c32, emissive: 0x3a2816, emissiveIntensity: 0.12 });
     const brass = new K.Lambert({ color: 0xc6a15a, emissive: 0x6a4e22, emissiveIntensity: 0.3 });
-    add(new K.Box(0.62, 0.92, 0.42), wood, 2.05, 0.52, 0.55, interior, "arch-kiosk");
-    add(new K.Box(0.78, 0.08, 0.5), brass, 2.05, 1.02, 0.55, interior, "arch-kiosk");
-    const screen = add(new K.Plane(0.46, 0.3), new K.Lambert({ color: 0x102030, emissive: 0x1a4068, emissiveIntensity: 0.65 }), 2.05, 1.28, 0.78, interior, "arch-screen");
-    screen.rotation.x = -0.42;
-    plaque("Watch a video", interior, 2.05, 0.78, 0.8, 0.62, 0);
+    add(new K.Box(2.35, 0.46, 0.68), wood, 1.25, 0.23, 0.55, interior, "arch-kiosk");
+    add(new K.Box(2.48, 0.08, 0.78), brass, 1.25, 0.50, 0.55, interior, "arch-kiosk");
+    const screen = add(new K.Plane(0.46, 0.3), new K.Lambert({ color: 0x102030, emissive: 0x1a4068, emissiveIntensity: 0.65 }), 1.25, 0.36, 0.91, interior, "arch-screen");
+    screen.rotation.x = -0.35;
+    plaque("Watch a video", interior, 1.25, 0.16, 0.92, 0.72, 0);
     const archMini = [];
     const archIdx = [];
-    const nArc = 14;
-    for (let i = 0; i < nArc; i++) {
-      const t0 = i / nArc;
-      const t1 = (i + 1) / nArc;
-      const x0 = (t0 - 0.5) * 0.62;
-      const x1 = (t1 - 0.5) * 0.62;
-      const y0 = Math.sin(Math.PI * t0) * 0.48;
-      const y1 = Math.sin(Math.PI * t1) * 0.48;
-      pushBox(archMini, archIdx, (x0 + x1) / 2, (y0 + y1) / 2, 0, Math.abs(x1 - x0) + 0.03, 0.045, 0.03);
+    const nArc = 32;
+    const span = 2.15;
+    const archH = 1.78;
+    const kCat = 2.4;
+    const coshK = Math.cosh(kCat);
+    const ringPts = [];
+    for (let i = 0; i <= nArc; i++) {
+      const u = (i / nArc) * 2 - 1;
+      const x = u * (span * 0.5);
+      const y = archH * (1 - (Math.cosh(kCat * u) - 1) / (coshK - 1));
+      const dy = -archH * (kCat * Math.sinh(kCat * u)) / (coshK - 1);
+      const dx = span * 0.5;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const thick = 0.075 - 0.025 * (1 - Math.abs(u));
+      const depth = 0.09 - 0.025 * (1 - Math.abs(u));
+      const base = archMini.length / 3;
+      archMini.push(
+        x - nx * thick, y - ny * thick, -depth,
+        x + nx * thick, y + ny * thick, -depth,
+        x + nx * thick, y + ny * thick,  depth,
+        x - nx * thick, y - ny * thick,  depth
+      );
+      ringPts.push(base);
     }
-    add(meshOf(archMini, archIdx), steel, 2.05, 1.12, 0.55, interior, "arch-model");
+    for (let i = 0; i < nArc; i++) {
+      const a = ringPts[i], b = ringPts[i + 1];
+      for (let sIdx = 0; sIdx < 4; sIdx++) {
+        const sNext = (sIdx + 1) % 4;
+        archIdx.push(a + sIdx, b + sIdx, b + sNext, a + sIdx, b + sNext, a + sNext);
+      }
+    }
+    add(meshOf(archMini, archIdx), steel, 1.25, 0.54, 0.55, interior, "arch-model");
+    const compassGroup = new K.Group();
+    compassGroup.name = "arch-compass";
+    compassGroup.position.set(-1.95, 0.125, 1.65);
+    const compassBrass = brass.clone();
+    compassBrass.polygonOffset = true;
+    compassBrass.polygonOffsetFactor = -2;
+    compassBrass.polygonOffsetUnits = -2;
+    const compassRing = new K.Mesh(new K.Ring(0.72, 0.88, 24), compassBrass);
+    compassRing.rotation.x = -Math.PI / 2;
+    compassRing.renderOrder = 2;
+    compassGroup.add(compassRing);
+    const compassDisc = new K.Mesh(new K.Circle(0.72, 24), new K.Lambert({ color: 0x26384d, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    compassDisc.rotation.x = -Math.PI / 2;
+    compassDisc.position.y = -0.004;
+    compassDisc.renderOrder = 1;
+    compassGroup.add(compassDisc);
+    const compassN = new K.Mesh(new K.Box(0.14, 0.02, 0.68), new K.Lambert({ color: 0xd6453a }));
+    compassN.position.set(0, 0.01, -0.34);
+    compassN.renderOrder = 3;
+    compassGroup.add(compassN);
+    const compassEW = new K.Mesh(new K.Box(1.24, 0.015, 0.09), compassBrass);
+    compassEW.position.set(0, 0.008, 0);
+    compassEW.renderOrder = 3;
+    compassGroup.add(compassEW);
+    const compassS = new K.Mesh(new K.Box(0.11, 0.015, 0.62), compassBrass);
+    compassS.position.set(0, 0.008, 0.31);
+    compassS.renderOrder = 3;
+    compassGroup.add(compassS);
+    interior.add(compassGroup);
+    track(compassRing); track(compassDisc); track(compassN); track(compassEW); track(compassS);
     const benchGeoP = [];
     const benchIdx = [];
     pushBox(benchGeoP, benchIdx, 0, 0.42, 0, 1.35, 0.08, 0.42);
@@ -1223,6 +1276,9 @@
     });
     spots.length = 0;
     spots.push({ id: "read", x: AX, z: AZ + 2.15, label: "E · Read the passage" });
+    spots.push({ id: "kiosk_clue", x: AX + 1.25, z: AZ + 1.35, label: "E · Inspect the Arch model" });
+    spots.push({ id: "window_clue", x: AX, z: AZ - 3.6, label: "E · Look out the West window" });
+    spots.push({ id: "compass_clue", x: AX - 1.95, z: AZ + 1.65, label: "E · Inspect the compass rose" });
     spots.push({ id: "dock", x: AX + 5.7, z: AZ + 4.3, label: "E · Take the canoe" });
     spots.push({ id: "sled", x: AX - 5.7, z: AZ + 4.3, label: "E · Lewis and Clark toboggan" });
     spots.push({ id: "out", x: AX, z: AZ + 5.15, label: "E · Go back down" });
@@ -1539,6 +1595,12 @@
     if (!attempt || attempt.paid) attempt = { first: [null, null, null], done: [false, false, false], paid: false };
     return attempt;
   }
+  function openClue(title, body) {
+    ensureCard();
+    card.style.display = "block";
+    card.innerHTML = `<div style="font-weight:800">${esc(title)}</div><p>${esc(body)}</p><button type="button" id="arch-close">Close</button>`;
+    document.getElementById("arch-close").onclick = closeCard;
+  }
   function openReading() {
     ensureCard();
     const a = ensureAttempt();
@@ -1692,6 +1754,9 @@
     const hit = nearestSpot();
     if (!hit) return;
     if (hit.st.id === "read") return openReading();
+    if (hit.st.id === "kiosk_clue") return openClue("Stainless-Steel Arch Model", "Eero Saarinen designed the Gateway Arch as a weighted catenary curve—630 feet tall and 630 feet wide—clad in stainless steel.");
+    if (hit.st.id === "window_clue") return openClue("Westward Panorama (1804–1806)", "From St. Louis near the confluence of the Missouri and Mississippi rivers, Lewis and Clark launched the Corps of Discovery toward the Pacific.");
+    if (hit.st.id === "compass_clue") return openClue("Explorer's Compass Rose", "Westward expeditions navigated by compass bearings, river bends, and celestial sightings—marking St. Louis as the Gateway to the West.");
     if (hit.st.id === "dock") return openTierSelect();
     if (hit.st.id === "sled" && window.CAV82 && window.CAV82.startToboggan) return window.CAV82.startToboggan();
     if (hit.st.id === "out") return exit();

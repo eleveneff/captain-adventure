@@ -389,19 +389,24 @@ export function buildBlueFlameTrackScenery(THREE, CA) {
   disposables.push(rockGeo, rockMat);
 
   CA.scene.add(group);
+  const saltPalms = [];
   CA.scene.traverse((o) => {
-    const n = ((o.name || "") + " " + ((o.parent && o.parent.name) || "")).toLowerCase();
-    if (!o.isMesh) return;
-    const col = o.material && o.material.color;
-    const green = !!(col && col.g > col.r + 0.05 && col.g > 0.25);
-    if (!o.geometry.boundingSphere && o.geometry.computeBoundingSphere) o.geometry.computeBoundingSphere();
-    const reach = o.geometry && o.geometry.boundingSphere ? o.geometry.boundingSphere.radius * Math.max(o.scale.x || 1, o.scale.y || 1, o.scale.z || 1) : 9;
-    if (!/palm|frond|leaf|tree/.test(n) && !(green && reach < 5)) return;
+    if (!o.isMesh || !o.visible) return;
+    let p = o, n = "";
+    while (p) {
+      if (!p.visible) return;
+      if (p.name === "v82-bf-scenery") return;
+      n += " " + (p.name || "");
+      p = p.parent;
+    }
+    n = n.toLowerCase();
+    if (o.name === "v51-palm" || /wreath|flower|petal|rope|rail|buoy|rock|grass|pack-static/.test(n)) return;
+    if (!/palm|frond|leaf|tree/.test(n)) return;
     o.updateWorldMatrix(true, false);
     const e = o.matrixWorld.elements;
     const rad = Math.hypot(e[12], e[14]);
-    if (rad < trackOut + 48) {
-      o.visible = false;
+    if (rad > trackIn - 4 && rad < trackOut + 12) {
+      saltPalms.push(o);
       o.userData.v82saltPalm = 1;
     }
   });
@@ -414,6 +419,7 @@ export function buildBlueFlameTrackScenery(THREE, CA) {
     group,
     setRaceActive(active) {
       group.visible = !!active;
+      for (const sp of saltPalms) sp.visible = !active;
       for (const name of culledNames) {
         const obj = CA.scene.getObjectByName(name);
         if (!obj) continue;

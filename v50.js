@@ -1605,7 +1605,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
       CA.scene.traverse((o) => {
         if (!o.isMesh || !o.geometry || o.geometry.type !== "TorusGeometry" || o.name) return;
         const w = worldOf(o);
-        if (w.y < 3 && Math.hypot(w.x, w.z + 81.25) < 22) o.visible = false;
+        if (w.y < 3 && Math.hypot(w.x, w.z + 81.25) < 9) o.visible = false;
       });
       let coneMesh = null;
       CA.scene.traverse((o) => {
@@ -1837,10 +1837,10 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
         centers.filter((c) => c[3] > 1).slice(0, 16).forEach((c) => {
           const band = new K.Mesh(new K.Cyl(0.22, 0.22, 0.12, 8), stripe);
           band.position.set(c[0], Math.max(0.35, c[1]), c[2]);
-          band.name = "v50-buoy";
+          band.name = "v50-buoy"; band.userData.noTrim = 1; band.userData.keepUnpacked = 1;
           const cap = new K.Mesh(new K.Sphere(0.16, 7, 5), top);
           cap.position.y = 0.28;
-          cap.name = "v50-buoy";
+          cap.name = "v50-buoy"; cap.userData.noTrim = 1; cap.userData.keepUnpacked = 1;
           band.add(cap);
           CA.scene.add(band);
         });
@@ -1850,7 +1850,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
     if (lairBuoy && !lairBuoy.getObjectByName("v50-buoy")) {
       const band = new K.Mesh(new K.Cyl(0.28, 0.28, 0.12, 8), lamb(0xfff8e8));
       band.position.y = 0.15;
-      band.name = "v50-buoy";
+      band.name = "v50-buoy"; band.userData.noTrim = 1; band.userData.keepUnpacked = 1;
       lairBuoy.add(band);
     }
 
@@ -2214,7 +2214,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
         const rock = new K.Mesh(new K.Sphere(0.28 + (i % 3) * 0.08, 8, 6), rockMat);
         rock.scale.set(1.1, 0.62, 0.9);
         rock.position.set(isle.cx + Math.cos(a) * rad, 0.35, isle.cz + Math.sin(a) * rad);
-        rock.name = "v50-rock";
+        rock.name = "v50-rock"; rock.userData.noTrim = 1; rock.userData.keepUnpacked = 1;
         root.add(rock);
       }
       for (let i = 0; i < 6; i++) {
@@ -2234,7 +2234,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
       const rock = new K.Mesh(new K.Sphere(0.22 + (i % 3) * 0.08, 7, 5), new K.Lambert({ color: i % 2 ? 0x9aa098 : 0xc4b8a4 }));
       rock.scale.set(1.15, 0.55, 0.9);
       rock.position.set(Math.cos(a) * rad, 0.16, Math.sin(a) * rad);
-      rock.name = "v50-rock";
+      rock.name = "v50-rock"; rock.userData.noTrim = 1; rock.userData.keepUnpacked = 1;
       root.add(rock);
       const tuft = new K.Mesh(new K.Cone(0.1, 0.28, 5), new K.Lambert({ color: 0x3c9a46 }));
       tuft.position.set(Math.cos(a + 0.3) * (rad + 1.1), 0.14, Math.sin(a + 0.3) * (rad + 1.1));
@@ -2252,7 +2252,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
       const rock = new K.Mesh(new K.Sphere(0.35 + (i % 4) * 0.16, 7, 5), new K.Lambert({ color: i % 2 ? 0x8e877c : 0xb7aa96 }));
       rock.scale.set(1.2, 0.55, 0.95);
       rock.position.set(Math.cos(a) * rad, 0.22, Math.sin(a) * rad);
-      rock.name = "v50-rock";
+      rock.name = "v50-rock"; rock.userData.noTrim = 1; rock.userData.keepUnpacked = 1;
       root.add(rock);
       const bloom = new K.Mesh(new K.Sphere(0.2, 6, 5), new K.Lambert({ color: flowerColors[i % 3] }));
       bloom.position.set(Math.cos(a + 0.06) * (rad - 1.3), 0.32, Math.sin(a + 0.06) * (rad - 1.3));

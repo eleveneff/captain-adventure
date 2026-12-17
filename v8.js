@@ -264,9 +264,9 @@
     if (K.Ring && CA.deep && CA.deep.gap) {
       var shimGeo = new K.Ring(CA.TRACK_IN + 0.6, CA.TRACK_OUT - 0.6, 48, 1, CA.deep.gap.ringStart, CA.deep.gap.ringLen);
       bfShimmerMat = new K.Basic({
-        color: 0xfff3d1,
+        color: 0xffe9b3,
         transparent: true,
-        opacity: 0.08,
+        opacity: 0.09,
         depthWrite: false,
         side: 2
       });
@@ -276,7 +276,7 @@
       shimMesh.rotation.x = -Math.PI / 2;
       shimMesh.position.y = 0.14;
       shimMesh.renderOrder = 2;
-      shimMesh.userData.fxPart = 1;
+      shimMesh.userData.keepUnpacked = 1;
       CA.scene.add(shimMesh);
       bfEnvObjects.push(shimMesh);
     }
@@ -376,12 +376,14 @@
       mesh.count = 0;
       mesh.frustumCulled = false;
       mesh.renderOrder = 4;
-      mesh.userData.fxPart = 1;
+      mesh.userData.keepUnpacked = 1;
       CA.scene.add(mesh);
       return mesh;
     }
     var dust = pool(disc("v8-dust-puff", 168, 124, 72), "v8-dust", 0.9);
     var exhaust = pool(disc("v8-exhaust-puff", 206, 214, 222), "v8-exhaust", 0.75);
+    var sparks = pool(disc("v8-salt-spark", 255, 242, 196), "v8-bf-sparks", 0.85);
+    sparks.renderOrder = 5;
     var m = new CA.camera.matrix.constructor();
     var t0 = root.performance ? root.performance.now() : Date.now();
     function offset(obj, lx, ly, lz) {
@@ -418,16 +420,23 @@
       var car = CA.VEH && CA.VEH.blueflame;
       var timeNow = ((root.performance ? root.performance.now() : Date.now()) - t0) / 1000;
       var inBf = CA.mode === "blueflame";
-      if (bfEnvObjects.length && bfEnvObjects[0].visible !== inBf) {
-        for (var bi = 0; bi < bfEnvObjects.length; bi++) bfEnvObjects[bi].visible = inBf;
+      if (bfEnvObjects.length) {
+        for (var bi = 0; bi < bfEnvObjects.length; bi++) {
+          if (bfEnvObjects[bi] && bfEnvObjects[bi].visible !== inBf) bfEnvObjects[bi].visible = inBf;
+        }
       }
       if (bfShimmerMat) {
-        bfShimmerMat.opacity = inBf ? (0.06 + Math.sin(timeNow * 7.5) * 0.035) : 0.0;
+        bfShimmerMat.opacity = inBf ? (0.085 + Math.sin(timeNow * 6.2) * 0.03 + Math.sin(timeNow * 11.7) * 0.015) : 0.0;
       }
       var on = CA.mode === "blueflame" && car && car.obj && Math.abs(car.v) > 1;
       var wet = on && CA.deep && CA.deep.waterOk && CA.deep.waterOk(car.obj.position.x, car.obj.position.z, function () { return true; });
-      dust.count = on && !wet ? 4 : 0;
+      var fastBf = on && !wet && Math.abs(car.v) > 18;
+      dust.visible = on && !wet;
+      dust.count = dust.visible ? 4 : 0;
+      exhaust.visible = on;
       exhaust.count = on ? 8 : 0;
+      sparks.visible = fastBf;
+      sparks.count = fastBf ? (car.boosting ? 12 : 6) : 0;
       if (car && car.obj && car.obj.userData && car.obj.userData.flame) {
         var flGrp = car.obj.userData.flame;
         var K2 = CA.gfxKit;
@@ -438,16 +447,42 @@
           var halo = new K2.Mesh(ringGeo, haloMat);
           halo.rotation.x = -Math.PI / 2;
           halo.position.z = -1.75;
-          halo.userData.fxPart = 1;
+          halo.userData.keepUnpacked = 1;
           flGrp.add(halo);
           flGrp.userData.v8halo = halo;
+          if (K2.Cone && K2.Instanced) {
+            var dGeo = new K2.Cone(0.24, 0.58, 6);
+            dGeo.rotateX(-Math.PI / 2);
+            var dMat = new K2.Basic({ color: 0xccf4ff, transparent: true, opacity: 0.78, depthWrite: false, side: 2 });
+            var diamonds = new K2.Instanced(dGeo, dMat, 3);
+            diamonds.name = "v8-bf-mach";
+            diamonds.userData.keepUnpacked = 1;
+            diamonds.frustumCulled = false;
+            flGrp.add(diamonds);
+            flGrp.userData.v8mach = diamonds;
+          }
         }
+        var boosting = !!car.boosting;
+        var plumeOn = CA.mode === "blueflame" && (boosting || Math.abs(car.v) > 25);
+        var pulse = 1 + Math.sin(timeNow * 28) * 0.14;
         if (flGrp.userData.v8halo) {
-          var boosting = !!car.boosting;
-          flGrp.userData.v8halo.visible = CA.mode === "blueflame" && (boosting || Math.abs(car.v) > 25);
-          var pulse = 1 + Math.sin(timeNow * 28) * 0.12;
-          flGrp.userData.v8halo.scale.set(boosting ? 1.35 * pulse : 0.9, boosting ? 1.5 * pulse : 0.9, boosting ? 1.35 * pulse : 0.9);
-          flGrp.userData.v8halo.material.color.setHex(boosting ? 0x6ce5ff : 0xffb74d);
+          flGrp.userData.v8halo.visible = plumeOn;
+          flGrp.userData.v8halo.scale.set(boosting ? 1.42 * pulse : 0.92, boosting ? 1.55 * pulse : 0.92, boosting ? 1.42 * pulse : 0.92);
+          flGrp.userData.v8halo.material.color.setHex(boosting ? 0x5ce1ff : 0xffb74d);
+        }
+        if (flGrp.userData.v8mach) {
+          var dm = flGrp.userData.v8mach;
+          dm.visible = plumeOn;
+          dm.material.color.setHex(boosting ? 0xe0faff : 0xffe082);
+          dm.material.opacity = boosting ? (0.72 + Math.sin(timeNow * 42) * 0.18) : 0.45;
+          for (var di = 0; di < 3; di++) {
+            var ds = (1.0 - di * 0.22) * (boosting ? 1.25 * pulse : 0.78);
+            var dz = -1.65 - di * 0.88 - (boosting ? Math.sin(timeNow * 36 + di) * 0.09 : 0);
+            m.makeScale(ds, ds, ds * (boosting ? 1.45 : 1.0));
+            m.setPosition(0, 0.02, dz);
+            dm.setMatrixAt(di, m);
+          }
+          dm.instanceMatrix.needsUpdate = true;
         }
       }
       if (!on) return;
@@ -459,8 +494,10 @@
       var pos = car.obj.position;
       dust.position.set(pos.x, pos.y, pos.z);
       exhaust.position.set(pos.x, pos.y, pos.z);
+      sparks.position.set(pos.x, pos.y, pos.z);
       dust.updateMatrixWorld(true);
       exhaust.updateMatrixWorld(true);
+      sparks.updateMatrixWorld(true);
       var i, t, side, w;
       for (i = 0; i < 16; i++) {
         side = i < 8 ? -1 : 1;
@@ -470,11 +507,21 @@
         w = offset(car.obj, side * (0.32 + t * 0.18), 1.05 + t * 1.45, -4.15 - t * 0.95 + Math.sin(time * 3.1 + i) * 0.05);
         place(exhaust, i, w.x, w.y, w.z, 0.55 + t * 0.75);
       }
+      if (sparks.count > 0) {
+        for (i = 0; i < 12; i++) {
+          side = i < 6 ? -1 : 1;
+          var st = ((i % 6) / 5 + (time * 3.8)) % 1;
+          var flare = Math.sin(time * 24 + i * 2.1) * 0.14;
+          w = offset(car.obj, side * (1.18 + st * 0.58 + flare), 0.16 + st * 0.52, -2.1 - st * 2.4);
+          place(sparks, i, w.x, w.y, w.z, 0.14 + (1 - st) * 0.16);
+        }
+        sparks.instanceMatrix.needsUpdate = true;
+      }
       dust.instanceMatrix.needsUpdate = true;
       exhaust.instanceMatrix.needsUpdate = true;
     }
     root.__rideStep = frame;
-    root.__rideFx = { dust: dust, exhaust: exhaust };
+    root.__rideFx = { dust: dust, exhaust: exhaust, sparks: sparks };
   }
 
   function canvasTex(CA, key, w, h, draw) {

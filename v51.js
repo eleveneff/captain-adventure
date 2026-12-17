@@ -2847,6 +2847,39 @@ body.v51-racing #v51-race{display:block}
       push(new K.Sphere(0.85, 6, 5), 0x2e7d32, tree.u, tree.v, 1.7, 0);
     });
     paintProps(K, root, "v51-rally-set", parts);
+    const flagCols = [0xe53935, 0xffc83d, 0x1e88e5, 0x43a047];
+    const flagAngles = [];
+    for (let fi = 0; fi < 12; fi++) flagAngles.push(0.58 + (fi / 12) * Math.PI * 2);
+    const flagMeta = [];
+    if (K.Instanced && K.Plane) {
+      const fGeo = new K.Plane(0.95, 0.52);
+      fGeo.translate(0.475, 0, 0);
+      const fMat = new K.Lambert({ color: 0xffffff, side: 2 });
+      const fMesh = new K.Instanced(fGeo, fMat, flagAngles.length);
+      fMesh.name = "v51-rally-flags";
+      fMesh.visible = false;
+      const poleParts = [];
+      const fm4 = new CA.camera.matrix.constructor();
+      const fCol = new K.Color();
+      flagAngles.forEach((fa, fi) => {
+        const sp = outside(fa, 6.2);
+        const wp = at(sp.u, sp.v);
+        const wy = gy(sp.u, sp.v);
+        poleParts.push({ geo: new K.Cyl(0.05, 0.06, 2.35, 5), color: 0xeceff1, x: wp.x, y: wy + 1.18, z: wp.z, rot: 0 });
+        const baseYaw = Math.atan2(turtle.cx - wp.x, turtle.cz - wp.z) + Math.PI * 0.5;
+        flagMeta.push({ x: wp.x, y: wy + 2.08, z: wp.z, yaw: baseYaw, phase: fi * 0.9 });
+        fm4.makeRotationY(baseYaw);
+        fm4.setPosition(wp.x, wy + 2.08, wp.z);
+        fMesh.setMatrixAt(fi, fm4);
+        fCol.setHex(flagCols[fi % flagCols.length]);
+        if (fMesh.setColorAt) fMesh.setColorAt(fi, fCol);
+      });
+      fMesh.instanceMatrix.needsUpdate = true;
+      if (fMesh.instanceColor) fMesh.instanceColor.needsUpdate = true;
+      fMesh.userData.flagMeta = flagMeta;
+      root.add(fMesh);
+      paintProps(K, root, "v51-rally-flags", poleParts);
+    }
     const boardSpot = outside(0.55, 7.2);
     const boardAt = at(boardSpot.u, boardSpot.v);
     const board = new K.Mesh(new K.Box(1.8, 1.05, 0.08), new K.Lambert({ map: routeTex(K), color: 0xffffff }));
@@ -2912,7 +2945,7 @@ body.v51-racing #v51-race{display:block}
     const lookAt = at(lookLocal.u, lookLocal.v);
     CA.scene.traverse((o) => {
       if (!o.isMesh || !o.geometry) return;
-      const keep = o.name === "v51-rally-set" || o.name === "v51-rally-road" || o.name === "v51-ring" || o.name === "v51-rally-sign" || o.name === "v51-label" || o.name === "v51-terrain";
+      const keep = o.name === "v51-rally-set" || o.name === "v51-rally-road" || o.name === "v51-rally-flags" || o.name === "v51-ring" || o.name === "v51-rally-sign" || o.name === "v51-label" || o.name === "v51-terrain";
       if (keep) return;
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
       const rad = (o.geometry.boundingSphere.radius || 0) * Math.max(o.scale.x || 1, o.scale.y || 1, o.scale.z || 1);
@@ -3061,7 +3094,7 @@ body.v51-racing #v51-race{display:block}
   }
   function ensureRallyVisible(on) {
     if (!CA.scene) return;
-    const names = ["v51-rally-road", "v51-rally-set", "v51-rally-sign", "v51-terrain", "v82-turtle-sand", "v82-turtle-lagoon"];
+    const names = ["v51-rally-road", "v51-rally-set", "v51-rally-flags", "v51-rally-sign", "v51-terrain", "v82-turtle-sand", "v82-turtle-lagoon"];
     CA.scene.traverse((o) => {
       if (names.indexOf(o.name) < 0) return;
       if (on) {
@@ -3117,10 +3150,21 @@ body.v51-racing #v51-race{display:block}
       group.add(mesh);
       return { mesh: mesh, u: 0.18 + i * 0.22, lat: i % 2 ? 0.55 : -0.55, rate: 0.012 + i * 0.002, lap: 0 };
     });
+    let dustPuffs = null;
+    if (K.Instanced && K.Sphere) {
+      const dpGeo = new K.Sphere(0.32, 6, 4);
+      const dpMat = new K.Lambert({ color: 0xe6d3a7, transparent: true, opacity: 0.45, depthWrite: false });
+      dustPuffs = new K.Instanced(dpGeo, dpMat, 10);
+      dustPuffs.name = "v51-rally-dust";
+      dustPuffs.count = 0;
+      dustPuffs.frustumCulled = false;
+      group.add(dustPuffs);
+    }
     race = {
       group: group,
       cars: cars,
       traffic: traffic,
+      dustPuffs: dustPuffs,
       checks: rallyPad.checks.map((c) => Object.assign({}, c, { hit: false })),
       time: 32 + (session.raceBonus || 0),
       bonus: session.raceBonus || 0,
@@ -3230,6 +3274,48 @@ body.v51-racing #v51-race{display:block}
     race.time -= dt;
     coursePose(player.u, player.lat, race.pose);
     parkCar(player.mesh, race.pose);
+    const tSec = now / 1000;
+    const flagRoot = CA.scene && CA.scene.getObjectByName("v51-root");
+    if (flagRoot) {
+      flagRoot.traverse((fo) => {
+        if (fo.name !== "v51-rally-flags" || !fo.isInstancedMesh || !fo.userData.flagMeta) return;
+        const fm = new CA.camera.matrix.constructor();
+        fo.userData.flagMeta.forEach((meta, fi) => {
+          fm.makeRotationY(meta.yaw + Math.sin(tSec * 4.2 + meta.phase) * 0.28);
+          fm.setPosition(meta.x, meta.y + Math.sin(tSec * 3.1 + meta.phase) * 0.03, meta.z);
+          fo.setMatrixAt(fi, fm);
+        });
+        fo.instanceMatrix.needsUpdate = true;
+      });
+    }
+    if (race.dustPuffs) {
+      const turningHard = (left || right) && race.speed > 0.72;
+      if (turningHard) {
+        const dp = race.dustPuffs;
+        const rp = race.pose;
+        const hx = Math.sin(rp.heading);
+        const hz = Math.cos(rp.heading);
+        const rx = hz;
+        const rz = -hx;
+        const dm = new CA.camera.matrix.constructor();
+        for (let di = 0; di < 10; di++) {
+          const dtP = ((di / 10) + tSec * 2.4) % 1;
+          const side = di % 2 ? 0.62 : -0.62;
+          const back = -1.25 - dtP * 2.4;
+          const px = rp.x + hx * back + rx * (side + (di % 2 ? dtP * 0.55 : -dtP * 0.55));
+          const pz = rp.z + hz * back + rz * (side + (di % 2 ? dtP * 0.55 : -dtP * 0.55));
+          const py = rp.y + 0.22 + dtP * 0.52;
+          const sc = 0.55 + dtP * 1.15;
+          dm.makeScale(sc, sc * 0.68, sc);
+          dm.setPosition(px, py, pz);
+          dp.setMatrixAt(di, dm);
+        }
+        dp.count = 10;
+        dp.instanceMatrix.needsUpdate = true;
+      } else {
+        race.dustPuffs.count = 0;
+      }
+    }
     paintRaceHud();
     const cleared = race.checks.every((gate) => gate.hit);
     if (cleared && race.lap >= 1) finishRace(true);
@@ -3616,17 +3702,26 @@ body.v51-racing #v51-race{display:block}
     const c = document.createElement("canvas");
     c.width = 512; c.height = 280;
     const g = c.getContext("2d");
-    g.fillStyle = "#14336b";
+    const grd = g.createLinearGradient(0, 0, 0, 280);
+    grd.addColorStop(0, "#0b2147");
+    grd.addColorStop(1, "#163b7a");
+    g.fillStyle = grd;
     g.fillRect(0, 0, 512, 280);
-    g.strokeStyle = "#ffc83d";
-    g.lineWidth = 12;
-    g.strokeRect(8, 8, 496, 264);
-    g.fillStyle = "#fff";
+    g.strokeStyle = "#ffd54a";
+    g.lineWidth = 14;
+    g.strokeRect(7, 7, 498, 266);
+    g.strokeStyle = "rgba(255,255,255,0.28)";
+    g.lineWidth = 3;
+    g.strokeRect(20, 20, 472, 240);
+    g.fillStyle = "#ffffff";
     g.textAlign = "center";
     g.textBaseline = "middle";
-    let size = 68;
+    g.shadowColor = "rgba(0,0,0,0.65)";
+    g.shadowBlur = 4;
+    g.shadowOffsetY = 3;
+    let size = 72;
     g.font = "bold " + size + "px sans-serif";
-    while (lines.some((line) => g.measureText(line).width > 360) && size > 28) {
+    while (lines.some((line) => g.measureText(line).width > 390) && size > 28) {
       size -= 2;
       g.font = "bold " + size + "px sans-serif";
     }
@@ -3708,22 +3803,33 @@ body.v51-racing #v51-race{display:block}
     const c = document.createElement("canvas");
     c.width = 256; c.height = 160;
     const g = c.getContext("2d");
-    g.fillStyle = "#14336b";
+    const grd = g.createLinearGradient(0, 0, 0, 160);
+    grd.addColorStop(0, "#0b2147");
+    grd.addColorStop(1, "#163b7a");
+    g.fillStyle = grd;
     g.fillRect(0, 0, 256, 160);
-    g.strokeStyle = "#ffc83d";
-    g.lineWidth = 8;
-    g.strokeRect(6, 6, 244, 148);
-    g.fillStyle = "#fff";
-    g.font = "bold 28px sans-serif";
+    g.strokeStyle = "#ffd54a";
+    g.lineWidth = 10;
+    g.strokeRect(5, 5, 246, 150);
+    g.strokeStyle = "rgba(255,255,255,0.28)";
+    g.lineWidth = 2;
+    g.strokeRect(14, 14, 228, 132);
+    g.fillStyle = "#ffffff";
+    g.font = "bold 30px sans-serif";
     g.textAlign = "center";
-    g.fillText("Road Trip", 128, 40);
-    g.strokeStyle = "#ffc83d";
-    g.lineWidth = 6;
+    g.shadowColor = "rgba(0,0,0,0.65)";
+    g.shadowBlur = 3;
+    g.shadowOffsetY = 2;
+    g.fillText("Road Trip", 128, 42);
+    g.shadowBlur = 0;
+    g.shadowOffsetY = 0;
+    g.strokeStyle = "#ffd54a";
+    g.lineWidth = 7;
     g.beginPath();
-    g.moveTo(36, 110); g.lineTo(90, 78); g.lineTo(140, 100); g.lineTo(210, 64);
+    g.moveTo(36, 112); g.lineTo(90, 78); g.lineTo(140, 100); g.lineTo(210, 62);
     g.stroke();
-    g.fillStyle = "#e53935";
-    [[36, 110], [90, 78], [140, 100], [210, 64]].forEach((p) => { g.beginPath(); g.arc(p[0], p[1], 6, 0, Math.PI * 2); g.fill(); });
+    g.fillStyle = "#ff5252";
+    [[36, 112], [90, 78], [140, 100], [210, 62]].forEach((p) => { g.beginPath(); g.arc(p[0], p[1], 7, 0, Math.PI * 2); g.fill(); });
     const tex = new K.CanvasTex(c);
     tex.needsUpdate = true;
     return tex;

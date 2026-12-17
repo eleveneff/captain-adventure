@@ -812,12 +812,63 @@
       renderBar();
     }
 
+    let savedOutdoor = [];
+    let savedBg = null;
+    let savedFog = null;
+    let outdoorHidden = false;
+
+    function isKeepInside(obj) {
+      if (!obj) return true;
+      if (obj === master || obj === CA.captain) return true;
+      if (obj.isLight) return true;
+      const n = obj.name || "";
+      if (n.startsWith("lodge-int")) return true;
+      return false;
+    }
+
+    function hideOutdoorWorld() {
+      if (!CA.scene) return;
+      if (!outdoorHidden) {
+        savedOutdoor = [];
+        savedBg = CA.scene.background;
+        savedFog = CA.scene.fog;
+        outdoorHidden = true;
+        CA.scene.background = new K.Color(0x1b3a4b);
+        CA.scene.fog = null;
+      }
+      const kids = CA.scene.children || [];
+      for (let i = 0; i < kids.length; i++) {
+        const ch = kids[i];
+        if (isKeepInside(ch)) continue;
+        if (ch.visible) {
+          savedOutdoor.push(ch);
+          ch.visible = false;
+        }
+      }
+    }
+
+    function restoreOutdoorWorld() {
+      if (!outdoorHidden) return;
+      for (let i = 0; i < savedOutdoor.length; i++) {
+        if (savedOutdoor[i]) savedOutdoor[i].visible = true;
+      }
+      savedOutdoor = [];
+      if (CA.scene) {
+        CA.scene.background = savedBg;
+        CA.scene.fog = savedFog;
+      }
+      outdoorHidden = false;
+    }
+
     function enter(roomId) {
+      hideOutdoorWorld();
       rebuildRooms();
       inside = true;
       master.visible = true;
       bar.style.display = "flex";
       switchRoom(roomId && roomGroups[roomId] ? roomId : "greatroom");
+      // Re-run guard in case rebuildRooms or switchRoom touched scene children
+      hideOutdoorWorld();
       CA.toast && CA.toast("Welcome inside Captain's Harbor Lodge!", 2000);
     }
 
@@ -825,6 +876,7 @@
       inside = false;
       master.visible = false;
       bar.style.display = "none";
+      restoreOutdoorWorld();
       if (CA.camera && Math.abs((CA.camera.fov || 55) - 55) > 0.2) {
         CA.camera.fov = 55;
         CA.camera.updateProjectionMatrix();
@@ -875,6 +927,7 @@
 
     function frame(dt) {
       if (!inside) return;
+      hideOutdoorWorld();
       if (CA.captain) {
         CA.captain.position.x = Math.max(ORIGIN.x - HALF_W + 0.8, Math.min(ORIGIN.x + HALF_W - 0.8, CA.captain.position.x));
         CA.captain.position.z = Math.max(ORIGIN.z - HALF_D + 0.8, Math.min(ORIGIN.z + HALF_D - 0.8, CA.captain.position.z));

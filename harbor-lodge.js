@@ -317,23 +317,31 @@
     if (!createBatch._cache) {
       createBatch._cache = {
         box: new K.Box(1, 1, 1),
-        cyl: new K.Cyl(1, 1, 1, 10),
-        cone: new K.Cone(1, 1, 10),
-        sph: new K.Sphere(1, 10, 7),
-        tor: new K.Torus(1, 0.22, 8, 16)
+        cyl: new K.Cyl(1, 1, 1, 8),
+        cylThin: new K.Cyl(1, 1, 1, 6),
+        cone: new K.Cone(1, 1, 8),
+        sph: new K.Sphere(1, 8, 5),
+        sphHi: new K.Sphere(1, 10, 7),
+        tor: new K.Torus(1, 0.22, 6, 12)
       };
     }
     const baseBox = createBatch._cache.box;
     const baseCyl = createBatch._cache.cyl;
+    const baseCylThin = createBatch._cache.cylThin;
     const baseCone = createBatch._cache.cone;
     const baseSph = createBatch._cache.sph;
+    const baseSphHi = createBatch._cache.sphHi;
     const baseTor = createBatch._cache.tor;
 
     return {
       box(hex, x, y, z, sx, sy, sz, rx, ry, rz) { addGeo(baseBox, hex, x, y, z, rx, ry, rz, sx, sy, sz); return this; },
-      cyl(hex, x, y, z, r, h, rx, ry, rz) { addGeo(baseCyl, hex, x, y, z, rx, ry, rz, r, h, r); return this; },
+      cyl(hex, x, y, z, r, h, rx, ry, rz) { addGeo(r <= 0.12 ? baseCylThin : baseCyl, hex, x, y, z, rx, ry, rz, r, h, r); return this; },
       cone(hex, x, y, z, r, h, rx, ry, rz) { addGeo(baseCone, hex, x, y, z, rx, ry, rz, r, h, r); return this; },
-      sph(hex, x, y, z, rxS, ryS, rzS) { addGeo(baseSph, hex, x, y, z, 0, 0, 0, rxS, ryS == null ? rxS : ryS, rzS == null ? rxS : rzS); return this; },
+      sph(hex, x, y, z, rxS, ryS, rzS) {
+        const sy = ryS == null ? rxS : ryS, sz = rzS == null ? rxS : rzS;
+        addGeo(Math.max(rxS, sy, sz) >= 0.75 ? baseSphHi : baseSph, hex, x, y, z, 0, 0, 0, rxS, sy, sz);
+        return this;
+      },
       torus(hex, x, y, z, r, rx, ry, rz) { addGeo(baseTor, hex, x, y, z, rx, ry, rz, r, r, r); return this; },
       build(matOpts) {
         const g = new K.Geo();
@@ -367,7 +375,7 @@
   }
 
   /* Lush curved N64/Pixar palm tree with ringed trunk, coconut cluster & arched fronds. */
-  function addN64Palm(b, px, py, pz, h, leanAngle) {
+  function addN64Palm(b, px, py, pz, h, leanAngle, ringOut) {
     const segs = 6;
     let cx = px, cy = py, cz = pz;
     const lx = Math.cos(leanAngle || 0.4), lz = Math.sin(leanAngle || 0.4);
@@ -379,8 +387,9 @@
       const nz = pz + lz * (t * t * 1.15);
       const ny = py + t * h;
       b.cyl(i % 2 === 0 ? "#9c6839" : "#80522a", nx, ny, nz, r, segH, lz * 0.16 * t, 0, -lx * 0.16 * t);
-      // Distinct bark ring collar
-      b.torus("#6c4220", nx, ny - segH * 0.35, nz, r * 0.94, Math.PI / 2, 0, 0);
+      // Distinct bark ring collar (instanced when ringOut provided)
+      if (ringOut) ringOut.push({ x: nx, y: ny - segH * 0.35, z: nz, r: r * 0.94 });
+      else b.torus("#6c4220", nx, ny - segH * 0.35, nz, r * 0.94, Math.PI / 2, 0, 0);
       cx = nx; cy = ny; cz = nz;
     }
     const topY = py + h + 0.06;
@@ -429,12 +438,12 @@
     b.sph("#d4a23c", gx + s * 0.02, y, gz + c * 0.02, r * 0.16);
   }
 
-  /* Brass lantern with warm glowing globe & cap. */
-  function addLantern(b, x, y, z) {
+  /* Brass lantern with warm glowing globe & cap (optional glowBatch for sunset warmth). */
+  function addLantern(b, x, y, z, glowBatch) {
     b.cyl("#2c3e50", x, y + 0.28, z, 0.08, 0.08)
-     .sph("#fff3a1", x, y + 0.12, z, 0.15, 0.19, 0.15)
      .cone("#d4a23c", x, y + 0.34, z, 0.18, 0.16)
      .cyl("#d4a23c", x, y - 0.08, z, 0.14, 0.05);
+    (glowBatch || b).sph("#fff3a1", x, y + 0.12, z, 0.15, 0.19, 0.15);
   }
 
   /* Genuinely detailed multi-part boat rigs (Runabout, Sailboat, Harbor Yacht). */
@@ -489,9 +498,12 @@
        .box("#fffaf0", 0.07, 4.05, -0.05, 0.05, 0.75, 0.46, 0, -0.05, 0.05)
        // Foresail jib
        .box("#fffdf5", -0.08, 2.05, 1.18, 0.05, 2.15, 1.05, 0.36, 0.1, -0.06)
-       // Masthead wind pennant & brass finial
-       .cone("#e53935", 0.4, 5.1, 0.32, 0.15, 0.85, 0, 0, -Math.PI / 2)
-       .sph("#ffca28", 0, 5.25, 0.32, 0.1);
+       // Brass finial, bow anchor roller & nav lights (wind pennant added as animated child)
+       .sph("#ffca28", 0, 5.25, 0.32, 0.1)
+       .box("#b0bec5", 0, 0.48, 2.95, 0.18, 0.1, 0.42)
+       .sph("#ff5252", -0.84, 0.62, 1.35, 0.06)
+       .sph("#66bb6a", 0.84, 0.62, 1.35, 0.06)
+       .sph("#fff8e1", 0, 0.72, -1.96, 0.06);
     } else if (boatId === "harboryacht") {
       // Sleek multi-deck luxury Harbor Yacht with swim platform, tinted wraparound glass & flybridge
       b.box("#ffffff", 0, 0.24, -0.15, 2.35, 0.72, 4.9)
@@ -535,7 +547,12 @@
        .cyl("#dfe8ec", 1.08, 0.86, -1.2, 0.03, 0.48)
        .cyl("#dfe8ec", -1.08, 0.86, -1.2, 0.03, 0.48)
        .box("#f0f7fa", 1.04, 1.08, 0.3, 0.04, 0.04, 3.1)
-       .box("#f0f7fa", -1.04, 1.08, 0.3, 0.04, 0.04, 3.1);
+       .box("#f0f7fa", -1.04, 1.08, 0.3, 0.04, 0.04, 3.1)
+       // Bow anchor roller & port/starboard/stern nav lights
+       .box("#cfd8dc", 0, 0.6, 3.72, 0.22, 0.1, 0.45)
+       .sph("#ff5252", -1.08, 1.02, 1.55, 0.07)
+       .sph("#66bb6a", 1.08, 1.02, 1.55, 0.07)
+       .sph("#fff8e1", 0, 1.32, -1.92, 0.07);
     } else {
       // Nimble multi-part Lagoon Runabout with curved bow, chrome screen, seats & twin outboards
       b.box("#1ecce3", 0, 0.14, -0.1, 1.62, 0.48, 3.15)
@@ -556,10 +573,27 @@
        .box("#263238", 0.34, 0.34, -1.78, 0.32, 0.48, 0.42)
        .box("#263238", -0.34, 0.34, -1.78, 0.32, 0.48, 0.42)
        .box("#ffffff", 0.34, 0.52, -1.78, 0.34, 0.14, 0.44)
-       .box("#ffffff", -0.34, 0.52, -1.78, 0.34, 0.14, 0.44);
+       .box("#ffffff", -0.34, 0.52, -1.78, 0.34, 0.14, 0.44)
+       // Port/starboard bow nav lights
+       .sph("#ff5252", -0.78, 0.46, 1.25, 0.055)
+       .sph("#66bb6a", 0.78, 0.46, 1.25, 0.055);
     }
 
     g.add(b.build({ roughness: 0.42, metalness: 0.16 }));
+    if (boatId === "sailboat") {
+      const penGrp = new K.Group();
+      penGrp.name = "hl-sailboat-pennant";
+      penGrp.position.set(0, 5.1, 0.32);
+      const penGeo = new K.Cone(0.15, 0.85, 6);
+      const penMat = new K.Standard({ color: 0xe53935, roughness: 0.55, metalness: 0.08 });
+      const penMesh = new K.Mesh(penGeo, penMat);
+      penMesh.position.set(0.4, 0, 0);
+      penMesh.rotation.z = -Math.PI / 2;
+      penMesh.castShadow = false;
+      penGrp.add(penMesh);
+      g.add(penGrp);
+      g.userData.pennant = penGrp;
+    }
     return g;
   }
 
@@ -590,6 +624,23 @@
     function gy(fw, rt) {
       const p = W(fw, rt, 0);
       return CA.groundAt ? CA.groundAt(p.x, p.z) : 0.2;
+    }
+
+    const sunsetGlowMat = new K.Standard({
+      vertexColors: true,
+      roughness: 0.35,
+      metalness: 0.05,
+      emissive: 0xffb74d,
+      emissiveIntensity: 0.28
+    });
+    function buildGlow(glowBatch, parent, name) {
+      const m = glowBatch.build();
+      m.material = sunsetGlowMat;
+      m.name = name || "lodge-glow-batch";
+      m.castShadow = false;
+      m.receiveShadow = false;
+      parent.add(m);
+      return m;
     }
 
     const rootGrp = new K.Group();
@@ -678,15 +729,33 @@
 
       // Curved tropical coconut palms & coral boulders framing the lagoon
       const pb = createBatch(K);
-      addN64Palm(pb, 8.8, 0.2, 4.0, 6.2, -0.35);
-      addN64Palm(pb, 9.6, 0.2, 18.8, 6.8, 0.65);
-      addN64Palm(pb, 14.2, 0.15, -7.2, 6.4, -0.9);
-      addN64Palm(pb, 24.5, 0.15, -9.2, 5.8, -1.6);
+      const palmRings = [];
+      addN64Palm(pb, 8.8, 0.2, 4.0, 6.2, -0.35, palmRings);
+      addN64Palm(pb, 9.6, 0.2, 18.8, 6.8, 0.65, palmRings);
+      addN64Palm(pb, 14.2, 0.15, -7.2, 6.4, -0.9, palmRings);
+      addN64Palm(pb, 24.5, 0.15, -9.2, 5.8, -1.6, palmRings);
       // Warm coral beach rocks
       pb.sph("#a89b8d", 12.2, CA.waterY + 0.22, -1.8, 0.9, 0.55, 0.75)
         .sph("#968879", 13.0, CA.waterY + 0.18, -1.0, 0.6, 0.4, 0.55)
         .sph("#a89b8d", 11.4, CA.waterY + 0.2, 18.0, 0.85, 0.5, 0.7);
       lagoonGrp.add(pb.build());
+      if (palmRings.length && K.Instanced && root.THREE) {
+        const ringGeo = new K.Torus(1, 0.2, 5, 10);
+        const ringMat = new K.Standard({ color: 0x6c4220, roughness: 0.86, metalness: 0.04 });
+        const ringInst = new K.Instanced(ringGeo, ringMat, palmRings.length);
+        ringInst.name = "lodge-inst-palm-rings";
+        ringInst.castShadow = false;
+        const dummy = new root.THREE.Object3D();
+        palmRings.forEach((pr, idx) => {
+          dummy.position.set(pr.x, pr.y, pr.z);
+          dummy.rotation.set(Math.PI / 2, 0, 0);
+          dummy.scale.set(pr.r, pr.r, pr.r);
+          dummy.updateMatrix();
+          ringInst.setMatrixAt(idx, dummy.matrix);
+        });
+        ringInst.instanceMatrix.needsUpdate = true;
+        lagoonGrp.add(ringInst);
+      }
 
       rootGrp.add(lagoonGrp);
     }
@@ -758,7 +827,7 @@
       db.box("#ffffff", LODGE_X, DECK_Y - 0.1, LODGE_Z, 10.6, 0.24, 8.6)
         .box("#ffffff", 16.5, DECK_Y - 0.1, LODGE_Z, 7.4, 0.2, 2.75)
         .box("#ffffff", 11.4, (DECK_Y + 0.22) / 2 - 0.08, LODGE_Z, 3.2, 0.18, 2.75, 0, 0, 0.34);
-      g.add(db.build({ map: deckTex, roughness: 0.78, metalness: 0.04 }));
+      const _dm = db.build({ map: deckTex, roughness: 0.78, metalness: 0.04 }); _dm.castShadow = false; g.add(_dm);
 
       const b = createBatch(K);
       // White beveled fascia skirting around deck
@@ -814,7 +883,13 @@
       b.box("#ffffff", LODGE_X - 4.12, DECK_Y + 1.32, LODGE_Z, 0.18, 2.55, 1.72)
        .box("#1a7d96", LODGE_X - 4.18, DECK_Y + 1.24, LODGE_Z, 0.14, 2.34, 1.36)
        .cyl("#ffdfa0", LODGE_X - 4.26, DECK_Y + 1.65, LODGE_Z, 0.34, 0.06, 0, 0, Math.PI / 2)
-       .sph("#ffca28", LODGE_X - 4.28, DECK_Y + 1.12, LODGE_Z + 0.44, 0.085);
+       .sph("#ffca28", LODGE_X - 4.28, DECK_Y + 1.12, LODGE_Z + 0.44, 0.085)
+       // Welcome mat & flanking brass sconce lanterns
+       .box("#d8b989", LODGE_X - 4.72, DECK_Y + 0.04, LODGE_Z, 0.72, 0.05, 1.28)
+       .box("#1c8ca6", LODGE_X - 4.72, DECK_Y + 0.05, LODGE_Z, 0.54, 0.05, 1.02);
+      const wgb = createBatch(K);
+      addLantern(b, LODGE_X - 4.35, DECK_Y + 1.85, LODGE_Z - 1.15, wgb);
+      addLantern(b, LODGE_X - 4.35, DECK_Y + 1.85, LODGE_Z + 1.15, wgb);
       // Spoked portholes around walls
       addPorthole(b, LODGE_X - 2.3, DECK_Y + 2.05, LODGE_Z + 3.4, 0.7, 0);
       addPorthole(b, LODGE_X + 2.3, DECK_Y + 2.05, LODGE_Z + 3.4, 0.7, 0);
@@ -833,6 +908,7 @@
          .box("#1c8ca6", LODGE_X - 5.1, DECK_Y + 0.18, pz, 0.34, 0.36, 0.34);
       });
       g.add(b.build());
+      buildGlow(wgb, g, "lodge-walls-glow");
       partsGroup.walls = g;
       rootGrp.add(g);
     }
@@ -864,21 +940,23 @@
       // Upper gable spoked portholes
       addPorthole(b, LODGE_X, DECK_Y + 4.95, LODGE_Z + 3.44, 0.72, 0);
       addPorthole(b, LODGE_X, DECK_Y + 4.95, LODGE_Z - 3.44, 0.72, Math.PI);
-      // Dormer cheeks & glowing arched windows
+      // Dormer cheeks & glowing arched windows (glass in shared sunset glow batch)
+      const gb = createBatch(K);
       b.box("#fff2b2", LODGE_X - 2.75, DECK_Y + 5.2, LODGE_Z, 2.0, 1.15, 2.2)
        .box("#ffffff", LODGE_X - 3.76, DECK_Y + 5.2, LODGE_Z, 0.09, 0.9, 1.1)
-       .box("#ffdfa0", LODGE_X - 3.81, DECK_Y + 5.2, LODGE_Z, 0.08, 0.72, 0.92)
        .box("#fff2b2", LODGE_X + 2.75, DECK_Y + 5.2, LODGE_Z, 2.0, 1.15, 2.2)
-       .box("#ffffff", LODGE_X + 3.76, DECK_Y + 5.2, LODGE_Z, 0.09, 0.9, 1.1)
-       .box("#ffdfa0", LODGE_X + 3.81, DECK_Y + 5.2, LODGE_Z, 0.08, 0.72, 0.92);
+       .box("#ffffff", LODGE_X + 3.76, DECK_Y + 5.2, LODGE_Z, 0.09, 0.9, 1.1);
+      gb.box("#ffdfa0", LODGE_X - 3.81, DECK_Y + 5.2, LODGE_Z, 0.08, 0.72, 0.92)
+        .box("#ffdfa0", LODGE_X + 3.81, DECK_Y + 5.2, LODGE_Z, 0.08, 0.72, 0.92);
       // Cupola lantern tower & golden weathervane finial
       b.box("#ffffff", LODGE_X, DECK_Y + 6.72, LODGE_Z, 1.35, 0.9, 1.35)
-       .box("#ffdfa0", LODGE_X, DECK_Y + 6.75, LODGE_Z, 1.4, 0.45, 0.85)
-       .box("#ffdfa0", LODGE_X, DECK_Y + 6.75, LODGE_Z, 0.85, 0.45, 1.4)
        .cone("#1c8ca6", LODGE_X, DECK_Y + 7.52, LODGE_Z, 1.18, 0.82)
        .cyl("#d4a23c", LODGE_X, DECK_Y + 8.12, LODGE_Z, 0.045, 0.65)
        .sph("#ffca28", LODGE_X, DECK_Y + 8.48, LODGE_Z, 0.11);
+      gb.box("#ffdfa0", LODGE_X, DECK_Y + 6.75, LODGE_Z, 1.4, 0.45, 0.85)
+        .box("#ffdfa0", LODGE_X, DECK_Y + 6.75, LODGE_Z, 0.85, 0.45, 1.4);
       g.add(b.build());
+      buildGlow(gb, g, "lodge-roof-glow");
       partsGroup.roof = g;
       rootGrp.add(g);
     }
@@ -890,7 +968,7 @@
       const db = createBatch(K);
       db.box("#ffffff", LODGE_X, DECK_Y - 0.05, LODGE_Z + 5.45, 6.2, 0.2, 3.0)
         .cyl("#ffffff", LODGE_X, DECK_Y - 0.05, LODGE_Z + 6.95, 2.55, 0.2);
-      g.add(db.build({ map: deckTex, roughness: 0.78 }));
+      const _dm = db.build({ map: deckTex, roughness: 0.78 }); _dm.castShadow = false; g.add(_dm);
 
       const b = createBatch(K);
       // Layered curved ship's-bow hull bands (navy, teal, yellow & white)
@@ -944,14 +1022,16 @@
         b.box(hCols[i], hx, hy, LODGE_Z + 4.95, 0.8, 0.08, 1.28, 0, 0, (t - 0.5) * 0.5);
       }
       b.sph("#fff8e1", LODGE_X - 1.95, DECK_Y + 1.48, LODGE_Z + 4.95, 0.34, 0.16, 0.42);
-      // Warm glowing harbor lanterns on bow & porch posts
-      addLantern(b, LODGE_X - 4.75, DECK_Y + 2.65, LODGE_Z + 3.4);
-      addLantern(b, LODGE_X - 4.75, DECK_Y + 2.65, LODGE_Z - 3.4);
-      addLantern(b, LODGE_X + 2.4, DECK_Y + 1.35, LODGE_Z + 6.9);
+      // Warm glowing harbor lanterns on bow & porch posts (shared sunset glow)
+      const hgb = createBatch(K);
+      addLantern(b, LODGE_X - 4.75, DECK_Y + 2.65, LODGE_Z + 3.4, hgb);
+      addLantern(b, LODGE_X - 4.75, DECK_Y + 2.65, LODGE_Z - 3.4, hgb);
+      addLantern(b, LODGE_X + 2.4, DECK_Y + 1.35, LODGE_Z + 6.9, hgb);
       // Red & white life ring
       b.torus("#e53935", LODGE_X - 4.18, DECK_Y + 1.65, LODGE_Z + 2.25, 0.44, 0, Math.PI / 2, 0)
        .torus("#ffffff", LODGE_X - 4.18, DECK_Y + 1.65, LODGE_Z + 2.25, 0.44, Math.PI / 2, Math.PI / 2, 0);
       g.add(b.build());
+      buildGlow(hgb, g, "lodge-hammock-glow");
       partsGroup.hammock = g;
       rootGrp.add(g);
     }
@@ -964,7 +1044,7 @@
       db.box("#ffffff", LODGE_X + 2.5, DECK_Y - 0.1, LODGE_Z + 7.2, 2.7, 0.2, 7.6)
         .box("#ffffff", BH_X - 3.0, DECK_Y - 0.1, BH_Z - 0.2, 1.8, 0.2, 7.4)
         .box("#ffffff", BH_X + 3.0, DECK_Y - 0.1, BH_Z - 0.2, 1.8, 0.2, 7.4);
-      g.add(db.build({ map: deckTex, roughness: 0.78 }));
+      const _dm = db.build({ map: deckTex, roughness: 0.78 }); _dm.castShadow = false; g.add(_dm);
 
       const wb = createBatch(K);
       wb.box("#fff2b2", BH_X - 3.25, DECK_Y + 1.55, BH_Z, 0.55, 3.1, 6.2)
@@ -986,7 +1066,15 @@
        .cyl("#5d4037", BH_X - 3.35, DECK_Y + 0.32, BH_Z + 3.4, 0.16, 0.62)
        .torus("#d8b989", BH_X - 3.35, DECK_Y + 0.14, BH_Z + 3.4, 0.22, Math.PI / 2, 0, 0)
        .cyl("#5d4037", BH_X + 3.35, DECK_Y + 0.32, BH_Z + 3.4, 0.16, 0.62)
-       .torus("#d8b989", BH_X + 3.35, DECK_Y + 0.14, BH_Z + 3.4, 0.22, Math.PI / 2, 0, 0);
+       .torus("#d8b989", BH_X + 3.35, DECK_Y + 0.14, BH_Z + 3.4, 0.22, Math.PI / 2, 0, 0)
+       // Boathouse life-ring buoy & wooden boarding ladder rungs into the lagoon
+       .torus("#e53935", BH_X + 3.25, DECK_Y + 1.55, BH_Z + 3.16, 0.38, 0, 0, 0)
+       .torus("#ffffff", BH_X + 3.25, DECK_Y + 1.55, BH_Z + 3.16, 0.38, 0, 0, Math.PI / 4)
+       .cyl("#dfe8ec", BH_X - 2.15, DECK_Y - 0.55, BH_Z + 2.85, 0.045, 1.65)
+       .cyl("#dfe8ec", BH_X - 2.15, DECK_Y - 0.55, BH_Z + 3.35, 0.045, 1.65)
+       .cyl("#dfe8ec", BH_X - 2.15, DECK_Y - 0.15, BH_Z + 3.1, 0.035, 0.52, Math.PI / 2, 0, 0)
+       .cyl("#dfe8ec", BH_X - 2.15, DECK_Y - 0.55, BH_Z + 3.1, 0.035, 0.52, Math.PI / 2, 0, 0)
+       .cyl("#dfe8ec", BH_X - 2.15, DECK_Y - 0.95, BH_Z + 3.1, 0.035, 0.52, Math.PI / 2, 0, 0);
       addPorthole(b, BH_X, DECK_Y + 3.75, BH_Z + 3.12, 0.58, 0);
       addLantern(b, BH_X - 2.65, DECK_Y + 2.35, BH_Z + 3.1);
       addLantern(b, BH_X + 2.65, DECK_Y + 2.35, BH_Z + 3.1);
@@ -1021,7 +1109,7 @@
       const db = createBatch(K);
       db.box("#ffffff", POOL_X, DECK_Y - 0.1, POOL_Z, 9.6, 0.24, 7.6)
         .box("#ffffff", POOL_X, DECK_Y - 0.1, (POOL_Z + LODGE_Z) / 2, 3.6, 0.22, 4.6);
-      g.add(db.build({ map: deckTex, roughness: 0.78 }));
+      const _dm = db.build({ map: deckTex, roughness: 0.78 }); _dm.castShadow = false; g.add(_dm);
 
       // Tiled pool interior + shimmering surface
       const poolMesh = new K.Mesh(
@@ -1035,6 +1123,8 @@
         })
       );
       poolMesh.position.set(POOL_X, DECK_Y + 0.04, POOL_Z);
+      poolMesh.castShadow = false;
+      poolMesh.receiveShadow = true;
       g.add(poolMesh);
 
       const b = createBatch(K);
@@ -1074,13 +1164,18 @@
          .cone(i === 0 ? "#ff7043" : "#1e8ca6", ux, DECK_Y + 2.75, POOL_Z + 2.4, 1.55, 0.65)
          .cone("#fff8e1", ux, DECK_Y + 2.78, POOL_Z + 2.4, 1.05, 0.5);
       });
-      // Warm glowing tiki torches on deck corners
+      // Warm glowing tiki torches on deck corners (flames in shared sunset glow)
+      const pgb = createBatch(K);
       [[POOL_X - 4.4, POOL_Z - 3.3], [POOL_X + 4.4, POOL_Z - 3.3], [POOL_X - 4.4, POOL_Z + 3.3]].forEach(([tx, tz]) => {
         b.cyl("#6e4422", tx, DECK_Y + 0.85, tz, 0.07, 1.7)
-         .cyl("#b8844c", tx, DECK_Y + 1.65, tz, 0.15, 0.22)
-         .sph("#ffca28", tx, DECK_Y + 1.88, tz, 0.13, 0.2, 0.13);
+         .cyl("#b8844c", tx, DECK_Y + 1.65, tz, 0.15, 0.22);
+        pgb.sph("#ffca28", tx, DECK_Y + 1.88, tz, 0.13, 0.2, 0.13);
       });
+      // Cheerful striped beach ball near loungers
+      b.sph("#ff5252", POOL_X + 0.1, DECK_Y + 0.34, POOL_Z - 2.85, 0.26, 0.26, 0.26)
+       .sph("#fff8e1", POOL_X + 0.12, DECK_Y + 0.36, POOL_Z - 2.83, 0.22, 0.22, 0.22);
       g.add(b.build());
+      buildGlow(pgb, g, "lodge-pool-glow");
       partsGroup.pool = g;
       rootGrp.add(g);
     }
@@ -1133,6 +1228,23 @@
       boatMeshes[b.id] = bm;
       rootGrp.add(bm);
     });
+
+    // Subtle animated mooring/wake foam rings around moored vessels (1 instanced draw call)
+    const wakeRingIds = ["skiff", "runabout", "sailboat", "harboryacht"];
+    const wakeRingScales = { skiff: [1.55, 2.35], runabout: [1.75, 2.65], sailboat: [1.95, 3.1], harboryacht: [2.45, 3.9] };
+    let wakeInst = null;
+    if (K.Instanced && K.Ring && root.THREE) {
+      const wg = new K.Ring(0.86, 1.04, 20);
+      const wm = new K.Basic({ color: 0xe8fbff, transparent: true, opacity: 0.34, depthWrite: false, side: 2 });
+      wakeInst = new K.Instanced(wg, wm, wakeRingIds.length);
+      wakeInst.name = "lodge-inst-boat-rings";
+      wakeInst.castShadow = false;
+      wakeInst.userData.packKeep = 1;
+      wakeInst.userData.keepUnpacked = true;
+      wakeInst.renderOrder = 3;
+      rootGrp.add(wakeInst);
+    }
+    const wakeDummy = root.THREE ? new root.THREE.Object3D() : null;
 
     // Dynamic vehicle visual swap while sailing an owned Harbor Lodge boat
     let activeRig = null;
@@ -1469,23 +1581,76 @@
       }
     }
 
+    // Low-poly exterior silhouette shell (~250 tris, 1 draw call) shown past 300 m so there is no pop-in
+    const lodShell = (function () {
+      const sb = createBatch(K);
+      // Lagoon & sand footprint silhouette
+      sb.cyl("#e8d1a0", LODGE_X + 2.5, CA.waterY + 0.06, LODGE_Z + 3.5, 19.0, 0.18)
+        .cyl("#1ec8d8", LODGE_X + 2.5, CA.waterY + 0.12, LODGE_Z + 3.5, 14.5, 0.12)
+        // Main lodge deck, cream walls, pitched teal gable roof & cupola
+        .box("#a87442", LODGE_X, DECK_Y - 0.1, LODGE_Z, 10.6, 0.24, 8.6)
+        .box("#fff2b2", LODGE_X, DECK_Y + 1.95, LODGE_Z, 8.2, 3.8, 6.7)
+        .box("#1c8ca6", LODGE_X - 2.6, DECK_Y + 4.82, LODGE_Z, 5.75, 0.36, 8.2, 0, 0, 0.56)
+        .box("#1c8ca6", LODGE_X + 2.6, DECK_Y + 4.82, LODGE_Z, 5.75, 0.36, 8.2, 0, 0, -0.56)
+        .box("#ffffff", LODGE_X, DECK_Y + 6.72, LODGE_Z, 1.35, 0.9, 1.35)
+        .cone("#1c8ca6", LODGE_X, DECK_Y + 7.52, LODGE_Z, 1.18, 0.82)
+        // Bowdeck silhouette + mast
+        .cyl("#2095ad", LODGE_X, DECK_Y - 0.1, LODGE_Z + 6.8, 2.9, 0.75)
+        .cyl("#7d5029", LODGE_X, DECK_Y + 4.3, LODGE_Z + 6.2, 0.22, 7.6)
+        // Boathouse & pool deck silhouettes
+        .box("#fff2b2", BH_X, DECK_Y + 1.5, BH_Z, 7.0, 3.0, 6.4)
+        .box("#1c8ca6", BH_X - 1.95, DECK_Y + 3.7, BH_Z, 4.75, 0.28, 7.2, 0, 0, 0.52)
+        .box("#1c8ca6", BH_X + 1.95, DECK_Y + 3.7, BH_Z, 4.75, 0.28, 7.2, 0, 0, -0.52)
+        .box("#a87442", POOL_X, DECK_Y - 0.1, POOL_Z, 9.6, 0.24, 7.6)
+        .box("#22b8cf", POOL_X, DECK_Y + 0.08, POOL_Z, 5.6, 0.14, 4.0);
+      const m = sb.build({ roughness: 0.78, metalness: 0.04 });
+      m.name = "lodge-lod-shell";
+      m.castShadow = false;
+      m.receiveShadow = false;
+      m.visible = false;
+      m.userData.packKeep = 1;
+      m.userData.keepUnpacked = true;
+      m.userData.noTrim = true;
+      m.userData.noMerge = true;
+      return m;
+    })();
+    const lodParent = rootGrp.parent || CA.scene;
+    const lodWrap = new K.Group();
+    lodWrap.name = "lodge-lod-wrap";
+    lodWrap.userData.packKeep = 1;
+    lodWrap.userData.keepUnpacked = true;
+    lodWrap.userData.noTrim = true;
+    lodWrap.userData.noMerge = true;
+    lodWrap.position.copy(rootGrp.position);
+    lodWrap.rotation.copy(rootGrp.rotation);
+    lodWrap.add(lodShell);
+    lodParent.add(lodWrap);
+
     let elapsed = 0;
     let lodCulled = false;
+    const LOD_HIDE_DIST = 300;
+    const LOD_SHOW_DIST = 290;
+    function setLodCulled(cull) {
+      if (lodCulled === cull) return;
+      lodCulled = cull;
+      rootGrp.visible = !cull;
+      lodShell.visible = cull;
+    }
     function frame(dt) {
       elapsed += Math.min(0.05, dt || 0.016);
       const insideLodge = !!(root.HarborLodgeInterior && root.HarborLodgeInterior.active && root.HarborLodgeInterior.active());
-      if (CA.camera && !insideLodge) {
+      if (insideLodge) {
+        // Interior hides outdoor world itself; keep silhouette hidden
+        lodShell.visible = false;
+        return;
+      }
+      if (CA.camera) {
         const camD = Math.hypot(CA.camera.position.x - island.cx, CA.camera.position.z - island.cz);
-        if (!lodCulled && camD > 300) {
-          lodCulled = true;
-          rootGrp.visible = false;
-        } else if (lodCulled && camD < 290) {
-          lodCulled = false;
-          rootGrp.visible = true;
+        if (!lodCulled && camD > LOD_HIDE_DIST) {
+          setLodCulled(true);
+        } else if (lodCulled && camD < LOD_SHOW_DIST) {
+          setLodCulled(false);
         }
-      } else if (lodCulled && insideLodge) {
-        lodCulled = false;
-        rootGrp.visible = true;
       }
       if (lodCulled) return;
       if (activeRig && CA.mode === "walk") {
@@ -1502,14 +1667,48 @@
         }
       }
 
+      // Sunset lantern glow pass (reads Ne.sunset -> smooth warm emissive boost)
+      const isSunset = !!(CA.state && CA.state() && CA.state().sunset);
+      const targetGlow = isSunset ? 0.98 : 0.28;
+      if (Math.abs(sunsetGlowMat.emissiveIntensity - targetGlow) > 0.005) {
+        sunsetGlowMat.emissiveIntensity += (targetGlow - sunsetGlowMat.emissiveIntensity) * Math.min(1, (dt || 0.016) * 4.5);
+      }
+
       let bi = 0;
       for (const id in boatMeshes) {
         const bm = boatMeshes[id];
         if (bm.visible) {
           bm.position.y = CA.waterY + 0.14 + Math.sin(elapsed * 2.1 + bi * 1.7) * 0.05;
           bm.rotation.z = Math.sin(elapsed * 1.6 + bi) * 0.025;
+          if (bm.userData && bm.userData.pennant) {
+            bm.userData.pennant.rotation.y = Math.sin(elapsed * 2.8 + bi) * 0.22;
+          }
         }
         bi++;
+      }
+      // Sway active launched sailboat pennant as well
+      if (activeRig && activeRig.userData && activeRig.userData.pennant) {
+        activeRig.userData.pennant.rotation.y = Math.sin(elapsed * 3.6) * 0.28;
+      }
+      // Pulse subtle mooring/wake foam rings around visible moored boats
+      if (wakeInst && wakeDummy) {
+        for (let i = 0; i < wakeRingIds.length; i++) {
+          const rid = wakeRingIds[i];
+          const bm = boatMeshes[rid];
+          if (bm && bm.visible) {
+            const pulse = 1.0 + Math.sin(elapsed * 1.8 + i * 1.5) * 0.08;
+            const [sx, sz] = wakeRingScales[rid];
+            wakeDummy.position.set(bm.position.x, CA.waterY + 0.075, bm.position.z);
+            wakeDummy.rotation.set(-Math.PI / 2, 0, bm.rotation.y);
+            wakeDummy.scale.set(sx * pulse, sz * pulse, 1);
+          } else {
+            wakeDummy.position.set(0, -50, 0);
+            wakeDummy.scale.set(0.001, 0.001, 0.001);
+          }
+          wakeDummy.updateMatrix();
+          wakeInst.setMatrixAt(i, wakeDummy.matrix);
+        }
+        wakeInst.instanceMatrix.needsUpdate = true;
       }
 
       if (CA.captain && own("stilts") && !(root.HarborLodgeInterior && root.HarborLodgeInterior.active && root.HarborLodgeInterior.active())) {

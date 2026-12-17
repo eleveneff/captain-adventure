@@ -193,6 +193,7 @@ body.v51-racing #v51-race{display:block}
   }
   function closePlay() {
     stopRace();
+    if (rallyVisActive) ensureRallyVisible(false);
     document.body.classList.remove("v51-racing");
     session = null;
     document.body.classList.remove("liberty-open");
@@ -3022,6 +3023,7 @@ body.v51-racing #v51-race{display:block}
     }
     const hud = ensureRaceHud();
     document.body.classList.add("v51-racing");
+    ensureRallyVisible(true);
     hud.style.display = "";
     const lines = hud.querySelector("#v51-lines");
     if (lines) lines.style.opacity = String(Math.max(0, Math.min(1, race.lines)));
@@ -3046,6 +3048,32 @@ body.v51-racing #v51-race{display:block}
     group.traverse((o) => { if (o.isMesh) disposeMesh(o); });
     if (group.parent) group.parent.remove(group);
   }
+  let rallyFovActive = false;
+  let rallyVisActive = false;
+  function restoreRaceFov(cam) {
+    const c = cam || CA.camera;
+    if (!c) return;
+    if (rallyFovActive || Math.abs((c.fov || 55) - 55) > 0.01) {
+      c.fov = 55;
+      if (c.updateProjectionMatrix) c.updateProjectionMatrix();
+    }
+    rallyFovActive = false;
+  }
+  function ensureRallyVisible(on) {
+    if (!CA.scene) return;
+    const names = ["v51-rally-road", "v51-rally-set", "v51-rally-sign", "v51-terrain", "v82-turtle-sand", "v82-turtle-lagoon"];
+    CA.scene.traverse((o) => {
+      if (names.indexOf(o.name) < 0) return;
+      if (on) {
+        if (o.userData.v51raceVis === undefined) o.userData.v51raceVis = o.visible;
+        o.visible = true;
+      } else if (o.userData.v51raceVis !== undefined) {
+        o.visible = o.userData.v51raceVis;
+        delete o.userData.v51raceVis;
+      }
+    });
+    rallyVisActive = !!on;
+  }
   function stopRace() {
     if (race && race.group) dropRaceGroup(race.group);
     const root = CA.scene && CA.scene.getObjectByName("v51-root");
@@ -3054,7 +3082,9 @@ body.v51-racing #v51-race{display:block}
       root.traverse((o) => { if (o.name === "v51-race") leftover.push(o); });
       leftover.forEach(dropRaceGroup);
     }
+    ensureRallyVisible(false);
     restoreChaseFade();
+    restoreRaceFov(CA.camera);
     if (CA.captain) CA.captain.visible = !CA.mode || CA.mode === "walk";
     race = null;
     hideRaceHud();
@@ -3196,6 +3226,7 @@ body.v51-racing #v51-race{display:block}
       race.banner = gate.name + " · " + gate.where + " +8s";
     });
     race.speed = Math.abs(rate) / 0.034;
+    race.roll = (race.roll || 0) + (((right ? -1 : 0) + (left ? 1 : 0)) * 0.045 - (race.roll || 0)) * Math.min(1, dt * 6);
     race.time -= dt;
     coursePose(player.u, player.lat, race.pose);
     parkCar(player.mesh, race.pose);
@@ -5149,7 +5180,7 @@ body.v51-racing #v51-race{display:block}
       if (skip) return;
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
       const reach = (o.geometry.boundingSphere.radius || 0) * Math.max(o.scale.x || 1, o.scale.y || 1, o.scale.z || 1);
-      if (reach < 1.1 || reach > 18) return;
+      if (reach < 0.35 || reach > 18) return;
       const center = o.geometry.boundingSphere.center;
       o.updateWorldMatrix(true, false);
       const e = o.matrixWorld.elements;
@@ -5232,18 +5263,29 @@ body.v51-racing #v51-race{display:block}
     }
     if (race && !race.over && race.pose) {
       if (CA.captain) CA.captain.visible = false;
+      ensureRallyVisible(true);
+      const p = race.pose;
+      const hx = Math.sin(p.heading);
+      const hz = Math.cos(p.heading);
       if (!(window.CAV82 && window.CAV82.aimRally && window.CAV82.aimRally(cam, race))) {
-        const p = race.pose;
-        const hx = Math.sin(p.heading);
-        const hz = Math.cos(p.heading);
-        const rx = hz;
-        const rz = -hx;
-        cam.position.set(p.x - hx * 13 + rx * 7, p.y + 7.5, p.z - hz * 13 + rz * 7);
-        cam.lookAt(p.x + hx * 5, p.y + 0.6, p.z + hz * 5);
+        cam.position.set(p.x - hx * 8.8, p.y + 4.4, p.z - hz * 8.8);
+      } else {
+        cam.position.set(p.x - hx * 8.6, Math.max(cam.position.y + 1.25, p.y + 4.35), p.z - hz * 8.6);
       }
+      cam.lookAt(p.x + hx * 6.5, p.y + 0.85, p.z + hz * 6.5);
+      const boostFrac = Math.max(0, Math.min(1, ((race.speed || 1) - 1) / 0.85));
+      const targetFov = 55 + boostFrac * 8;
+      rallyFovActive = true;
+      if (Math.abs((cam.fov || 55) - targetFov) > 0.05) {
+        cam.fov = targetFov;
+        cam.updateProjectionMatrix();
+      }
+      if (race.roll) cam.rotation.z += race.roll;
       fadeChase();
       return;
     }
+    if (rallyFovActive) restoreRaceFov(cam);
+    if (rallyVisActive) ensureRallyVisible(false);
     if (window.__libertyAerial) {
       cam.position.set(host.x + lay.fx * 78, 58, host.z + lay.fz * 78);
       cam.lookAt(host.x, 6, host.z);

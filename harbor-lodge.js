@@ -1,0 +1,1582 @@
+/* Captain's Harbor Lodge v3 — Parrot Palms lagoon lodge (far opposite Liberty Isle).
+ * Cartoon-real N64/Pixar-inspired tropical harbor lodge with procedural CanvasTextures,
+ * wide turquoise lagoon & white-sand ring, pool terrace, boathouse, and multi-part boats.
+ */
+(function (root) {
+  "use strict";
+
+  const COMPONENTS = [
+    { id: "stilts",    name: "Stilts & Timber Deck",        price: 120, need: [],                       desc: "Braced timber pilings over the turquoise lagoon, boardwalk, and main deck." },
+    { id: "walls",     name: "Clapboard Walls & Portholes", price: 180, need: ["stilts"],              desc: "Pastel-yellow clapboard, beveled white trim, spoked portholes, and flower boxes." },
+    { id: "roof",      name: "Teal Shingle Roof & Dormer",  price: 180, need: ["walls"],               desc: "Scalloped teal shingled roof with arched dormers and cupola weathervane." },
+    { id: "bowdeck",   name: "Ship's-Bow Deck & Mast",      price: 220, need: ["walls"],               desc: "Curved ship's-bow deck with hull stripes, rope stanchions, mast, and bunting." },
+    { id: "hammock",   name: "Hammock & Harbor Lanterns",   price: 140, need: ["bowdeck"],             desc: "Striped harbor hammock, glowing brass lanterns, and life-ring decor." },
+    { id: "boathouse", name: "Boardwalk & Boathouse",       price: 240, need: ["stilts"],              desc: "Boardwalk to a shingled boathouse with open slip, fenders, and boat shop." },
+    { id: "pool",      name: "Lagoon Pool Terrace & Slide", price: 260, need: ["stilts"],              desc: "Tiled pool, curved water slide, diving board, umbrellas, loungers, and tiki torches." },
+    { id: "greatroom", name: "Great Room",                  price: 220, need: ["roof"],                desc: "Unlocks the front door & furnishes the Harbor Great Room inside." },
+    { id: "quarters",  name: "Captain's Quarters",          price: 220, need: ["greatroom"],           desc: "Furnishes the Captain's Quarters with ship's bunk, desk, and spyglass." },
+    { id: "guestbunk", name: "Guest & Bunk Rooms",          price: 220, need: ["greatroom"],           desc: "Furnishes the Guest & Bunk Rooms with twin bunks and surfboards." },
+    { id: "gameroom",  name: "Harbor Game Room",            price: 250, need: ["greatroom"],           desc: "Furnishes the Harbor Game Room with billiards, arcade, and snack bar." },
+    { id: "crowsnest", name: "Crow's-Nest Playroom",        price: 250, need: ["greatroom", "bowdeck"],desc: "Furnishes the Crow's-Nest Playroom and adds a masthead lookout platform." }
+  ];
+
+  const BOATS = [
+    { id: "runabout",    name: "Lagoon Runabout",  price: 300,  veh: "motorboat", desc: "Nimble turquoise-and-white harbor runabout with wraparound screen and twin outboards." },
+    { id: "sailboat",    name: "Coastal Sailboat", price: 600,  veh: "motorboat", desc: "Crisp white-and-teal sloop with cabin, stanchions, rigging, and billowing sails." },
+    { id: "harboryacht", name: "Harbor Yacht",     price: 1000, veh: "motorboat", desc: "Tiered luxury cruiser with tinted salon windows, flybridge, railings, and swim platform." }
+  ];
+
+  /* Cached procedural CanvasTextures (compact 256px/512px for iPad 9th-gen memory headroom). */
+  const texCache = {};
+  function getTex(K, key, builder) {
+    if (texCache[key]) return texCache[key];
+    const tex = builder(K);
+    texCache[key] = tex;
+    return tex;
+  }
+
+  function makeClapboardTex(K) {
+    return getTex(K, "clapboard", () => {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const g = c.getContext("2d");
+      g.fillStyle = "#ffe58a";
+      g.fillRect(0, 0, 256, 256);
+      const boards = 10, bh = 256 / boards;
+      for (let i = 0; i < boards; i++) {
+        const y = i * bh;
+        const grad = g.createLinearGradient(0, y, 0, y + bh);
+        grad.addColorStop(0, "#fff0a8");
+        grad.addColorStop(0.75, "#f7d469");
+        grad.addColorStop(1, "#cfa23d");
+        g.fillStyle = grad;
+        g.fillRect(0, y, 256, bh);
+        g.fillStyle = "rgba(110,76,20,0.32)";
+        g.fillRect(0, y + bh - 2.2, 256, 2.2);
+        g.fillStyle = "rgba(255,255,240,0.45)";
+        g.fillRect(0, y, 256, 1.5);
+      }
+      // Subtle painted woodgrain streaks
+      g.strokeStyle = "rgba(160,120,40,0.08)";
+      g.lineWidth = 1;
+      for (let i = 0; i < 40; i++) {
+        const yy = (i * 19.3) % 256;
+        g.beginPath(); g.moveTo(0, yy); g.lineTo(256, yy + Math.sin(i) * 2); g.stroke();
+      }
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      if (tex.wrapS !== undefined) { tex.wrapS = 1000; tex.wrapT = 1000; }
+      if (tex.repeat) tex.repeat.set(2, 1.4);
+      return tex;
+    });
+  }
+
+  function makeShingleTex(K) {
+    return getTex(K, "shingles", () => {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const g = c.getContext("2d");
+      g.fillStyle = "#16687f";
+      g.fillRect(0, 0, 256, 256);
+      const rows = 8, cols = 8;
+      const rh = 256 / rows, cw = 256 / cols;
+      const tones = ["#1e8aa3", "#197a92", "#249ab4", "#156d84", "#218ea8"];
+      for (let r = 0; r < rows; r++) {
+        const ox = (r % 2) * (cw / 2);
+        for (let col = -1; col <= cols; col++) {
+          const x = col * cw + ox, y = r * rh;
+          g.fillStyle = tones[(r * 3 + col + 16) % tones.length];
+          g.beginPath();
+          g.moveTo(x + 1, y);
+          g.lineTo(x + cw - 1, y);
+          g.lineTo(x + cw - 1, y + rh * 0.65);
+          g.quadraticCurveTo(x + cw / 2, y + rh + 4, x + 1, y + rh * 0.65);
+          g.closePath();
+          g.fill();
+          g.strokeStyle = "rgba(8,38,48,0.48)";
+          g.lineWidth = 1.6;
+          g.stroke();
+          g.fillStyle = "rgba(180,245,255,0.22)";
+          g.fillRect(x + 3, y + 2, cw - 6, 3);
+        }
+      }
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      if (tex.wrapS !== undefined) { tex.wrapS = 1000; tex.wrapT = 1000; }
+      if (tex.repeat) tex.repeat.set(3, 2);
+      return tex;
+    });
+  }
+
+  function makeDeckTex(K) {
+    return getTex(K, "deck", () => {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const g = c.getContext("2d");
+      g.fillStyle = "#b57e4a";
+      g.fillRect(0, 0, 256, 256);
+      const planks = 8, ph = 256 / planks;
+      const tones = ["#c58e58", "#b9804c", "#cd9862", "#ad7442"];
+      for (let i = 0; i < planks; i++) {
+        const y = i * ph;
+        g.fillStyle = tones[i % tones.length];
+        g.fillRect(0, y + 1, 256, ph - 2);
+        g.fillStyle = "rgba(70,40,16,0.45)";
+        g.fillRect(0, y + ph - 2, 256, 2);
+        g.fillStyle = "rgba(255,232,195,0.22)";
+        g.fillRect(0, y + 1, 256, 2);
+        // Nail heads & board joint
+        const jx = ((i * 89 + 40) % 210) + 20;
+        g.fillStyle = "rgba(65,38,14,0.42)";
+        g.fillRect(jx, y, 2, ph);
+        g.fillStyle = "#4d331d";
+        g.fillRect(jx - 6, y + 6, 3, 3);
+        g.fillRect(jx - 6, y + ph - 9, 3, 3);
+        g.fillRect(jx + 5, y + 6, 3, 3);
+        g.fillRect(jx + 5, y + ph - 9, 3, 3);
+      }
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      if (tex.wrapS !== undefined) { tex.wrapS = 1000; tex.wrapT = 1000; }
+      if (tex.repeat) tex.repeat.set(3, 3);
+      return tex;
+    });
+  }
+
+  function makeSandTex(K) {
+    return getTex(K, "sand", () => {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const g = c.getContext("2d");
+      g.fillStyle = "#f9ecc7";
+      g.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 24; i++) {
+        const y = i * 11;
+        g.strokeStyle = i % 2 ? "rgba(220,192,130,0.34)" : "rgba(255,252,238,0.5)";
+        g.lineWidth = 4;
+        g.beginPath();
+        for (let x = 0; x <= 256; x += 16) {
+          const yy = y + Math.sin((x / 256) * Math.PI * 4 + i * 0.7) * 3.5;
+          if (x === 0) g.moveTo(x, yy); else g.lineTo(x, yy);
+        }
+        g.stroke();
+      }
+      for (let i = 0; i < 180; i++) {
+        const sx = (i * 53) % 256, sy = (i * 97) % 256;
+        g.fillStyle = i % 3 ? "rgba(210,175,112,0.32)" : "rgba(255,255,255,0.6)";
+        g.fillRect(sx, sy, 2, 2);
+      }
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      if (tex.wrapS !== undefined) { tex.wrapS = 1000; tex.wrapT = 1000; }
+      if (tex.repeat) tex.repeat.set(4, 4);
+      return tex;
+    });
+  }
+
+  function makeLagoonTex(K) {
+    return getTex(K, "lagoon", () => {
+      const c = document.createElement("canvas");
+      c.width = 512; c.height = 512;
+      const g = c.getContext("2d");
+      const grad = g.createRadialGradient(256, 256, 18, 256, 256, 252);
+      grad.addColorStop(0.0, "#7df7f7");
+      grad.addColorStop(0.32, "#35e0ea");
+      grad.addColorStop(0.66, "#16b6cc");
+      grad.addColorStop(0.88, "#0f8cb0");
+      grad.addColorStop(1.0, "#14729e");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 512, 512);
+      // Soft caustic sparkle rings
+      g.strokeStyle = "rgba(255,255,255,0.22)";
+      g.lineWidth = 2.5;
+      for (let i = 0; i < 36; i++) {
+        const a = (i * 2.39996);
+        const r = 35 + ((i * 57) % 180);
+        const cx = 256 + Math.cos(a) * r;
+        const cy = 256 + Math.sin(a) * r;
+        g.beginPath();
+        g.ellipse(cx, cy, 12 + (i % 10), 6 + (i % 6), a, 0, Math.PI * 2);
+        g.stroke();
+      }
+      // Crisp outer shoreline foam ring hint
+      g.strokeStyle = "rgba(240,255,255,0.65)";
+      g.lineWidth = 10;
+      g.beginPath();
+      g.arc(256, 256, 240, 0, Math.PI * 2);
+      g.stroke();
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      return tex;
+    });
+  }
+
+  function makePoolTileTex(K) {
+    return getTex(K, "pooltile", () => {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const g = c.getContext("2d");
+      g.fillStyle = "#12b8d4";
+      g.fillRect(0, 0, 256, 256);
+      const n = 8, sz = 256 / n;
+      const cols = ["#26d9ee", "#1ecce3", "#38e2f5", "#17bed6"];
+      for (let r = 0; r < n; r++) {
+        for (let col = 0; col < n; col++) {
+          g.fillStyle = cols[(r * 5 + col * 3) % cols.length];
+          g.fillRect(col * sz + 2, r * sz + 2, sz - 4, sz - 4);
+        }
+      }
+      g.strokeStyle = "rgba(255,255,255,0.35)";
+      g.lineWidth = 2;
+      for (let i = 0; i < 16; i++) {
+        g.beginPath();
+        g.arc((i * 73) % 256, (i * 119) % 256, 12 + (i % 8), 0, Math.PI * 2);
+        g.stroke();
+      }
+      const tex = new K.CanvasTex(c);
+      tex.colorSpace = "srgb";
+      if (tex.wrapS !== undefined) { tex.wrapS = 1000; tex.wrapT = 1000; }
+      if (tex.repeat) tex.repeat.set(2, 1.5);
+      return tex;
+    });
+  }
+
+  function makeSignTex(K, title, sub, accent) {
+    const c = document.createElement("canvas");
+    c.width = 512; c.height = 192;
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff9e6";
+    g.fillRect(0, 0, 512, 192);
+    g.strokeStyle = accent || "#1b89a3";
+    g.lineWidth = 14;
+    g.strokeRect(8, 8, 496, 176);
+    g.fillStyle = accent || "#1b89a3";
+    g.fillRect(20, 20, 472, 14);
+    g.fillStyle = "#163847";
+    g.font = "bold 46px system-ui, -apple-system, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(title, 256, 82);
+    g.fillStyle = "#d95d39";
+    g.font = "bold 27px system-ui, -apple-system, sans-serif";
+    g.fillText(sub, 256, 138);
+    const tex = new K.CanvasTex(c);
+    tex.colorSpace = "srgb";
+    return tex;
+  }
+
+  /* Lightweight vertex-colored geometry batcher (1 draw call per sub-assembly). */
+  function createBatch(K) {
+    const pos = [], norm = [], col = [], uv = [], idx = [];
+    let vOff = 0;
+    const tmpCol = new K.Color();
+
+    function rotXYZ(x, y, z, rx, ry, rz) {
+      if (rx) {
+        const c = Math.cos(rx), s = Math.sin(rx), y1 = y * c - z * s, z1 = y * s + z * c;
+        y = y1; z = z1;
+      }
+      if (ry) {
+        const c = Math.cos(ry), s = Math.sin(ry), x1 = x * c + z * s, z1 = -x * s + z * c;
+        x = x1; z = z1;
+      }
+      if (rz) {
+        const c = Math.cos(rz), s = Math.sin(rz), x1 = x * c - y * s, y1 = x * s + y * c;
+        x = x1; y = y1;
+      }
+      return [x, y, z];
+    }
+
+    function addGeo(geo, hex, x, y, z, rx, ry, rz, sx, sy, sz) {
+      tmpCol.set(hex);
+      const pAttr = geo.attributes.position;
+      const nAttr = geo.attributes.normal;
+      const uAttr = geo.attributes.uv;
+      const count = pAttr.count;
+      const sxv = sx == null ? 1 : sx, syv = sy == null ? 1 : sy, szv = sz == null ? 1 : sz;
+      const tx = x || 0, ty = y || 0, tz = z || 0;
+      for (let i = 0; i < count; i++) {
+        const vx = pAttr.getX(i) * sxv, vy = pAttr.getY(i) * syv, vz = pAttr.getZ(i) * szv;
+        const r = rotXYZ(vx, vy, vz, rx, ry, rz);
+        pos.push(r[0] + tx, r[1] + ty, r[2] + tz);
+        const rn = rotXYZ(nAttr.getX(i), nAttr.getY(i), nAttr.getZ(i), rx, ry, rz);
+        const nl = Math.hypot(rn[0], rn[1], rn[2]) || 1;
+        norm.push(rn[0] / nl, rn[1] / nl, rn[2] / nl);
+        col.push(tmpCol.r, tmpCol.g, tmpCol.b);
+        uv.push(uAttr ? uAttr.getX(i) : 0, uAttr ? uAttr.getY(i) : 0);
+      }
+      if (geo.index) {
+        const gIdx = geo.index;
+        for (let i = 0; i < gIdx.count; i++) idx.push(vOff + gIdx.getX(i));
+      } else {
+        for (let i = 0; i < count; i++) idx.push(vOff + i);
+      }
+      vOff += count;
+    }
+
+    if (!createBatch._cache) {
+      createBatch._cache = {
+        box: new K.Box(1, 1, 1),
+        cyl: new K.Cyl(1, 1, 1, 10),
+        cone: new K.Cone(1, 1, 10),
+        sph: new K.Sphere(1, 10, 7),
+        tor: new K.Torus(1, 0.22, 8, 16)
+      };
+    }
+    const baseBox = createBatch._cache.box;
+    const baseCyl = createBatch._cache.cyl;
+    const baseCone = createBatch._cache.cone;
+    const baseSph = createBatch._cache.sph;
+    const baseTor = createBatch._cache.tor;
+
+    return {
+      box(hex, x, y, z, sx, sy, sz, rx, ry, rz) { addGeo(baseBox, hex, x, y, z, rx, ry, rz, sx, sy, sz); return this; },
+      cyl(hex, x, y, z, r, h, rx, ry, rz) { addGeo(baseCyl, hex, x, y, z, rx, ry, rz, r, h, r); return this; },
+      cone(hex, x, y, z, r, h, rx, ry, rz) { addGeo(baseCone, hex, x, y, z, rx, ry, rz, r, h, r); return this; },
+      sph(hex, x, y, z, rxS, ryS, rzS) { addGeo(baseSph, hex, x, y, z, 0, 0, 0, rxS, ryS == null ? rxS : ryS, rzS == null ? rxS : rzS); return this; },
+      torus(hex, x, y, z, r, rx, ry, rz) { addGeo(baseTor, hex, x, y, z, rx, ry, rz, r, r, r); return this; },
+      build(matOpts) {
+        const g = new K.Geo();
+        g.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
+        g.setAttribute("normal", new K.Attr(new Float32Array(norm), 3));
+        g.setAttribute("color", new K.Attr(new Float32Array(col), 3));
+        g.setAttribute("uv", new K.Attr(new Float32Array(uv), 2));
+        g.setIndex(idx);
+        g.computeBoundingSphere();
+        const mat = new K.Standard(Object.assign({
+          vertexColors: true,
+          roughness: 0.65,
+          metalness: 0.08
+        }, matOpts || {}));
+        const m = new K.Mesh(g, mat);
+        m.name = "lodge-arch-batch";
+        m.castShadow = true;
+        m.receiveShadow = true;
+        return m;
+      }
+    };
+  }
+
+  function ensureState(s) {
+    if (!s.lodge || typeof s.lodge !== "object" || Array.isArray(s.lodge)) s.lodge = {};
+    if (!s.lodge.parts || typeof s.lodge.parts !== "object" || Array.isArray(s.lodge.parts)) s.lodge.parts = {};
+    if (!s.lodge.boats || typeof s.lodge.boats !== "object" || Array.isArray(s.lodge.boats)) s.lodge.boats = {};
+    if (typeof s.lodge.activeBoat !== "string") s.lodge.activeBoat = "";
+    if (!s.lodge.docked) s.lodge.docked = 0;
+    return s.lodge;
+  }
+
+  /* Lush curved N64/Pixar palm tree with ringed trunk, coconut cluster & arched fronds. */
+  function addN64Palm(b, px, py, pz, h, leanAngle) {
+    const segs = 6;
+    let cx = px, cy = py, cz = pz;
+    const lx = Math.cos(leanAngle || 0.4), lz = Math.sin(leanAngle || 0.4);
+    for (let i = 0; i < segs; i++) {
+      const t = (i + 0.5) / segs;
+      const r = 0.27 - t * 0.11;
+      const segH = (h / segs) + 0.08;
+      const nx = px + lx * (t * t * 1.15);
+      const nz = pz + lz * (t * t * 1.15);
+      const ny = py + t * h;
+      b.cyl(i % 2 === 0 ? "#9c6839" : "#80522a", nx, ny, nz, r, segH, lz * 0.16 * t, 0, -lx * 0.16 * t);
+      // Distinct bark ring collar
+      b.torus("#6c4220", nx, ny - segH * 0.35, nz, r * 0.94, Math.PI / 2, 0, 0);
+      cx = nx; cy = ny; cz = nz;
+    }
+    const topY = py + h + 0.06;
+    // Cluster of 4 coconuts
+    for (let c = 0; c < 4; c++) {
+      const ca = (c / 4) * Math.PI * 2 + 0.3;
+      b.sph("#5d3c22", cx + Math.cos(ca) * 0.23, topY - 0.12, cz + Math.sin(ca) * 0.23, 0.17, 0.19, 0.17);
+    }
+    // 8 lush two-segment arching palm fronds
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + (leanAngle || 0);
+      const dx = Math.cos(a), dz = Math.sin(a);
+      const col1 = k % 2 ? "#3aad4c" : "#2f9440";
+      const col2 = k % 2 ? "#54c960" : "#3fa84e";
+      b.box(col1, cx + dx * 0.88, topY + 0.24, cz + dz * 0.88, 1.55, 0.12, 0.56, 0, -a, -0.22)
+       .box(col2, cx + dx * 2.02, topY - 0.18, cz + dz * 2.02, 1.35, 0.09, 0.4, 0, -a, 0.44);
+    }
+  }
+
+  /* Lush flower box with rounded planter, foliage mounds & multi-petal blooms. */
+  function addFlowerBox(b, x, y, z, w, ry) {
+    const c = Math.cos(ry || 0), s = Math.sin(ry || 0);
+    const p = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
+    b.box("#ffffff", x, y, z, w, 0.36, 0.44, 0, ry, 0)
+     .box("#6d4c2f", x, y + 0.14, z, w - 0.08, 0.1, 0.34, 0, ry, 0);
+    const cols = ["#ff5c8a", "#ffd54a", "#ba68c8", "#ff8a65", "#ff4081"];
+    for (let i = -2; i <= 2; i++) {
+      const [fx, fz] = p(i * (w * 0.18), 0);
+      b.sph(i % 2 ? "#43a047" : "#66bb6a", fx, y + 0.28, fz, 0.18, 0.15, 0.18);
+      b.sph(cols[(i + 5) % cols.length], fx, y + 0.42, fz, 0.11, 0.09, 0.11);
+      b.sph("#fff59d", fx, y + 0.46, fz, 0.045);
+    }
+  }
+
+  /* Ornate spoked porthole with brass/white bezel, mullions & warm glowing glass. */
+  function addPorthole(b, x, y, z, r, ry) {
+    const c = Math.cos(ry || 0), s = Math.sin(ry || 0);
+    const [gx, gz] = [x + Math.sin(ry || 0) * 0.02, z + Math.cos(ry || 0) * 0.02];
+    b.torus("#ffffff", x, y, z, r, 0, ry, 0)
+     .torus("#d4a23c", gx, y, gz, r * 0.88, 0, ry, 0)
+     .cyl("#ffdfa0", x, y, z, r * 0.84, 0.06, Math.PI / 2, ry, 0);
+    // Spoked mullions
+    for (let i = 0; i < 4; i++) {
+      b.box("#1c7d96", gx, y, gz, r * 1.65, 0.06, 0.06, 0, ry, (i * Math.PI) / 4);
+    }
+    b.sph("#d4a23c", gx + s * 0.02, y, gz + c * 0.02, r * 0.16);
+  }
+
+  /* Brass lantern with warm glowing globe & cap. */
+  function addLantern(b, x, y, z) {
+    b.cyl("#2c3e50", x, y + 0.28, z, 0.08, 0.08)
+     .sph("#fff3a1", x, y + 0.12, z, 0.15, 0.19, 0.15)
+     .cone("#d4a23c", x, y + 0.34, z, 0.18, 0.16)
+     .cyl("#d4a23c", x, y - 0.08, z, 0.14, 0.05);
+  }
+
+  /* Genuinely detailed multi-part boat rigs (Runabout, Sailboat, Harbor Yacht). */
+  function buildBoatRig(K, boatId) {
+    const g = new K.Group();
+    const b = createBatch(K);
+
+    if (boatId === "sailboat") {
+      // Curved white-and-teal hull with crimson boot stripe & teak cockpit sole
+      b.box("#ffffff", 0, 0.22, -0.2, 1.88, 0.56, 3.6)
+       .sph("#ffffff", 0, 0.22, 1.65, 0.94, 0.28, 1.45)
+       .box("#0f3d5e", 0, 0.02, -0.2, 1.92, 0.16, 3.66)
+       .box("#e53935", 0, 0.42, -0.2, 1.94, 0.07, 3.66)
+       .box("#1e8ca6", 0, 0.5, -0.2, 1.72, 0.1, 3.45)
+       // Teak cockpit & steering pedestal
+       .box("#b8844c", 0, 0.54, -1.0, 1.15, 0.12, 1.35)
+       .cyl("#ffffff", 0, 0.85, -1.25, 0.08, 0.58)
+       .torus("#d4a23c", 0, 1.14, -1.16, 0.18, 0.4, 0, 0)
+       // Cabin trunk with tinted portlights & hatch
+       .box("#fffdf7", 0, 0.78, 0.45, 1.24, 0.46, 1.65)
+       .box("#1e8ca6", 0, 1.02, 0.45, 1.28, 0.07, 1.7)
+       .box("#26c6da", 0.63, 0.82, 0.55, 0.05, 0.18, 0.55)
+       .box("#26c6da", -0.63, 0.82, 0.55, 0.05, 0.18, 0.55)
+       .box("#26c6da", 0.63, 0.82, -0.1, 0.05, 0.18, 0.35)
+       .box("#26c6da", -0.63, 0.82, -0.1, 0.05, 0.18, 0.35)
+       // Bow pulpit & side stanchion railings
+       .cyl("#d8e4ea", 0.78, 0.72, 1.25, 0.03, 0.42)
+       .cyl("#d8e4ea", -0.78, 0.72, 1.25, 0.03, 0.42)
+       .cyl("#d8e4ea", 0.82, 0.72, 0.1, 0.03, 0.42)
+       .cyl("#d8e4ea", -0.82, 0.72, 0.1, 0.03, 0.42)
+       .cyl("#d8e4ea", 0.82, 0.72, -1.05, 0.03, 0.42)
+       .cyl("#d8e4ea", -0.82, 0.72, -1.05, 0.03, 0.42)
+       .box("#eef5f8", 0.8, 0.92, 0.1, 0.04, 0.04, 2.35)
+       .box("#eef5f8", -0.8, 0.92, 0.1, 0.04, 0.04, 2.35)
+       // Rudder
+       .box("#1e8ca6", 0, -0.14, -2.02, 0.12, 0.58, 0.52)
+       // Tall tapered wooden mast, spreaders & boom
+       .cyl("#7d5029", 0, 2.75, 0.32, 0.085, 4.9)
+       .box("#d8e4ea", 0, 3.2, 0.32, 1.25, 0.05, 0.05)
+       .cyl("#8d5a2b", 0, 1.15, -0.85, 0.055, 2.45, Math.PI / 2, 0, 0)
+       // Rigging stays (forestay, backstay & shrouds)
+       .cyl("#cfd8dc", 0, 2.65, 1.55, 0.018, 4.8, -0.49, 0, 0)
+       .cyl("#cfd8dc", 0, 2.65, -0.85, 0.018, 4.9, 0.46, 0, 0)
+       .cyl("#cfd8dc", 0.48, 2.55, 0.32, 0.018, 4.4, 0, 0, -0.16)
+       .cyl("#cfd8dc", -0.48, 2.55, 0.32, 0.018, 4.4, 0, 0, 0.16)
+       // Billowing curved mainsail panels + teal & coral reef stripes
+       .box("#fffaf0", 0.12, 1.6, -0.68, 0.06, 0.92, 2.05, 0, -0.09, 0.08)
+       .box("#1e8ca6", 0.14, 1.95, -0.58, 0.07, 0.16, 1.82, 0, -0.09, 0.09)
+       .box("#fffaf0", 0.15, 2.45, -0.45, 0.06, 0.95, 1.48, 0, -0.09, 0.1)
+       .box("#ff7043", 0.14, 2.85, -0.35, 0.07, 0.14, 1.24, 0, -0.09, 0.09)
+       .box("#fffaf0", 0.12, 3.3, -0.25, 0.06, 0.9, 0.92, 0, -0.08, 0.08)
+       .box("#fffaf0", 0.07, 4.05, -0.05, 0.05, 0.75, 0.46, 0, -0.05, 0.05)
+       // Foresail jib
+       .box("#fffdf5", -0.08, 2.05, 1.18, 0.05, 2.15, 1.05, 0.36, 0.1, -0.06)
+       // Masthead wind pennant & brass finial
+       .cone("#e53935", 0.4, 5.1, 0.32, 0.15, 0.85, 0, 0, -Math.PI / 2)
+       .sph("#ffca28", 0, 5.25, 0.32, 0.1);
+    } else if (boatId === "harboryacht") {
+      // Sleek multi-deck luxury Harbor Yacht with swim platform, tinted wraparound glass & flybridge
+      b.box("#ffffff", 0, 0.24, -0.15, 2.35, 0.72, 4.9)
+       .sph("#ffffff", 0, 0.24, 2.25, 1.18, 0.36, 1.65)
+       .box("#114b78", 0, -0.02, -0.15, 2.4, 0.24, 4.94)
+       .box("#d4a23c", 0, 0.56, -0.15, 2.42, 0.06, 4.96)
+       // Aft teak swim platform + boarding ladder
+       .box("#b8844c", 0, 0.08, -2.95, 2.05, 0.14, 0.82)
+       .cyl("#d8e4ea", 0.55, 0.02, -3.32, 0.03, 0.55)
+       .cyl("#d8e4ea", -0.55, 0.02, -3.32, 0.03, 0.55)
+       // Hull portlights
+       .cyl("#29b6f6", 1.19, 0.32, 0.9, 0.12, 0.04, 0, 0, Math.PI / 2)
+       .cyl("#29b6f6", -1.19, 0.32, 0.9, 0.12, 0.04, 0, 0, Math.PI / 2)
+       .cyl("#29b6f6", 1.19, 0.32, -0.2, 0.12, 0.04, 0, 0, Math.PI / 2)
+       .cyl("#29b6f6", -1.19, 0.32, -0.2, 0.12, 0.04, 0, 0, Math.PI / 2)
+       // Foredeck sunpad cushion
+       .box("#26c6da", 0, 0.64, 1.95, 1.32, 0.14, 1.15)
+       .box("#fff8e1", 0, 0.68, 2.4, 1.15, 0.12, 0.28)
+       // Main salon deckhouse with tinted wraparound windows
+       .box("#ffffff", 0, 0.92, -0.35, 1.88, 0.72, 2.95)
+       .box("#1a5276", 0, 0.96, 1.14, 1.68, 0.42, 0.08, -0.24, 0, 0)
+       .box("#29b6f6", 0.95, 0.96, -0.15, 0.06, 0.34, 2.15)
+       .box("#29b6f6", -0.95, 0.96, -0.15, 0.06, 0.34, 2.15)
+       .box("#1a5276", 0, 0.96, -1.84, 1.5, 0.36, 0.06)
+       // Upper flybridge deck, helm windscreen, radar arch & seats
+       .box("#ffffff", 0, 1.34, -0.45, 1.58, 0.16, 2.15)
+       .box("#1e8ca6", 0, 1.48, -0.38, 1.42, 0.16, 1.85)
+       .box("#29b6f6", 0, 1.64, 0.45, 1.24, 0.24, 0.08, -0.3, 0, 0)
+       .box("#fff8e1", 0.38, 1.6, -0.45, 0.42, 0.26, 0.42)
+       .box("#fff8e1", -0.38, 1.6, -0.45, 0.42, 0.26, 0.42)
+       // Radar arch & glowing masthead dome
+       .torus("#ffffff", 0, 1.86, -0.95, 0.68, 0, 0, 0)
+       .sph("#eef5f8", 0, 2.55, -0.95, 0.22, 0.12, 0.22)
+       .cyl("#d4a23c", 0, 2.8, -0.95, 0.045, 0.45)
+       .sph("#ffe082", 0, 3.05, -0.95, 0.09)
+       // Chrome bow & side stanchion rails
+       .cyl("#dfe8ec", 0.96, 0.86, 1.75, 0.03, 0.48)
+       .cyl("#dfe8ec", -0.96, 0.86, 1.75, 0.03, 0.48)
+       .cyl("#dfe8ec", 1.08, 0.86, 0.4, 0.03, 0.48)
+       .cyl("#dfe8ec", -1.08, 0.86, 0.4, 0.03, 0.48)
+       .cyl("#dfe8ec", 1.08, 0.86, -1.2, 0.03, 0.48)
+       .cyl("#dfe8ec", -1.08, 0.86, -1.2, 0.03, 0.48)
+       .box("#f0f7fa", 1.04, 1.08, 0.3, 0.04, 0.04, 3.1)
+       .box("#f0f7fa", -1.04, 1.08, 0.3, 0.04, 0.04, 3.1);
+    } else {
+      // Nimble multi-part Lagoon Runabout with curved bow, chrome screen, seats & twin outboards
+      b.box("#1ecce3", 0, 0.14, -0.1, 1.62, 0.48, 3.15)
+       .sph("#1ecce3", 0, 0.14, 1.45, 0.82, 0.25, 1.1)
+       .box("#ffffff", 0, 0.34, -0.1, 1.66, 0.08, 3.18)
+       .box("#0f5670", 0, -0.04, -0.1, 1.66, 0.14, 3.18)
+       // Teak interior floor & padded cream/gold seating
+       .box("#b8844c", 0, 0.4, -0.22, 1.24, 0.08, 2.25)
+       .box("#fff8e1", 0.34, 0.56, -0.05, 0.44, 0.3, 0.44)
+       .box("#fff8e1", -0.34, 0.56, -0.05, 0.44, 0.3, 0.44)
+       .box("#ffca28", 0, 0.54, -0.95, 1.16, 0.24, 0.58)
+       // Wraparound tinted windshield with white frame
+       .box("#29b6f6", 0, 0.68, 0.42, 1.26, 0.34, 0.09, -0.36, 0, 0)
+       .box("#29b6f6", 0.64, 0.66, 0.08, 0.07, 0.3, 0.72)
+       .box("#29b6f6", -0.64, 0.66, 0.08, 0.07, 0.3, 0.72)
+       .box("#ffffff", 0, 0.84, 0.36, 1.32, 0.05, 0.08)
+       // Twin outboard motor cowlings
+       .box("#263238", 0.34, 0.34, -1.78, 0.32, 0.48, 0.42)
+       .box("#263238", -0.34, 0.34, -1.78, 0.32, 0.48, 0.42)
+       .box("#ffffff", 0.34, 0.52, -1.78, 0.34, 0.14, 0.44)
+       .box("#ffffff", -0.34, 0.52, -1.78, 0.34, 0.14, 0.44);
+    }
+
+    g.add(b.build({ roughness: 0.42, metalness: 0.16 }));
+    return g;
+  }
+
+  function install() {
+    const CA = root.CaptainAdventure;
+    if (!CA || !CA.scene || !CA.isl || !CA.gfxKit) return;
+    if (root.HarborLodge && root.HarborLodge._installed) return;
+
+    const K = CA.gfxKit;
+    /* Sited on Parrot Palms (id: "parrot") — ~613 m away and 179.6 deg dead opposite Liberty Isle (+175, +231)! */
+    const island = CA.isl.L.find((n) => n.id === "parrot");
+    if (!island) return;
+
+    ensureState(CA.state());
+
+    const inward = new K.Vector3(-island.cx, 0, -island.cz).normalize();
+    const right = new K.Vector3(inward.z, 0, -inward.x);
+    const lodgeYaw = Math.atan2(inward.x, inward.z);
+
+    function W(fw, rt, y) {
+      return new K.Vector3(
+        island.cx + inward.x * fw + right.x * rt,
+        y || 0,
+        island.cz + inward.z * fw + right.z * rt
+      );
+    }
+
+    function gy(fw, rt) {
+      const p = W(fw, rt, 0);
+      return CA.groundAt ? CA.groundAt(p.x, p.z) : 0.2;
+    }
+
+    const rootGrp = new K.Group();
+    rootGrp.name = "harbor-lodge-root";
+    rootGrp.position.set(island.cx, 0, island.cz);
+    rootGrp.rotation.y = lodgeYaw;
+    CA.scene.add(rootGrp);
+
+    const DECK_Y = 1.25;
+    const LODGE_X = 25.0; // lateral offset into sheltered Parrot Palms turquoise lagoon
+    const LODGE_Z = 10.5;
+    const STALL_X = 6.5;  // builder's stall near landing clearing
+    const STALL_Z = 14.0;
+    const BH_X = 27.5;    // boathouse positioned off the boardwalk over open turquoise water
+    const BH_Z = 25.5;
+    const POOL_X = 25.0;  // pool terrace alongside main lodge
+    const POOL_Z = 0.8;
+
+    // Aligned boat launch spawn vs dock trigger radius (spawn is 8.5 m from slip, radius is 16.5 m)
+    const SLIP_TRIGGER_Z = BH_Z + 3.5;
+    const LAUNCH_SPAWN_Z = BH_Z + 12.0;
+    const DOCK_RADIUS = 16.5;
+
+    const partsGroup = {};
+    const popAnims = {};
+
+    const clapTex = makeClapboardTex(K);
+    const shingleTex = makeShingleTex(K);
+    const deckTex = makeDeckTex(K);
+    const sandTex = makeSandTex(K);
+    const lagoonTex = makeLagoonTex(K);
+    const poolTileTex = makePoolTileTex(K);
+
+    // 0. WIDE Turquoise Lagoon Water & White-Sand Beach Ring (always visible)
+    const lagoonGrp = new K.Group();
+    lagoonGrp.name = "lodge-lagoon-ring";
+    {
+      // Wide textured white-sand beach arc curving organically around the lodge shore
+      const sandMat = new K.Standard({
+        map: sandTex,
+        color: 0xffffff,
+        roughness: 0.92,
+        metalness: 0.0
+      });
+      const sb = createBatch(K);
+      const sandArc = [
+        [10.5, -5.0, 6.2], [10.0, 1.5, 6.8], [10.2, 8.0, 7.2],
+        [10.0, 14.5, 6.8], [11.2, 20.5, 6.2], [6.5, 13.8, 5.2],
+        [16.5, -8.5, 5.8], [23.5, -10.5, 5.4]
+      ];
+      sandArc.forEach(([sx, sz, sr]) => {
+        sb.cyl("#fff8e1", sx, CA.waterY + 0.09, sz, sr, 0.24);
+      });
+      lagoonGrp.add(sb.build({ map: sandTex, roughness: 0.92, metalness: 0.0 }));
+
+      // Wide glowing turquoise lagoon disc (26 m radius) with radial shallow-to-deep gradient & foam edge
+      const lagoonMat = new K.Standard({
+        map: lagoonTex,
+        color: 0xffffff,
+        emissive: 0x0b6978,
+        emissiveIntensity: 0.28,
+        roughness: 0.18,
+        metalness: 0.14,
+        transparent: true,
+        opacity: 0.92,
+        polygonOffset: true,
+        polygonOffsetFactor: -1
+      });
+      const lagoonWater = new K.Mesh(new K.Cyl(26.0, 26.0, 0.08, 36), lagoonMat);
+      lagoonWater.name = "lodge-lagoon-water";
+      lagoonWater.position.set(LODGE_X + 2.5, CA.waterY + 0.04, LODGE_Z + 3.5);
+      lagoonWater.receiveShadow = true;
+      lagoonGrp.add(lagoonWater);
+
+      // Soft white shoreline foam ring framing the beach edge
+      const foamMat = new K.Basic({
+        color: 0xebffff,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false
+      });
+      const foamRing = new K.Mesh(new K.Torus(24.6, 0.36, 8, 40), foamMat);
+      foamRing.rotation.x = Math.PI / 2;
+      foamRing.position.set(LODGE_X + 2.5, CA.waterY + 0.09, LODGE_Z + 3.5);
+      lagoonGrp.add(foamRing);
+
+      // Curved tropical coconut palms & coral boulders framing the lagoon
+      const pb = createBatch(K);
+      addN64Palm(pb, 8.8, 0.2, 4.0, 6.2, -0.35);
+      addN64Palm(pb, 9.6, 0.2, 18.8, 6.8, 0.65);
+      addN64Palm(pb, 14.2, 0.15, -7.2, 6.4, -0.9);
+      addN64Palm(pb, 24.5, 0.15, -9.2, 5.8, -1.6);
+      // Warm coral beach rocks
+      pb.sph("#a89b8d", 12.2, CA.waterY + 0.22, -1.8, 0.9, 0.55, 0.75)
+        .sph("#968879", 13.0, CA.waterY + 0.18, -1.0, 0.6, 0.4, 0.55)
+        .sph("#a89b8d", 11.4, CA.waterY + 0.2, 18.0, 0.85, 0.5, 0.7);
+      lagoonGrp.add(pb.build());
+
+      rootGrp.add(lagoonGrp);
+    }
+
+    // 1. Builder's Market Stall (always visible near landing)
+    const stallGrp = new K.Group();
+    stallGrp.name = "lodge-market-stall";
+    {
+      const sy = gy(STALL_Z, STALL_X);
+      const b = createBatch(K);
+      b.box("#8a582e", STALL_X, sy + 0.12, STALL_Z, 3.68, 0.42, 2.58)
+       .box("#a66e3d", STALL_X, sy + 0.35, STALL_Z, 3.56, 0.08, 2.46)
+       .cyl("#f5e6c4", STALL_X + 1.9, gy(STALL_Z - 0.9, STALL_X + 1.9) + 0.05, STALL_Z - 0.9, 0.62, 0.12)
+       .cyl("#ede0c0", STALL_X + 2.75, gy(STALL_Z - 2.0, STALL_X + 2.75) + 0.05, STALL_Z - 2.0, 0.56, 0.12)
+       .cyl("#f5e6c4", STALL_X + 3.45, gy(STALL_Z - 3.05, STALL_X + 3.45) + 0.05, STALL_Z - 3.05, 0.62, 0.12)
+       .box("#b8804a", STALL_X, sy + 0.66, STALL_Z - 0.58, 3.1, 0.92, 0.78)
+       .box("#f7e6b5", STALL_X, sy + 1.15, STALL_Z - 0.58, 3.22, 0.12, 0.9)
+       // Four sturdy corner posts
+       .cyl("#7d5029", STALL_X - 1.5, sy + 1.48, STALL_Z - 0.95, 0.11, 2.75)
+       .cyl("#7d5029", STALL_X + 1.5, sy + 1.48, STALL_Z - 0.95, 0.11, 2.75)
+       .cyl("#7d5029", STALL_X - 1.5, sy + 1.48, STALL_Z + 0.95, 0.11, 2.75)
+       .cyl("#7d5029", STALL_X + 1.5, sy + 1.48, STALL_Z + 0.95, 0.11, 2.75);
+      // Striped coastal canvas awning
+      for (let i = -3; i <= 3; i++) {
+        b.box(i % 2 === 0 ? "#1c8ca6" : "#fff8e1", STALL_X + i * 0.5, sy + 2.86, STALL_Z, 0.5, 0.15, 2.65, 0.15, 0, 0);
+      }
+      // Mini blueprints, paint cans & timber stack on counter
+      b.box("#e3f2fd", STALL_X - 0.78, sy + 1.25, STALL_Z - 0.55, 0.68, 0.05, 0.48)
+       .cyl("#1e8ca6", STALL_X + 0.2, sy + 1.38, STALL_Z - 0.58, 0.15, 0.3)
+       .cyl("#f5c84c", STALL_X + 0.55, sy + 1.38, STALL_Z - 0.58, 0.15, 0.3)
+       .cyl("#ff7043", STALL_X + 0.9, sy + 1.38, STALL_Z - 0.58, 0.15, 0.3);
+      addLantern(b, STALL_X - 1.5, sy + 2.52, STALL_Z + 0.95);
+      addLantern(b, STALL_X + 1.5, sy + 2.52, STALL_Z + 0.95);
+      stallGrp.add(b.build());
+
+      const signTex = makeSignTex(K, "HARBOR LODGE", "Press E to Build", "#1c8ca6");
+      const signMesh = new K.Mesh(new K.Plane(2.75, 0.98), new K.Basic({ map: signTex, side: 2 }));
+      signMesh.position.set(STALL_X, sy + 3.45, STALL_Z + 0.92);
+      signMesh.rotation.y = Math.PI;
+      stallGrp.add(signMesh);
+
+      rootGrp.add(stallGrp);
+    }
+
+    // 2. Empty Lot Survey Stakes (visible before stilts built)
+    const lotGrp = new K.Group();
+    lotGrp.name = "lodge-empty-lot";
+    {
+      const b = createBatch(K);
+      [[-4.8, -3.8], [4.8, -3.8], [-4.8, 3.8], [4.8, 3.8]].forEach(([dx, dz]) => {
+        b.cyl("#d95d39", LODGE_X + dx, CA.waterY + 0.72, LODGE_Z + dz, 0.12, 1.55)
+         .sph("#ffd54a", LODGE_X + dx, CA.waterY + 1.56, LODGE_Z + dz, 0.16);
+      });
+      // Floating survey rope perimeter
+      b.box("#fff3d1", LODGE_X, CA.waterY + 1.15, LODGE_Z + 3.8, 9.6, 0.06, 0.06)
+       .box("#fff3d1", LODGE_X, CA.waterY + 1.15, LODGE_Z - 3.8, 9.6, 0.06, 0.06)
+       .box("#fff3d1", LODGE_X - 4.8, CA.waterY + 1.15, LODGE_Z, 0.06, 0.06, 7.6)
+       .box("#fff3d1", LODGE_X + 4.8, CA.waterY + 1.15, LODGE_Z, 0.06, 0.06, 7.6);
+      lotGrp.add(b.build());
+      rootGrp.add(lotGrp);
+    }
+
+    // 3. Part 1: Stilts & Textured Timber Deck
+    {
+      const g = new K.Group();
+      g.name = "lodge-part-stilts";
+      const db = createBatch(K);
+      // Main textured deck & shore boardwalk ramp
+      db.box("#ffffff", LODGE_X, DECK_Y - 0.1, LODGE_Z, 10.6, 0.24, 8.6)
+        .box("#ffffff", 16.5, DECK_Y - 0.1, LODGE_Z, 7.4, 0.2, 2.75)
+        .box("#ffffff", 11.4, (DECK_Y + 0.22) / 2 - 0.08, LODGE_Z, 3.2, 0.18, 2.75, 0, 0, 0.34);
+      g.add(db.build({ map: deckTex, roughness: 0.78, metalness: 0.04 }));
+
+      const b = createBatch(K);
+      // White beveled fascia skirting around deck
+      b.box("#fffdf5", LODGE_X, DECK_Y - 0.18, LODGE_Z + 4.32, 10.75, 0.28, 0.12)
+       .box("#fffdf5", LODGE_X, DECK_Y - 0.18, LODGE_Z - 4.32, 10.75, 0.28, 0.12)
+       .box("#fffdf5", LODGE_X - 5.32, DECK_Y - 0.18, LODGE_Z, 0.12, 0.28, 8.75)
+       .box("#fffdf5", LODGE_X + 5.32, DECK_Y - 0.18, LODGE_Z, 0.12, 0.28, 8.75);
+      // Heavy braced timber pilings into the turquoise lagoon
+      for (let x = -4.6; x <= 4.6; x += 2.3) {
+        for (let z = -3.6; z <= 3.6; z += 3.6) {
+          b.cyl("#7d4f28", LODGE_X + x, 0.18, LODGE_Z + z, 0.24, 2.25)
+           .cyl("#4f3825", LODGE_X + x, CA.waterY + 0.08, LODGE_Z + z, 0.265, 0.36);
+        }
+      }
+      // Diagonal cross-bracing under stilts
+      for (let x = -3.45; x <= 3.45; x += 2.3) {
+        b.box("#6e4422", LODGE_X + x, 0.32, LODGE_Z + 3.6, 2.4, 0.12, 0.12, 0, 0, 0.32)
+         .box("#6e4422", LODGE_X + x, 0.32, LODGE_Z - 3.6, 2.4, 0.12, 0.12, 0, 0, -0.32);
+      }
+      // Boardwalk pilings & white coastal railing with rope accents
+      for (let x = 13.4; x <= 19.2; x += 1.9) {
+        b.cyl("#7d4f28", x, 0.15, LODGE_Z - 1.15, 0.16, 2.1)
+         .cyl("#7d4f28", x, 0.15, LODGE_Z + 1.15, 0.16, 2.1)
+         .cyl("#fffdf5", x, DECK_Y + 0.45, LODGE_Z - 1.15, 0.08, 0.9)
+         .cyl("#fffdf5", x, DECK_Y + 0.45, LODGE_Z + 1.15, 0.08, 0.9);
+      }
+      b.box("#fffdf5", 16.4, DECK_Y + 0.86, LODGE_Z - 1.15, 6.2, 0.1, 0.14)
+       .box("#fffdf5", 16.4, DECK_Y + 0.86, LODGE_Z + 1.15, 6.2, 0.1, 0.14)
+       .box("#d8b989", 16.4, DECK_Y + 0.48, LODGE_Z - 1.15, 6.2, 0.06, 0.06)
+       .box("#d8b989", 16.4, DECK_Y + 0.48, LODGE_Z + 1.15, 6.2, 0.06, 0.06);
+      g.add(b.build());
+      partsGroup.stilts = g;
+      rootGrp.add(g);
+    }
+
+    // 4. Part 2: Textured Clapboard Walls, Spoked Portholes & Lush Flower Boxes
+    {
+      const g = new K.Group();
+      g.name = "lodge-part-walls";
+      const wb = createBatch(K);
+      wb.box("#fff2b2", LODGE_X, DECK_Y + 1.95, LODGE_Z, 8.2, 3.8, 6.7);
+      g.add(wb.build({ map: clapTex, roughness: 0.72, metalness: 0.04 }));
+
+      const b = createBatch(K);
+      // White beveled corner pilasters & horizontal wainscot trim
+      [[-4.1, -3.35], [4.1, -3.35], [-4.1, 3.35], [4.1, 3.35]].forEach(([dx, dz]) => {
+        b.box("#ffffff", LODGE_X + dx, DECK_Y + 1.95, LODGE_Z + dz, 0.36, 3.92, 0.36)
+         .box("#1c8ca6", LODGE_X + dx, DECK_Y + 0.25, LODGE_Z + dz, 0.42, 0.5, 0.42);
+      });
+      b.box("#ffffff", LODGE_X, DECK_Y + 0.14, LODGE_Z, 8.48, 0.28, 6.98)
+       .box("#ffffff", LODGE_X, DECK_Y + 3.78, LODGE_Z, 8.58, 0.26, 7.08);
+      // Coastal teal entry door with white arched trim & brass knob
+      b.box("#ffffff", LODGE_X - 4.12, DECK_Y + 1.32, LODGE_Z, 0.18, 2.55, 1.72)
+       .box("#1a7d96", LODGE_X - 4.18, DECK_Y + 1.24, LODGE_Z, 0.14, 2.34, 1.36)
+       .cyl("#ffdfa0", LODGE_X - 4.26, DECK_Y + 1.65, LODGE_Z, 0.34, 0.06, 0, 0, Math.PI / 2)
+       .sph("#ffca28", LODGE_X - 4.28, DECK_Y + 1.12, LODGE_Z + 0.44, 0.085);
+      // Spoked portholes around walls
+      addPorthole(b, LODGE_X - 2.3, DECK_Y + 2.05, LODGE_Z + 3.4, 0.7, 0);
+      addPorthole(b, LODGE_X + 2.3, DECK_Y + 2.05, LODGE_Z + 3.4, 0.7, 0);
+      addPorthole(b, LODGE_X - 2.3, DECK_Y + 2.05, LODGE_Z - 3.4, 0.7, Math.PI);
+      addPorthole(b, LODGE_X + 2.3, DECK_Y + 2.05, LODGE_Z - 3.4, 0.7, Math.PI);
+      addPorthole(b, LODGE_X + 4.16, DECK_Y + 2.05, LODGE_Z, 0.74, Math.PI / 2);
+      // Lush multi-petal flower boxes beneath portholes
+      addFlowerBox(b, LODGE_X - 2.3, DECK_Y + 1.02, LODGE_Z + 3.62, 1.85, 0);
+      addFlowerBox(b, LODGE_X + 2.3, DECK_Y + 1.02, LODGE_Z + 3.62, 1.85, 0);
+      addFlowerBox(b, LODGE_X + 4.38, DECK_Y + 1.02, LODGE_Z, 2.05, Math.PI / 2);
+      addFlowerBox(b, LODGE_X - 4.38, DECK_Y + 1.02, LODGE_Z - 2.1, 1.7, -Math.PI / 2);
+      addFlowerBox(b, LODGE_X - 4.38, DECK_Y + 1.02, LODGE_Z + 2.1, 1.7, -Math.PI / 2);
+      // Porch awning posts along the front side
+      [LODGE_Z - 3.6, LODGE_Z + 3.6].forEach((pz) => {
+        b.cyl("#ffffff", LODGE_X - 5.1, DECK_Y + 1.5, pz, 0.12, 3.0)
+         .box("#1c8ca6", LODGE_X - 5.1, DECK_Y + 0.18, pz, 0.34, 0.36, 0.34);
+      });
+      g.add(b.build());
+      partsGroup.walls = g;
+      rootGrp.add(g);
+    }
+
+    // 5. Part 3: Scalloped Teal Shingled Roof, Arched Dormers & Cupola Weathervane
+    {
+      const g = new K.Group();
+      g.name = "lodge-part-roof";
+      const rb = createBatch(K);
+      // Pitched gable roof slopes with teal fish-scale shingle texture
+      rb.box("#ffffff", LODGE_X - 2.6, DECK_Y + 4.82, LODGE_Z, 5.75, 0.36, 8.2, 0, 0, 0.56)
+        .box("#ffffff", LODGE_X + 2.6, DECK_Y + 4.82, LODGE_Z, 5.75, 0.36, 8.2, 0, 0, -0.56)
+        // Dormer mini roofs
+        .box("#ffffff", LODGE_X - 2.85, DECK_Y + 5.72, LODGE_Z, 2.3, 0.2, 2.75, 0, 0, 0.38)
+        .box("#ffffff", LODGE_X + 2.85, DECK_Y + 5.72, LODGE_Z, 2.3, 0.2, 2.75, 0, 0, -0.38)
+        // Front porch overhang awning
+        .box("#ffffff", LODGE_X - 4.7, DECK_Y + 3.22, LODGE_Z, 2.1, 0.22, 8.1, 0, 0, 0.26);
+      g.add(rb.build({ map: shingleTex, roughness: 0.55, metalness: 0.12 }));
+
+      const b = createBatch(K);
+      // Crisp white ridge beam & fascia trim
+      b.box("#ffffff", LODGE_X, DECK_Y + 6.32, LODGE_Z, 0.42, 0.32, 8.35)
+       .box("#fff2b2", LODGE_X, DECK_Y + 4.18, LODGE_Z + 3.28, 6.2, 0.68, 0.25)
+       .box("#fff2b2", LODGE_X, DECK_Y + 4.82, LODGE_Z + 3.28, 4.3, 0.68, 0.25)
+       .box("#fff2b2", LODGE_X, DECK_Y + 5.45, LODGE_Z + 3.28, 2.35, 0.64, 0.25)
+       .box("#fff2b2", LODGE_X, DECK_Y + 4.18, LODGE_Z - 3.28, 6.2, 0.68, 0.25)
+       .box("#fff2b2", LODGE_X, DECK_Y + 4.82, LODGE_Z - 3.28, 4.3, 0.68, 0.25)
+       .box("#fff2b2", LODGE_X, DECK_Y + 5.45, LODGE_Z - 3.28, 2.35, 0.64, 0.25);
+      // Upper gable spoked portholes
+      addPorthole(b, LODGE_X, DECK_Y + 4.95, LODGE_Z + 3.44, 0.72, 0);
+      addPorthole(b, LODGE_X, DECK_Y + 4.95, LODGE_Z - 3.44, 0.72, Math.PI);
+      // Dormer cheeks & glowing arched windows
+      b.box("#fff2b2", LODGE_X - 2.75, DECK_Y + 5.2, LODGE_Z, 2.0, 1.15, 2.2)
+       .box("#ffffff", LODGE_X - 3.76, DECK_Y + 5.2, LODGE_Z, 0.09, 0.9, 1.1)
+       .box("#ffdfa0", LODGE_X - 3.81, DECK_Y + 5.2, LODGE_Z, 0.08, 0.72, 0.92)
+       .box("#fff2b2", LODGE_X + 2.75, DECK_Y + 5.2, LODGE_Z, 2.0, 1.15, 2.2)
+       .box("#ffffff", LODGE_X + 3.76, DECK_Y + 5.2, LODGE_Z, 0.09, 0.9, 1.1)
+       .box("#ffdfa0", LODGE_X + 3.81, DECK_Y + 5.2, LODGE_Z, 0.08, 0.72, 0.92);
+      // Cupola lantern tower & golden weathervane finial
+      b.box("#ffffff", LODGE_X, DECK_Y + 6.72, LODGE_Z, 1.35, 0.9, 1.35)
+       .box("#ffdfa0", LODGE_X, DECK_Y + 6.75, LODGE_Z, 1.4, 0.45, 0.85)
+       .box("#ffdfa0", LODGE_X, DECK_Y + 6.75, LODGE_Z, 0.85, 0.45, 1.4)
+       .cone("#1c8ca6", LODGE_X, DECK_Y + 7.52, LODGE_Z, 1.18, 0.82)
+       .cyl("#d4a23c", LODGE_X, DECK_Y + 8.12, LODGE_Z, 0.045, 0.65)
+       .sph("#ffca28", LODGE_X, DECK_Y + 8.48, LODGE_Z, 0.11);
+      g.add(b.build());
+      partsGroup.roof = g;
+      rootGrp.add(g);
+    }
+
+    // 6. Part 4: Ornate Ship's-Bow Front Deck, Rope Stanchions, Mast & Bunting
+    {
+      const g = new K.Group();
+      g.name = "lodge-part-bowdeck";
+      const db = createBatch(K);
+      db.box("#ffffff", LODGE_X, DECK_Y - 0.05, LODGE_Z + 5.45, 6.2, 0.2, 3.0)
+        .cyl("#ffffff", LODGE_X, DECK_Y - 0.05, LODGE_Z + 6.95, 2.55, 0.2);
+      g.add(db.build({ map: deckTex, roughness: 0.78 }));
+
+      const b = createBatch(K);
+      // Layered curved ship's-bow hull bands (navy, teal, yellow & white)
+      b.cyl("#1a6380", LODGE_X, DECK_Y - 0.72, LODGE_Z + 6.7, 2.75, 0.42)
+       .cyl("#2095ad", LODGE_X, DECK_Y - 0.38, LODGE_Z + 6.82, 2.86, 0.34)
+       .cyl("#f5d470", LODGE_X, DECK_Y - 0.08, LODGE_Z + 6.92, 2.94, 0.3)
+       .cyl("#ffffff", LODGE_X, DECK_Y + 0.18, LODGE_Z + 6.96, 3.0, 0.22);
+      // Bow railing stanchions & curved top rail
+      for (let i = -3; i <= 3; i++) {
+        const a = (i / 3) * (Math.PI * 0.48);
+        const rx = LODGE_X + Math.sin(a) * 2.75;
+        const rz = LODGE_Z + 6.92 + Math.cos(a) * 2.75;
+        b.cyl("#ffffff", rx, DECK_Y + 0.62, rz, 0.085, 0.96)
+         .sph("#d4a23c", rx, DECK_Y + 1.14, rz, 0.1);
+      }
+      b.torus("#fffdf5", LODGE_X, DECK_Y + 0.98, LODGE_Z + 6.92, 2.76, Math.PI / 2, 0, 0)
+       .torus("#d8b989", LODGE_X, DECK_Y + 0.54, LODGE_Z + 6.92, 2.76, Math.PI / 2, 0, 0);
+      // Carved bowsprit & mooring post with coiled rope
+      b.cyl("#8d5a2b", LODGE_X, DECK_Y + 0.72, LODGE_Z + 9.45, 0.15, 2.35, Math.PI / 2 - 0.24, 0, 0)
+       .cyl("#7d5029", LODGE_X - 2.6, DECK_Y + 0.65, LODGE_Z + 6.0, 0.28, 1.35)
+       .torus("#d8b989", LODGE_X - 2.6, DECK_Y + 0.96, LODGE_Z + 6.0, 0.31, Math.PI / 2, 0, 0)
+       .torus("#d8b989", LODGE_X - 2.6, DECK_Y + 0.84, LODGE_Z + 6.0, 0.31, Math.PI / 2, 0, 0);
+      // Tall ship's mast, cross-tree, diagonal rigging stays & colorful pennant bunting
+      b.cyl("#7d5029", LODGE_X, DECK_Y + 4.3, LODGE_Z + 6.2, 0.2, 7.6)
+       .box("#a67442", LODGE_X, DECK_Y + 6.5, LODGE_Z + 6.2, 2.75, 0.14, 0.14)
+       .cyl("#e0d2b8", LODGE_X, DECK_Y + 4.85, LODGE_Z + 7.9, 0.025, 5.2, -0.58, 0, 0)
+       .cyl("#e0d2b8", LODGE_X, DECK_Y + 6.25, LODGE_Z + 3.8, 0.025, 4.9, 1.12, 0, 0)
+       .cone("#e53935", LODGE_X + 0.62, DECK_Y + 7.95, LODGE_Z + 6.2, 0.24, 1.25, 0, 0, -Math.PI / 2);
+      const pennCols = ["#ff5252", "#ffca28", "#26c6da", "#66bb6a", "#ab47bc", "#ff7043"];
+      for (let i = 0; i < 6; i++) {
+        const t = i / 5;
+        b.cone(pennCols[i], LODGE_X, DECK_Y + 6.8 - t * 0.45, LODGE_Z + 5.75 - t * 4.4, 0.22, 0.56, Math.PI, 0, 0);
+      }
+      g.add(b.build());
+      partsGroup.bowdeck = g;
+      rootGrp.add(g);
+    }
+
+    // 7. Part 5: Striped Hammock, Brass Lanterns & Life-Ring
+    {
+      const g = new K.Group();
+      g.name = "lodge-part-hammock";
+      const b = createBatch(K);
+      b.cyl("#6e4422", LODGE_X - 3.0, DECK_Y + 0.95, LODGE_Z + 4.95, 0.11, 1.9)
+       .cyl("#6e4422", LODGE_X + 2.6, DECK_Y + 0.95, LODGE_Z + 4.95, 0.11, 1.9);
+      const hCols = ["#ff7043", "#ffd54a", "#26c6da", "#ff5c8a", "#ffd54a", "#ff7043"];
+      for (let i = 0; i < 6; i++) {
+        const t = i / 5;
+        const hx = LODGE_X - 2.3 + t * 4.2;
+        const hy = DECK_Y + 1.1 + Math.pow((t - 0.5) * 2, 2) * 0.52;
+        b.box(hCols[i], hx, hy, LODGE_Z + 4.95, 0.8, 0.08, 1.28, 0, 0, (t - 0.5) * 0.5);
+      }
+      b.sph("#fff8e1", LODGE_X - 1.95, DECK_Y + 1.48, LODGE_Z + 4.95, 0.34, 0.16, 0.42);
+      // Warm glowing harbor lanterns on bow & porch posts
+      addLantern(b, LODGE_X - 4.75, DECK_Y + 2.65, LODGE_Z + 3.4);
+      addLantern(b, LODGE_X - 4.75, DECK_Y + 2.65, LODGE_Z - 3.4);
+      addLantern(b, LODGE_X + 2.4, DECK_Y + 1.35, LODGE_Z + 6.9);
+      // Red & white life ring
+      b.torus("#e53935", LODGE_X - 4.18, DECK_Y + 1.65, LODGE_Z + 2.25, 0.44, 0, Math.PI / 2, 0)
+       .torus("#ffffff", LODGE_X - 4.18, DECK_Y + 1.65, LODGE_Z + 2.25, 0.44, Math.PI / 2, Math.PI / 2, 0);
+      g.add(b.build());
+      partsGroup.hammock = g;
+      rootGrp.add(g);
+    }
+
+    // 8. Part 6: Boardwalk, Shingled Boathouse, Open Slip, Fenders & Cleats
+    {
+      const g = new K.Group();
+      g.name = "lodge-part-boathouse";
+      const db = createBatch(K);
+      db.box("#ffffff", LODGE_X + 2.5, DECK_Y - 0.1, LODGE_Z + 7.2, 2.7, 0.2, 7.6)
+        .box("#ffffff", BH_X - 3.0, DECK_Y - 0.1, BH_Z - 0.2, 1.8, 0.2, 7.4)
+        .box("#ffffff", BH_X + 3.0, DECK_Y - 0.1, BH_Z - 0.2, 1.8, 0.2, 7.4);
+      g.add(db.build({ map: deckTex, roughness: 0.78 }));
+
+      const wb = createBatch(K);
+      wb.box("#fff2b2", BH_X - 3.25, DECK_Y + 1.55, BH_Z, 0.55, 3.1, 6.2)
+        .box("#fff2b2", BH_X + 3.25, DECK_Y + 1.55, BH_Z, 0.55, 3.1, 6.2)
+        .box("#fff2b2", BH_X, DECK_Y + 1.55, BH_Z - 3.0, 7.0, 3.1, 0.55);
+      g.add(wb.build({ map: clapTex, roughness: 0.72 }));
+
+      const rb = createBatch(K);
+      rb.box("#ffffff", BH_X - 1.95, DECK_Y + 3.7, BH_Z, 4.75, 0.28, 7.2, 0, 0, 0.52)
+        .box("#ffffff", BH_X + 1.95, DECK_Y + 3.7, BH_Z, 4.75, 0.28, 7.2, 0, 0, -0.52);
+      g.add(rb.build({ map: shingleTex, roughness: 0.55, metalness: 0.12 }));
+
+      const b = createBatch(K);
+      b.box("#ffffff", BH_X, DECK_Y + 4.82, BH_Z, 0.34, 0.26, 7.4)
+       .box("#fff2b2", BH_X, DECK_Y + 3.25, BH_Z + 2.95, 4.8, 0.56, 0.25)
+       .box("#fff2b2", BH_X, DECK_Y + 3.76, BH_Z + 2.95, 3.25, 0.54, 0.25)
+       .box("#fff2b2", BH_X, DECK_Y + 4.24, BH_Z + 2.95, 1.65, 0.5, 0.25)
+       // Mooring bollards with coiled rope on dock corners
+       .cyl("#5d4037", BH_X - 3.35, DECK_Y + 0.32, BH_Z + 3.4, 0.16, 0.62)
+       .torus("#d8b989", BH_X - 3.35, DECK_Y + 0.14, BH_Z + 3.4, 0.22, Math.PI / 2, 0, 0)
+       .cyl("#5d4037", BH_X + 3.35, DECK_Y + 0.32, BH_Z + 3.4, 0.16, 0.62)
+       .torus("#d8b989", BH_X + 3.35, DECK_Y + 0.14, BH_Z + 3.4, 0.22, Math.PI / 2, 0, 0);
+      addPorthole(b, BH_X, DECK_Y + 3.75, BH_Z + 3.12, 0.58, 0);
+      addLantern(b, BH_X - 2.65, DECK_Y + 2.35, BH_Z + 3.1);
+      addLantern(b, BH_X + 2.65, DECK_Y + 2.35, BH_Z + 3.1);
+      // Heavy pilings, rubber dock fenders & brass cleats
+      [BH_X - 3.25, BH_X + 3.25].forEach((px) => {
+        [BH_Z - 3.2, BH_Z, BH_Z + 3.2].forEach((pz) => {
+          b.cyl("#6e4422", px, 0.18, pz, 0.24, 2.3)
+           .cyl("#4f3825", px, CA.waterY + 0.08, pz, 0.26, 0.34);
+        });
+      });
+      [BH_Z - 1.5, BH_Z + 1.5].forEach((fz) => {
+        b.cyl("#263238", BH_X - 2.15, CA.waterY + 0.52, fz, 0.18, 0.65)
+         .cyl("#263238", BH_X + 2.15, CA.waterY + 0.52, fz, 0.18, 0.65)
+         .box("#d4a23c", BH_X - 2.6, DECK_Y + 0.12, fz, 0.14, 0.1, 0.42);
+      });
+      g.add(b.build());
+
+      const dockSignTex = makeSignTex(K, "BOATHOUSE", "Press E: Boats", "#d95d39");
+      const dockSign = new K.Mesh(new K.Plane(2.45, 0.88), new K.Basic({ map: dockSignTex, side: 2 }));
+      dockSign.position.set(BH_X - 3.0, DECK_Y + 1.88, BH_Z + 3.15);
+      dockSign.rotation.y = 0;
+      g.add(dockSign);
+
+      partsGroup.boathouse = g;
+      rootGrp.add(g);
+    }
+
+    // 9. Part 7: Upgraded Pool Terrace (Tiled Interior, Water Slide, Umbrellas, Loungers & Tiki Torches)
+    {
+      const g = new K.Group();
+      g.name = "lodge-part-pool";
+      const db = createBatch(K);
+      db.box("#ffffff", POOL_X, DECK_Y - 0.1, POOL_Z, 9.6, 0.24, 7.6)
+        .box("#ffffff", POOL_X, DECK_Y - 0.1, (POOL_Z + LODGE_Z) / 2, 3.6, 0.22, 4.6);
+      g.add(db.build({ map: deckTex, roughness: 0.78 }));
+
+      // Tiled pool interior + shimmering surface
+      const poolMesh = new K.Mesh(
+        new K.Box(5.6, 0.16, 4.0),
+        new K.Standard({
+          map: poolTileTex,
+          emissive: 0x0b7388,
+          emissiveIntensity: 0.24,
+          roughness: 0.16,
+          metalness: 0.14
+        })
+      );
+      poolMesh.position.set(POOL_X, DECK_Y + 0.04, POOL_Z);
+      g.add(poolMesh);
+
+      const b = createBatch(K);
+      // White coping rim
+      b.box("#ffffff", POOL_X, DECK_Y + 0.12, POOL_Z + 2.08, 6.0, 0.18, 0.24)
+       .box("#ffffff", POOL_X, DECK_Y + 0.12, POOL_Z - 2.08, 6.0, 0.18, 0.24)
+       .box("#ffffff", POOL_X - 2.88, DECK_Y + 0.12, POOL_Z, 0.24, 0.18, 4.2)
+       .box("#ffffff", POOL_X + 2.88, DECK_Y + 0.12, POOL_Z, 0.24, 0.18, 4.2);
+      // Pool pilings
+      [POOL_X - 4.2, POOL_X + 4.2].forEach((px) => {
+        [POOL_Z - 3.2, POOL_Z + 3.2].forEach((pz) => {
+          b.cyl("#7d4f28", px, 0.18, pz, 0.22, 2.25);
+        });
+      });
+      // Curved blue-and-yellow water slide with ladder & handrails
+      b.cyl("#7d5029", POOL_X + 3.9, DECK_Y + 1.05, POOL_Z - 1.5, 0.12, 2.1)
+       .cyl("#7d5029", POOL_X + 3.9, DECK_Y + 1.05, POOL_Z - 0.5, 0.12, 2.1)
+       .box("#1e8ca6", POOL_X + 3.9, DECK_Y + 2.1, POOL_Z - 1.0, 1.05, 0.14, 1.35)
+       .box("#ffca28", POOL_X + 2.95, DECK_Y + 1.15, POOL_Z - 1.0, 2.75, 0.18, 0.85, 0, 0, 0.62)
+       .box("#1e8ca6", POOL_X + 2.95, DECK_Y + 1.32, POOL_Z - 1.42, 2.75, 0.18, 0.09, 0, 0, 0.62)
+       .box("#1e8ca6", POOL_X + 2.95, DECK_Y + 1.32, POOL_Z - 0.58, 2.75, 0.18, 0.09, 0, 0, 0.62)
+       .box("#dfe8ec", POOL_X + 4.35, DECK_Y + 0.6, POOL_Z - 1.0, 0.08, 0.08, 0.9)
+       .box("#dfe8ec", POOL_X + 4.35, DECK_Y + 1.1, POOL_Z - 1.0, 0.08, 0.08, 0.9)
+       .box("#dfe8ec", POOL_X + 4.35, DECK_Y + 1.6, POOL_Z - 1.0, 0.08, 0.08, 0.9);
+      // Diving board
+      b.box("#ffffff", POOL_X - 3.3, DECK_Y + 0.42, POOL_Z, 1.65, 0.1, 0.6)
+       .cyl("#dfe8ec", POOL_X - 3.8, DECK_Y + 0.2, POOL_Z, 0.12, 0.4);
+      // Rounded sun loungers with folded towels
+      [-1.7, 1.7].forEach((ox, idx) => {
+        b.box("#fff8e1", POOL_X + ox, DECK_Y + 0.22, POOL_Z - 2.9, 1.75, 0.22, 0.78)
+         .box("#fff8e1", POOL_X + ox - 0.58, DECK_Y + 0.44, POOL_Z - 2.9, 0.55, 0.16, 0.78, 0, 0, -0.5)
+         .box(idx === 0 ? "#ff7043" : "#26c6da", POOL_X + ox + 0.2, DECK_Y + 0.35, POOL_Z - 2.9, 0.95, 0.06, 0.62);
+      });
+      // Striped beach umbrellas
+      [POOL_X - 3.7, POOL_X + 3.7].forEach((ux, i) => {
+        b.cyl("#7d5029", ux, DECK_Y + 1.35, POOL_Z + 2.4, 0.07, 2.7)
+         .cone(i === 0 ? "#ff7043" : "#1e8ca6", ux, DECK_Y + 2.75, POOL_Z + 2.4, 1.55, 0.65)
+         .cone("#fff8e1", ux, DECK_Y + 2.78, POOL_Z + 2.4, 1.05, 0.5);
+      });
+      // Warm glowing tiki torches on deck corners
+      [[POOL_X - 4.4, POOL_Z - 3.3], [POOL_X + 4.4, POOL_Z - 3.3], [POOL_X - 4.4, POOL_Z + 3.3]].forEach(([tx, tz]) => {
+        b.cyl("#6e4422", tx, DECK_Y + 0.85, tz, 0.07, 1.7)
+         .cyl("#b8844c", tx, DECK_Y + 1.65, tz, 0.15, 0.22)
+         .sph("#ffca28", tx, DECK_Y + 1.88, tz, 0.13, 0.2, 0.13);
+      });
+      g.add(b.build());
+      partsGroup.pool = g;
+      rootGrp.add(g);
+    }
+
+    // 10. Interior unlock indicator groups + Crow's-Nest lookout platform
+    ["greatroom", "quarters", "guestbunk", "gameroom"].forEach((id) => {
+      const g = new K.Group();
+      g.name = "lodge-part-" + id;
+      partsGroup[id] = g;
+      rootGrp.add(g);
+    });
+    {
+      const g = new K.Group();
+      g.name = "lodge-part-crowsnest";
+      const b = createBatch(K);
+      b.cyl("#7d5029", LODGE_X, DECK_Y + 5.75, LODGE_Z + 6.2, 1.15, 0.22)
+       .torus("#fff8e1", LODGE_X, DECK_Y + 6.45, LODGE_Z + 6.2, 1.1, Math.PI / 2, 0, 0);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        b.cyl("#fff8e1", LODGE_X + Math.cos(a) * 1.05, DECK_Y + 6.1, LODGE_Z + 6.2 + Math.sin(a) * 1.05, 0.06, 0.72);
+      }
+      g.add(b.build());
+      partsGroup.crowsnest = g;
+      rootGrp.add(g);
+    }
+
+    // 11. Moored Detailed Multi-Part Boats at the Boathouse
+    const boatMeshes = {};
+    const boatSlots = {
+      skiff:       { x: BH_X,       z: BH_Z + 0.6,  rotY: 0 },
+      runabout:    { x: BH_X,       z: BH_Z + 1.1,  rotY: 0 },
+      sailboat:    { x: BH_X + 7.4, z: BH_Z + 1.4,  rotY: -0.22 },
+      harboryacht: { x: BH_X + 9.8, z: BH_Z + 9.2, rotY: Math.PI * 0.45 }
+    };
+    const defaultSkiff = buildBoatRig(K, "runabout");
+    defaultSkiff.name = "lodge-moored-skiff";
+    defaultSkiff.scale.setScalar(0.84);
+    defaultSkiff.position.set(boatSlots.skiff.x, CA.waterY + 0.14, boatSlots.skiff.z);
+    defaultSkiff.rotation.y = boatSlots.skiff.rotY;
+    boatMeshes.skiff = defaultSkiff;
+    rootGrp.add(defaultSkiff);
+
+    BOATS.forEach((b) => {
+      const bm = buildBoatRig(K, b.id);
+      bm.name = "lodge-moored-" + b.id;
+      const sl = boatSlots[b.id];
+      bm.position.set(sl.x, CA.waterY + 0.14, sl.z);
+      bm.rotation.y = sl.rotY;
+      bm.visible = false;
+      boatMeshes[b.id] = bm;
+      rootGrp.add(bm);
+    });
+
+    // Dynamic vehicle visual swap while sailing an owned Harbor Lodge boat
+    let activeRig = null;
+    let hiddenOrig = [];
+    function applyBoatRig(boatId) {
+      restoreMotorboatRig();
+      const v = CA.VEH && CA.VEH.motorboat;
+      if (!v || !v.obj) return;
+      hiddenOrig = [];
+      v.obj.children.forEach((ch) => {
+        if (ch.name === "hl-active-rig") return;
+        if (ch.visible) { hiddenOrig.push(ch); ch.visible = false; }
+      });
+      activeRig = buildBoatRig(K, boatId);
+      activeRig.name = "hl-active-rig";
+      v.obj.add(activeRig);
+    }
+
+    function restoreMotorboatRig() {
+      if (activeRig && activeRig.parent) activeRig.parent.remove(activeRig);
+      activeRig = null;
+      hiddenOrig.forEach((ch) => { ch.visible = true; });
+      hiddenOrig = [];
+    }
+
+    const state = () => ensureState(CA.state());
+    const own = (id) => !!state().parts[id];
+    const ownBoat = (id) => !!state().boats[id];
+    const coins = () => Math.max(0, Math.floor(Number(CA.state().score) || 0));
+
+    function canBuy(def) {
+      if (own(def.id)) return false;
+      if (def.need.some((n) => !own(n))) return false;
+      return coins() >= def.price;
+    }
+
+    function sync() {
+      const s = state();
+      lotGrp.visible = !own("stilts");
+      COMPONENTS.forEach((def) => {
+        const g = partsGroup[def.id];
+        if (!g) return;
+        const on = !!s.parts[def.id];
+        g.visible = on;
+        if (on) {
+          g.traverse((o) => {
+            if (o.isMesh || o.isGroup) {
+              o.visible = true;
+              o.userData.packKeep = 1;
+            }
+          });
+        }
+      });
+      const hasBH = own("boathouse");
+      const anyOwned = BOATS.some((b) => ownBoat(b.id));
+      boatMeshes.skiff.visible = hasBH && !ownBoat("runabout");
+      BOATS.forEach((b) => {
+        if (boatMeshes[b.id]) boatMeshes[b.id].visible = hasBH && ownBoat(b.id);
+      });
+      if (anyOwned && hasBH && boatMeshes.runabout.visible) boatMeshes.skiff.visible = false;
+    }
+    sync();
+
+    // Shop UI Modal
+    let modalOpen = false;
+    let modalTab = "lodge";
+    const modal = document.createElement("div");
+    modal.id = "harbor-lodge-modal";
+    modal.className = "hidden";
+    modal.style.cssText = "position:fixed;inset:0;z-index:1200;display:none;align-items:center;justify-content:center;background:rgba(12,35,52,0.58);padding:16px;";
+    modal.innerHTML = `
+      <div style="background:#fffaf0;border:3px solid #1c8ca6;border-radius:18px;max-width:660px;width:100%;max-height:84vh;display:flex;flex-direction:column;box-shadow:0 16px 40px rgba(0,0,0,0.35);overflow:hidden;font-family:system-ui,-apple-system,sans-serif;color:#163847;">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;background:linear-gradient(135deg,#1c8ca6,#156b80);color:#fff;">
+          <div>
+            <div style="font-size:20px;font-weight:800;">Parrot Palms Harbor Lodge</div>
+            <div style="font-size:13px;opacity:0.92;">Build your tropical lagoon lodge &amp; choose your fleet</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <span id="hl-coins" style="background:#ffd54a;color:#4a3300;font-weight:800;padding:5px 12px;border-radius:999px;font-size:14px;">0 coins</span>
+            <button id="hl-close" style="background:rgba(255,255,255,0.2);color:#fff;border:none;border-radius:10px;padding:6px 12px;font-size:16px;font-weight:700;cursor:pointer;">✕</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;padding:10px 18px;background:#eef6f9;border-bottom:1px solid #cce3ea;">
+          <button id="hl-tab-lodge" style="flex:1;padding:8px 12px;border-radius:10px;border:none;font-weight:700;cursor:pointer;">Lodge Parts (2,500 total)</button>
+          <button id="hl-tab-boats" style="flex:1;padding:8px 12px;border-radius:10px;border:none;font-weight:700;cursor:pointer;">Boathouse Boats</button>
+        </div>
+        <div id="hl-body" style="padding:14px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:9px;"></div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    function renderModal() {
+      modal.querySelector("#hl-coins").textContent = `${coins().toLocaleString()} coins`;
+      const tL = modal.querySelector("#hl-tab-lodge");
+      const tB = modal.querySelector("#hl-tab-boats");
+      tL.style.background = modalTab === "lodge" ? "#1c8ca6" : "#eef6f9";
+      tL.style.color = modalTab === "lodge" ? "#ffffff" : "#163847";
+      tB.style.background = modalTab === "boats" ? "#1c8ca6" : "#eef6f9";
+      tB.style.color = modalTab === "boats" ? "#ffffff" : "#163847";
+
+      const body = modal.querySelector("#hl-body");
+      body.innerHTML = "";
+
+      if (modalTab === "lodge") {
+        COMPONENTS.forEach((def) => {
+          const isOwn = own(def.id);
+          const missing = def.need.filter((n) => !own(n)).map((n) => COMPONENTS.find((x) => x.id === n)?.name || n);
+          const afford = coins() >= def.price;
+          const row = document.createElement("div");
+          row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;border:1.5px solid " + (isOwn ? "#66bb6a" : "#cfe2e8") + ";background:" + (isOwn ? "#f1faf2" : "#ffffff") + ";";
+          const left = document.createElement("div");
+          left.innerHTML = `<div style="font-weight:700;font-size:15px;">${def.name}</div><div style="font-size:12.5px;color:#4a6b7a;margin-top:2px;">${def.desc}</div>` +
+            (missing.length && !isOwn ? `<div style="font-size:11.5px;color:#b85d19;margin-top:3px;">Requires: ${missing.join(", ")}</div>` : "");
+          const btn = document.createElement("button");
+          btn.style.cssText = "min-width:110px;padding:8px 12px;border-radius:10px;border:none;font-weight:700;cursor:pointer;";
+          if (isOwn) {
+            btn.textContent = "Built ✓";
+            btn.disabled = true;
+            btn.style.background = "#c8e6c9";
+            btn.style.color = "#1b5e20";
+          } else if (missing.length) {
+            btn.textContent = `${def.price}c (Locked)`;
+            btn.disabled = true;
+            btn.style.background = "#eceff1";
+            btn.style.color = "#78909c";
+          } else if (!afford) {
+            btn.textContent = `Need ${def.price}c`;
+            btn.disabled = true;
+            btn.style.background = "#ffe0b2";
+            btn.style.color = "#8d4e00";
+          } else {
+            btn.textContent = `Build ${def.price}c`;
+            btn.style.background = "#1c8ca6";
+            btn.style.color = "#ffffff";
+            btn.onclick = () => buyPart(def.id);
+          }
+          row.appendChild(left);
+          row.appendChild(btn);
+          body.appendChild(row);
+        });
+      } else {
+        if (!own("boathouse")) {
+          const note = document.createElement("div");
+          note.style.cssText = "padding:14px;border-radius:12px;background:#fff3cd;color:#664d03;font-weight:600;";
+          note.textContent = "Build the Boardwalk & Boathouse (240 coins) first to unlock boat sales and harbor docking!";
+          body.appendChild(note);
+        }
+        BOATS.forEach((b) => {
+          const isOwn = ownBoat(b.id);
+          const afford = coins() >= b.price;
+          const row = document.createElement("div");
+          row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px;border-radius:12px;border:1.5px solid " + (isOwn ? "#1c8ca6" : "#cfe2e8") + ";background:#ffffff;";
+          const left = document.createElement("div");
+          left.innerHTML = `<div style="font-weight:700;font-size:15px;">${b.name}</div><div style="font-size:12.5px;color:#4a6b7a;margin-top:2px;">${b.desc}</div>`;
+          const btn = document.createElement("button");
+          btn.style.cssText = "min-width:120px;padding:8px 12px;border-radius:10px;border:none;font-weight:700;cursor:pointer;";
+          if (isOwn) {
+            btn.textContent = "Sail Boat →";
+            btn.style.background = "#26a69a";
+            btn.style.color = "#ffffff";
+            btn.onclick = () => launchBoat(b.id);
+          } else if (!own("boathouse")) {
+            btn.textContent = `${b.price}c (Locked)`;
+            btn.disabled = true;
+            btn.style.background = "#eceff1";
+            btn.style.color = "#78909c";
+          } else if (!afford) {
+            btn.textContent = `Need ${b.price}c`;
+            btn.disabled = true;
+            btn.style.background = "#ffe0b2";
+            btn.style.color = "#8d4e00";
+          } else {
+            btn.textContent = `Buy ${b.price}c`;
+            btn.style.background = "#1c8ca6";
+            btn.style.color = "#ffffff";
+            btn.onclick = () => buyBoat(b.id);
+          }
+          row.appendChild(left);
+          row.appendChild(btn);
+          body.appendChild(row);
+        });
+      }
+    }
+
+    function openShop(tab) {
+      modalTab = tab === "boats" ? "boats" : "lodge";
+      modalOpen = true;
+      modal.classList.remove("hidden");
+      modal.style.display = "flex";
+      renderModal();
+    }
+
+    function closeShop() {
+      modalOpen = false;
+      modal.classList.add("hidden");
+      modal.style.display = "none";
+    }
+
+    modal.querySelector("#hl-close").onclick = closeShop;
+    modal.querySelector("#hl-tab-lodge").onclick = () => { modalTab = "lodge"; renderModal(); };
+    modal.querySelector("#hl-tab-boats").onclick = () => { modalTab = "boats"; renderModal(); };
+    modal.addEventListener("click", (e) => { if (e.target === modal) closeShop(); });
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && modalOpen) {
+        e.preventDefault();
+        closeShop();
+      }
+    }, true);
+
+    function buyPart(id) {
+      const def = COMPONENTS.find((c) => c.id === id);
+      if (!def || !canBuy(def)) return false;
+      CA.state().score -= def.price;
+      state().parts[id] = 1;
+      CA.save && CA.save();
+      CA.renderHUD && CA.renderHUD();
+      rootGrp.traverse((o) => { o.userData.packKeep = 1; });
+      sync();
+      popAnims[id] = { t: 0 };
+      if (partsGroup[id]) partsGroup[id].scale.setScalar(0.05);
+      const wp = W(LODGE_Z, LODGE_X, DECK_Y + 2.2);
+      CA.confetti && CA.confetti(wp, 36);
+      CA.sfx && CA.sfx.coin && CA.sfx.coin();
+      CA.toast && CA.toast(`Built ${def.name}!`, 2000);
+      renderModal();
+      return true;
+    }
+
+    function buyBoat(id) {
+      const b = BOATS.find((x) => x.id === id);
+      if (!b || !own("boathouse") || ownBoat(id) || coins() < b.price) return false;
+      CA.state().score -= b.price;
+      state().boats[id] = 1;
+      state().activeBoat = id;
+      CA.save && CA.save();
+      CA.renderHUD && CA.renderHUD();
+      rootGrp.traverse((o) => { o.userData.packKeep = 1; });
+      sync();
+      const wp = W(BH_Z, BH_X, DECK_Y + 1.5);
+      CA.confetti && CA.confetti(wp, 32);
+      CA.sfx && CA.sfx.coin && CA.sfx.coin();
+      CA.toast && CA.toast(`${b.name} moored at your Boathouse!`, 2200);
+      renderModal();
+      return true;
+    }
+
+    function launchBoat(id) {
+      const b = BOATS.find((x) => x.id === id) || BOATS[0];
+      if (!own("boathouse")) return false;
+      closeShop();
+      state().activeBoat = b.id;
+      state().docked = 0;
+      CA.save && CA.save();
+      // Call enterVehicle FIRST so spawn() doesn't overwrite our boathouse slip coordinates!
+      if (CA.enterVehicle) CA.enterVehicle("motorboat", true);
+      const launchPos = W(LAUNCH_SPAWN_Z, BH_X, CA.waterY + 0.16);
+      if (CA.VEH && CA.VEH.motorboat && CA.VEH.motorboat.obj) {
+        const v = CA.VEH.motorboat;
+        v.obj.position.set(launchPos.x, CA.waterY + 0.16, launchPos.z);
+        v.yaw = lodgeYaw;
+        v.v = 0;
+        v.ride = null;
+        v.obj.rotation.set(0, lodgeYaw, 0);
+        v.obj.visible = true;
+        applyBoatRig(b.id);
+      }
+      CA.snapCamera && CA.snapCamera();
+      CA.toast && CA.toast(`Setting sail in your ${b.name}! Press E to dock.`, 2200);
+      return true;
+    }
+
+    function boatE(boatObj) {
+      if (!own("boathouse") || !boatObj) return false;
+      const slipPos = W(SLIP_TRIGGER_Z, BH_X, CA.waterY);
+      const d = Math.hypot(boatObj.position.x - slipPos.x, boatObj.position.z - slipPos.z);
+      if (d > DOCK_RADIUS) return false;
+      const s = state();
+      s.docked = 1;
+      CA.save && CA.save();
+      restoreMotorboatRig();
+      if (CA.exitVehicle) CA.exitVehicle();
+      const dockSpot = W(BH_Z - 2.4, BH_X - 3.0, DECK_Y);
+      if (CA.captain) {
+        CA.captain.position.set(dockSpot.x, DECK_Y, dockSpot.z);
+        CA.captain.rotation.y = lodgeYaw;
+      }
+      CA.snapCamera && CA.snapCamera();
+      CA.sfx && CA.sfx.horn && CA.sfx.horn();
+      CA.toast && CA.toast("Boat docked at Harbor Lodge Boathouse!", 2200);
+      return true;
+    }
+
+    function near(pos) {
+      if (!pos) return null;
+      const spots = [
+        { id: "lodge:stall", p: W(STALL_Z, STALL_X, 0), r: 3.8 }
+      ];
+      if (own("walls")) {
+        spots.push({ id: "lodge:door", p: W(LODGE_Z, LODGE_X - 4.2, DECK_Y), r: 3.2 });
+      }
+      if (own("boathouse")) {
+        spots.push({ id: "lodge:dock", p: W(BH_Z - 1.5, BH_X - 3.0, DECK_Y), r: 3.6 });
+      }
+      let best = null;
+      spots.forEach((sp) => {
+        const d = Math.hypot(pos.x - sp.p.x, pos.z - sp.p.z);
+        if (d < sp.r && (!best || d < best.d)) best = { id: sp.id, d };
+      });
+      return best;
+    }
+
+    function prompt(id) {
+      if (id === "lodge:stall") return "Harbor Lodge Market<br>Press <b>E</b> to build &amp; customize";
+      if (id === "lodge:door") return own("greatroom") ? "Harbor Lodge Door<br>Press <b>E</b> to go inside" : "Harbor Lodge Door<br>Press <b>E</b> to unlock Great Room";
+      if (id === "lodge:dock") return "Boathouse Dock<br>Press <b>E</b> to buy or sail boats";
+      return "Harbor Lodge";
+    }
+
+    function actLabel(id) {
+      if (id === "lodge:stall") return "Build";
+      if (id === "lodge:door") return own("greatroom") ? "Enter" : "Build";
+      if (id === "lodge:dock") return "Boats";
+      return "Use";
+    }
+
+    function act(id) {
+      if (id === "lodge:stall") { openShop("lodge"); return; }
+      if (id === "lodge:dock") { openShop("boats"); return; }
+      if (id === "lodge:door") {
+        if (!own("greatroom")) { openShop("lodge"); return; }
+        if (root.HarborLodgeInterior && root.HarborLodgeInterior.enter) {
+          root.HarborLodgeInterior.enter();
+        }
+      }
+    }
+
+    let elapsed = 0;
+    let lodCulled = false;
+    function frame(dt) {
+      elapsed += Math.min(0.05, dt || 0.016);
+      const insideLodge = !!(root.HarborLodgeInterior && root.HarborLodgeInterior.active && root.HarborLodgeInterior.active());
+      if (CA.camera && !insideLodge) {
+        const camD = Math.hypot(CA.camera.position.x - island.cx, CA.camera.position.z - island.cz);
+        if (!lodCulled && camD > 155) {
+          lodCulled = true;
+          rootGrp.visible = false;
+        } else if (lodCulled && camD < 145) {
+          lodCulled = false;
+          rootGrp.visible = true;
+        }
+      } else if (lodCulled && insideLodge) {
+        lodCulled = false;
+        rootGrp.visible = true;
+      }
+      if (lodCulled) return;
+      if (activeRig && CA.mode === "walk") {
+        restoreMotorboatRig();
+      }
+      for (const id in popAnims) {
+        const a = popAnims[id];
+        a.t = Math.min(1, a.t + (dt || 0.016) * 2.4);
+        const s = a.t < 0.7 ? (a.t / 0.7) * 1.08 : 1.08 - ((a.t - 0.7) / 0.3) * 0.08;
+        if (partsGroup[id]) partsGroup[id].scale.setScalar(s);
+        if (a.t >= 1) {
+          if (partsGroup[id]) partsGroup[id].scale.setScalar(1);
+          delete popAnims[id];
+        }
+      }
+
+      let bi = 0;
+      for (const id in boatMeshes) {
+        const bm = boatMeshes[id];
+        if (bm.visible) {
+          bm.position.y = CA.waterY + 0.14 + Math.sin(elapsed * 2.1 + bi * 1.7) * 0.05;
+          bm.rotation.z = Math.sin(elapsed * 1.6 + bi) * 0.025;
+        }
+        bi++;
+      }
+
+      if (CA.captain && own("stilts") && !(root.HarborLodgeInterior && root.HarborLodgeInterior.active && root.HarborLodgeInterior.active())) {
+        const cp = CA.captain.position;
+        const dx = cp.x - island.cx, dz = cp.z - island.cz;
+        const lx = dx * right.x + dz * right.z;
+        const lz = dx * inward.x + dz * inward.z;
+        const onMain = Math.abs(lx - LODGE_X) <= 5.5 && Math.abs(lz - LODGE_Z) <= 4.5;
+        const onBow = own("bowdeck") && Math.abs(lx - LODGE_X) <= 3.8 && lz >= LODGE_Z + 4.0 && lz <= LODGE_Z + 8.5;
+        const onPool = own("pool") && ((Math.abs(lx - POOL_X) <= 4.9 && Math.abs(lz - POOL_Z) <= 3.9) || (Math.abs(lx - POOL_X) <= 2.0 && lz >= POOL_Z + 3.2 && lz <= LODGE_Z - 3.8));
+        const onBH = own("boathouse") && ((Math.abs(lx - (LODGE_X + 2.5)) <= 1.4 && lz >= LODGE_Z + 3.5 && lz <= LODGE_Z + 11.0) || (Math.abs(lx - BH_X) <= 4.0 && Math.abs(lz - BH_Z) <= 4.2));
+        const onBoardwalk = lx >= 12.8 && lx <= 20.0 && Math.abs(lz - LODGE_Z) <= 1.5;
+        if (onMain || onBow || onPool || onBH || onBoardwalk) {
+          if (cp.y < DECK_Y) cp.y = DECK_Y;
+        } else if (lx >= 9.8 && lx < 12.8 && Math.abs(lz - LODGE_Z) <= 1.5) {
+          const rampY = 0.25 + ((lx - 9.8) / 3.0) * (DECK_Y - 0.25);
+          if (cp.y < rampY) cp.y = rampY;
+        }
+      }
+    }
+
+    root.HarborLodge = {
+      _installed: true,
+      COMPONENTS,
+      BOATS,
+      island,
+      islandId: "parrot",
+      W,
+      lodgeYaw,
+      DECK_Y,
+      LODGE_X,
+      LODGE_Z,
+      STALL_X,
+      STALL_Z,
+      BH_X,
+      BH_Z,
+      POOL_X,
+      POOL_Z,
+      SLIP_TRIGGER_Z,
+      LAUNCH_SPAWN_Z,
+      DOCK_RADIUS,
+      own,
+      ownBoat,
+      coins,
+      sync,
+      openShop,
+      closeShop,
+      buyPart,
+      buyBoat,
+      launchBoat,
+      boatE,
+      near,
+      prompt,
+      actLabel,
+      act,
+      frame,
+      blocking() { return modalOpen; },
+      leavePos() { return W(LODGE_Z, LODGE_X - 4.8, DECK_Y); }
+    };
+  }
+
+  function boot() {
+    if (root.CaptainAdventure && root.CaptainAdventure.scene && root.CaptainAdventure.isl) {
+      install();
+    } else {
+      setTimeout(boot, 50);
+    }
+  }
+  boot();
+})(typeof window !== "undefined" ? window : globalThis);

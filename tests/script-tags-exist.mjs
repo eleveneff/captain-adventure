@@ -1,0 +1,30 @@
+import fs from "node:fs";
+import path from "node:path";
+
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+
+const re = /<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi;
+const missing = [];
+const checked = [];
+let m;
+while ((m = re.exec(html)) !== null) {
+  const raw = m[1].trim();
+  if (/^(https?:|data:|blob:|\/\/)/i.test(raw)) continue;
+  const rel = raw.split(/[?#]/)[0];
+  const full = path.resolve(root, rel);
+  checked.push(rel);
+  if (!fs.existsSync(full)) missing.push(rel);
+}
+
+const openCount = (html.match(/<script\b/gi) || []).length;
+const closeCount = (html.match(/<\/script>/gi) || []).length;
+if (openCount !== closeCount) {
+  console.error(`FAIL script-tags-exist: unbalanced <script> tags (${openCount} open vs ${closeCount} close)`);
+  process.exit(1);
+}
+if (missing.length) {
+  console.error(`FAIL script-tags-exist: missing local script file(s): ${missing.join(", ")}`);
+  process.exit(1);
+}
+console.log(`PASS script-tags-exist: ${checked.length} local <script src> tags verified, tags balanced (${openCount}/${closeCount})`);

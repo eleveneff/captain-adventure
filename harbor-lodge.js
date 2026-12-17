@@ -1476,10 +1476,10 @@
       const insideLodge = !!(root.HarborLodgeInterior && root.HarborLodgeInterior.active && root.HarborLodgeInterior.active());
       if (CA.camera && !insideLodge) {
         const camD = Math.hypot(CA.camera.position.x - island.cx, CA.camera.position.z - island.cz);
-        if (!lodCulled && camD > 155) {
+        if (!lodCulled && camD > 300) {
           lodCulled = true;
           rootGrp.visible = false;
-        } else if (lodCulled && camD < 145) {
+        } else if (lodCulled && camD < 290) {
           lodCulled = false;
           rootGrp.visible = true;
         }

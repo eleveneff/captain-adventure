@@ -108,6 +108,180 @@
     });
   }
 
+  var bfShimmerMat = null;
+  var bfEnvObjects = [];
+  function addBlueFlameEnv(CA) {
+    var K = CA.gfxKit;
+    if (!K || !K.Instanced || !CA.TRACK_MID || !CA.TRACK_OUT || !CA.TRACK_IN) return;
+    if (CA.scene.getObjectByName("v8-bf-mesas")) return;
+    var inGap = function (a, pad) {
+      return CA.deep && CA.deep.inGapAng ? CA.deep.inGapAng(a, pad || 0.08) : false;
+    };
+    var M4 = CA.camera.matrix.constructor;
+    var m = new M4();
+    var q = new CA.camera.quaternion.constructor();
+    var eul = new CA.camera.rotation.constructor();
+    var pos = new K.Vector3();
+    var scl = new K.Vector3();
+    var col = new K.Color();
+
+    // 1. Distant mesas (flat-topped desert silhouettes on outer horizon)
+    var mesaGeo = new K.Cyl(0.62, 1.0, 1.0, 5);
+    var mesaMat = new K.Lambert({ vertexColors: false });
+    var mesaN = 10;
+    var mesas = new K.Instanced(mesaGeo, mesaMat, mesaN);
+    mesas.name = "v8-bf-mesas";
+    mesas.visible = CA.mode === "blueflame";
+    mesas.frustumCulled = false;
+    var mesaCols = [0xc2b29b, 0xb5a38c, 0xc9b9a3, 0xa89680];
+    for (var i = 0; i < mesaN; i++) {
+      var a = (i / mesaN) * Math.PI * 2 + 0.18;
+      if (inGap(a, 0.15)) a += 0.28;
+      var dist = 320 + (i % 3) * 35;
+      var h = 12 + (i % 4) * 3;
+      var w = 14 + (i % 3) * 4;
+      pos.set(Math.cos(a) * dist, h * 0.42 - 1.5, Math.sin(a) * dist);
+      eul.set(0, a + i * 0.7, 0);
+      q.setFromEuler(eul);
+      scl.set(w, h, w * 0.72);
+      m.compose(pos, q, scl);
+      mesas.setMatrixAt(i, m);
+      col.setHex(mesaCols[i % mesaCols.length]);
+      mesas.setColorAt(i, col);
+    }
+    mesas.instanceMatrix.needsUpdate = true;
+    if (mesas.instanceColor) mesas.instanceColor.needsUpdate = true;
+    CA.scene.add(mesas);
+    bfEnvObjects.push(mesas);
+
+    // 2. Timing markers at checkpoints around the track
+    var postGeo = new K.Box(0.22, 2.8, 0.22);
+    var boardGeo = new K.Box(1.5, 0.75, 0.16);
+    var postMat = new K.Lambert({ color: 0xeceff1 });
+    var boardMat = new K.Lambert({ emissive: 0xff6d00, emissiveIntensity: 0.25 });
+    var cpAngles = [];
+    for (var ci = 0; ci < 12; ci++) {
+      var ca = Math.PI / 2 + (ci / 12) * Math.PI * 2;
+      if (!inGap(ca, 0.12)) cpAngles.push(ca);
+    }
+    var cpPosts = new K.Instanced(postGeo, postMat, cpAngles.length * 2);
+    var cpBoards = new K.Instanced(boardGeo, boardMat, cpAngles.length * 2);
+    cpPosts.name = "v8-bf-markers-posts";
+    cpBoards.name = "v8-bf-markers-boards";
+    cpPosts.visible = CA.mode === "blueflame";
+    cpBoards.visible = CA.mode === "blueflame";
+    for (var j = 0; j < cpAngles.length; j++) {
+      var ang = cpAngles[j];
+      for (var side = 0; side < 2; side++) {
+        var idx = j * 2 + side;
+        var rad = side === 0 ? CA.TRACK_OUT + 1.2 : CA.TRACK_IN - 1.2;
+        var px = Math.cos(ang) * rad;
+        var pz = Math.sin(ang) * rad;
+        eul.set(0, -ang + Math.PI / 2, 0);
+        q.setFromEuler(eul);
+        pos.set(px, 1.4, pz);
+        scl.set(1, 1, 1);
+        m.compose(pos, q, scl);
+        cpPosts.setMatrixAt(idx, m);
+        pos.set(px, 2.65, pz);
+        m.compose(pos, q, scl);
+        cpBoards.setMatrixAt(idx, m);
+        col.setHex(j === 0 ? 0xffd54a : (j % 2 ? 0x1e88e5 : 0xff6d00));
+        cpBoards.setColorAt(idx, col);
+      }
+    }
+    cpPosts.instanceMatrix.needsUpdate = true;
+    cpBoards.instanceMatrix.needsUpdate = true;
+    if (cpBoards.instanceColor) cpBoards.instanceColor.needsUpdate = true;
+    CA.scene.add(cpPosts);
+    CA.scene.add(cpBoards);
+    bfEnvObjects.push(cpPosts, cpBoards);
+
+    // 3. Spectator tents + cheering crowd clusters along outer track apron
+    var tentAngles = [];
+    for (var ti = 0; ti < 12; ti++) {
+      var ta = Math.PI / 2 + 0.12 + (ti / 12) * Math.PI * 2;
+      if (!inGap(ta, 0.14)) tentAngles.push(ta);
+    }
+    var tentBodyGeo = new K.Box(3.4, 2.0, 2.6);
+    var tentRoofGeo = new K.Cone(2.6, 1.5, 4);
+    var crowdGeo = new K.Sphere(0.32, 5, 4);
+    var tentBodies = new K.Instanced(tentBodyGeo, new K.Lambert({ color: 0xf7f4ee }), tentAngles.length);
+    var tentRoofs = new K.Instanced(tentRoofGeo, new K.Lambert({}), tentAngles.length);
+    var crowdHeads = new K.Instanced(crowdGeo, new K.Lambert({}), tentAngles.length * 3);
+    tentBodies.name = "v8-bf-tent-bodies";
+    tentRoofs.name = "v8-bf-tent-roofs";
+    crowdHeads.name = "v8-bf-crowd";
+    tentBodies.visible = CA.mode === "blueflame";
+    tentRoofs.visible = CA.mode === "blueflame";
+    crowdHeads.visible = CA.mode === "blueflame";
+    var roofCols = [0xe53935, 0x1e88e5, 0xffb300, 0x00897b];
+    var crowdCols = [0xffd54a, 0xff7043, 0x42a5f5, 0x66bb6a, 0xf06292];
+    for (var k = 0; k < tentAngles.length; k++) {
+      var angT = tentAngles[k];
+      var rT = CA.TRACK_OUT + 4.8;
+      var tx = Math.cos(angT) * rT;
+      var tz = Math.sin(angT) * rT;
+      eul.set(0, -angT + Math.PI / 2, 0);
+      q.setFromEuler(eul);
+      pos.set(tx, 1.0, tz);
+      scl.set(1, 1, 1);
+      m.compose(pos, q, scl);
+      tentBodies.setMatrixAt(k, m);
+      eul.set(0, -angT + Math.PI / 4, 0);
+      q.setFromEuler(eul);
+      pos.set(tx, 2.75, tz);
+      m.compose(pos, q, scl);
+      tentRoofs.setMatrixAt(k, m);
+      col.setHex(roofCols[k % roofCols.length]);
+      tentRoofs.setColorAt(k, col);
+      for (var c = 0; c < 3; c++) {
+        var cIdx = k * 3 + c;
+        var offLat = (c - 1.0) * 0.85;
+        var cx = Math.cos(angT) * (CA.TRACK_OUT + 2.6) - Math.sin(angT) * offLat;
+        var cz = Math.sin(angT) * (CA.TRACK_OUT + 2.6) + Math.cos(angT) * offLat;
+        pos.set(cx, 0.72 + (c % 2) * 0.14, cz);
+        scl.set(1, 1.35, 1);
+        eul.set(0, 0, 0);
+        q.setFromEuler(eul);
+        m.compose(pos, q, scl);
+        crowdHeads.setMatrixAt(cIdx, m);
+        col.setHex(crowdCols[cIdx % crowdCols.length]);
+        crowdHeads.setColorAt(cIdx, col);
+      }
+    }
+    tentBodies.instanceMatrix.needsUpdate = true;
+    tentRoofs.instanceMatrix.needsUpdate = true;
+    crowdHeads.instanceMatrix.needsUpdate = true;
+    if (tentRoofs.instanceColor) tentRoofs.instanceColor.needsUpdate = true;
+    if (crowdHeads.instanceColor) crowdHeads.instanceColor.needsUpdate = true;
+    CA.scene.add(tentBodies);
+    CA.scene.add(tentRoofs);
+    CA.scene.add(crowdHeads);
+    bfEnvObjects.push(tentBodies, tentRoofs, crowdHeads);
+
+    // 4. Subtle ground heat-shimmer band over the salt track
+    if (K.Ring && CA.deep && CA.deep.gap) {
+      var shimGeo = new K.Ring(CA.TRACK_IN + 0.6, CA.TRACK_OUT - 0.6, 48, 1, CA.deep.gap.ringStart, CA.deep.gap.ringLen);
+      bfShimmerMat = new K.Basic({
+        color: 0xfff3d1,
+        transparent: true,
+        opacity: 0.08,
+        depthWrite: false,
+        side: 2
+      });
+      var shimMesh = new K.Mesh(shimGeo, bfShimmerMat);
+      shimMesh.name = "v8-bf-shimmer";
+      shimMesh.visible = CA.mode === "blueflame";
+      shimMesh.rotation.x = -Math.PI / 2;
+      shimMesh.position.y = 0.14;
+      shimMesh.renderOrder = 2;
+      shimMesh.userData.fxPart = 1;
+      CA.scene.add(shimMesh);
+      bfEnvObjects.push(shimMesh);
+    }
+  }
+
   function addPosts(CA) {
     var scene = CA.scene;
     var K = CA.gfxKit;
@@ -161,7 +335,7 @@
     root.setTimeout(function () { warmSand(CA.scene); }, 1600);
     root.setTimeout(function () { warmSand(CA.scene); }, 4200);
     addHome(CA);
-    try { addPosts(CA); } catch (err) { posts = 0; }
+    try { addPosts(CA); addBlueFlameEnv(CA); } catch (err) { posts = 0; }
     CA.scene.traverse(function (o) { if (o.isHemisphereLight) hemi = o; });
     if (hemi && hemi.groundColor) hemiBase = hemi.groundColor.clone();
     if (CA.renderer && CA.renderer.compile) {
@@ -242,11 +416,45 @@
     }
     function frame() {
       var car = CA.VEH && CA.VEH.blueflame;
+      var timeNow = ((root.performance ? root.performance.now() : Date.now()) - t0) / 1000;
+      var inBf = CA.mode === "blueflame";
+      if (bfEnvObjects.length && bfEnvObjects[0].visible !== inBf) {
+        for (var bi = 0; bi < bfEnvObjects.length; bi++) bfEnvObjects[bi].visible = inBf;
+      }
+      if (bfShimmerMat) {
+        bfShimmerMat.opacity = inBf ? (0.06 + Math.sin(timeNow * 7.5) * 0.035) : 0.0;
+      }
       var on = CA.mode === "blueflame" && car && car.obj && Math.abs(car.v) > 1;
       var wet = on && CA.deep && CA.deep.waterOk && CA.deep.waterOk(car.obj.position.x, car.obj.position.z, function () { return true; });
       dust.count = on && !wet ? 4 : 0;
       exhaust.count = on ? 8 : 0;
+      if (car && car.obj && car.obj.userData && car.obj.userData.flame) {
+        var flGrp = car.obj.userData.flame;
+        var K2 = CA.gfxKit;
+        if (!flGrp.userData.v8stage && K2 && K2.Cyl && K2.Basic && K2.Mesh) {
+          flGrp.userData.v8stage = true;
+          var ringGeo = new K2.Cyl(0.32, 0.56, 0.9, 10, 1, true);
+          var haloMat = new K2.Basic({ color: 0x4fc3f7, transparent: true, opacity: 0.42, depthWrite: false, side: 2 });
+          var halo = new K2.Mesh(ringGeo, haloMat);
+          halo.rotation.x = -Math.PI / 2;
+          halo.position.z = -1.75;
+          halo.userData.fxPart = 1;
+          flGrp.add(halo);
+          flGrp.userData.v8halo = halo;
+        }
+        if (flGrp.userData.v8halo) {
+          var boosting = !!car.boosting;
+          flGrp.userData.v8halo.visible = CA.mode === "blueflame" && (boosting || Math.abs(car.v) > 25);
+          var pulse = 1 + Math.sin(timeNow * 28) * 0.12;
+          flGrp.userData.v8halo.scale.set(boosting ? 1.35 * pulse : 0.9, boosting ? 1.5 * pulse : 0.9, boosting ? 1.35 * pulse : 0.9);
+          flGrp.userData.v8halo.material.color.setHex(boosting ? 0x6ce5ff : 0xffb74d);
+        }
+      }
       if (!on) return;
+      if (car.boosting && Math.abs(car.v) > 18 && CA.camera) {
+        CA.camera.position.x += Math.sin(timeNow * 47) * 0.04;
+        CA.camera.position.y += Math.cos(timeNow * 53) * 0.03;
+      }
       var time = ((root.performance ? root.performance.now() : Date.now()) - t0) / 1000;
       var pos = car.obj.position;
       dust.position.set(pos.x, pos.y, pos.z);

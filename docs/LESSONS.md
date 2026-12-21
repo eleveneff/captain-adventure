@@ -168,3 +168,27 @@
   - A required fix is done only when the reviewed view changes. If the code for that view did not change, the fix was not made.
   - Rebase onto the current live main (`ee35e61`), or say which files conflict, when live has moved since the named base.
   - Run `GOLDEN_STRICT=1 npm run check`, or say plainly that it was not run.
+
+- 2026-12-21 Blue Flame Flag A r3/r4 review & drop (base `d1e6ae0`):
+  - Live Captain Adventure `main` is `d1e6ae0` (Mount Rushmore fix13). Rebase onto the current live `main` and run `git apply --check` on a clean detached export before exporting any patch.
+  - A half-space "ahead" test (`dot > 0`) is NOT a view-frustum test. Build a real 6-plane `THREE.Frustum` from `projectionMatrix * matrixWorldInverse` with fresh world bounds (no stale cached world spheres on movable objects).
+  - A hidden-mesh count `> 0` is NOT a draw or triangle saving. Prove every cull saving by forcing the hidden meshes visible in the same frame and comparing `renderer.info.render.calls` and `triangles` (r3 culled 70/129,342 vs forced visible 68/128,550 in cruise; 72/129,978 vs 72/129,978 fast).
+  - Blue Flame Flag A is formally dropped (Flag B walking FOV 55 restore remains intact). Read the active `scene.fog` during the measured mode—during Blue Flame with `state.sunset = false`, daytime fog is `154/476` (about 45% fogged at 300 m, NOT the outdoor `220/680` / `17.4%` default).
+  - Sweep the full lap in the player's actual chase camera and include `pack-static` batches under their real names. Across the full lap, peak non-terrain geometry beyond 300 m is `12,820` non-terrain tris (22 meshes; `17,540` tris including terrain, at heading ~22 deg, mostly `pack-static`: 5 meshes / `9,598` tris at 308–317 m, ~4% of the 300k budget) and ~0 beyond 420 m. Culling there risks daylight pop-in for minimal gain.
+  - Take verification screenshots from the player's camera (confirm the car is in frame for a "cruise" shot) after dismissing `#intro` (`#start`).
+  - Count exact meshes and distinct materials before estimating draw savings from batching (separate slice tracked on JOH-6).
+
+- 2026-12-21 Required 12-step self-check before EVERY review request (Cursor, email `1a298716cb8b4844`):
+  - Core rule: every handoff statement is a claim until backed by fresh measurements from that round. Run all 12 steps before requesting review; fix and re-run if any step fails.
+  - 1. Start from the named live/staging base commit; attach the git-format `.patch` directly to the Linear issue (and Drive backup in `Gemini Game Handoff`); verify and paste `git apply --check` on a clean export.
+  - 2. Build a claim list table before measuring (claim, verification method, measured result).
+  - 3. Check scope with `git diff --stat` and `git diff --name-only`; run `node --check` on every changed JS file.
+  - 4. Guard the bar: scan diff for moved thresholds, `.skip`/XFAIL/deleted or re-recorded goldens, silenced assertions/webdriver branches, hidden work (`visible=false`, smaller culls, disabled layers, dropped LOD classes), or new allow-list exceptions. Never edit `tests/` or `specs/` alongside game code without John's OK.
+  - 5. Run `GOLDEN_STRICT=1 npm run check` fresh on a clean patched copy; paste exit code, RESULT line, and PASS/FAIL/FLAKY/XFAIL/XPASS counts, naming known flakes (or state plainly if blocked by sandbox).
+  - 6. Measure full-frame draws and triangles together on review viewports (Captain Adventure: 2732x2048 @1.5 and 1194x834, ~400 draws / 300k tris; Princess Explorer: iPad 9th gen / 1194x834, ~250 draws / 150k tris for new scenes, 400 home). 5% allowance on numeric tests; flag allowance-only passes.
+  - 7. Confirm content is still there vs live/previous build (same camera list + 2+ unchosen angles): check for missing scenery, clipping, duplicates, floating/misplaced props, wrong colors, pop-in, or HUD bleed-through.
+  - 8. Play the feature as a child would: enter, use, exit, reload mid-feature, verify rewards/unlocks pay once, old saves/coins intact, 0 page/console errors.
+  - 9. Verify measuring method before trusting numbers (same script, camera, bbox, threshold, fog, time of day; scene in finished state).
+  - 10. Compare against golden screenshots and every prior round's failures one by one with evidence.
+  - 11. Player-quality check (visuals, clarity of goals/prompts, controls, rewards, age/learning fit) plus small within-budget improvements keeping locked cameras, saves, and coins intact.
+  - 12. Handoff: verdict, claim table, clean-copy check summary, remaining issues by mesh/position + screenshot, screenshots uploaded to `Gemini Game Handoff` (including iPad shots), lessons in `docs/LESSONS.md`, and `.patch` attached to Linear.

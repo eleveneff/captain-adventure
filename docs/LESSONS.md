@@ -192,3 +192,40 @@
   - 10. Compare against golden screenshots and every prior round's failures one by one with evidence.
   - 11. Player-quality check (visuals, clarity of goals/prompts, controls, rewards, age/learning fit) plus small within-budget improvements keeping locked cameras, saves, and coins intact.
   - 12. Handoff: verdict, claim table, clean-copy check summary, remaining issues by mesh/position + screenshot, screenshots uploaded to `Gemini Game Handoff` (including iPad shots), lessons in `docs/LESSONS.md`, and `.patch` attached to Linear.
+
+- 2026-12-20 Harbor Lodge r21/r22/r23/r24 review:
+  - A distance LOD shell (`lodge-lod-shell`) must match every visible region at BOTH 300 m AND 240 m (`< 2%` on native 2732×2048 canvas with sunset fog `154/476`, keeping `roughness: 0.78, metalness: 0.04`). Unlit `MeshBasic` sign headers (stall & boathouse signs) must use an unlit `MeshBasic` sibling (`lodge-lod-signs`) rather than shaded `MeshStandard` boxes, and sunlit shingle/clapboard vertex colors should be RGB-matched to the textured full lodge.
+  - Persistent island terrain (`isle-terrain-harbor`) and shared lagoon water/foam (`lodge-shared-lagoon`) must sit as siblings outside `rootGrp` so hiding `rootGrp` past 300 m never vanishes the island or pops the shoreline.
+  - When relocating a build onto a dedicated outer island (`Harbor Isle`, `(-317.11, -55.91)`, `R = 20 m`, outside `CA.isl.L`), register `CA.walkCircles` covering not only the island center but also the boardwalk, lodge deck, connector pier, and boathouse dock apron so the Captain can actually walk off the dock with arrow keys.
+  - On dock arrival (`boatE`), place the Captain on the open front apron (`W(BH_Z + 3.25, BH_X - 2.65, DECK_Y)`) rather than behind the boathouse wall (`BH_Z - 2.4`), and keep `near()`'s `"Boathouse Dock"` prompt spot within `3.6 m` (`W(BH_Z + 2.0, BH_X - 3.0, DECK_Y)`, `1.30 m` away).
+  - Always report exact diff disclosures (e.g., `harbor-lodge-interior.js` updates fog `near`/`far` + `CA.setSunset` on exit and 5 `"Parrot Palms"` → `"Harbor Isle"` strings) and document inherited segment-count reductions honestly: `createBatch._cache` (`cyl` 8→6, `cylThin` 6→5, `cone` 8→6, `sph` 8×5→6×4, `sphHi` 10×7→8×5, `tor` 6×12→5×8), `lagoonWater` 36→24, `foamRing` 8×40→6×24, `palmRings` 5×10→4×8, `wakeInst` 20→12.
+
+- 2026-12-21 Harbor Lodge r24 review -> r25 fixes:
+  - Always verify ALL `lodge-part-*` groups have finished `popAnims` (`scale === [1, 1, 1]`) before capturing full-vs-shell swaps; move `popAnims` above `if (lodCulled) return;` in `frame()` so parts bought >300 m away never stall at `scale = 0.05`.
+  - Use exact deck-aligned `CA.walkRects` (`{ cx, cz, ang, hw, hl }`) rather than overhanging `CA.walkCircles` so the Captain walks strictly on dock planks with **0** walkable open-water points outside the deck rects.
+  - Note on `CA.toast`: `window.CaptainAdventure` does not expose `toast` (only `u2` has it inside `index.html`). Always use a `#toast` DOM fallback helper (`showToast(msg, ms)`) and set `s.harborWelcomed = 1` **before** `CA.save()` so first-dock welcome toast both appears on screen and persists across reloads.
+  - Note on sunset fog (`220/680` vs `154/476`): `v82.js:317` dynamically scales `fog.near = 220 * k; fog.far = 680 * k;` where `k = 0.7` only at `tier >= 3` (fps < 40 -> `154/476`) and `k = 1.0` at `tier 0-2` (-> `220/680`); `v1()` sets only fog color.
+  - Verify dock arrival view with the **actual** default chase camera (`CA.snapCamera()`), not a hand-placed test camera, so ship's bow / mast / boathouse overhangs never hide the Captain.
+  - In `lodge-lod-signs`, match unlit `MeshBasic` sign border/face/bar colors to the actual rendered sign colors under sunset lighting/fog (`#cfc8bc` / `#e9e4da` / `#b8c2c5` / `#c9cfd1`) rather than dark teal `#1c8ca6` which creates large RGB deltas at 240 m and 300 m.
+
+- 2026-12-21 Harbor Lodge r25 review -> r26 fixes:
+  - Sharing static/shared siblings (`lodge-shared-lagoon` holding sand arc, palms, bark rings, coral rocks, stall sign & boathouse sign; `lodge-shared-boats` holding the exact moored boat rigs) eliminates LOD approximation drift with 0 extra draw calls and 0 swap diff on those regions (240 m dropped from 25.553% review / 2.902% baseline to **1.588%**, 300 m from 4.362% / 2.208% to **1.217%**, lodgeOnly **24 meshes / 11,876 tris**).
+  - Always mark small static `FULL` meshes (such as `lodge-stall-sign`, `lodge-bh-sign`, `lodge-palms`, and `stallBatch`) with `packKeep = 1`, `keepUnpacked = true`, and `noMerge = true` so `pack-draws.js` never distance-culls them out of `FULL` while leaving `SHELL` or floating bark rings visible.
+  - Note on `CA.photo()` before LOD captures: `CA.photo()` sets target state without moving `CA.cameraObj.position` until the next loop tick, so calling `HL.frame()` right after leaves distance > `LOD_HIDE_DIST` (300 m) and can capture the shell inside the "full" shot; always verify `rootGrp.visible === true` in the full shot and `false` in the shell shot.
+  - Taper moored-boat bobbing/rocking/pennant amplitude smoothly to 0 across 140–220 m so boats stay lively up close without introducing mast/hull tilt diffs at the 240–300 m LOD swap.
+  - When `LodgeSan()` in `index.html` strips unknown fields from `state.lodge` on reload, persist one-time UI flags (like `harborWelcomed`) in a dedicated `localStorage` key (`captain-adventure-harbor-welcomed-v1`) with an in-memory `try/catch` fallback so welcome toasts never repeat after reload.
+  - Always run a flood-fill connectivity check across `CA.walkRects` + `CA.walkCircles` from `dockSpot` (not just open-water point checks) so disconnected side aprons are caught immediately; add both the physical crossing plank and a matching `CA.walkRects` entry overlapping both piers by >= 0.55 m.
+
+### Mandatory 12-Step Self-Check Process (Before Every Review Request)
+1. **Right base & clean patch**: Build on the named live base SHA, generate a git-format `.patch` attached to Linear and backed up in Drive, and verify `git apply --check` on a fresh clean worktree.
+2. **Claim list table before measuring**: Write out every claim to be made with exact target thresholds before running tests.
+3. **Scope check**: Inspect `git diff --stat`, `git diff --name-only`, and `node --check` on every changed JS file.
+4. **Guard the bar**: Confirm zero moved thresholds, zero eased tests, zero silenced checkers, zero hidden work, and zero new exceptions.
+5. **Fresh clean-copy check**: Run `GOLDEN_STRICT=1 npm run check` on a clean copy and report exit code, `RESULT`, pass/fail/flaky counts, and known flakes (or state plainly if blocked in sandbox).
+6. **Review-viewport performance**: Measure on `2732×2048 @1.5` and `1194×834` (landscape), full frame, and flag any 5% allowance passes or external-scene overages honestly.
+7. **Content presence check**: Verify same camera list plus 2 unplanned angles so no content vanishes or clips.
+8. **Play feature as a child**: Enter, use, leave, reload mid-feature, verify coins/unlocks, old saves, and 0 console/page errors.
+9. **Verify measuring method**: Same script/camera/bbox/threshold/fog as the review; verify `scale === 1` on animated parts before capturing swaps.
+10. **Compare against golden & prior failures**: Visually inspect side-by-side crops, diff masks, and every previous review failure via screenshot review.
+11. **Player-quality pass**: Fix any framing, toast, overlap, or visual polish issues in-budget before handing off.
+12. **Complete handoff**: Post verdict, claim-vs-measured table, check summary, named issues + screenshots in Drive `"Gemini Game Handoff"`, updated `docs/LESSONS.md`, and `.patch` attached to the Linear issue.

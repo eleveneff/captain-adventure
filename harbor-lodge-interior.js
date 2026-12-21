@@ -298,7 +298,7 @@
       // Sea wash
       g.fillStyle = "rgba(30,150,190,0.28)";
       g.fillRect(14, 14, w - 28, h - 28);
-      // Parrot Palms (SW) & Liberty Isle (NE)
+      // Harbor Isle (W) & Liberty Isle (NE)
       g.fillStyle = "#4caf50";
       g.beginPath(); g.arc(62, 134, 18, 0, 7); g.fill();
       g.beginPath(); g.arc(192, 56, 16, 0, 7); g.fill();
@@ -310,7 +310,7 @@
       g.setLineDash([]);
       g.fillStyle = "#163847";
       g.font = "bold 14px system-ui, sans-serif";
-      g.fillText("Parrot Palms", 22, 164);
+      g.fillText("Harbor Isle", 22, 164);
       g.fillText("Liberty Isle", 148, 34);
       // Compass rose
       g.strokeStyle = "#163847";
@@ -604,7 +604,7 @@
           scope.position.set(4.7, 1.72, 0.5);
           g.add(scope);
           animProps.quarters = { mesh: scope, bx: 4.7, by: 1.72, bz: 0.5, timer: 0, mode: "swivel" };
-          roomInteractive[r.id] = { x: 4.7, z: 0.7, label: "Spyglass", msg: "You spot dolphins leaping across Parrot Palms lagoon!" };
+          roomInteractive[r.id] = { x: 4.7, z: 0.7, label: "Spyglass", msg: "You spot dolphins leaping across Harbor Isle lagoon!" };
         } else if (r.id === "guestbunk") {
           addRug(K, g, rugGuest, 0.2, -0.6, 5.8, 3.8);
           addFramedMap(K, g, mapTex, -HALF_W + 0.12, 2.8, -0.6, Math.PI / 2);
@@ -632,7 +632,7 @@
           board.rotation.z = 0.1;
           g.add(board);
           animProps.guestbunk = { mesh: board, bx: -0.65, by: 1.52, bz: -HALF_D + 0.40, timer: 0, mode: "rock" };
-          roomInteractive[r.id] = { x: 0, z: -2.2, label: "Surf Rack", msg: "Freshly waxed surfboards—ready for Parrot Palms waves!" };
+          roomInteractive[r.id] = { x: 0, z: -2.2, label: "Surf Rack", msg: "Freshly waxed surfboards—ready for Harbor Isle waves!" };
         } else if (r.id === "gameroom") {
           addRug(K, g, rugGreat, 0.0, -1.2, 6.6, 4.4);
           // Billiards table
@@ -734,7 +734,7 @@
         // Room title plaque & exit sign
         const plaque = new K.Mesh(
           new K.Plane(3.4, 1.04),
-          new K.Basic({ map: makePlaqueTex(K, r.label.slice(3), "Captain's Harbor Lodge — Parrot Palms", r.accent), side: 0 })
+          new K.Basic({ map: makePlaqueTex(K, r.label.slice(3), "Captain's Harbor Lodge — Harbor Isle", r.accent), side: 0 })
         );
         plaque.position.set(0.15, 3.65, -HALF_D + 0.16);
         g.add(plaque);
@@ -831,7 +831,7 @@
 
     let savedOutdoor = [];
     let savedBg = null;
-    let savedFog = null;
+    let savedFogRange = null;
     let outdoorHidden = false;
 
     function isKeepInside(obj) {
@@ -848,10 +848,15 @@
       if (!outdoorHidden) {
         savedOutdoor = [];
         savedBg = CA.scene.background;
-        savedFog = CA.scene.fog;
+        if (CA.scene.fog) {
+          savedFogRange = { near: CA.scene.fog.near, far: CA.scene.fog.far };
+          CA.scene.fog.near = 1e5;
+          CA.scene.fog.far = 2e5;
+        } else {
+          savedFogRange = null;
+        }
         outdoorHidden = true;
         CA.scene.background = new K.Color(0x1b3a4b);
-        CA.scene.fog = null;
       }
       const kids = CA.scene.children || [];
       for (let i = 0; i < kids.length; i++) {
@@ -872,9 +877,16 @@
       savedOutdoor = [];
       if (CA.scene) {
         CA.scene.background = savedBg;
-        CA.scene.fog = savedFog;
+        if (CA.scene.fog && savedFogRange) {
+          CA.scene.fog.near = savedFogRange.near;
+          CA.scene.fog.far = savedFogRange.far;
+        }
+        savedFogRange = null;
       }
       outdoorHidden = false;
+      if (typeof CA.setSunset === "function") {
+        CA.setSunset(!!(CA.state && CA.state().sunset));
+      }
     }
 
     function enter(roomId) {

@@ -1,0 +1,70 @@
+# WebGL CI: draw calls, triangles, golden screenshots and runtime errors, measured by the existing clean-tip check.
+# Fails the job when:
+#   - the clean-tip check itself fails;
+#   - a scene's draws or tris are more than 5% over its budget (Captain: 400 draws / 300k tris per scene);
+#     up to 5% over budget passes but is flagged ALLOWANCE in the job summary;
+#   - any golden screenshot drifts more than 20% (broken frame). Ordinary runner drift (about 6-10%) is reported as DRIFT;
+#   - an outdoor-start view's draws or tris fall below the missing-scenery floor in tests/ci-budget-summary.mjs.
+# Golden screenshots: GOLDEN_STRICT is left unset, as in the existing check.yml, because GitHub runners render
+# about 6-9% differently from the reference goldens; the summary applies the 20% broken-frame limit instead.
+# Does not deploy. Read-only token. Branch use only until John approves merging.
+name: WebGL CI Checks
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+# Runs once per branch push (and on manual dispatch). No pull_request trigger, so an open PR does not run the check twice.
+permissions:
+  contents: read
+concurrency:
+  group: webgl-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  webgl-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+        with:
+          chrome-version: stable
+      - run: npm i --no-save puppeteer-core@24
+      - name: Clean-tip check (headless Chrome + SwiftShader WebGL)
+        id: check
+        shell: bash
+        env:
+          PUPPETEER_CORE: ${{ github.workspace }}/node_modules/puppeteer-core
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          set +e
+          npm run check -- --here --out "${{ runner.temp }}/check" 2>&1 | tee check-output.txt
+          echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+      - name: Budget, golden and error summary (fails on over-budget >5%, golden drift >20%, outdoor drop)
+        id: summary
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          node tests/ci-budget-summary.mjs "${{ runner.temp }}/check" captain "${{ steps.check.outputs.code }}"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: webgl-ci-results
+          if-no-files-found: ignore
+          path: |
+            check-output.txt
+            ${{ runner.temp }}/check/clean-tip-report.json
+            ${{ runner.temp }}/check/golden
+      - name: Fail if the clean-tip check or the summary failed
+        if: always()
+        shell: bash
+        run: |
+          check="${{ steps.check.outputs.code }}"
+          summary="${{ steps.summary.outputs.code }}"
+          echo "clean-tip check exit: ${check:-missing}; summary exit: ${summary:-missing}"
+          if [ "${check:-1}" != "0" ] || [ "${summary:-1}" != "0" ]; then exit 1; fi

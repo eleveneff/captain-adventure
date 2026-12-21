@@ -71,6 +71,8 @@ lines.push("- Exit code: " + (exitArg ?? "n/a") + " | " + Object.entries(counts)
 for (const f of fails) lines.push("- FAIL [" + f.group + "] " + f.name + (f.detail ? " — " + f.detail : ""));
 const flagged = rows.filter((r) => r.worst && r.worst !== "OK");
 lines.push("");
+const checkOver = results.filter((r) => r.group === "budget" && r.status === "OVER");
+lines.push("The clean-tip check's own OVER flags (its fixed 400 draws / 300k tris line): " + (checkOver.length ? checkOver.map((r) => r.name).join("; ") : "none"));
 lines.push("Flagged scenes: " + (flagged.length ? flagged.map((r) => r.name + " (" + r.worst + ")").join("; ") : "none"));
 const md = lines.join("\n") + "\n";
 console.log(md);

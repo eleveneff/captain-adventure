@@ -1984,6 +1984,7 @@
     dropDisk();
     showWorld();
     closeCard();
+    showPrompt("");
     if (window.CAV8) window.CAV8.onExit();
     stand(back.x, back.y, back.z + 1.4, 0);
     return true;
@@ -2281,7 +2282,7 @@
       });
     }
     if (window.__shotMute) { showPrompt(""); return; }
-    if (!ownsPrompt()) return;
+    if (!ownsPrompt()) { showPrompt(""); return; }
     if (session) { showPrompt(""); return; }
     if (nearDoor()) { showPrompt("E · Enter the Statue of Liberty"); return; }
     const hit = nearestSpot();

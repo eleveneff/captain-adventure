@@ -23,6 +23,19 @@
     var r = rate(id);
     return Math.round((r.power + r.contact + r.speed + r.pitch + r.def) / 25 * 100);
   }
+  function tagFor(id) {
+    var tags = {
+      gulls: "BALANCED",
+      gladiators: "POWER · DEF",
+      rockets: "SPEEDSTER",
+      outlaws: "SLUGGER",
+      explorers: "CONTACT · SPD",
+      minutemen: "LOCKDOWN",
+      torches: "ATHLETIC",
+      coconuts: "CON · PITCH"
+    };
+    return tags[id] || "BALANCED";
+  }
   function nearestOpp(id) {
     var mine = overall(id);
     var start = 0;
@@ -385,22 +398,35 @@
     st.msgT = Math.max(0, st.msgT - dt);
     st.anim += dt;
 
-    if (st.phase === "teams") {
+    if (st.phase === "teams" || st.phase === "opp") {
       if (hit.n1 || hit.left) st.cursor = (st.cursor + 7) % 8;
       if (hit.n2 || hit.right) st.cursor = (st.cursor + 1) % 8;
       if (hit.up) st.cursor = (st.cursor + 4) % 8;
       if (hit.down) st.cursor = (st.cursor + 4) % 8;
       for (var ni = 1; ni <= 8; ni++) if (hit["c" + ni]) st.cursor = ni - 1;
+      if (input.tap) {
+        var tcol = Math.max(0, Math.min(3, Math.floor((input.tap.x - 24) / 234)));
+        var trow = input.tap.y > 340 ? 1 : 0;
+        st.cursor = trow * 4 + tcol;
+      }
       if (S.take(st.buf, "action")) {
-        st.clubId = S.CLUBS[st.cursor].id;
-        st.oppId = nearestOpp(st.clubId);
-        try {
-          var arc = S.ensureArcade(root.CaptainAdventure.state());
-          arc.ballclub = st.clubId;
-          arc.ballopp = st.oppId;
-        } catch (e) {}
-        st.msg = "PLAY BALL";
-        freshPA(st);
+        if (st.phase === "teams") {
+          st.clubId = S.CLUBS[st.cursor].id;
+          var auto = nearestOpp(st.clubId);
+          st.autoOppId = auto;
+          st.cursor = Math.max(0, S.CLUBS.map(function (c) { return c.id; }).indexOf(auto));
+          st.phase = "opp";
+          st.msg = "PICK OPPONENT";
+        } else {
+          st.oppId = S.CLUBS[st.cursor].id;
+          try {
+            var arc = S.ensureArcade(root.CaptainAdventure.state());
+            arc.ballclub = st.clubId;
+            arc.ballopp = st.oppId;
+          } catch (e) {}
+          st.msg = "PLAY BALL";
+          freshPA(st);
+        }
       }
       return;
     }
@@ -840,12 +866,23 @@
     ctx.fillStyle = "#8ecae6";
     ctx.fillRect(0, 64, 960, 536);
     drawCrowd(ctx, st, 64, 110);
-    ctx.fillStyle = "#1a3a28";
-    ctx.fillRect(0, 168, 960, 22);
-    ctx.fillStyle = "#ffd23f";
-    ctx.font = "800 16px Trebuchet MS, sans-serif";
+    var pkB = S.ballpark ? S.ballpark(st.clubId) : { park: "HARBOR PARK", wall: "#1a3a28", wallCap: "#ffd23f", plaqueBg: "#0d2748", plaqueBorder: "#ffd23f" };
+    ctx.fillStyle = pkB.wall;
+    ctx.fillRect(0, 166, 960, 24);
+    ctx.fillStyle = pkB.wallCap;
+    ctx.fillRect(0, 166, 960, 3);
+    ctx.fillStyle = pkB.plaqueBg;
+    ctx.fillRect(150, 170, 152, 16);
+    ctx.strokeStyle = pkB.plaqueBorder;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(150, 170, 152, 16);
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "900 10px Trebuchet MS, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("380", 480, 184);
+    ctx.fillText(pkB.park, 226, 181);
+    ctx.fillStyle = pkB.wallCap;
+    ctx.font = "800 15px Trebuchet MS, sans-serif";
+    ctx.fillText("380", 480, 183);
     ctx.fillStyle = "#1f8a42";
     ctx.fillRect(0, 190, 960, 410);
     ctx.save();
@@ -972,28 +1009,47 @@
       ctx.fillText("YOU", you.x, you.y - 29);
     }
     if (st.phase === "final") {
-      round(ctx, 180, 220, 600, 220, 18, "#0d2748");
-      ctx.fillStyle = "#ffd23f";
-      ctx.font = "800 36px Trebuchet MS, sans-serif";
+      var pkF = S.ballpark ? S.ballpark(st.clubId) : { stadium: "HARBOR STADIUM", bezel: "#10b981", bulbA: "#fef08a", bulbB: "#6ee7b7", wallCap: "#ffd23f" };
+      round(ctx, 290, 134, 380, 42, 10, pkF.bezel);
+      round(ctx, 297, 140, 366, 30, 7, "#070d18");
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "900 17px Trebuchet MS, monospace";
       ctx.textAlign = "center";
-      ctx.fillText("FINAL  ·  0 COINS", 480, 280);
+      ctx.textBaseline = "middle";
+      ctx.fillText(pkF.stadium, 480, 155);
+      round(ctx, 160, 174, 640, 276, 18, pkF.bezel);
+      round(ctx, 172, 186, 616, 252, 12, "#070d18");
+      for (var fbx = 186; fbx <= 774; fbx += 24) {
+        var flit = ((fbx / 24) + Math.floor((st.anim || 0) * 4)) % 2 === 0;
+        ctx.fillStyle = flit ? pkF.bulbA : pkF.bulbB;
+        ctx.fillRect(fbx - 2, 178, 4, 4);
+        ctx.fillRect(fbx - 2, 442, 4, 4);
+      }
+      ctx.fillStyle = "#ffd23f";
+      ctx.font = "900 36px Trebuchet MS, monospace";
+      ctx.fillText("★ FINAL  ·  0 COINS ★", 480, 238);
+      ctx.fillStyle = "rgba(255,255,255,0.22)";
+      ctx.fillRect(210, 270, 540, 2);
       ctx.fillStyle = "#fff";
-      ctx.font = "700 24px Trebuchet MS, sans-serif";
-      var finalLine = S.clubName(clubOf(st.clubId)) + " " + st.home + "    " + S.clubName(clubOf(st.oppId)) + " " + st.away;
-      S.fitText(ctx, finalLine, 540, 24, 12, "700");
-      ctx.fillText(finalLine, 480, 330);
-      ctx.font = "700 18px Trebuchet MS, sans-serif";
-      ctx.fillText("NEXT", 480, 390);
+      var finalLine = S.club(st.clubId).short + "  " + st.home + "    VS    " + S.club(st.oppId).short + "  " + st.away;
+      S.fitText(ctx, finalLine, 540, 30, 16, "900");
+      ctx.fillText(finalLine, 480, 322);
+      ctx.fillStyle = pkF.wallCap;
+      ctx.font = "800 18px Trebuchet MS, monospace";
+      ctx.fillText("TAP OR PRESS ENTER · NEXT", 480, 392);
     }
     if (st.phase === "celebrate") {
-      round(ctx, 140, 150, 680, 150, 18, "#0d2748");
+      var pkC = S.ballpark ? S.ballpark(st.clubId) : { wallCap: "#ffd23f", bezel: "#10b981" };
+      round(ctx, 140, 146, 680, 154, 18, pkC.wallCap);
+      round(ctx, 148, 154, 664, 138, 14, "#05070e");
       ctx.fillStyle = "#ffd23f";
-      ctx.font = "800 42px Trebuchet MS, sans-serif";
+      ctx.font = "900 42px Trebuchet MS, monospace";
       ctx.textAlign = "center";
-      ctx.fillText("HOME RUN", 480, 210);
+      ctx.textBaseline = "middle";
+      ctx.fillText("★ HOME RUN ★", 480, 204);
       ctx.fillStyle = "#fff";
-      S.fitText(ctx, st.banner || S.clubName(clubOf(st.clubId)), 600, 28, 14, "800");
-      ctx.fillText(st.banner || S.clubName(clubOf(st.clubId)), 480, 258);
+      S.fitText(ctx, st.banner || S.clubName(clubOf(st.clubId)), 600, 26, 14, "800");
+      ctx.fillText(st.banner || S.clubName(clubOf(st.clubId)), 480, 256);
     }
     if (st.phase === "replay") {
       pill(ctx, "REPLAY  ·  HOME RUN");
@@ -1022,7 +1078,21 @@
     });
   }
   function draw(st, ctx) {
-    if (st.phase !== "teams" && root.CABallpark3D) {
+    if ((st.phase === "teams" || st.phase === "opp") && S.drawBallTeamSelect) {
+      if (root.sportPill) root.sportPill("");
+      S.drawBallTeamSelect(ctx, {
+        step: st.phase,
+        cursor: st.cursor || 0,
+        homeId: st.clubId || "gulls",
+        autoId: st.autoOppId || nearestOpp(st.clubId || "gulls"),
+        modeLabel: "3-INNING GAME",
+        rateFn: rate,
+        ovrFn: overall,
+        tagFn: tagFor
+      });
+      return;
+    }
+    if (st.phase !== "teams" && st.phase !== "opp" && root.CABallpark3D) {
       var homeKit = kitOf(st.clubId);
       var awayKit = kitOf(st.oppId);
       st.clubColor = homeKit.primary;
@@ -1275,7 +1345,7 @@
     if (!doc || !doc.body || !doc.body.classList.contains("touch")) return;
     var pad = doc.querySelector("#mg .mg-pad");
     if (!pad) return;
-    var mode = st.phase === "pitch" ? "pitch" : st.phase === "bat" ? "bat" : st.phase === "live" ? "live" : st.phase === "teams" ? "teams" : "next";
+    var mode = st.phase === "pitch" ? "pitch" : st.phase === "bat" ? "bat" : st.phase === "live" ? "live" : (st.phase === "teams" || st.phase === "opp") ? "teams" : "next";
     var want = mode === "pitch" ? "▲|◀|▶|▼|Pitch" : mode === "bat" ? "▲|◀|▶|▼|Power|Swing" : mode === "live" ? "▲|◀|▶|▼|Switch|Throw" : mode === "teams" ? "◀|▶|Play" : "Next";
     var have = Array.prototype.map.call(pad.querySelectorAll("button"), function (b) { return b.textContent; }).join("|");
     if (have === want) return;
@@ -1295,7 +1365,7 @@
 
   function setTitle(st) {
     var title = root.document && root.document.querySelector("#mg .mg-title");
-    if (title && st) title.textContent = "\u26BE Baseball Game: " + S.clubName(clubOf(st.clubId)) + " vs " + S.clubName(clubOf(st.oppId));
+    if (title && st) { var pkt = S.ballpark ? " (" + S.ballpark(st.clubId).park + ")" : ""; title.textContent = "\u26BE " + S.club(st.clubId).short + " vs " + S.club(st.oppId).short + pkt; }
   }
 
   function pose(g, kind) {
@@ -1303,6 +1373,7 @@
     if (g.sim && g.sim.kind !== "ballgame") g.sim = st;
     setTitle(st);
     if (kind === "teams") { st.phase = "teams"; st.msgT = 0; return st; }
+    if (kind === "opp") { st.phase = "opp"; st.autoOppId = nearestOpp(st.clubId || "gulls"); st.msgT = 0; return st; }
     st.clubId = "gulls";
     st.oppId = "gladiators";
     st.inning = 2;

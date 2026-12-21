@@ -513,9 +513,8 @@
           // Stone fireplace with beveled mantel & warm glowing embers
           b.box("#78909c", 0.2, 1.45, -HALF_D + 0.55, 3.0, 2.9, 0.98)
            .box("#546e7a", 0.2, 1.56, -HALF_D + 0.96, 3.3, 0.20, 0.56)
-           .box("#263238", 0.2, 0.72, -HALF_D + 0.66, 1.7, 1.32, 0.60)
-           .sph("#ff7043", 0.2, 0.45, -HALF_D + 0.78, 0.48, 0.38, 0.32)
-           .sph("#ffca28", 0.2, 0.65, -HALF_D + 0.78, 0.28, 0.34, 0.22)
+           .box("#1f2930", 0.2, 0.68, -HALF_D + 1.045, 1.65, 1.12, 0.08)
+           .box("#4e342e", 0.2, 0.26, -HALF_D + 1.07, 0.92, 0.14, 0.14)
            // Model boat on mantel
            .box("#8d5a2b", -0.5, 1.80, -HALF_D + 0.96, 0.62, 0.18, 0.24)
            .cone("#fff8e1", -0.5, 2.08, -HALF_D + 0.96, 0.15, 0.38)
@@ -554,6 +553,24 @@
           const bell = new K.Mesh(new K.Cone(0.32, 0.46, 14), new K.Standard({ color: 0xffca28, metalness: 0.55, roughness: 0.28 }));
           bell.position.set(4.5, 1.85, -HALF_D + 0.65);
           g.add(bell);
+          const THREE_FL = root.THREE;
+          if (THREE_FL && THREE_FL.ShaderMaterial) {
+            const fMat = new THREE_FL.ShaderMaterial({
+              uniforms: { uTime: { value: 0 } },
+              transparent: true,
+              depthWrite: false,
+              blending: THREE_FL.AdditiveBlending,
+              side: THREE_FL.DoubleSide,
+              vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+              fragmentShader: "uniform float uTime; varying vec2 vUv; void main(){ vec2 p = vUv; float wave = sin(p.y * 8.0 - uTime * 9.0) * 0.08 * p.y; float d = abs(p.x - 0.5 + wave); float shape = smoothstep(0.46 * (1.0 - p.y * 0.85), 0.02, d) * smoothstep(0.0, 0.15, p.y) * smoothstep(1.0, 0.3, p.y); float flick = 0.88 + 0.12 * sin(uTime * 17.0 + p.y * 5.0); vec3 col = mix(vec3(1.0, 0.36, 0.06), vec3(1.0, 0.92, 0.44), pow(shape, 1.5)) * flick; gl_FragColor = vec4(col, shape * 0.95); }"
+            });
+            const fMesh = new THREE_FL.Mesh(new THREE_FL.PlaneGeometry(1.05, 0.92), fMat);
+            fMesh.name = "hl-hearth-flame";
+            fMesh.position.set(0.2, 0.72, -HALF_D + 1.095);
+            fMesh.renderOrder = 3;
+            g.add(fMesh);
+            root.__hlFlameMat = fMat;
+          }
           animProps.greatroom = { mesh: bell, bx: 4.5, by: 1.85, bz: -HALF_D + 0.65, timer: 0, mode: "swing" };
           roomInteractive[r.id] = { x: 4.5, z: -HALF_D + 1.35, label: "Ring Bell", msg: "Clang! All hands on deck at Harbor Lodge!" };
         } else if (r.id === "quarters") {
@@ -934,6 +951,7 @@
         CA.captain.position.y = ORIGIN.y;
       }
       applyInteriorCamera();
+      if (root.__hlFlameMat && currentRoom === "greatroom") root.__hlFlameMat.uniforms.uTime.value = performance.now() * 0.001;
       const ap = animProps[currentRoom];
       if (ap && ap.timer > 0) {
         ap.timer = Math.max(0, ap.timer - (dt || 0.016));

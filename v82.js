@@ -334,7 +334,7 @@ function countView(CA, name) {
 }
 
 function beforeRender(CA, cam) {
-  if (document.body.classList.contains("v51-racing")) {
+  if (document.body.classList.contains("v51-racing") && !window.__v82StandaloneRally) {
     const road = CA.scene.getObjectByName("v51-rally-road");
     if (road) road.visible = true;
     const set = CA.scene.getObjectByName("v51-rally-set");
@@ -400,6 +400,7 @@ function boot(CA) {
   if (scenery) scenery.setRaceActive(CA.mode === "blueflame");
   window.__v82scenery = scenery;
   const sled = installToboggan(THREE, CA, { env: sky });
+  window.CAV82Track = Track;
   window.CAV82 = {
     aimRally(cam, race) {
       if (!race || !race.pose) return false;
@@ -458,7 +459,7 @@ function boot(CA) {
         const root = CA.scene.getObjectByName("v51-root");
         const group = CA.scene.getObjectByName("v51-race");
         const pad = root && root.userData.rally;
-        if (group && pad) Track.upgradeRallyScenery(THREE, group, pad);
+        if (group && pad && !window.__v82StandaloneRally) Track.upgradeRallyScenery(THREE, group, pad);
         return out;
       };
     });

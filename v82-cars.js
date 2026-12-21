@@ -220,74 +220,254 @@ export function upgradeBlueFlameCar(THREE, existingGroup) {
 }
 
 /**
- * Builds an N64-style rounded car for Liberty Isle / Turtle Cove Rally (~360 tris, 1 draw call).
- * Replaces the 3-sphere blob in v51.js raceCar().
+ * Builds a sleek, modern stylized arcade racer for Cruis'n Liberty / Turtle Cove Rally.
+ * Includes sculpted wedge coupe chassis, glossy wrap-around canopy, emissive LED lights,
+ * rear GT wing, separate steering/spinning alloy wheels, dual exhaust boost flames,
+ * and a soft contact shadow — kept lean (~5 draw calls per car).
  */
-export function buildRallyCar(THREE, color = 0xc62828, cabinColor = 0xffe082, kind = "player") {
+export function buildRallyCar(THREE, color = 0xc62828, cabinColor = 0xffe082, kind = "player", opts = {}) {
   const root = new THREE.Group();
   const isTraffic = kind === "traffic";
-  const stripeCol = kind === "player" ? 0xffffff : kind === "rival" ? 0xffd54a : color;
+  const isPlayer = kind === "player";
+  const isGhost = !!opts.ghost || kind === "ghost";
+  const stripeCol = opts.stripeColor != null ? opts.stripeColor : (isPlayer ? 0xffffff : kind === "rival" ? 0xffd54a : color);
+  const rimCol = opts.rimColor != null ? opts.rimColor : (isPlayer ? 0xffc83d : 0xdce5ee);
+  const trimCol = isGhost ? 0x00e5ff : 0x161c26;
 
-  const parts = [
-    // Rounded body shell. The cabin stays a low roof in the body color so it does not read as a helmet.
-    { geo: new THREE.SphereGeometry(1, 12, 8), sx: 0.58, sy: 0.22, sz: 1.2, y: 0.4, color },
-    { geo: new THREE.BoxGeometry(1.02, 0.34, 2.05), y: 0.4, color },
-    { geo: new THREE.SphereGeometry(1, 10, 8), sx: 0.46, sy: 0.14, sz: 0.4, y: 0.6, z: -0.06, color },
-    { geo: new THREE.SphereGeometry(1, 8, 6), sx: 0.36, sy: 0.1, sz: 0.18, y: 0.64, z: 0.28, color: cabinColor },
-    // Center racing stripe (on player & rivals)
-    ...(isTraffic ? [] : [{ geo: new THREE.BoxGeometry(0.16, 0.03, 1.7), y: 0.7, z: 0.02, color: stripeCol }]),
-    // Rear spoiler (player & rivals)
-    ...(isTraffic ? [] : [
-      { geo: new THREE.BoxGeometry(1.16, 0.07, 0.26), y: 0.86, z: -1.06, color },
-      { geo: new THREE.BoxGeometry(0.08, 0.24, 0.14), x: -0.36, y: 0.72, z: -1.02, color: 0x263238 },
-      { geo: new THREE.BoxGeometry(0.08, 0.24, 0.14), x: 0.36, y: 0.72, z: -1.02, color: 0x263238 },
-    ]),
-    // Headlights & glowing taillights
-    { geo: new THREE.SphereGeometry(0.09, 6, 5), x: -0.36, y: 0.46, z: 1.24, color: 0xfff59d },
-    { geo: new THREE.SphereGeometry(0.09, 6, 5), x: 0.36, y: 0.46, z: 1.24, color: 0xfff59d },
-    { geo: new THREE.BoxGeometry(0.22, 0.09, 0.08), x: -0.38, y: 0.48, z: -1.24, color: 0xff3d00 },
-    { geo: new THREE.BoxGeometry(0.22, 0.09, 0.08), x: 0.38, y: 0.48, z: -1.24, color: 0xff3d00 },
-  ];
-
-  // 4 Wheels baked into the same merged geometry (1 draw call total!)
-  const wheelSpots = [
-    [-0.64, 0.24, 0.72],
-    [0.64, 0.24, 0.72],
-    [-0.66, 0.25, -0.68],
-    [0.66, 0.25, -0.68],
-  ];
-  for (const [wx, wy, wz] of wheelSpots) {
-    parts.push({ geo: new THREE.CylinderGeometry(0.25, 0.25, 0.18, 10), rz: Math.PI / 2, x: wx, y: wy, z: wz, color: 0x212121 });
-    parts.push({ geo: new THREE.CylinderGeometry(0.13, 0.13, 0.21, 8), rz: Math.PI / 2, x: wx, y: wy, z: wz, color: 0xeceff1 });
+  // Soft radial contact shadow so every car reads firmly planted on asphalt
+  const sc = document.createElement("canvas");
+  sc.width = 128; sc.height = 128;
+  const sg = sc.getContext("2d");
+  const rg = sg.createRadialGradient(64, 64, 14, 64, 64, 62);
+  rg.addColorStop(0.0, "rgba(4,8,16,0.72)");
+  rg.addColorStop(0.58, "rgba(4,8,16,0.38)");
+  rg.addColorStop(1.0, "rgba(4,8,16,0.0)");
+  sg.fillStyle = rg;
+  sg.fillRect(0, 0, 128, 128);
+  const shadowTex = new THREE.CanvasTexture(sc);
+  const shadowGeo = new THREE.PlaneGeometry(2.05, 3.3);
+  shadowGeo.rotateX(-Math.PI / 2);
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: shadowTex,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+  });
+  if (!isGhost) {
+    const shadow = new THREE.Mesh(shadowGeo, shadowMat);
+    shadow.position.y = 0.04;
+    root.add(shadow);
+  } else {
+    shadowGeo.dispose(); shadowMat.dispose(); shadowTex.dispose();
   }
 
-  const geo = mergeGeos(THREE, parts);
-  const mat = new THREE.MeshStandardMaterial({
+  // Chassis tilt pivot for corner roll, boost squat & brake dive
+  const bodyTilt = new THREE.Group();
+  bodyTilt.position.y = 0.34;
+  root.add(bodyTilt);
+
+  const parts = [
+    // Low wide lower body & side skirts
+    { geo: new THREE.BoxGeometry(1.24, 0.24, 2.38), y: 0.02, z: 0.0, color: trimCol },
+    // Sculpted main body tub
+    { geo: new THREE.BoxGeometry(1.18, 0.28, 2.26), y: 0.16, z: -0.02, color },
+    // Sleek tapered front nose / hood wedge
+    { geo: new THREE.BoxGeometry(1.06, 0.18, 0.72), y: 0.15, z: 0.98, rx: 0.18, color },
+    // Front splitter lip
+    { geo: new THREE.BoxGeometry(1.28, 0.06, 0.28), y: -0.06, z: 1.24, color: trimCol },
+    // Flared wheel arches (4)
+    { geo: new THREE.BoxGeometry(0.18, 0.24, 0.66), x: -0.58, y: 0.14, z: 0.74, color },
+    { geo: new THREE.BoxGeometry(0.18, 0.24, 0.66), x: 0.58, y: 0.14, z: 0.74, color },
+    { geo: new THREE.BoxGeometry(0.2, 0.26, 0.72), x: -0.6, y: 0.16, z: -0.7, color },
+    { geo: new THREE.BoxGeometry(0.2, 0.26, 0.72), x: 0.6, y: 0.16, z: -0.7, color },
+    // Rear sculpted deck & diffuser
+    { geo: new THREE.BoxGeometry(1.14, 0.2, 0.54), y: 0.22, z: -0.96, color },
+    { geo: new THREE.BoxGeometry(0.96, 0.14, 0.16), y: -0.02, z: -1.24, color: trimCol },
+    // Dual chrome exhaust tips
+    { geo: new THREE.CylinderGeometry(0.065, 0.07, 0.18, 8), rx: Math.PI / 2, x: -0.26, y: 0.02, z: -1.3, color: 0xb0bec5 },
+    { geo: new THREE.CylinderGeometry(0.065, 0.07, 0.18, 8), rx: Math.PI / 2, x: 0.26, y: 0.02, z: -1.3, color: 0xb0bec5 },
+    // Fastback roof cap
+    { geo: new THREE.BoxGeometry(0.84, 0.1, 0.72), y: 0.52, z: -0.14, color },
+    // Side mirrors
+    { geo: new THREE.BoxGeometry(0.14, 0.07, 0.12), x: -0.62, y: 0.34, z: 0.26, color },
+    { geo: new THREE.BoxGeometry(0.14, 0.07, 0.12), x: 0.62, y: 0.34, z: 0.26, color },
+    // Twin center racing stripes (player & rivals)
+    ...(isTraffic ? [] : [
+      { geo: new THREE.BoxGeometry(0.11, 0.02, 2.15), x: -0.1, y: 0.31, z: 0.04, color: stripeCol },
+      { geo: new THREE.BoxGeometry(0.11, 0.02, 2.15), x: 0.1, y: 0.31, z: 0.04, color: stripeCol },
+      { geo: new THREE.BoxGeometry(0.11, 0.02, 0.72), x: -0.1, y: 0.575, z: -0.14, color: stripeCol },
+      { geo: new THREE.BoxGeometry(0.11, 0.02, 0.72), x: 0.1, y: 0.575, z: -0.14, color: stripeCol },
+    ]),
+    // GT rear wing with side endplates (player & rivals)
+    ...(isTraffic ? [] : [
+      { geo: new THREE.BoxGeometry(1.36, 0.05, 0.28), y: 0.56, z: -1.16, rx: -0.12, color },
+      { geo: new THREE.BoxGeometry(0.05, 0.18, 0.32), x: -0.68, y: 0.56, z: -1.16, color: trimCol },
+      { geo: new THREE.BoxGeometry(0.05, 0.18, 0.32), x: 0.68, y: 0.56, z: -1.16, color: trimCol },
+      { geo: new THREE.BoxGeometry(0.06, 0.28, 0.16), x: -0.34, y: 0.41, z: -1.1, color: trimCol },
+      { geo: new THREE.BoxGeometry(0.06, 0.28, 0.16), x: 0.34, y: 0.41, z: -1.1, color: trimCol },
+      // Subtle roof scoop on player car
+      ...(isPlayer ? [{ geo: new THREE.BoxGeometry(0.24, 0.09, 0.34), y: 0.6, z: -0.1, color: cabinColor }] : []),
+    ]),
+  ];
+
+  const bodyGeo = mergeGeos(THREE, parts);
+  const bodyMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.38,
-    metalness: 0.25,
-    envMapIntensity: 0.35,
+    roughness: 0.22,
+    metalness: 0.48,
+    envMapIntensity: 0.85,
   });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  root.add(mesh);
+  const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+  bodyMesh.castShadow = true;
+  bodyMesh.receiveShadow = true;
+  bodyTilt.add(bodyMesh);
+
+  // Glossy tinted wrap-around canopy / windshield (separate sleek reflective material)
+  const canopyParts = [
+    { geo: new THREE.BoxGeometry(0.88, 0.22, 0.88), y: 0.4, z: -0.1, color: 0x0f2540 },
+    { geo: new THREE.BoxGeometry(0.84, 0.22, 0.42), y: 0.38, z: 0.36, rx: -0.62, color: 0x1a3e68 },
+    { geo: new THREE.BoxGeometry(0.82, 0.2, 0.38), y: 0.39, z: -0.56, rx: 0.66, color: 0x102845 },
+  ];
+  const canopyGeo = mergeGeos(THREE, canopyParts);
+  const canopyMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.05,
+    metalness: 0.86,
+    envMapIntensity: 1.0,
+  });
+  bodyTilt.add(new THREE.Mesh(canopyGeo, canopyMat));
+
+  // Emissive LED headlights + full-width arcade tail-light bar
+  const headGeo = mergeGeos(THREE, [
+    { geo: new THREE.BoxGeometry(0.28, 0.08, 0.06), x: -0.38, y: 0.16, z: 1.3, color: 0xfffde7 },
+    { geo: new THREE.BoxGeometry(0.28, 0.08, 0.06), x: 0.38, y: 0.16, z: 1.3, color: 0xfffde7 },
+  ]);
+  const headMat = new THREE.MeshBasicMaterial({ color: 0xfffde7 });
+  bodyTilt.add(new THREE.Mesh(headGeo, headMat));
+
+  const tailGeo = mergeGeos(THREE, [
+    { geo: new THREE.BoxGeometry(0.32, 0.085, 0.06), x: -0.4, y: 0.2, z: -1.25, color: 0xff2a2a },
+    { geo: new THREE.BoxGeometry(0.32, 0.085, 0.06), x: 0.4, y: 0.2, z: -1.25, color: 0xff2a2a },
+    { geo: new THREE.BoxGeometry(0.42, 0.045, 0.05), x: 0, y: 0.2, z: -1.245, color: 0xff5252 },
+  ]);
+  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2d2d });
+  const tailMesh = new THREE.Mesh(tailGeo, tailMat);
+  bodyTilt.add(tailMesh);
+
+  // Separate spinning / steering alloy wheels (single shared merged geometry per wheel = lean!)
+  const wheelGeo = mergeGeos(THREE, [
+    { geo: new THREE.CylinderGeometry(0.27, 0.27, 0.22, 12), rz: Math.PI / 2, color: 0x1a1e24 },
+    { geo: new THREE.CylinderGeometry(0.17, 0.17, 0.24, 10), rz: Math.PI / 2, color: 0xdce4ec },
+    { geo: new THREE.CylinderGeometry(0.08, 0.08, 0.26, 6), rz: Math.PI / 2, color: rimCol },
+  ]);
+  const wheelMat = isGhost
+    ? new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.36, depthWrite: false })
+    : new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.42,
+        metalness: 0.48,
+      });
+  const wheelSpots = [
+    { x: -0.66, y: 0.26, z: 0.74, front: true },
+    { x: 0.66, y: 0.26, z: 0.74, front: true },
+    { x: -0.68, y: 0.27, z: -0.7, front: false },
+    { x: 0.68, y: 0.27, z: -0.7, front: false },
+  ];
+  const wheels = wheelSpots.map((w) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(w.x, w.y, w.z);
+    const spin = new THREE.Mesh(wheelGeo, wheelMat);
+    pivot.add(spin);
+    root.add(pivot);
+    return { pivot, spin, front: w.front };
+  });
+
+  // Dual glowing exhaust boost flames (player car only for clean clarity)
+  let flameGroup = null;
+  if (isPlayer) {
+    flameGroup = new THREE.Group();
+    flameGroup.position.set(0, 0.02, -1.36);
+    flameGroup.visible = false;
+    const outerGeo = new THREE.ConeGeometry(0.11, 0.72, 8);
+    outerGeo.rotateX(-Math.PI / 2);
+    outerGeo.translate(0, 0, -0.34);
+    const innerGeo = new THREE.ConeGeometry(0.06, 0.46, 6);
+    innerGeo.rotateX(-Math.PI / 2);
+    innerGeo.translate(0, 0, -0.22);
+    const outerMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.9 });
+    const innerMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    [-0.26, 0.26].forEach((ex) => {
+      const o = new THREE.Mesh(outerGeo, outerMat);
+      o.position.x = ex;
+      const inn = new THREE.Mesh(innerGeo, innerMat);
+      inn.position.x = ex;
+      flameGroup.add(o);
+      flameGroup.add(inn);
+    });
+    bodyTilt.add(flameGroup);
+  }
+
+  let brakePool = null;
+  if (isPlayer) {
+    const bc = document.createElement("canvas");
+    bc.width = 128; bc.height = 128;
+    const bg = bc.getContext("2d");
+    const brg = bg.createRadialGradient(64, 64, 6, 64, 64, 60);
+    brg.addColorStop(0.0, "rgba(255,255,255,0.68)");
+    brg.addColorStop(0.45, "rgba(255,255,255,0.28)");
+    brg.addColorStop(1.0, "rgba(255,255,255,0.0)");
+    bg.fillStyle = brg;
+    bg.fillRect(0, 0, 128, 128);
+    const bTex = new THREE.CanvasTexture(bc);
+    const bGeo = new THREE.PlaneGeometry(2.1, 2.4);
+    bGeo.rotateX(-Math.PI / 2);
+    const bMat = new THREE.MeshBasicMaterial({ map: bTex, color: 0xff2d2d, transparent: true, opacity: 0.0, depthWrite: false });
+    brakePool = new THREE.Mesh(bGeo, bMat);
+    brakePool.position.set(0, 0.06, -1.9);
+    root.add(brakePool);
+  }
+
+  // Rear tire drift sparks (player car only)
+  let driftSparks = null;
+  if (isPlayer) {
+    driftSparks = new THREE.Group();
+    driftSparks.position.set(0, -0.06, -0.78);
+    driftSparks.visible = false;
+    const spGeo = new THREE.ConeGeometry(0.14, 0.56, 5);
+    spGeo.rotateX(-Math.PI / 2);
+    const spMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.92, depthWrite: false });
+    [-0.72, 0.72].forEach((sx) => {
+      const s = new THREE.Mesh(spGeo, spMat);
+      s.position.x = sx;
+      driftSparks.add(s);
+    });
+    driftSparks.userData.mat = spMat;
+    bodyTilt.add(driftSparks);
+  }
+
+  if (isGhost) {
+    const ghostMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.48, depthWrite: false });
+    bodyTilt.traverse((o) => { if (o.isMesh) o.material = ghostMat; });
+  }
+
+  root.userData.v82Car = { bodyTilt, wheels, flameGroup, tailMat, brakePool, driftSparks };
   return root;
 }
 
 /**
- * Animates wheel spin, front wheel steering, body roll/pitch, and BlueFlame afterburner.
+ * Animates wheel spin, front wheel steering, body roll/pitch, brake-light glow,
+ * and exhaust afterburner flames for both BlueFlame and Cruis'n Liberty rally cars.
  */
-export function updateCarVisuals(carGroup, { speed = 0, maxSpeed = 60, steer = 0, boosting = false, dt = 0.016 } = {}) {
+export function updateCarVisuals(carGroup, { speed = 0, maxSpeed = 60, steer = 0, boosting = false, braking = false, driftTier = 0, dt = 0.016 } = {}) {
   const data = carGroup?.userData?.v82Car;
   if (!data) return;
 
   const normV = Math.max(-1, Math.min(1, speed / Math.max(1, maxSpeed)));
-  // Body roll into turns & subtle nose-lift on boost
-  const targetRoll = -steer * 0.09 * Math.min(1, Math.abs(speed) / 14);
-  const targetPitch = boosting ? -0.055 : normV > 0.1 ? -0.018 * normV : normV < -0.1 ? 0.03 : 0;
-  data.bodyTilt.rotation.z += (targetRoll - data.bodyTilt.rotation.z) * Math.min(1, dt * 10);
-  data.bodyTilt.rotation.x += (targetPitch - data.bodyTilt.rotation.x) * Math.min(1, dt * 8);
+  // Body roll into turns, squat on boost, nose-dive on braking
+  const targetRoll = -steer * 0.11 * Math.min(1, Math.abs(speed) / Math.max(1, maxSpeed * 0.25));
+  const targetPitch = boosting ? -0.06 : braking ? 0.045 : normV > 0.1 ? -0.02 * normV : normV < -0.1 ? 0.032 : 0;
+  data.bodyTilt.rotation.z += (targetRoll - data.bodyTilt.rotation.z) * Math.min(1, dt * 11);
+  data.bodyTilt.rotation.x += (targetPitch - data.bodyTilt.rotation.x) * Math.min(1, dt * 9);
 
   // Wheels spin & front steering
   const spinDelta = speed * dt * 1.4;
@@ -299,14 +479,34 @@ export function updateCarVisuals(carGroup, { speed = 0, maxSpeed = 60, steer = 0
     w.spin.rotation.x += spinDelta;
   }
 
+  // Brake light intensity + ground reflection pool
+  if (data.tailMat) {
+    data.tailMat.color.setHex(braking ? 0xff9e80 : boosting ? 0x00e5ff : 0xff2d2d);
+  }
+  if (data.brakePool && data.brakePool.material) {
+    const targetOp = braking ? 0.65 : boosting ? 0.48 : 0.0;
+    data.brakePool.material.opacity += (targetOp - data.brakePool.material.opacity) * Math.min(1, dt * 12);
+    if (braking) { data.brakePool.material.color.setHex(0xff3d2e); data.brakePool.scale.set(1.0, 1.0, 1.0); }
+    else if (boosting) { data.brakePool.material.color.setHex(0x00e5ff); data.brakePool.scale.set(1.22, 1.0, 1.75); }
+  }
+
   // Afterburner flame scale & flicker
+  if (data.driftSparks) {
+    data.driftSparks.visible = driftTier > 0;
+    if (driftTier > 0) {
+      data.driftSparks.userData.mat.color.setHex(driftTier >= 2 ? 0xffd54a : 0x00e5ff);
+      const sf = 0.8 + Math.sin(performance.now() * 0.06) * 0.3;
+      const sc = driftTier >= 2 ? 1.35 * sf : 0.92 * sf;
+      data.driftSparks.scale.set(sc, sc, sc * 1.25);
+    }
+  }
   if (data.flameGroup) {
-    const active = Math.abs(speed) > 1.5 || boosting;
+    const active = boosting || Math.abs(normV) > 0.72;
     data.flameGroup.visible = active;
     if (active) {
-      const flicker = 0.88 + Math.sin(performance.now() * 0.045) * 0.14;
-      const len = (boosting ? 1.65 : 0.45 + 0.55 * Math.abs(normV)) * flicker;
-      const rad = boosting ? 1.15 : 0.72;
+      const flicker = 0.85 + Math.sin(performance.now() * 0.05) * 0.18;
+      const len = (boosting ? 1.85 : 0.45 + 0.4 * Math.abs(normV)) * flicker;
+      const rad = boosting ? 1.2 : 0.72;
       data.flameGroup.scale.set(rad, rad, len);
     }
   }

@@ -1284,17 +1284,39 @@
     spots.push({ id: "out", x: AX, z: AZ + 5.15, label: "E · Go back down" });
   }
 
-  function disposeLobby() {
-    made.forEach((mesh) => {
-      if (mesh.geometry && mesh.geometry.dispose) mesh.geometry.dispose();
-      const mat = mesh.material;
-      if (mat) {
-        if (mat.map && mat.map.dispose) mat.map.dispose();
-        if (mat.dispose) mat.dispose();
+  function disposeTree(obj, seenG, seenM, seenT) {
+    if (!obj) return;
+    const mapKeys = ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "bumpMap", "aoMap", "alphaMap"];
+    const dropMat = (mat) => {
+      if (!mat || seenM.has(mat)) return;
+      seenM.add(mat);
+      mapKeys.forEach((k) => {
+        const t = mat[k];
+        if (t && !seenT.has(t) && t.dispose) { seenT.add(t); t.dispose(); }
+      });
+      if (mat.dispose) mat.dispose();
+    };
+    const visit = (o) => {
+      if (o.geometry && !seenG.has(o.geometry) && o.geometry.dispose) {
+        seenG.add(o.geometry);
+        o.geometry.dispose();
       }
-    });
+      if (o.material) {
+        if (Array.isArray(o.material)) o.material.forEach(dropMat);
+        else dropMat(o.material);
+      }
+    };
+    if (obj.traverse) obj.traverse(visit);
+    else visit(obj);
+  }
+  function disposeLobby() {
+    const seenG = new Set(), seenM = new Set(), seenT = new Set();
+    made.forEach((mesh) => disposeTree(mesh, seenG, seenM, seenT));
     made = [];
-    if (interior && interior.parent) interior.parent.remove(interior);
+    if (interior) {
+      disposeTree(interior, seenG, seenM, seenT);
+      if (interior.parent) interior.parent.remove(interior);
+    }
     interior = null;
     guide = null;
     if (CA.obstacles) {
@@ -1309,6 +1331,8 @@
     faceLight = null;
     warmLights = [];
     if (canoe && canoe.scene) {
+      disposeTree(canoe.scene, seenG, seenM, seenT);
+      if (canoe.scene.parent) canoe.scene.parent.remove(canoe.scene);
       canoe.alive = false;
       canoe = null;
     }
@@ -1495,6 +1519,7 @@
   function exit() {
     if (!inside || !doorWorld) return false;
     if (canoeOn) stopCanoe(false);
+    showPrompt("");
     const back = doorWorld;
     if (attempt && !attempt.paid && !clearedFlag()) attempt = null;
     fadeThrough(() => {
@@ -1503,6 +1528,7 @@
       dropDisk();
       showWorld();
       closeCard();
+      showPrompt("");
       disposeLobby();
       if (window.CAV8) window.CAV8.onExit();
       if (CA.setCam) CA.setCam(0, 7.4, 10);
@@ -3120,7 +3146,7 @@
       });
     }
     if (window.__shotMute) { showPrompt(""); return; }
-    if (!ownsPrompt()) return;
+    if (!ownsPrompt()) { showPrompt(""); return; }
     if (session) { showPrompt(""); return; }
     if (nearDoor()) { showPrompt("door"); return; }
     const hit = nearestSpot();

@@ -131,3 +131,21 @@
   - "A distance hide must sit where fog already hides the object." (Or swap cleanly to a cheap `<2k`-tri merged silhouette shell past the hide threshold so moving out never visibly pops.)
   - "Measure at 2732x2048 @1.5 and at the review poses." (Include boats-on-water views looking back toward the horizon, all walk poses, hero, buy-all peak, and frames 1–10 on entering every room.)
   - "Ship patches against the named base sha." (State clearly whenever the named sha is unreachable locally so the patch is applied cleanly.)
+
+- 2026-12-20 bundle review (`ddfe75c` sports/racing/bug-fix wave):
+  - Do not flip a geometry orientation test (`flatWater()` `ySpan > 1` -> `<= 1`) without comparing the `outdoor-start` golden and the hold-out cameras.
+  - A new end-screen template (`index.html` `customEnd` branch) must use the same fallbacks as the existing card (`q.best[se]||0`).
+  - Renaming a DOM class that a test selects (`#v51-race .hud`) is a contract break; keep the `hud` class alongside any new styling class (`r-top hud`).
+  - Do not change a tested constant (`envIntensity 0.30` in `Track.syncSkyAndFog`) inside a feature bundle.
+  - Say accurately which CSS you changed (list `#mg.uniform` rules explicitly rather than claiming global CSS is untouched).
+
+- 2026-12-20 bundle review r2 (`ddfe75c` re-review):
+  - Restoring visibility does not restore a triangle count when the counted object is in another scene; check where the measured object (`v51-race`) is parented (`CA.scene`).
+  - Putting a tested class back (`#v51-race .hud`) is not enough if its CSS position changed (`top: 14px` vs `top: 86px`); check the tested behavior (`overlap: false`), not just the selector.
+  - A picker that shows ratings (`S.drawBallTeamSelect`) must use the same ratings table the game plays with (`rateFn: rate, ovrFn: overall, tagFn: tagFor`).
+  - Run the full clean-copy check and report its summary.
+
+- 2026-12-20 bundle review r3 (`ddfe75c` Rally home-world bleed):
+  - Hiding nodes once at race start is not enough; later code (`ensureRallyVisible`, the `pack-static` packer) can turn them back on. Verify during the race with a screenshot and a visible-mesh count.
+  - Moving content into `CA.scene` to satisfy a count must keep the picture the same as the separate-scene version; compare against the previous revision's screenshots.
+  - Run the full clean-copy check and report its summary.

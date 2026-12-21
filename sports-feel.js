@@ -230,6 +230,200 @@
     if (step < -limit) step = -limit;
     return cam + step;
   }
+  /* Football-aligned 5-stat Baseball ratings (FB POW→POW, PAS→CON, SPD→SPD, DEF→DEF, KCK→PIT). */
+  bag.BB_RATINGS = {
+    gulls: { power: 3, contact: 3, speed: 3, pitch: 3, def: 3 },
+    gladiators: { power: 5, contact: 3, speed: 3, pitch: 3, def: 5 },
+    rockets: { power: 3, contact: 3, speed: 5, pitch: 3, def: 3 },
+    outlaws: { power: 4, contact: 2, speed: 3, pitch: 2, def: 3 },
+    explorers: { power: 2, contact: 5, speed: 2, pitch: 5, def: 2 },
+    minutemen: { power: 3, contact: 4, speed: 3, pitch: 3, def: 5 },
+    torches: { power: 3, contact: 4, speed: 4, pitch: 3, def: 2 },
+    coconuts: { power: 2, contact: 2, speed: 5, pitch: 4, def: 2 }
+  };
+  bag.bbRate = function (id) { return bag.BB_RATINGS[id] || bag.BB_RATINGS.gulls; };
+  bag.bbOverall = function (id) {
+    var r = bag.bbRate(id);
+    return Math.round((r.power + r.contact + r.speed + r.pitch + r.def) / 25 * 100);
+  };
+  bag.bbTag = function (id) {
+    var tags = {
+      gulls: "BALANCED",
+      gladiators: "POWER · DEF",
+      rockets: "SPEEDSTER",
+      outlaws: "SLUGGER",
+      explorers: "PRECISION",
+      minutemen: "LOCKDOWN",
+      torches: "ATHLETIC",
+      coconuts: "FAST ARM"
+    };
+    return tags[id] || "BALANCED";
+  };
+  bag.ballpark = function (id) {
+    var parks = {
+      gulls:      { park: "HARBOR PARK",     stadium: "HARBOR STADIUM",     est: "EST. 1986", wall: "#102d48", wallCap: "#ffd23f", plaqueBg: "#0c2238", plaqueBorder: "#38bdf8", bezel: "#10b981", bulbA: "#fef08a", bulbB: "#6ee7b7" },
+      gladiators: { park: "GLADIATORS PARK", stadium: "GLADIATORS STADIUM", est: "EST. 1978", wall: "#450a0a", wallCap: "#fde68a", plaqueBg: "#2e0707", plaqueBorder: "#fde68a", bezel: "#b91c1c", bulbA: "#fde68a", bulbB: "#fca5a5" },
+      rockets:    { park: "ROCKETS STADIUM", stadium: "ROCKETS STADIUM",    est: "EST. 1984", wall: "#0f3d3a", wallCap: "#fb923c", plaqueBg: "#092725", plaqueBorder: "#fb923c", bezel: "#ea580c", bulbA: "#fed7aa", bulbB: "#5eead4" },
+      outlaws:    { park: "OUTLAWS FIELD",   stadium: "OUTLAWS STADIUM",    est: "EST. 1979", wall: "#3d1e0a", wallCap: "#fde047", plaqueBg: "#271306", plaqueBorder: "#fde047", bezel: "#d97706", bulbA: "#fef08a", bulbB: "#fcd34d" },
+      explorers:  { park: "EXPLORERS PARK",  stadium: "EXPLORERS STADIUM",  est: "EST. 1981", wall: "#2e1065", wallCap: "#c4b5fd", plaqueBg: "#1e0a42", plaqueBorder: "#e9d5ff", bezel: "#7c3aed", bulbA: "#f5f3ff", bulbB: "#c4b5fd" },
+      minutemen:  { park: "MINUTEMEN FIELD", stadium: "MINUTEMEN STADIUM",  est: "EST. 1976", wall: "#083344", wallCap: "#67e8f9", plaqueBg: "#05222e", plaqueBorder: "#67e8f9", bezel: "#0891b2", bulbA: "#ecfeff", bulbB: "#67e8f9" },
+      torches:    { park: "TORCHES STADIUM", stadium: "TORCHES STADIUM",    est: "EST. 1982", wall: "#0f3b21", wallCap: "#86efac", plaqueBg: "#082615", plaqueBorder: "#4ade80", bezel: "#16a34a", bulbA: "#fef08a", bulbB: "#86efac" },
+      coconuts:   { park: "COCONUTS PARK",   stadium: "COCONUTS STADIUM",   est: "EST. 1989", wall: "#500724", wallCap: "#f9a8d4", plaqueBg: "#360518", plaqueBorder: "#f9a8d4", bezel: "#be185d", bulbA: "#fce7f3", bulbB: "#fde68a" }
+    };
+    return parks[id] || parks.gulls;
+  };
+  bag.drawBallTeamSelect = function (ctx, opts) {
+    opts = opts || {};
+    var step = opts.step === "opp" ? "opp" : "teams";
+    var cursor = Math.max(0, Math.min(7, opts.cursor | 0));
+    var homeId = opts.homeId || "gulls";
+    var autoId = opts.autoId || "";
+    var modeLabel = opts.modeLabel || "BASEBALL";
+    var badgeLabel = opts.badgeLabel || "YOUR BALLPARK";
+    var venueFn = opts.venueFn || function (id) { return bag.ballpark(id).park; };
+    var tagFn = opts.tagFn || bag.bbTag;
+    var ovrFn = opts.ovrFn || bag.bbOverall;
+    var rateFn = opts.rateFn || bag.bbRate;
+    var keys = opts.statKeys || [["POW", "power"], ["CON", "contact"], ["SPD", "speed"], ["PIT", "pitch"], ["DEF", "def"]];
+    var subWord = opts.subWord || "HOME BALLPARK";
+    var pk = bag.ballpark(step === "teams" ? (bag.CLUBS[cursor] ? bag.CLUBS[cursor].id : homeId) : homeId);
+    function rbox(ctx, x, y, w, h, r, fill) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    ctx.fillStyle = "#081224";
+    ctx.fillRect(0, 0, 960, 600);
+    /* Subtle themed header stripe */
+    var hdr = ctx.createLinearGradient(0, 0, 960, 0);
+    hdr.addColorStop(0, pk.wall);
+    hdr.addColorStop(0.5, "#0d2748");
+    hdr.addColorStop(1, pk.wall);
+    ctx.fillStyle = hdr;
+    ctx.fillRect(0, 0, 960, 108);
+    ctx.fillStyle = pk.wallCap;
+    ctx.fillRect(0, 106, 960, 3);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffd23f";
+    ctx.font = "900 30px Trebuchet MS, sans-serif";
+    ctx.fillText(step === "opp" ? "STEP 2 · PICK OPPONENT (CPU)" : "STEP 1 · PICK YOUR CLUB", 480, 36);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "700 14px Trebuchet MS, sans-serif";
+    if (step === "opp") {
+      var hClub = bag.club(homeId);
+      var cClub = bag.CLUBS[cursor];
+      ctx.fillText(modeLabel + "   ·   HOME: " + hClub.short + " (" + venueFn(homeId) + ")   VS   CPU: " + (cClub ? cClub.short : "") + "   ·   ENTER/SPACE TO PLAY", 480, 70);
+    } else {
+      ctx.fillText(modeLabel + "   ·   " + subWord + ": " + venueFn(bag.CLUBS[cursor] ? bag.CLUBS[cursor].id : homeId) + "   ·   ENTER/SPACE TO SELECT", 480, 70);
+    }
+    /* Matchup pill bar */
+    rbox(ctx, 290, 84, 380, 18, 9, "rgba(0,0,0,0.45)");
+    ctx.fillStyle = pk.wallCap;
+    ctx.font = "800 10px Trebuchet MS, sans-serif";
+    ctx.fillText(step === "opp" ? "CLICK/ARROWS TO PICK ANY RIVAL  ·  'YOU' MARKED IN CYAN" : "YOUR SELECTED CLUB SETS THE STADIUM WALL, SIGNAGE & JUMBOTRON", 480, 93);
+
+    bag.CLUBS.forEach(function (c, i) {
+      var col = i % 4, row = (i / 4) | 0;
+      var x = 24 + col * 234, y = 128 + row * 224;
+      var on = i === cursor;
+      var isYou = step === "opp" && c.id === homeId;
+      var isAuto = step === "opp" && c.id === autoId && !isYou;
+      rbox(ctx, x, y, 220, 206, 14, on ? "#ffd23f" : isYou ? "#0f2d4a" : "#10213b");
+      if (on) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      } else if (isYou) {
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = "rgba(255,255,255,0.12)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      /* Jersey swatch */
+      rbox(ctx, x + 12, y + 12, 34, 24, 6, c.jersey);
+      ctx.strokeStyle = on ? "#0d2748" : (c.trim || "#ffffff");
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = c.number || "#ffffff";
+      ctx.font = "900 12px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(String(i + 1), x + 29, y + 24);
+      /* Club name & archetype */
+      ctx.textAlign = "left";
+      ctx.fillStyle = on ? "#0d2748" : "#ffffff";
+      ctx.font = "900 15px Trebuchet MS, sans-serif";
+      ctx.fillText(c.short, x + 54, y + 20);
+      ctx.fillStyle = on ? "#1e3a8a" : "#94a3b8";
+      ctx.font = "800 10px Trebuchet MS, sans-serif";
+      ctx.fillText(tagFn(c.id), x + 54, y + 34);
+      /* OVR badge */
+      rbox(ctx, x + 12, y + 44, 66, 20, 10, on ? "#0d2748" : "#ffd23f");
+      ctx.fillStyle = on ? "#ffd23f" : "#0d2748";
+      ctx.font = "900 11px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("OVR " + ovrFn(c.id), x + 45, y + 54);
+      /* Contextual badge: YOUR BALLPARK / YOU / AUTO */
+      if (step === "teams" && on) {
+        rbox(ctx, x + 84, y + 44, 124, 20, 10, bag.ballpark(c.id).wall);
+        ctx.fillStyle = bag.ballpark(c.id).wallCap;
+        ctx.font = "900 9.5px Trebuchet MS, sans-serif";
+        ctx.fillText(badgeLabel, x + 146, y + 54);
+      } else if (isYou) {
+        rbox(ctx, x + 84, y + 44, 124, 20, 10, "#0284c7");
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "900 9.5px Trebuchet MS, sans-serif";
+        ctx.fillText("YOU (HOME)", x + 146, y + 54);
+      } else if (isAuto) {
+        rbox(ctx, x + 84, y + 44, 124, 20, 10, "#10b981");
+        ctx.fillStyle = "#052e16";
+        ctx.font = "900 9.5px Trebuchet MS, sans-serif";
+        ctx.fillText("AUTO MATCHUP", x + 146, y + 54);
+      } else {
+        ctx.fillStyle = on ? "#0d2748" : "#cbd5e1";
+        ctx.font = "700 9.5px Trebuchet MS, sans-serif";
+        ctx.textAlign = "right";
+        ctx.fillText(venueFn(c.id), x + 206, y + 54);
+        ctx.textAlign = "center";
+      }
+      /* 5 crisp stat bars: POW / CON / SPD / PIT / DEF */
+      var r = rateFn(c.id);
+      keys.forEach(function (kv, n) {
+        var cy = y + 84 + n * 24;
+        ctx.textAlign = "left";
+        ctx.fillStyle = on ? "#0d2748" : "#e2e8f0";
+        ctx.font = "800 11px Trebuchet MS, sans-serif";
+        ctx.fillText(kv[0], x + 14, cy);
+        for (var p = 0; p < 5; p++) {
+          ctx.beginPath();
+          ctx.arc(x + 68 + p * 26, cy, 6.2, 0, 6.3);
+          ctx.fillStyle = p < r[kv[1]]
+            ? (on ? "#0d2748" : "#ffd23f")
+            : (on ? "rgba(13,39,72,0.22)" : "rgba(255,255,255,0.2)");
+          ctx.fill();
+        }
+        ctx.textAlign = "right";
+        ctx.fillStyle = on ? "#0d2748" : "#94a3b8";
+        ctx.font = "800 10px Trebuchet MS, sans-serif";
+        ctx.fillText(String(r[kv[1]]), x + 206, cy);
+      });
+    });
+    /* Footer bar */
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "700 12px Trebuchet MS, sans-serif";
+    ctx.fillText(step === "opp" ? "← → ↑ ↓ Move  ·  1–8 Jump  ·  Enter/Space Start Game  ·  Tap card to pick" : "← → ↑ ↓ Move  ·  1–8 Jump  ·  Enter/Space Next (Pick Opponent)  ·  Tap card to pick", 480, 586);
+    ctx.textBaseline = "alphabetic";
+  };
   bag.clubName = clubName;
   bag.fitText = fitText;
   bag.followCam = followCam;

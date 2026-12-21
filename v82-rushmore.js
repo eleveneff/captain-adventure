@@ -1,23 +1,61 @@
 /**
- * Self-contained Mount Rushmore builder (v5) for Three.js r160–r186 (no build step).
- * Keeps v3's rounded granite massif, feathered talus apron, 28 toe boulders,
- * 22 Ponderosa pines, smooth shading, chisel normal map, and v3's rounded skulls
- * & silhouettes, while upgrading the 4 heads to 32x38 (~13.9k total tris, 4 draw calls)
- * with sharper carved facial features:
- *   - Hard brow shelf, defined nose ridge + nostrils, upper & lower lips, jaw line
- *   - Carved granite eye pegs/pupils inside each socket to catch sunlight
- *   - Crisper Roosevelt glasses rims + mustache, Lincoln carved beard + sunken cheeks,
- *     Washington wig waves + square jaw, Jefferson swept hair + depth stagger
+ * Captain Adventure — Stylized Mount Rushmore Builder (fix13) for Three.js r186.
+ *
+ * Loads the decimated, Meshopt-compressed photogrammetry scan
+ * (`assets/monuments/rushmore-hill.glb`, derived from "Mt Rushmore" by matousekfoto,
+ * CC BY 4.0, Zenodo mirror https://zenodo.org/records/10357836) using locally vendored
+ * GLTFLoader + MeshoptDecoder — leaving `assets/monuments/rushmore.glb` untouched for
+ * the studio maquette room.
+ *
+ * Tuned to match John's reference framing & silhouette:
+ *   - Bold, iconic massing seated lower onto Liberty Isle's grassy cliff: Washington
+ *     prominent forward on the left grounded down near the plaza/sign level, Jefferson
+ *     beside him, Roosevelt recessed, Lincoln crisp on the right meeting the open green slope.
+ *   - Chunky faceted granite crags tightly framing the left flank, top ridge, and right
+ *     shoulder (zero floating lower-front boulder ring).
+ *   - Stylized pine silhouette crown across the rocky top ridge + two pines nestled on
+ *     the lower right green slope.
+ *   - Crisp sunlit cool-warm granite contrast so faces stay legible through distance fog.
+ *
+ * Fallback path: when `glbUrl` fails or is absent, displays a recognizable stylized
+ * 4-head relief fallback (4 named head meshes: Washington, Jefferson, Roosevelt, Lincoln).
  *
  * @param {typeof import('three')} THREE
  * @param {import('three').Scene} [scene] - Optional scene to attach the returned Group to
+ * @param {object} [opts] - Optional overrides ({ glbUrl, hostMassif, onLoad, onError })
  * @returns {import('three').Group}
  */
-export function buildRushmore(THREE, scene) {
+// Shared single-promise loader for GLTFLoader + MeshoptDecoder so landmarks-v2.js
+// and v82-rushmore.js never fire duplicate dynamic imports that can race the import map.
+function getSharedGltfAddons() {
+  if (typeof window !== "undefined") {
+    if (!window.__caGltfAddonsPromise) {
+      window.__caGltfAddonsPromise = Promise.all([
+        import("./vendor/three/addons/loaders/GLTFLoader.js"),
+        import("./vendor/three/addons/libs/meshopt_decoder.module.js")
+      ]).catch((err) => {
+        window.__caGltfAddonsPromise = null;
+        throw err;
+      });
+    }
+    return window.__caGltfAddonsPromise;
+  }
+  return Promise.all([
+    import("./vendor/three/addons/loaders/GLTFLoader.js"),
+    import("./vendor/three/addons/libs/meshopt_decoder.module.js")
+  ]);
+}
+if (typeof window !== "undefined" && !window.__caLoadGltfAddons) {
+  window.__caLoadGltfAddons = getSharedGltfAddons;
+}
+
+const DEFAULT_GLB_URL = "assets/monuments/rushmore-hill.glb";
+
+export function buildRushmore(THREE, scene, opts = {}) {
   const root = new THREE.Group();
   root.name = "mount-rushmore";
 
-  // 1. Procedural 512x256 Granite Chisel Normal Map (smooth shading + subtle striations)
+  // 1. Shared Cool-Warm Granite Material (#9a9a96–#b0aea8 range) with crisp sunlit contrast
   function makeGraniteNormalTex() {
     const w = 512, h = 256;
     const c = document.createElement("canvas");
@@ -34,7 +72,7 @@ export function buildRushmore(THREE, scene) {
       const y = rand() * h;
       const bw = 3 + rand() * 7;
       const bh = 18 + rand() * 44;
-      const nx = Math.round(128 + (rand() - 0.5) * 34);
+      const nx = Math.round(128 + (rand() - 0.5) * 32);
       const ny = Math.round(128 + (rand() - 0.5) * 20);
       g.fillStyle = `rgba(${nx},${ny},255,0.28)`;
       g.fillRect(x, y, bw, bh);
@@ -46,196 +84,188 @@ export function buildRushmore(THREE, scene) {
     return tex;
   }
 
+  const normalTex = makeGraniteNormalTex();
   const graniteMat = new THREE.MeshStandardMaterial({
-    color: 0xbcb3a6,
-    roughness: 0.92,
+    color: 0xb0aba0,
+    emissive: 0x000000,
+    roughness: 0.91,
     metalness: 0.02,
-    normalMap: makeGraniteNormalTex(),
-    normalScale: new THREE.Vector2(0.75, 0.75),
+    normalMap: normalTex,
+    normalScale: new THREE.Vector2(1.10, 1.10),
     vertexColors: true,
     flatShading: false
   });
 
-  // 2. Shared Rounded Granite Massif + Feathered Talus Heightfield (same as v3)
-  function massifSurface(x, z) {
-    const nx = x / 25.0;
-    const flank = Math.max(0, 1 - nx * nx);
-
-    const dzBack = (z + 4.5) / 8.5;
-    const mountainCore = 19.2 * Math.pow(flank, 0.85) * Math.exp(-dzBack * dzBack * 0.95);
-
-    const crags =
-      (Math.sin(x * 0.34 + z * 0.22) * 1.15 +
-        Math.cos(x * 0.68 - z * 0.35) * 0.55) *
-      flank *
-      Math.exp(-Math.pow((z + 2.0) / 10.0, 2));
-    const notch = -1.35 * Math.exp(-(Math.pow((x - 2.6) / 3.2, 2) + Math.pow((z + 1.0) / 4.0, 2)));
-
-    const ampX = Math.max(0, 1 - Math.pow(x / 12.0, 2));
-    const ampZ = Math.exp(-Math.pow((z - 1.5) / 2.6, 2));
-    const amphitheater = -3.8 * ampX * ampZ;
-
-    const tApron = Math.max(0, Math.min(1, (z - 1.5) / 15.5));
-    const apron = 4.6 * Math.pow(flank, 0.7) * Math.pow(1 - tApron, 1.85);
-
-    const edgeX = Math.max(0, 1 - Math.pow(Math.abs(x) / 26.5, 4));
-    const edgeZ =
-      z < -12.5 ? 0 : z > 17.5 ? 0 : Math.min(1, Math.max(0, (z + 12.5) / 3.0)) * Math.min(1, Math.max(0, (17.5 - z) / 3.5));
-    const feather = edgeX * edgeZ;
-
-    const rawY = Math.max(mountainCore + crags + notch + amphitheater, apron);
-    return rawY * feather - 0.35 * (1 - feather);
-  }
-
-  function buildMassifAndTalusGeo() {
-    const segX = 44, segZ = 28;
-    const geo = new THREE.PlaneGeometry(54, 31, segX, segZ);
-    geo.rotateX(-Math.PI / 2);
+  // Unify Liberty Isle's host massif shader & vertex colors with cool granite
+  // blending softly down into grassy island green at the base so zero seam shows.
+  const embedded = !!opts.hostMassif;
+  if (opts.hostMassif && opts.hostMassif.geometry) {
+    const hm = opts.hostMassif;
+    hm.visible = true;
+    const geo = hm.geometry;
     const pos = geo.attributes.position;
-    const col = new Float32Array(pos.count * 3);
-
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i) + 2.5;
-      const y = massifSurface(x, z);
-      pos.setXYZ(i, x, y, z);
-
-      const hNorm = Math.max(0, Math.min(1, y / 18.0));
-      const shade = 0.72 + hNorm * 0.26;
-      col[i * 3] = shade;
-      col[i * 3 + 1] = shade * (0.96 + hNorm * 0.02);
-      col[i * 3 + 2] = shade * (0.91 + hNorm * 0.03);
+    if (pos) {
+      let minY = Infinity, maxY = -Infinity;
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i);
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      const span = Math.max(1, maxY - minY);
+      const col = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        const t = Math.max(0, Math.min(1, (y - minY) / span));
+        // Keep the grassy lower hillside open & bright green (~38% up) so the right slope
+        // frames Lincoln naturally just like the reference screenshot.
+        const rockMix = Math.max(0, Math.min(1, (t - 0.16) / 0.24));
+        const warm = Math.max(0, Math.min(1, (t - 0.50) / 0.50));
+        const varNoise = Math.sin(x * 0.28 + z * 0.21) * 0.03;
+        const rr = 0.86 + warm * 0.07 + varNoise;
+        const rg = 0.86 + warm * 0.05 + varNoise;
+        const rb = 0.83 - warm * 0.02 + varNoise;
+        const gr = 0.30, gg = 0.64, gb = 0.24;
+        col[i * 3] = gr * (1 - rockMix) + rr * rockMix;
+        col[i * 3 + 1] = gg * (1 - rockMix) + rg * rockMix;
+        col[i * 3 + 2] = gb * (1 - rockMix) + rb * rockMix;
+      }
+      geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+      geo.computeVertexNormals();
     }
-
-    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    geo.computeVertexNormals();
-    return geo;
+    hm.material = graniteMat;
+    hm.castShadow = true;
+    hm.receiveShadow = true;
   }
 
-  const massifGeo = buildMassifAndTalusGeo();
-  const cliffMesh = new THREE.Mesh(massifGeo, graniteMat);
-  cliffMesh.receiveShadow = true;
-  cliffMesh.castShadow = true;
-  root.add(cliffMesh);
+  // Lowered & grounded onto Liberty Isle's cliff face:
+  // Washington sits prominent & grounded near the left plaza/sign level;
+  // Lincoln meets the clean green grassy slope on the right.
+  // Seated directly into Liberty Isle's cliff footprint (v51-massif is hidden in swapRushmore)
+  // so there is zero forward-slab overhang or straight bottom cut.
+  const faceZOff = 0.0;
+  const faceYOff = -8.0;
 
-  // 3. Four Presidents: v3's Rounded Skulls & Silhouettes + Sharper Carved Features
-  // 32x38 per head = 2,432 tris x 4 = 9,728 tris (total monument ~13,860 tris, 4 draw calls)
+  // 2. Stylized 4-Head Relief Fallback Group (shown while loading or if GLB fails)
+  const fallbackGroup = new THREE.Group();
+  fallbackGroup.name = "rushmore-fallback";
+  fallbackGroup.userData.packKeep = 1;
+
   const headSpecs = [
-    { kind: "washington", x: -8.2, y: 10.8, z: 2.45, sx: 1.14, sy: 1.22, ry:  0.20, rx: -0.05 },
-    { kind: "jefferson",  x: -2.7, y: 11.3, z: 1.85, sx: 1.00, sy: 1.15, ry: -0.14, rx: -0.06 },
-    { kind: "roosevelt",  x:  2.5, y: 10.2, z: 1.35, sx: 1.02, sy: 1.08, ry: -0.05, rx: -0.04 },
-    { kind: "lincoln",    x:  8.0, y: 10.6, z: 1.95, sx: 1.00, sy: 1.26, ry: -0.22, rx: -0.05 }
+    { kind: "washington", x: -7.6, y: 10.6 + faceYOff, z: 2.2 + faceZOff, sx: 1.16, sy: 1.26, ry:  0.18, rx: -0.05 },
+    { kind: "jefferson",  x: -2.5, y: 11.1 + faceYOff, z: 1.8 + faceZOff, sx: 1.02, sy: 1.16, ry: -0.14, rx: -0.06 },
+    { kind: "roosevelt",  x:  2.4, y: 10.0 + faceYOff, z: 1.4 + faceZOff, sx: 1.04, sy: 1.10, ry: -0.05, rx: -0.04 },
+    { kind: "lincoln",    x:  7.5, y: 10.4 + faceYOff, z: 1.9 + faceZOff, sx: 1.02, sy: 1.28, ry: -0.22, rx: -0.05 }
   ];
 
   function buildHeadGeometry(kind) {
-    const nu = 32, nv = 38;
-    const geo = new THREE.PlaneGeometry(4.8, 6.0, nu, nv);
+    const nu = 22, nv = 26;
+    const geo = new THREE.PlaneGeometry(5.0, 6.2, nu, nv);
     const pos = geo.attributes.position;
     const col = new Float32Array(pos.count * 3);
 
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const y = pos.getY(i);
-      const u = x / 2.4; // -1..1
-      const v = y / 3.0; // -1..1
+      const u = x / 2.5;
+      const v = y / 3.1;
 
-      // Keep v3's rounded skull emergence & seamless mountain tuck
-      const uScale = kind === "lincoln" ? 1.42 : kind === "jefferson" ? 1.28 : 1.18;
+      const uScale = kind === "lincoln" ? 1.40 : kind === "jefferson" ? 1.26 : 1.18;
       const r2 = u * u * uScale + Math.pow(v + 0.04, 2) * 1.08;
       const emerge = Math.max(0, 1 - r2);
 
-      let z = emerge > 0 ? Math.pow(emerge, 0.85) * 1.75 - 0.30 : -0.30 - 4.2 * Math.min(1, (r2 - 1) * 2.5);
+      let z = emerge > 0 ? Math.pow(emerge, 0.85) * 1.95 - 0.30 : -0.35 - 3.6 * Math.min(1, (r2 - 1) * 2.5);
       if (r2 > 0.95) {
         const shrink = Math.max(0.72, 1 - (r2 - 0.95) * 0.35);
         pos.setX(i, x * shrink);
         pos.setY(i, y * shrink);
       }
-      let ao = 0.90;
+      let ao = 0.95;
 
-      // Rugged granite shoulder/collar block below chin (v < -0.55) merging into mountain
-      const shoulder = Math.max(0, (-v - 0.55) / 0.45) * Math.max(0, 1 - u * u * 0.85) * (emerge > 0 ? 1 : 0.2);
-      z += shoulder * 0.85;
+      const shoulder = Math.max(0, (-v - 0.55) / 0.45) * Math.max(0, 1 - u * u * 0.85) * (emerge > 0 ? 1 : 0.25);
+      z += shoulder * 0.95;
 
       if (emerge > 0.03) {
-        // Hard brow shelf (sharper sigma_v = 0.085)
-        const brow = Math.exp(-Math.pow((v - 0.26) / 0.065, 2)) * Math.max(0, 1 - u * u * 1.35);
-        z += brow * 1.15;
+        const brow = Math.exp(-Math.pow((v - 0.26) / 0.068, 2)) * Math.max(0, 1 - u * u * 1.35);
+        z += brow * 1.20;
 
-        // Carved eye sockets + raised granite eye pegs/pupils to catch light
         const eyeL = Math.exp(-(Math.pow((u + 0.29) / 0.145, 2) + Math.pow((v - 0.09) / 0.09, 2)));
         const eyeR = Math.exp(-(Math.pow((u - 0.29) / 0.145, 2) + Math.pow((v - 0.09) / 0.09, 2)));
         const pegL = Math.exp(-(Math.pow((u + 0.29) / 0.055, 2) + Math.pow((v - 0.085) / 0.042, 2)));
         const pegR = Math.exp(-(Math.pow((u - 0.29) / 0.055, 2) + Math.pow((v - 0.085) / 0.042, 2)));
-        z -= (eyeL + eyeR) * 0.92;
-        z += (pegL + pegR) * 0.48;
-        ao -= (eyeL + eyeR) * 0.22;
+        z -= (eyeL + eyeR) * 0.94;
+        z += (pegL + pegR) * 0.50;
+        ao -= (eyeL + eyeR) * 0.24;
         ao += (pegL + pegR) * 0.22;
 
-        // Crisp nose bridge, tip, and flared nostrils
         const noseW = kind === "jefferson" ? 0.105 : 0.125;
         const nose = Math.exp(-Math.pow(u / noseW, 2)) *
                      Math.exp(-Math.pow((v + 0.02) / 0.24, 2)) *
                      (0.84 + Math.max(0, -v) * 1.55);
         const nostrilL = Math.exp(-(Math.pow((u + 0.13) / 0.055, 2) + Math.pow((v + 0.16) / 0.045, 2)));
         const nostrilR = Math.exp(-(Math.pow((u - 0.13) / 0.055, 2) + Math.pow((v + 0.16) / 0.045, 2)));
-        z += nose * (kind === "jefferson" ? 1.55 : 1.42) + (nostrilL + nostrilR) * 0.36;
+        z += nose * (kind === "jefferson" ? 1.60 : 1.46) + (nostrilL + nostrilR) * 0.36;
 
-        // Under-nose shadow cleft
         const noseShadow = Math.exp(-(Math.pow(u / 0.18, 2) + Math.pow((v + 0.24) / 0.06, 2)));
         z -= noseShadow * 0.38;
         ao -= noseShadow * 0.18;
 
-        // Cheekbones
         const cheekL = Math.exp(-(Math.pow((u + 0.40) / 0.20, 2) + Math.pow((v + 0.10) / 0.16, 2)));
         const cheekR = Math.exp(-(Math.pow((u - 0.40) / 0.20, 2) + Math.pow((v + 0.10) / 0.16, 2)));
         z += (cheekL + cheekR) * 0.44;
 
-        // Distinct upper lip, mouth parting line, lower lip, and chin
         const lipW = Math.exp(-Math.pow(u / 0.22, 2));
         const upperLip = lipW * Math.exp(-Math.pow((v + 0.31) / 0.038, 2));
         const mouth = Math.exp(-(Math.pow(u / 0.24, 2) + Math.pow((v + 0.36) / 0.032, 2)));
         const lowerLip = lipW * Math.exp(-Math.pow((v + 0.41) / 0.040, 2));
-        z += upperLip * 0.38 + lowerLip * 0.4;
+        z += upperLip * 0.38 + lowerLip * 0.40;
         z -= mouth * 0.42;
         ao -= mouth * 0.16;
 
         const chin = Math.exp(-(Math.pow(u / 0.30, 2) + Math.pow((v + 0.56) / 0.16, 2)));
-        z += chin * 0.68;
+        z += chin * 0.70;
 
-        // Distinct silhouette & facial tells per president (preserving v3's strong silhouettes)
         if (kind === "washington") {
-          const hair = Math.exp(-Math.pow((Math.abs(u) - 0.68) / 0.22, 2)) * Math.max(0, 1 - v * v);
-          const wigCurlL = Math.exp(-(Math.pow((u + 0.64) / 0.16, 2) + Math.pow((v - 0.05) / 0.24, 2)));
+          const hair = Math.exp(-Math.pow((Math.abs(u) - 0.68) / 0.20, 2)) * Math.max(0, 1 - v * v);
+          const wigCurlL = Math.exp(-(Math.pow((u + 0.68) / 0.15, 2) + Math.pow((v - 0.02) / 0.28, 2)));
+          const wigCurlR = Math.exp(-(Math.pow((u - 0.68) / 0.15, 2) + Math.pow((v - 0.02) / 0.28, 2)));
           const jaw = Math.exp(-(Math.pow(u / 0.48, 2) + Math.pow((v + 0.52) / 0.16, 2)));
-          z += hair * 0.70 + wigCurlL * 0.24 + jaw * 0.40;
+          const lapel = Math.exp(-Math.pow((Math.abs(u) - 0.34) / 0.14, 2)) * Math.max(0, (-v - 0.60) / 0.40);
+          z += hair * 0.92 + (wigCurlL + wigCurlR) * 0.38 + jaw * 0.52 + lapel * 0.82;
+          ao += lapel * 0.08;
         } else if (kind === "jefferson") {
-          const fore = Math.exp(-Math.pow((v - 0.48) / 0.20, 2)) * Math.max(0, 1 - u * u);
-          const wave = Math.sin(u * 10 + v * 6) * 0.06 * Math.max(0, v);
-          z += fore * 0.60 + wave;
+          const fore = Math.exp(-Math.pow((v - 0.48) / 0.18, 2)) * Math.max(0, 1 - u * u);
+          const wave = Math.sin(u * 12 + v * 6) * 0.10 * Math.max(0, v);
+          const angBrow = Math.exp(-Math.pow((v - (0.28 + u * 0.08)) / 0.055, 2)) * Math.max(0, 1 - u * u * 1.4);
+          z += fore * 0.78 + wave + angBrow * 0.42;
         } else if (kind === "roosevelt") {
-          const stache = Math.exp(-(Math.pow(u / 0.40, 2) + Math.pow((v + 0.27) / 0.095, 2)));
-          const rimL = Math.exp(-Math.pow((Math.hypot((u + 0.29) * 1.0, (v - 0.09) * 1.4) - 0.14) / 0.036, 2));
-          const rimR = Math.exp(-Math.pow((Math.hypot((u - 0.29) * 1.0, (v - 0.09) * 1.4) - 0.14) / 0.036, 2));
-          const bridge = Math.exp(-(Math.pow(u / 0.11, 2) + Math.pow((v - 0.10) / 0.03, 2)));
-          z += stache * 1.2 + (rimL + rimR + bridge * 0.8) * 0.38 + (cheekL + cheekR) * 0.22;
+          const stache = Math.exp(-(Math.pow(u / 0.42, 2) + Math.pow((v + 0.26) / 0.095, 2)));
+          const rimL = Math.exp(-Math.pow((Math.hypot((u + 0.29) * 1.0, (v - 0.09) * 1.4) - 0.145) / 0.040, 2));
+          const rimR = Math.exp(-Math.pow((Math.hypot((u - 0.29) * 1.0, (v - 0.09) * 1.4) - 0.145) / 0.040, 2));
+          const bridge = Math.exp(-(Math.pow(u / 0.11, 2) + Math.pow((v - 0.10) / 0.032, 2)));
+          z += stache * 1.56 + (rimL + rimR + bridge * 0.9) * 0.64 + (cheekL + cheekR) * 0.28;
+          ao -= (rimL + rimR) * 0.12;
         } else if (kind === "lincoln") {
-          z -= (cheekL + cheekR) * 0.36;
-          const beard = Math.exp(-(Math.pow(u / 0.40, 2) + Math.pow((v + 0.60) / 0.22, 2))) * (1 + Math.sin(u * 24) * 0.06);
-          z += beard * 0.90;
-          ao -= (eyeL + eyeR) * 0.06;
+          // Flatter square crown + hollower cheeks + deep sculpted beard
+          if (v > 0.44) z -= (v - 0.44) * 0.55;
+          z -= (cheekL + cheekR) * 0.48;
+          const beard = Math.exp(-(Math.pow(u / 0.42, 2) + Math.pow((v + 0.62) / 0.24, 2))) * (1 + Math.sin(u * 26) * 0.09);
+          z += beard * 1.24;
+          ao -= (eyeL + eyeR) * 0.12 + (cheekL + cheekR) * 0.10;
         }
       }
 
-      // Color-only rim fade into the cliff tone. A hard z pull flattened the faces.
       const rim = Math.max(0, Math.min(1, (Math.sqrt(Math.max(0, r2)) - 0.62) / 0.38));
-      if (rim > 0) z -= rim * rim * 0.4;
+      if (rim > 0) z -= rim * rim * 0.45;
       pos.setZ(i, z);
-      const cVal = Math.max(0.42, Math.min(1.0, ao));
-      const rock = 0.86;
+
+      const cVal = Math.max(0.56, Math.min(1.04, ao));
+      const rock = 0.92;
       const mixed = cVal * (1 - rim) + rock * rim;
-      col[i * 3] = mixed;
-      col[i * 3 + 1] = mixed * (1 - rim * 0.02);
-      col[i * 3 + 2] = mixed * (1 - rim * 0.04);
+      col[i * 3] = mixed * (1 + (1 - rim) * 0.02);
+      col[i * 3 + 1] = mixed;
+      col[i * 3 + 2] = mixed * (0.98 + rim * 0.01);
     }
 
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
@@ -243,90 +273,143 @@ export function buildRushmore(THREE, scene) {
     return geo;
   }
 
-  // Merge all 4 heads into 1 BufferGeometry -> 1 draw call
-  const headPositions = [], headNormals = [], headColors = [], headUvs = [], headIndices = [];
-  let vertOffset = 0;
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), euler = new THREE.Euler(), v3 = new THREE.Vector3(), nMat = new THREE.Matrix3();
+  // Continuous faceted granite backing cliff/apron behind & beneath the 4 fallback heads
+  // so they never float over green grass when the GLB is unavailable.
+  {
+    const cw = 23.0, ch = 13.6;
+    const cliffGeo = new THREE.BoxGeometry(cw, ch, 4.2, 14, 8, 2);
+    const cp = cliffGeo.attributes.position;
+    const cc = new Float32Array(cp.count * 3);
+    for (let i = 0; i < cp.count; i++) {
+      let x = cp.getX(i), y = cp.getY(i), z = cp.getZ(i);
+      const nx = x / (cw * 0.5);
+      const ny = y / (ch * 0.5);
+      // Taper upper silhouette gently & push front plane into rocky ledges
+      const arch = Math.max(0, 1 - nx * nx * 0.85);
+      if (ny > 0.2) y -= (1 - arch) * 2.2;
+      const crag = 0.45 * Math.sin(x * 0.72 + y * 0.61) + 0.28 * Math.cos(x * 1.4 - y * 0.9);
+      if (z > 0) z += crag * 0.85 + arch * 0.6;
+      else z += crag * 0.4;
+      // Carve a slight lower recess at center so tunnel arch stays open
+      if (ny < -0.55 && Math.abs(x - 0.8) < 2.6) {
+        y += (1 - Math.abs(x - 0.8) / 2.6) * 2.4;
+      }
+      cp.setXYZ(i, x, y, z);
+      const shade = 0.78 + 0.14 * (ny * 0.5 + 0.5) + 0.06 * Math.sin(x * 0.9 + y * 0.7);
+      cc[i * 3] = shade * 1.02;
+      cc[i * 3 + 1] = shade;
+      cc[i * 3 + 2] = shade * 0.96;
+    }
+    cliffGeo.setAttribute("color", new THREE.BufferAttribute(cc, 3));
+    cliffGeo.computeVertexNormals();
+    const cliffMat = new THREE.MeshStandardMaterial({
+      color: 0xa8a69e,
+      emissive: 0x100f0d,
+      roughness: 0.92,
+      metalness: 0.02,
+      vertexColors: true,
+      flatShading: true
+    });
+    const cliffMesh = new THREE.Mesh(cliffGeo, cliffMat);
+    cliffMesh.name = "rushmore-fallback-cliff";
+    cliffMesh.position.set(0.0, 6.2 + faceYOff, -0.4 + faceZOff);
+    cliffMesh.castShadow = true;
+    cliffMesh.receiveShadow = true;
+    cliffMesh.frustumCulled = false;
+    cliffMesh.userData.packKeep = 1;
+    fallbackGroup.add(cliffMesh);
+  }
+
+  // Slightly higher-contrast granite material for fallback heads so carved features read sharply
+  const fbHeadMat = graniteMat.clone();
+  fbHeadMat.emissive.setHex(0x0c0b0a);
+  fbHeadMat.normalScale = new THREE.Vector2(0.88, 0.88);
+  fbHeadMat.roughness = 0.82;
 
   for (const spec of headSpecs) {
     const g = buildHeadGeometry(spec.kind);
-    euler.set(spec.rx, spec.ry, 0);
-    q.setFromEuler(euler);
-    m4.compose(new THREE.Vector3(spec.x, spec.y, spec.z), q, new THREE.Vector3(spec.sx, spec.sy, 1));
-    nMat.getNormalMatrix(m4);
-
-    const p = g.attributes.position, n = g.attributes.normal, c = g.attributes.color, uv = g.attributes.uv;
-    for (let i = 0; i < p.count; i++) {
-      v3.fromBufferAttribute(p, i).applyMatrix4(m4);
-      headPositions.push(v3.x, v3.y, v3.z);
-      v3.fromBufferAttribute(n, i).applyMatrix3(nMat).normalize();
-      headNormals.push(v3.x, v3.y, v3.z);
-      headColors.push(c.getX(i), c.getY(i), c.getZ(i));
-      headUvs.push(uv.getX(i), uv.getY(i));
-    }
-    const idx = g.index;
-    for (let i = 0; i < idx.count; i++) {
-      headIndices.push(idx.getX(i) + vertOffset);
-    }
-    vertOffset += p.count;
-    g.dispose();
+    const m = new THREE.Mesh(g, fbHeadMat);
+    m.name = `rushmore-head-${spec.kind}`;
+    m.position.set(spec.x, spec.y, spec.z);
+    m.rotation.set(spec.rx, spec.ry, 0);
+    m.scale.set(spec.sx, spec.sy, 1);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.frustumCulled = false;
+    m.userData.packKeep = 1;
+    fallbackGroup.add(m);
   }
+  root.add(fallbackGroup);
 
-  const mergedHeadsGeo = new THREE.BufferGeometry();
-  mergedHeadsGeo.setAttribute("position", new THREE.Float32BufferAttribute(headPositions, 3));
-  mergedHeadsGeo.setAttribute("normal", new THREE.Float32BufferAttribute(headNormals, 3));
-  mergedHeadsGeo.setAttribute("color", new THREE.Float32BufferAttribute(headColors, 3));
-  mergedHeadsGeo.setAttribute("uv", new THREE.Float32BufferAttribute(headUvs, 2));
-  mergedHeadsGeo.setIndex(headIndices);
-
-  const headsMesh = new THREE.Mesh(mergedHeadsGeo, graniteMat);
-  headsMesh.castShadow = true;
-  headsMesh.receiveShadow = true;
-  root.add(headsMesh);
-
-  // 4. 28 Instanced Talus Boulders Seated Into the Toe (1,008 tris, 1 draw call)
-  const rockGeo = new THREE.DodecahedronGeometry(1.0, 0);
+  // 3. 14 Instanced Slim Angular Granite Crags:
+  //    Taper smoothly inward into the cliff massif (no bulky outer "bicep" flares)
+  //    while absorbing scan side edges cleanly from both front and side profiles.
+  const rockGeo = new THREE.IcosahedronGeometry(1.0, 0);
+  {
+    const rp = rockGeo.attributes.position;
+    for (let i = 0; i < rp.count; i++) {
+      const x = rp.getX(i), y = rp.getY(i), z = rp.getZ(i);
+      const n = 0.90 + 0.14 * Math.sin(x * 3.1 + y * 2.7) * Math.cos(z * 2.9 - x * 1.4);
+      rp.setXYZ(i, x * n, y * n * 0.94, z * n);
+    }
+    rockGeo.computeVertexNormals();
+  }
   const rockMat = new THREE.MeshStandardMaterial({
-    color: 0xa69d90,
-    roughness: 0.94,
+    color: 0xa6a49c,
+    emissive: 0x11100e,
+    roughness: 0.90,
     metalness: 0.02,
     flatShading: true
   });
-  const ROCK_COUNT = 28;
-  const rocks = new THREE.InstancedMesh(rockGeo, rockMat, ROCK_COUNT);
+
+  const rockPlacements = [
+    // Solid rear granite cliff backing behind & above the 4 faces (zero overlap on Roosevelt!) (5)
+    [ -9.8, 13.2 + faceYOff, faceZOff - 6.4, 4.6, 4.8, 4.2],
+    [ -4.2, 14.4 + faceYOff, faceZOff - 7.4, 4.6, 4.8, 4.0],
+    [  1.2, 14.8 + faceYOff, faceZOff - 8.4, 4.6, 4.6, 3.8],
+    [  6.6, 14.0 + faceYOff, faceZOff - 7.2, 4.4, 4.8, 4.0],
+    [ 11.2, 12.6 + faceYOff, faceZOff - 5.8, 4.2, 4.8, 4.0],
+    // Slim tapered left flank blending Washington cleanly into the green slope (3)
+    [-12.6,  8.0 + faceYOff, faceZOff - 1.8, 3.2, 5.4, 4.8],
+    [-13.2,  3.2 + faceYOff, faceZOff - 1.2, 3.8, 4.4, 4.8],
+    [-12.2, -0.4 + faceYOff, faceZOff - 0.6, 4.2, 3.2, 4.4],
+    // Slim tapered right flank blending Lincoln cleanly into the green slope (3)
+    [ 12.4,  7.6 + faceYOff, faceZOff - 1.8, 3.2, 5.4, 4.8],
+    [ 13.0,  3.0 + faceYOff, faceZOff - 1.2, 3.6, 4.2, 4.6],
+    [ 11.8, -0.4 + faceYOff, faceZOff - 0.6, 4.0, 3.0, 4.2],
+    // Low ground-hugging base apron rocks covering the bottom GLB skirt cleanly (center path gap kept open) (5)
+    [ -9.4, -0.8 + faceYOff, faceZOff + 1.8, 4.2, 2.2, 3.4],
+    [ -5.2, -1.0 + faceYOff, faceZOff + 1.4, 3.8, 2.1, 3.2],
+    [  4.8, -1.0 + faceYOff, faceZOff + 1.4, 3.6, 2.0, 3.2],
+    [  8.8, -0.9 + faceYOff, faceZOff + 1.6, 4.0, 2.2, 3.4],
+    [  0.0,  1.2 + faceYOff, faceZOff - 4.6, 6.2, 4.8, 4.0]
+  ];
+  const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockPlacements.length);
+  rocks.name = "rushmore-boulders";
   rocks.castShadow = true;
   rocks.receiveShadow = true;
+  rocks.frustumCulled = false;
+  rocks.userData.packKeep = 1;
 
-  let rSeed = 4242;
-  const rRand = () => ((rSeed = (rSeed * 16807) % 2147483647) - 1) / 2147483646;
   const dummy = new THREE.Object3D();
-
-  for (let i = 0; i < ROCK_COUNT; i++) {
-    const x = (rRand() - 0.5) * 34;
-    const z = 1.6 + Math.pow(rRand(), 0.78) * 10.2;
-    const distNorm = (z - 1.6) / 10.2;
-    const baseScale = (2.15 - distNorm * 1.15) * (0.78 + rRand() * 0.45);
-    const sy = baseScale * (0.55 + rRand() * 0.25);
-
-    const groundY = massifSurface(x, z);
-    const y = groundY - sy * 0.40;
-
-    dummy.position.set(x, y, z);
-    dummy.rotation.set(rRand() * 0.45, rRand() * Math.PI * 2, rRand() * 0.45);
-    dummy.scale.set(baseScale * (0.9 + rRand() * 0.4), sy, baseScale * (0.85 + rRand() * 0.35));
+  rockPlacements.forEach(([rx, ry, rz, sx, sy, sz], i) => {
+    dummy.position.set(rx, ry, rz);
+    dummy.rotation.set(0.18 * (i % 2 ? 1 : -1), i * 0.92, 0.14 * ((i % 3) - 1));
+    dummy.scale.set(sx, sy, sz);
     dummy.updateMatrix();
     rocks.setMatrixAt(i, dummy.matrix);
-  }
+  });
   rocks.instanceMatrix.needsUpdate = true;
   root.add(rocks);
 
-  // 5. 22 Instanced Ponderosa Pines on Sloping Shoulders & Outer Talus (~660 tris, 1 draw call)
+  // 4. 8 Instanced Stylized Ponderosa Pines:
+  //    Clean 6-pine silhouette crown along the top rocky ridge line + 2 nestled on the lower right green slope.
   function makePineGeo() {
     const parts = [
-      { r: 0.24, h: 1.4, y: 0.7, seg: 6, col: [0.38, 0.27, 0.18], isTrunk: true },
-      { r: 1.25, h: 2.2, y: 2.1, seg: 6, col: [0.18, 0.36, 0.20], isTrunk: false },
-      { r: 0.98, h: 2.0, y: 3.3, seg: 6, col: [0.22, 0.42, 0.23], isTrunk: false },
-      { r: 0.65, h: 1.6, y: 4.3, seg: 6, col: [0.26, 0.48, 0.26], isTrunk: false }
+      { r: 0.24, h: 1.9, y: 0.55, seg: 6, col: [0.40, 0.28, 0.18], isTrunk: true },
+      { r: 1.32, h: 2.3, y: 2.15, seg: 6, col: [0.16, 0.40, 0.20], isTrunk: false },
+      { r: 1.02, h: 2.1, y: 3.40, seg: 6, col: [0.22, 0.49, 0.23], isTrunk: false },
+      { r: 0.68, h: 1.7, y: 4.45, seg: 6, col: [0.28, 0.56, 0.26], isTrunk: false }
     ];
     const pArr = [], nArr = [], cArr = [], iArr = [];
     let off = 0;
@@ -360,21 +443,29 @@ export function buildRushmore(THREE, scene) {
   const pineGeo = makePineGeo();
   const pineMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const pineSpots = [
-    [-20.5, 4.0, 1.15], [-18.5, 7.5, 1.05], [-16.2, 10.8, 0.95], [-21.5, -1.5, 1.1],
-    [-15.0, -4.5, 1.0], [-17.5, 1.5, 0.90], [-13.5, 12.2, 0.85], [-22.5, 8.2, 0.95],
-    [19.5, 3.8, 1.15], [17.8, 7.8, 1.00], [15.5, 11.2, 0.90], [21.0, -1.0, 1.1],
-    [15.2, -4.8, 0.95], [17.0, 1.2, 0.88], [13.2, 12.5, 0.82], [22.0, 8.5, 0.95],
-    [-11.5, 13.8, 0.85], [-6.5, 14.5, 0.78], [5.8, 14.2, 0.82], [10.5, 13.6, 0.88],
-    [-23.0, 3.5, 1.0], [23.0, 4.2, 1.0]
+    // Ridge crown pines placed strictly behind (-Z) and high above (+Y) all 4 sculpted heads
+    [-11.2, 17.0 + faceYOff, faceZOff - 5.8, 0.92],
+    [ -6.8, 18.0 + faceYOff, faceZOff - 6.8, 0.88],
+    [ -2.2, 18.6 + faceYOff, faceZOff - 7.6, 0.86],
+    [  2.8, 18.4 + faceYOff, faceZOff - 7.8, 0.86],
+    [  7.8, 17.8 + faceYOff, faceZOff - 6.8, 0.88],
+    [ 11.8, 16.2 + faceYOff, faceZOff - 5.4, 0.92],
+    // Flank pines nestled on outer left & right rocky slopes (far from all 4 faces)
+    [-13.8,  2.2 + faceYOff, faceZOff + 0.6, 0.95],
+    [-12.8,  0.4 + faceYOff, faceZOff + 1.8, 0.85],
+    [ 13.4,  2.0 + faceYOff, faceZOff + 0.6, 0.95],
+    [ 12.2,  0.4 + faceYOff, faceZOff + 1.8, 0.85]
   ];
   const pines = new THREE.InstancedMesh(pineGeo, pineMat, pineSpots.length);
+  pines.name = "rushmore-pines";
   pines.castShadow = true;
   pines.receiveShadow = true;
+  pines.frustumCulled = false;
+  pines.userData.packKeep = 1;
 
-  pineSpots.forEach(([px, pz, sc], idx) => {
-    const py = massifSurface(px, pz) - 0.15;
-    dummy.position.set(px, py, pz);
-    dummy.rotation.set(0, idx * 1.1, 0);
+  pineSpots.forEach(([px, py, pz, sc], idx) => {
+    dummy.position.set(px, py - 0.55, pz);
+    dummy.rotation.set(0, idx * 1.15, 0);
     dummy.scale.setScalar(sc);
     dummy.updateMatrix();
     pines.setMatrixAt(idx, dummy.matrix);
@@ -382,42 +473,103 @@ export function buildRushmore(THREE, scene) {
   pines.instanceMatrix.needsUpdate = true;
   root.add(pines);
 
-  // Carve a pocket in the existing massif around each head so the face emerges from rock.
-  (function carvePockets() {
-    const pos = massifGeo.attributes.position;
-    const col = massifGeo.attributes.color;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const y = pos.getY(i);
-      let z = pos.getZ(i);
-      let touched = 0;
-      for (let h = 0; h < headSpecs.length; h++) {
-        const spec = headSpecs[h];
-        const dx = (x - spec.x) / (2.05 * spec.sx);
-        const dy = (y - spec.y) / (2.45 * spec.sy);
-        const e = dx * dx + dy * dy;
-        if (e > 1.35) continue;
-        if (e < 0.92) {
-          const k = 1 - e / 0.92;
-          z -= k * 2.1;
-          touched = Math.max(touched, k);
-        } else {
-          const lip = 1 - Math.abs(e - 1.05) / 0.3;
-          if (lip > 0) z += lip * 0.45;
-        }
+  function countStats() {
+    let tris = 0;
+    let draws = 0;
+    root.traverse((o) => {
+      if (!o.isMesh || !o.visible) return;
+      let cur = o.parent;
+      while (cur && cur !== root) {
+        if (!cur.visible) return;
+        cur = cur.parent;
       }
-      pos.setZ(i, z);
-      if (col && touched > 0.2) {
-        const shade = 0.62 + (1 - touched) * 0.2;
-        col.setXYZ(i, shade, shade * 0.97, shade * 0.93);
-      }
+      draws += 1;
+      const g = o.geometry;
+      const one = g && g.index ? g.index.count / 3 : (g && g.attributes.position ? g.attributes.position.count / 3 : 0);
+      const copies = o.isInstancedMesh ? o.count : 1;
+      tris += one * copies;
+    });
+    root.userData.tris = Math.round(tris);
+    root.userData.draws = draws;
+    if (window.__v82rushmore) {
+      window.__v82rushmore.tris = root.userData.tris;
+      window.__v82rushmore.draws = root.userData.draws;
+      window.__v82rushmore.mode = root.userData.mode;
     }
-    pos.needsUpdate = true;
-    if (col) col.needsUpdate = true;
-    massifGeo.computeVertexNormals();
+    return { tris: root.userData.tris, draws: root.userData.draws };
+  }
+
+  root.userData.mode = "fallback";
+  countStats();
+
+  // 5. Async GLB Load using dynamic import() (matches landmarks-v2.js studio pattern
+  //    so bare "three" specifiers never race the import map).
+  const glbUrl = opts.glbUrl || (typeof window !== "undefined" && window.__rushmoreGlbUrl) || DEFAULT_GLB_URL;
+  let disposed = false;
+  const loadStartMs = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+
+  (async () => {
+    try {
+      const [{ GLTFLoader }, { MeshoptDecoder }] = await getSharedGltfAddons();
+      if (disposed) return;
+      const loader = new GLTFLoader();
+      loader.setMeshoptDecoder(MeshoptDecoder);
+      const gltf = await new Promise((resolve, reject) => {
+        loader.load(glbUrl, resolve, undefined, reject);
+      });
+      if (disposed) return;
+
+      const glbRoot = gltf.scene;
+      glbRoot.name = "rushmore-glb";
+
+      glbRoot.traverse((o) => {
+        if (!o.isMesh) return;
+        const hasCol = !!(o.geometry && o.geometry.attributes && o.geometry.attributes.color);
+        if (hasCol) {
+          o.material = graniteMat;
+        } else {
+          o.material = graniteMat.clone();
+          o.material.vertexColors = false;
+        }
+        o.castShadow = true;
+        o.receiveShadow = true;
+        o.frustumCulled = false;
+        o.userData.packKeep = 1;
+      });
+
+      // Seat cleanly into the mountain mass -> ~40% NDC frame width at 60 m dock
+      glbRoot.scale.setScalar(1.00);
+      glbRoot.position.set(0.0, 0.2 + faceYOff, 0.0 + faceZOff);
+      root.add(glbRoot);
+
+      // Hide & dispose fallback heads so GLB path stays lean & <= 15k tris
+      fallbackGroup.visible = false;
+      fallbackGroup.traverse((o) => {
+        if (o.isMesh && o.geometry) o.geometry.dispose();
+      });
+
+      root.userData.mode = "glb";
+      root.userData.glbReady = true;
+      const loadEndMs = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+      root.userData.glbLoadMs = Math.round(loadEndMs - loadStartMs);
+      if (typeof window !== "undefined" && window.__v82rushmore) {
+        window.__v82rushmore.glbLoadMs = root.userData.glbLoadMs;
+      }
+      countStats();
+      if (typeof opts.onLoad === "function") opts.onLoad(root);
+    } catch (err) {
+      if (disposed) return;
+      root.userData.mode = "fallback";
+      root.userData.glbReady = false;
+      fallbackGroup.visible = true;
+      countStats();
+      console.warn("Mount Rushmore hill GLB unavailable, using stylized 4-head fallback:", glbUrl, err && err.message ? err.message : err);
+      if (typeof opts.onError === "function") opts.onError(err);
+    }
   })();
 
   root.userData.dispose = function disposeRushmore() {
+    disposed = true;
     const seenG = new Set();
     const seenM = new Set();
     root.traverse((o) => {
@@ -435,19 +587,6 @@ export function buildRushmore(THREE, scene) {
       });
     });
   };
-
-  let tris = 0;
-  let draws = 0;
-  root.traverse((o) => {
-    if (!o.isMesh) return;
-    draws += 1;
-    const g = o.geometry;
-    const one = g && g.index ? g.index.count / 3 : (g && g.attributes.position ? g.attributes.position.count / 3 : 0);
-    const copies = o.isInstancedMesh ? o.count : 1;
-    tris += one * copies;
-  });
-  root.userData.tris = tris;
-  root.userData.draws = draws;
 
   if (scene) scene.add(root);
   return root;

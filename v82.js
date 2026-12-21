@@ -195,13 +195,13 @@ function swapRushmore(CA) {
     if (!old && o.userData && (o.userData.role === "rushmore" || o.userData.monumentId === "rushmore") && o.parent) old = o;
   });
   if (!old || old.userData.v82) return;
-  const built = buildRushmore(THREE);
+  const built = buildRushmore(THREE, null, { glbUrl: window.__rushmoreGlbUrl });
   rushmoreBuilt = built;
   const frame = old.userData.frame || { x: old.position.x, y: old.position.y, z: old.position.z, nx: 0, nz: 1 };
   const yaw = Math.atan2(frame.nx || 0, frame.nz || 1);
-    built.position.set(frame.x, Math.max(0, (frame.y || old.position.y) - 8), frame.z);
+  built.position.set(frame.x, Math.max(0, (frame.y || old.position.y) - 8), frame.z);
   built.rotation.y = yaw;
-  built.scale.setScalar(0.62);
+  built.scale.setScalar(1.12);
   built.name = "v51-monument";
   built.userData.role = "rushmore";
   built.userData.monumentId = "rushmore";
@@ -209,10 +209,13 @@ function swapRushmore(CA) {
   built.userData.v82 = 1;
   built.userData.packKeep = 1;
   old.parent.add(built);
-    old.visible = false;
-    const massif = CA.scene.getObjectByName("v51-massif");
-    if (massif) massif.visible = false;
-    window.__v82rushmore = { tris: built.userData.tris, draws: built.userData.draws, blend: true };
+  old.visible = false;
+  const massif = CA.scene.getObjectByName("v51-massif");
+  if (massif) {
+    massif.visible = false;
+    massif.layers.set(31);
+  }
+  window.__v82rushmore = { tris: built.userData.tris, draws: built.userData.draws, blend: true, mode: built.userData.mode };
 }
 
 function seatArchPlaza(CA, arch) {

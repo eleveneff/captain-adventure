@@ -921,10 +921,11 @@
       room.add(maqGroup);
       (async () => {
         try {
-          const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
+          const loadAddons = window.__caLoadGltfAddons || (() => (window.__caGltfAddonsPromise = window.__caGltfAddonsPromise || Promise.all([
             import("./vendor/three/addons/loaders/GLTFLoader.js"),
             import("./vendor/three/addons/libs/meshopt_decoder.module.js")
-          ]);
+          ])));
+          const [{ GLTFLoader }, { MeshoptDecoder }] = await loadAddons();
           const loader = new GLTFLoader();
           loader.setMeshoptDecoder(MeshoptDecoder);
           const gltf = await new Promise((res, rej) => loader.load("assets/monuments/rushmore.glb", res, undefined, rej));

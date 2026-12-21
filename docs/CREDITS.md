@@ -96,3 +96,7 @@ Saved under `docs/refs/` for silhouette checks. They are not drawn in the game.
 
 - Mount Rushmore, wide view and Washington profile: National Park Service, [nps.gov/moru](https://www.nps.gov/moru/index.htm). U.S. government work, public domain.
 - The Alamo facade: Library of Congress Prints and Photographs, Carol M. Highsmith, file `highsm/12200/12284r.jpg` ([tile.loc.gov](https://tile.loc.gov/storage-services/service/pnp/highsm/12200/12284r.jpg)). Highsmith's photographs in this archive have no known restrictions. That photo's stepped camel-back parapet is the silhouette the model follows.
+
+## Mount Rushmore exterior scan
+
+- Exterior mountain and presidential carving: `"Mt Rushmore"` by **matousekfoto**, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Sources: [Sketchfab](https://skfb.ly/6ZnMI) and [Zenodo mirror](https://zenodo.org/records/10357836). File: `assets/monuments/rushmore-hill.glb`. Modified from the original scan: rotated to +Z facing, normalized, edges feathered/tucked to eliminate slab seams, crevice AO and cool-warm granite vertex colors baked, decimated, quantized (`KHR_mesh_quantization`), and meshopt-compressed (`EXT_meshopt_compression`) for Captain Adventure.

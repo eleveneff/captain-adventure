@@ -149,3 +149,22 @@
   - Hiding nodes once at race start is not enough; later code (`ensureRallyVisible`, the `pack-static` packer) can turn them back on. Verify during the race with a screenshot and a visible-mesh count.
   - Moving content into `CA.scene` to satisfy a count must keep the picture the same as the separate-scene version; compare against the previous revision's screenshots.
   - Run the full clean-copy check and report its summary.
+
+- 2026-12-20 Mount Rushmore fix10 review:
+  - Do not rename a test check that the clean-copy checker parses by its label, and do not loosen a limit to fit your result.
+  - Adding a static import of three addons can break another module's dynamic import of the same addon. Run the full clean-copy check, including smoke and the studio.
+  - A scan that matches the framing percentage can still fail if the faces are not recognizable. Check the presidents by eye at the dock camera against the base shot.
+  - Place pines and crags against the final face positions after offsets are applied.
+  - CC BY assets need a docs/CREDITS.md entry in the same round.
+  - Report budgets at the target viewport, and also check 1194x834.
+
+- 2026-12-20 Mount Rushmore fix11 review:
+  - Judge Mount Rushmore against John's reference image, not against the live base mountain.
+  - Reuse a single shared GLTF addon loader promise (`window.__caLoadGltfAddons`) across module and classic scripts so duplicate dynamic imports of `GLTFLoader` never race the import map; verify 4 consecutive fresh studio entries with `window.__rushMaqErr` empty.
+  - When checking close-up framing, confirm `cropped: false` with all 4 presidential faces and chins cleanly visible above HUD overlays.
+
+- 2026-12-20 Mount Rushmore fix12 review:
+  - Measure a framing fix from the same camera the review used. A different distance is a different test, and naming it `close-25m` when it is 44 m is a false pass.
+  - A required fix is done only when the reviewed view changes. If the code for that view did not change, the fix was not made.
+  - Rebase onto the current live main (`ee35e61`), or say which files conflict, when live has moved since the named base.
+  - Run `GOLDEN_STRICT=1 npm run check`, or say plainly that it was not run.

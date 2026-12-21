@@ -1,0 +1,54 @@
+# WebGL CI: draw calls, triangles and runtime errors, measured by the existing clean-tip check.
+# Report-only for budgets: over-budget scenes are flagged in the job summary, never auto-fixed.
+# Does not deploy. Read-only token. Branch/PR use only until John approves merging.
+name: WebGL CI Checks
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: webgl-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  webgl-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+        with:
+          chrome-version: stable
+      - run: npm i --no-save puppeteer-core@24
+      - name: Clean-tip check (GOLDEN_STRICT=1, headless Chrome + SwiftShader WebGL)
+        id: check
+        shell: bash
+        env:
+          PUPPETEER_CORE: ${{ github.workspace }}/node_modules/puppeteer-core
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+          GOLDEN_STRICT: "1"
+        run: |
+          npm run check -- --here --out "${{ runner.temp }}/check" 2>&1 | tee check-output.txt
+          echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+      - name: Budget and error summary
+        if: always()
+        run: node tests/ci-budget-summary.mjs "${{ runner.temp }}/check" captain "${{ steps.check.outputs.code }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: webgl-ci-results
+          if-no-files-found: ignore
+          path: |
+            check-output.txt
+            ${{ runner.temp }}/check/clean-tip-report.json
+            ${{ runner.temp }}/check/golden
+      - name: Fail if the clean-tip check failed
+        if: always()
+        shell: bash
+        run: exit ${{ steps.check.outputs.code || 1 }}

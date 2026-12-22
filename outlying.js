@@ -375,10 +375,23 @@
     group.userData.packKeep = 1;
     parent.add(group);
     const plank = addMesh(new K.Box(1.4, 0.16, length), 0xa07848, 0, 0.35, length / 2, group, "outlying-dock");
-    addMesh(new K.Cyl(0.16, 0.16, 1.3, 8), 0x6d4c2f, -0.55, 0.15, 0.4, group, "outlying-dock");
-    addMesh(new K.Cyl(0.16, 0.16, 1.3, 8), 0x6d4c2f, 0.55, 0.15, 0.4, group, "outlying-dock");
-    addMesh(new K.Cyl(0.16, 0.16, 1.3, 8), 0x6d4c2f, -0.55, 0.15, length - 0.4, group, "outlying-dock");
-    addMesh(new K.Cyl(0.16, 0.16, 1.3, 8), 0x6d4c2f, 0.55, 0.15, length - 0.4, group, "outlying-dock");
+    const pilingSpots = [[-0.55, 0.4], [0.55, 0.4], [-0.55, length - 0.4], [0.55, length - 0.4]];
+    if (K.Instanced && CA.camera && CA.camera.matrix) {
+      const pilings = new K.Instanced(new K.Cyl(0.16, 0.16, 1.3, 8), new K.Lambert({ color: 0x6d4c2f }), pilingSpots.length);
+      const pm4 = new CA.camera.matrix.constructor();
+      pilingSpots.forEach(([px, pz], idx) => {
+        pm4.makeTranslation(px, 0.15, pz);
+        pilings.setMatrixAt(idx, pm4);
+      });
+      pilings.instanceMatrix.needsUpdate = true;
+      pilings.castShadow = true;
+      pilings.receiveShadow = true;
+      pilings.name = "outlying-dock";
+      pilings.userData.packKeep = 1;
+      group.add(pilings);
+    } else {
+      pilingSpots.forEach(([px, pz]) => addMesh(new K.Cyl(0.16, 0.16, 1.3, 8), 0x6d4c2f, px, 0.15, pz, group, "outlying-dock"));
+    }
     const apron = addMesh(new K.Cyl(2.2, 2.4, 0.18, 16), 0xe7c48a, 0, 0.16, -0.4, group, "outlying-apron");
     apron.receiveShadow = true;
     return group;
@@ -635,6 +648,27 @@
       window.CADocks.push({ id: id, boat: d.boat, land: d.land, reach: d.boatReach || 12, yaw: d.boat.yaw });
     });
     buildBoatStops();
+    if (K.Instanced && CA.camera && CA.camera.matrix && stations.length > 1) {
+      const rings = stations.map((st) => st.ring).filter(Boolean);
+      if (rings.length > 1) {
+        const rGeo = new K.Torus(0.85, 0.08, 8, 18);
+        rGeo.rotateX(Math.PI / 2);
+        const rMat = new K.Lambert({ color: 0xffc83d });
+        const rBatch = new K.Instanced(rGeo, rMat, rings.length);
+        const rm4 = new CA.camera.matrix.constructor();
+        rings.forEach((rm, idx) => {
+          rm4.makeTranslation(rm.position.x, rm.position.y, rm.position.z);
+          rBatch.setMatrixAt(idx, rm4);
+          if (rm.parent) rm.parent.remove(rm);
+        });
+        rBatch.instanceMatrix.needsUpdate = true;
+        if (rBatch.computeBoundingSphere) rBatch.computeBoundingSphere();
+        rBatch.name = "outlying-ring";
+        rBatch.userData.packKeep = 1;
+        CA.scene.add(rBatch);
+        stations.forEach((st) => { if (st.ring) st.ring = rBatch; });
+      }
+    }
     CA.scene.traverse((o) => { if (o.name === "lh-rock") rockMeshes.push(o); });
     window.__outlyingGround = groundAt;
   }

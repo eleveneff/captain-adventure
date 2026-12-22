@@ -2682,8 +2682,27 @@ body.v51-racing #v51-race{display:block}
     roofIn.position.set(0, 3.55, -3.1);
     roofIn.userData.nofade = 1;
     cave.add(roofIn);
+    const lanternSpots = [];
     [-1.2, -3.4].forEach((z) => {
-      [-1.35, 1.35].forEach((x) => {
+      [-1.35, 1.35].forEach((x) => lanternSpots.push([x, z]));
+    });
+    if (K.Instanced && CA.camera && CA.camera.matrix) {
+      const lm4 = new CA.camera.matrix.constructor();
+      const postMesh = new K.Instanced(new K.Cyl(0.05, 0.06, 1.15, 6), lamb(0x4e342e), lanternSpots.length);
+      const lampMesh = new K.Instanced(new K.Sphere(0.14, 8, 6), new K.Lambert({ color: 0xffe082, emissive: 0xffb300, emissiveIntensity: 1 }), lanternSpots.length);
+      lampMesh.name = "v51-lantern";
+      lanternSpots.forEach(([x, z], idx) => {
+        lm4.makeTranslation(x, 1.35, z);
+        postMesh.setMatrixAt(idx, lm4);
+        lm4.makeTranslation(x, 1.95, z);
+        lampMesh.setMatrixAt(idx, lm4);
+      });
+      postMesh.instanceMatrix.needsUpdate = true;
+      lampMesh.instanceMatrix.needsUpdate = true;
+      cave.add(postMesh);
+      cave.add(lampMesh);
+    } else {
+      lanternSpots.forEach(([x, z]) => {
         const post = new K.Mesh(new K.Cyl(0.05, 0.06, 1.15, 6), lamb(0x4e342e));
         post.position.set(x, 1.35, z);
         const lamp = new K.Mesh(new K.Sphere(0.14, 8, 6), new K.Lambert({ color: 0xffe082, emissive: 0xffb300, emissiveIntensity: 1 }));
@@ -2691,7 +2710,7 @@ body.v51-racing #v51-race{display:block}
         lamp.name = "v51-lantern";
         cave.add(post); cave.add(lamp);
       });
-    });
+    }
     const sign = new K.Mesh(new K.Plane(1.55, 0.72), new K.Lambert({ map: stackTex(K, ["History", "Time-Tunnel"]), color: 0xffffff, side: 2 }));
     sign.position.set(0.9, 1.08, -1.25);
     sign.rotation.y = Math.PI;

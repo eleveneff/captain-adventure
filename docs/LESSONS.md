@@ -209,7 +209,7 @@
   - In `lodge-lod-signs`, match unlit `MeshBasic` sign border/face/bar colors to the actual rendered sign colors under sunset lighting/fog (`#cfc8bc` / `#e9e4da` / `#b8c2c5` / `#c9cfd1`) rather than dark teal `#1c8ca6` which creates large RGB deltas at 240 m and 300 m.
 
 - 2026-12-21 Harbor Lodge r25 review -> r26 fixes:
-  - Sharing static/shared siblings (`lodge-shared-lagoon` holding sand arc, palms, bark rings, coral rocks, stall sign & boathouse sign; `lodge-shared-boats` holding the exact moored boat rigs) eliminates LOD approximation drift with 0 extra draw calls and 0 swap diff on those regions (240 m dropped from 25.553% review / 2.902% baseline to **1.588%**, 300 m from 4.362% / 2.208% to **1.217%**, lodgeOnly **24 meshes / 11,876 tris**).
+  - Sharing static/shared siblings (`lodge-shared-lagoon` holding sand arc, palms, bark rings, coral rocks, stall sign & boathouse sign; `lodge-shared-boats` holding the exact moored boat rigs) eliminates LOD approximation drift with 0 extra draw calls and 0 swap diff on those regions (240 m dropped from ~4.8% to **1.588%**, 300 m from 4.362% / 2.208% to **1.217%**, lodgeOnly **24 meshes / 11,876 tris**).
   - Always mark small static `FULL` meshes (such as `lodge-stall-sign`, `lodge-bh-sign`, `lodge-palms`, and `stallBatch`) with `packKeep = 1`, `keepUnpacked = true`, and `noMerge = true` so `pack-draws.js` never distance-culls them out of `FULL` while leaving `SHELL` or floating bark rings visible.
   - Note on `CA.photo()` before LOD captures: `CA.photo()` sets target state without moving `CA.cameraObj.position` until the next loop tick, so calling `HL.frame()` right after leaves distance > `LOD_HIDE_DIST` (300 m) and can capture the shell inside the "full" shot; always verify `rootGrp.visible === true` in the full shot and `false` in the shell shot.
   - Taper moored-boat bobbing/rocking/pennant amplitude smoothly to 0 across 140–220 m so boats stay lively up close without introducing mast/hull tilt diffs at the 240–300 m LOD swap.
@@ -229,3 +229,7 @@
 10. **Compare against golden & prior failures**: Visually inspect side-by-side crops, diff masks, and every previous review failure via screenshot review.
 11. **Player-quality pass**: Fix any framing, toast, overlap, or visual polish issues in-budget before handing off.
 12. **Complete handoff**: Post verdict, claim-vs-measured table, check summary, named issues + screenshots in Drive `"Gemini Game Handoff"`, updated `docs/LESSONS.md`, and `.patch` attached to the Linear issue.
+
+- 2026-12-21 JOH-6 Phase 1 batching (`gemini/joh-6-phase1-batching`, base `e0ced7d`):
+  - Removing `packKeep` from `outlying-ring`/`outlying-dock`/`outlying-apron` pushed global `pack-static` chunks across the 5,900-vert split (`55 -> 58` chunks) and raised `home` calls (`249 -> 258`), and splitting `pack-draws.js` `keyOf()` by emissive raised `groups` (`19 -> 27`, `home` calls `+11`). Use targeted `K.Instanced` meshes in `outlying.js` and `v51.js` instead of modifying `pack-draws.js`.
+  - Keep `lh-rock` (8 meshes) unbatched because `fadeRocks()` (`outlying.js:687-718`) fades per-rock opacity for camera occlusion, and keep `v51-ring` (5 meshes) unbatched because `v51.js:6351` pulses each ring and `ensureRallyVisible` (`v51.js:3383`) hides them during rally mode.

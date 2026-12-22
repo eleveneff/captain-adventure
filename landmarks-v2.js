@@ -919,12 +919,17 @@
       maqGroup.name = "rush-maquette";
       maqGroup.position.set(0, 1.35, 0.8);
       room.add(maqGroup);
+      window.__rushMaqLoaded = false;
+      window.__rushMaqErr = null;
       (async () => {
         try {
+          if (typeof document !== "undefined" && document.readyState === "loading") {
+            await new Promise((res) => document.addEventListener("DOMContentLoaded", res, { once: true }));
+          }
           const loadAddons = window.__caLoadGltfAddons || (() => (window.__caGltfAddonsPromise = window.__caGltfAddonsPromise || Promise.all([
             import("./vendor/three/addons/loaders/GLTFLoader.js"),
             import("./vendor/three/addons/libs/meshopt_decoder.module.js")
-          ])));
+          ]).catch((e) => { window.__caGltfAddonsPromise = null; throw e; })));
           const [{ GLTFLoader }, { MeshoptDecoder }] = await loadAddons();
           const loader = new GLTFLoader();
           loader.setMeshoptDecoder(MeshoptDecoder);
@@ -999,7 +1004,9 @@
           });
           window.__rushMaqLoaded = true;
         } catch (err) {
+          window.__rushMaqLoaded = false;
           window.__rushMaqErr = String(err && err.stack || err);
+          console.error("[landmarks-v2] Failed to load Rushmore GLTF maquette (__rushMaqLoaded=false):", err);
           const fallback = buildRushmoreMaquette();
           fallback.position.set(0, 1.4, 0.05);
           maqGroup.add(fallback);

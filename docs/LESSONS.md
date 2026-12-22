@@ -268,3 +268,8 @@
   - Mirror the full-lodge `#8a5b32` brown wainscot + white trim/baseboard/frieze bands 1:1 in `buildLodShell()` (`harbor-lodge.js`) instead of a single flat white base box.
   - Animate small prop flags (Quarterdeck mast-top pennant) by caching vertex indices inside the merged `BufferGeometry` and waving only while active (`needsUpdate = true`, snapped back to rest at timer end) for **zero extra draw calls**.
   - Pair the `+10%` wheel scale pulse with a warm brass `emissive` glint (`0xffd54f`, `emissiveIntensity` up to `0.42`) on `lodge-bowdeck-wheel` so feedback reads clearly on iPad from side angles.
+
+- 2026-12-22 Rushmore GLTF loader / import-map race fix (`gemini/rushmore-gltf-loader-fix`, base `d8c537d`):
+  - Placing `<script type="importmap">` at the bottom of `<body>` (`index.html:6316`) allows classic scripts (such as `landmarks-v2.js`) to fire dynamic `import("./vendor/three/addons/loaders/GLTFLoader.js")` before the import map registers bare `"three"` specifiers, intermittently throwing `TypeError: Failed to resolve module specifier "three"` and silently falling back to the plain maquette slab (`__rushMaqLoaded = false`).
+  - Always place `<script type="importmap">` in `<head>` before any module or dynamic import script executes; in `getSharedGltfAddons()` (`v82-rushmore.js`), retry once after `DOMContentLoaded` on specifier/import-map errors; in `landmarks-v2.js`, clear `__rushMaqLoaded = false` / `__rushMaqErr = null` upfront, wait for DOM ready if needed, and log loudly via `console.error` on catch instead of swallowing silently.
+  - Verified 3/3 consecutive fresh loads (`1194×834 @ 0.75`, `0` errors): `imInHead: true`, `addonOk: true`, `rushMode: "glb"`, `rushMaqLoaded: true`, `rushMaqErr: null`.

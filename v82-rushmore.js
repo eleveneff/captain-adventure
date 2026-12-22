@@ -27,23 +27,34 @@
  */
 // Shared single-promise loader for GLTFLoader + MeshoptDecoder so landmarks-v2.js
 // and v82-rushmore.js never fire duplicate dynamic imports that can race the import map.
+function importGltfAddonsOnce() {
+  return Promise.all([
+    import("./vendor/three/addons/loaders/GLTFLoader.js"),
+    import("./vendor/three/addons/libs/meshopt_decoder.module.js")
+  ]);
+}
+function waitForDomReady() {
+  if (typeof document === "undefined" || document.readyState !== "loading") return Promise.resolve();
+  return new Promise((res) => document.addEventListener("DOMContentLoaded", res, { once: true }));
+}
 function getSharedGltfAddons() {
   if (typeof window !== "undefined") {
     if (!window.__caGltfAddonsPromise) {
-      window.__caGltfAddonsPromise = Promise.all([
-        import("./vendor/three/addons/loaders/GLTFLoader.js"),
-        import("./vendor/three/addons/libs/meshopt_decoder.module.js")
-      ]).catch((err) => {
+      window.__caGltfAddonsPromise = importGltfAddonsOnce().catch(async (err) => {
+        const msg = String(err && err.message || err);
+        if (/module specifier|import map|failed to resolve/i.test(msg)) {
+          await waitForDomReady();
+          return importGltfAddonsOnce();
+        }
+        throw err;
+      }).catch((err) => {
         window.__caGltfAddonsPromise = null;
         throw err;
       });
     }
     return window.__caGltfAddonsPromise;
   }
-  return Promise.all([
-    import("./vendor/three/addons/loaders/GLTFLoader.js"),
-    import("./vendor/three/addons/libs/meshopt_decoder.module.js")
-  ]);
+  return importGltfAddonsOnce();
 }
 if (typeof window !== "undefined" && !window.__caLoadGltfAddons) {
   window.__caLoadGltfAddons = getSharedGltfAddons;

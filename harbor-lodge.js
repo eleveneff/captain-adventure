@@ -1354,6 +1354,9 @@
     let wheelMesh = null;
     let wheelRot = 0;
     let wheelTargetRot = 0;
+    let mastPennantGeo = null;
+    let mastPennantVerts = null;
+    let pennantFlutterTimer = 0;
     function addQuarterdeckGeometry(b, isLod, wheelBatch) {
       const segs = isLod ? 10 : 16;
       // Smooth half-arc prow curve projecting +X into open lagoon water:
@@ -1531,6 +1534,11 @@
          .sph("#d4a23c", MAST_X + 0.18, DECK_Y + 4.85, MAST_Z - 1.50, 0.065, 0.065, 0.065)
          .sph("#d4a23c", MAST_X + 0.18, DECK_Y + 4.85, MAST_Z + 1.50, 0.065, 0.065, 0.065);
       }
+      // Mast-top brass ball finial + 3-segment crimson/gold pennant (zero extra draw calls; flutters on wheel turn)
+      b.sph("#e8c35b", MAST_X, DECK_Y + 7.05, MAST_Z, 0.085, 0.085, 0.085)
+       .box("#d93829", MAST_X + 0.28, DECK_Y + 6.86, MAST_Z, 0.40, 0.28, 0.036)
+       .box("#e8c35b", MAST_X + 0.66, DECK_Y + 6.86, MAST_Z, 0.36, 0.20, 0.032)
+       .box("#d93829", MAST_X + 1.00, DECK_Y + 6.86, MAST_Z, 0.32, 0.11, 0.028);
       // Furled cream sail bundle hanging beneath the yard with 5 tie-straps
       if (isLod) {
         b.cyl("#f2e9d4", MAST_X + 0.22, DECK_Y + 4.63, MAST_Z - 0.85, 0.18, 0.82, Math.PI / 2, 0, 0)
@@ -1625,10 +1633,30 @@
       addQuarterdeckGeometry(b, false, wb);
       const gGlow = createBatch(K);
       addLantern(b, LODGE_X + 4.32, DECK_Y + 2.45, LODGE_Z + 1.65, gGlow);
-      g.add(b.build());
+      const bowMainMesh = b.build();
+      g.add(bowMainMesh);
+      if (bowMainMesh.geometry && bowMainMesh.geometry.attributes && bowMainMesh.geometry.attributes.position) {
+        const pAttr = bowMainMesh.geometry.attributes.position;
+        const pVerts = [];
+        for (let vi = 0; vi < pAttr.count; vi++) {
+          const vx = pAttr.getX(vi), vy = pAttr.getY(vi), vz = pAttr.getZ(vi);
+          if (vy >= DECK_Y + 6.66 && vy <= DECK_Y + 7.06 && vx >= MAST_X + 0.06 && vx <= MAST_X + 1.22 && Math.abs(vz - MAST_Z) <= 0.08) {
+            const u = Math.max(0, Math.min(1, (vx - (MAST_X + 0.08)) / 1.08));
+            pVerts.push({ i: vi, x: vx, y: vy, z: vz, u });
+          }
+        }
+        if (pVerts.length) {
+          mastPennantGeo = bowMainMesh.geometry;
+          mastPennantVerts = pVerts;
+        }
+      }
       wheelMesh = wb.build();
       wheelMesh.name = "lodge-bowdeck-wheel";
       wheelMesh.position.set(BOW_CX + 1.48 + 0.16, DECK_Y + 1.24, BOW_CZ);
+      if (wheelMesh.material && wheelMesh.material.emissive) {
+        wheelMesh.material.emissive.setHex(0xffd54f);
+        wheelMesh.material.emissiveIntensity = 0;
+      }
       g.add(wheelMesh);
       buildGlow(gGlow, g, "lodge-bowdeck-glow");
       partsGroup.bowdeck = g;
@@ -2000,7 +2028,7 @@
           sync._bowWalk = [
             mkWr(10.5, 30.8, 1.35, 2.62),   // Quarterdeck Overlook step 1 (apron, widened N/S)
             mkWr(10.5, 32.75, 0.75, 2.15),  // Quarterdeck Overlook step 2 (mid arc, widened N/S)
-            mkWr(10.5, 33.8, 0.45, 1.45)    // Quarterdeck Overlook step 3 (prow tip, widened N/S)
+            mkWr(10.5, 33.83, 0.48, 1.45)   // Quarterdeck Overlook step 3 (prow tip, +0.06 m past wheel push-out)
           ];
         }
         sync._bowWalk.forEach((wr) => {
@@ -2377,6 +2405,7 @@
         wheelTurnCount += 1;
         wheelTargetRot += Math.PI;
         wheelGlintTimer = 0.75;
+        pennantFlutterTimer = 1.65;
         ringShipBell();
         const heading = wheelTurnCount % 2 === 1 ? "180° starboard" : "180° port";
         const names = [];
@@ -2467,8 +2496,11 @@
 
       // Clapboard yellow walls (textured 1:1 with clapTex), corner pilasters, wainscot/eave trim, front door & porch
       wb.box("#fff2b2", LODGE_X, DECK_Y + 1.95, LODGE_Z, 8.2, 3.8, 6.7);
-      sb.box("#ffffff", LODGE_X, DECK_Y + 0.14, LODGE_Z, 8.48, 0.28, 6.98)
-        .box("#ffffff", LODGE_X, DECK_Y + 3.78, LODGE_Z, 8.58, 0.26, 7.08)
+      sb.box("#8a5b32", LODGE_X, DECK_Y + 0.34, LODGE_Z, 8.34, 0.68, 6.84)
+        .box("#ffffff", LODGE_X, DECK_Y + 0.70, LODGE_Z, 8.48, 0.10, 6.98)
+        .box("#ffffff", LODGE_X, DECK_Y + 0.12, LODGE_Z, 8.50, 0.24, 7.00)
+        .box("#ffffff", LODGE_X, DECK_Y + 3.78, LODGE_Z, 8.60, 0.26, 7.10)
+        .box("#e9e3d5", LODGE_X, DECK_Y + 3.60, LODGE_Z, 8.40, 0.08, 6.90)
         .box("#ffffff", LODGE_X - 4.12, DECK_Y + 1.32, LODGE_Z, 0.18, 2.55, 1.72)
         .box("#1a7d96", LODGE_X - 4.18, DECK_Y + 1.24, LODGE_Z, 0.14, 2.34, 1.36)
         .cyl("#ffdfa0", LODGE_X - 4.26, DECK_Y + 1.65, LODGE_Z, 0.34, 0.06, 0, 0, Math.PI / 2);
@@ -2783,10 +2815,37 @@
       }
       if (wheelGlintTimer > 0 && wheelMesh) {
         wheelGlintTimer = Math.max(0, wheelGlintTimer - (dt || 0.016));
-        const p = 1.0 + Math.sin(wheelGlintTimer * Math.PI * 5.3) * 0.095 * (wheelGlintTimer / 0.75);
+        const env = wheelGlintTimer / 0.75;
+        const wave = Math.sin(wheelGlintTimer * Math.PI * 5.3);
+        const p = 1.0 + wave * 0.10 * env;
         wheelMesh.scale.setScalar(p);
-      } else if (wheelMesh && wheelMesh.scale.x !== 1) {
-        wheelMesh.scale.setScalar(1);
+        if (wheelMesh.material && wheelMesh.material.emissive) {
+          wheelMesh.material.emissiveIntensity = Math.max(0, 0.42 * (0.5 + 0.5 * wave) * env);
+        }
+      } else if (wheelMesh) {
+        if (wheelMesh.scale.x !== 1) wheelMesh.scale.setScalar(1);
+        if (wheelMesh.material && wheelMesh.material.emissive && wheelMesh.material.emissiveIntensity !== 0) {
+          wheelMesh.material.emissiveIntensity = 0;
+        }
+      }
+      if (pennantFlutterTimer > 0 && mastPennantGeo && mastPennantVerts) {
+        pennantFlutterTimer = Math.max(0, pennantFlutterTimer - (dt || 0.016));
+        const pAttr = mastPennantGeo.attributes.position;
+        if (pennantFlutterTimer > 0) {
+          const env = Math.min(1, pennantFlutterTimer / 1.65);
+          for (let k = 0; k < mastPennantVerts.length; k++) {
+            const pv = mastPennantVerts[k];
+            const wz = Math.sin(elapsed * 22 - pv.u * 5.0) * 0.18 * pv.u * env;
+            const wy = Math.cos(elapsed * 18 - pv.u * 4.0) * 0.035 * pv.u * env;
+            pAttr.setXYZ(pv.i, pv.x, pv.y + wy, pv.z + wz);
+          }
+        } else {
+          for (let k = 0; k < mastPennantVerts.length; k++) {
+            const pv = mastPennantVerts[k];
+            pAttr.setXYZ(pv.i, pv.x, pv.y, pv.z);
+          }
+        }
+        pAttr.needsUpdate = true;
       }
 
       // Sunset lantern glow pass (reads Ne.sunset -> smooth warm emissive boost)

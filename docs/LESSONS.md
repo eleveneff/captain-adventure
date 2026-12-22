@@ -262,3 +262,9 @@
   - **`v51-palm` merge gotchas**: `Function.prototype.apply` takes only ONE array argument (`push.apply(dst, frondsA, frondsB)` silently drops `frondsB`!). Also split the first palm into its own cluster (`30 -> 4` meshes) so `tests/v8.mjs:374` (`pos.count >= 400`, centroid `x > 210 && z < 230`) continues matching at `(224.60, 216.54)`.
   - **Cave lantern halos**: Anchor additive halo quads strictly to the 4 real lamp sphere centers (`lanternSpots.map(([x, z]) => [x, 1.95, z])`) with `hs: 0.28`, `opacity: 0.35`, and `renderOrder: 0` (normal depth testing) — never add floating unanchored outer quads or raise `renderOrder`, which bleeds across the `"History Time-Tunnel"` sign.
   - Verified on `f007096` prior to `180a77b` rebase (`1194×834 @ 0.75`, `0` errors): `8 m`, `18 m`, and `11 m oblique` cave-sign overlap `0.0%`; `home` calls `365 -> 327`, `overview_high` `309 -> 297`, `cave_18m` `36 -> 27`, `lighthouse` `63 -> 37`.
+
+- 2026-12-22 Harbor Lodge Follow-Up Polish Bundle (`JOH-19`, base `180a77b`):
+  - Keep the outer curved-prow walk rect past the cylindrical wheel push-out target (`mkWr(10.5, 33.83, 0.48, 1.45)` -> `lx 33.35..34.31`, `+0.05–0.06 m` past `lx ~34.26`) so south-side wheel collisions never overlap off-deck by a frame while remaining well inside the bow railing.
+  - Mirror the full-lodge `#8a5b32` brown wainscot + white trim/baseboard/frieze bands 1:1 in `buildLodShell()` (`harbor-lodge.js`) instead of a single flat white base box.
+  - Animate small prop flags (Quarterdeck mast-top pennant) by caching vertex indices inside the merged `BufferGeometry` and waving only while active (`needsUpdate = true`, snapped back to rest at timer end) for **zero extra draw calls**.
+  - Pair the `+10%` wheel scale pulse with a warm brass `emissive` glint (`0xffd54f`, `emissiveIntensity` up to `0.42`) on `lodge-bowdeck-wheel` so feedback reads clearly on iPad from side angles.

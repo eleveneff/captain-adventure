@@ -1072,15 +1072,37 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
     const K = kit();
     if (!K || CA.scene.getObjectByName("v50-frost")) return;
     const frostMat = new K.Basic({ color: 0xe9f6ff, transparent: true, opacity: 0.72, depthWrite: false, side: 2 });
-    function frost(cx, cz, inner, outer) {
-      const ring = new K.Mesh(new K.Ring(inner, outer, 40), frostMat);
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.set(cx, 0.06, cz);
-      ring.name = "v50-frost";
-      CA.scene.add(ring);
-    }
-    frost(0, 0, 20.4, 23.55);
-    [[0, -62.5], [44.2, -44.2], [62.5, 0], [44.2, 44.2], [0, 62.5], [-44.2, 44.2], [-62.5, 0], [-44.2, -44.2]].forEach(([x, z]) => frost(x, z, 14.4, 17.25));
+    const frostClusters = [
+      [[0, 0, 20.4, 23.55]],
+      [[0, -62.5, 14.4, 17.25], [44.2, -44.2, 14.4, 17.25]],
+      [[62.5, 0, 14.4, 17.25], [44.2, 44.2, 14.4, 17.25], [0, 62.5, 14.4, 17.25]],
+      [[-44.2, 44.2, 14.4, 17.25], [-62.5, 0, 14.4, 17.25], [-44.2, -44.2, 14.4, 17.25]],
+    ];
+    frostClusters.forEach((rings) => {
+      const fPos = [];
+      const fIdx = [];
+      let fOff = 0;
+      rings.forEach(([cx, cz, inner, outer]) => {
+        const g = new K.Ring(inner, outer, 40);
+        g.rotateX(-Math.PI / 2);
+        g.translate(cx, 0.06, cz);
+        const p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) fPos.push(p.getX(i), p.getY(i), p.getZ(i));
+        const idx = g.index;
+        if (idx) { for (let i = 0; i < idx.count; i++) fIdx.push(idx.getX(i) + fOff); }
+        else { for (let i = 0; i < p.count; i++) fIdx.push(i + fOff); }
+        fOff += p.count;
+        if (g.dispose) g.dispose();
+      });
+      const frostGeo = new K.Geo();
+      frostGeo.setAttribute("position", new K.Attr(new Float32Array(fPos), 3));
+      frostGeo.setIndex(fIdx);
+      if (frostGeo.computeBoundingSphere) frostGeo.computeBoundingSphere();
+      const frostMesh = new K.Mesh(frostGeo, frostMat);
+      frostMesh.name = "v50-frost";
+      frostMesh.userData.frostCount = rings.length;
+      CA.scene.add(frostMesh);
+    });
     const snowMat = new K.Lambert({ color: 0xf7fbff });
     CA.scene.traverse((o) => {
       if (!o.isMesh || !o.geometry || !o.material || !o.material.color) return;
@@ -2163,27 +2185,32 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
     CA.scene.add(root);
     gfx = { root, wakes: [], foam: [] };
     const waterY = typeof CA.waterY === "number" ? CA.waterY : -0.55;
-    const foamMat = new K.Basic({ color: 0xf7fbff, transparent: true, opacity: 0.38, depthWrite: false });
-    function foamRing(cx, cz, radiusAt) {
+    function addFoamPair(cx, cz, radiusAt) {
       const seg = 72;
-      const pos = [];
-      const idx = [];
       const y = waterY + 0.07;
-      for (let i = 0; i <= seg; i++) {
-        const ang = (i / seg) * Math.PI * 2;
-        const mid = radiusAt(ang);
-        for (const w of [-0.45, 0.6]) {
-          pos.push(cx + Math.cos(ang) * (mid + w), y, cz + Math.sin(ang) * (mid + w));
+      const fPos = [];
+      const fIdx = [];
+      let fOff = 0;
+      [radiusAt, (ang) => radiusAt(ang) + 1.35].forEach((rFn) => {
+        for (let i = 0; i <= seg; i++) {
+          const ang = (i / seg) * Math.PI * 2;
+          const mid = rFn(ang);
+          for (const w of [-0.45, 0.6]) {
+            fPos.push(cx + Math.cos(ang) * (mid + w), y, cz + Math.sin(ang) * (mid + w));
+          }
         }
-      }
-      for (let i = 0; i < seg; i++) {
-        const a = i * 2;
-        idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-      }
+        for (let i = 0; i < seg; i++) {
+          const a = fOff + i * 2;
+          fIdx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+        }
+        fOff += (seg + 1) * 2;
+      });
       const geo = new K.Geo();
-      geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
-      geo.setIndex(idx);
-      const mesh = new K.Mesh(geo, foamMat);
+      geo.setAttribute("position", new K.Attr(new Float32Array(fPos), 3));
+      geo.setIndex(fIdx);
+      if (geo.computeBoundingSphere) geo.computeBoundingSphere();
+      const mat = new K.Basic({ color: 0xf7fbff, transparent: true, opacity: 0.38, depthWrite: false });
+      const mesh = new K.Mesh(geo, mat);
       mesh.name = "v50-foam";
       mesh.renderOrder = 3;
       root.add(mesh);
@@ -2202,44 +2229,81 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
         }
         return (isle.R || 18) + 0.8;
       };
-      foamRing(isle.cx, isle.cz, at);
-      foamRing(isle.cx, isle.cz, (ang) => at(ang) + 1.35);
+      addFoamPair(isle.cx, isle.cz, at);
     });
-    const rockMat = new K.Lambert({ color: 0xb7b1a6 });
-    const grassMat = new K.Lambert({ color: 0x3f9d45 });
+    function mergeColorGeo(baseGeo, items) {
+      const srcG = baseGeo.index ? baseGeo.toNonIndexed() : baseGeo;
+      const sp = srcG.attributes.position;
+      const sn = srcG.attributes.normal;
+      const vCount = sp.count;
+      const total = vCount * items.length;
+      const pos = new Float32Array(total * 3);
+      const nrm = sn ? new Float32Array(total * 3) : null;
+      const col = new Float32Array(total * 3);
+      const dc = new K.Color();
+      items.forEach((it, k) => {
+        dc.setHex(it.c);
+        const o = k * vCount * 3;
+        for (let i = 0; i < vCount; i++) {
+          const j = o + i * 3;
+          pos[j] = sp.getX(i) * it.sx + it.x;
+          pos[j + 1] = sp.getY(i) * it.sy + it.y;
+          pos[j + 2] = sp.getZ(i) * it.sz + it.z;
+          if (nrm) {
+            const nx = sn.getX(i) / (it.sx || 1), ny = sn.getY(i) / (it.sy || 1), nz = sn.getZ(i) / (it.sz || 1);
+            const nl = Math.hypot(nx, ny, nz) || 1;
+            nrm[j] = nx / nl; nrm[j + 1] = ny / nl; nrm[j + 2] = nz / nl;
+          }
+          col[j] = dc.r; col[j + 1] = dc.g; col[j + 2] = dc.b;
+        }
+      });
+      if (srcG !== baseGeo && srcG.dispose) srcG.dispose();
+      if (baseGeo.dispose) baseGeo.dispose();
+      const geo = new K.Geo();
+      geo.setAttribute("position", new K.Attr(pos, 3));
+      if (nrm) geo.setAttribute("normal", new K.Attr(nrm, 3));
+      else geo.computeVertexNormals();
+      geo.setAttribute("color", new K.Attr(col, 3));
+      if (geo.computeBoundingSphere) geo.computeBoundingSphere();
+      return geo;
+    }
+    const v50RockMat = new K.Lambert({ vertexColors: true });
+    const v50GrassMat = new K.Lambert({ vertexColors: true });
     (CA.isl && CA.isl.L || []).forEach((isle) => {
+      const iRocks = [];
+      const iGrass = [];
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + 0.4;
         const rad = (isle.R || 16) * (0.45 + (i % 2) * 0.15);
-        const rock = new K.Mesh(new K.Sphere(0.28 + (i % 3) * 0.08, 8, 6), rockMat);
-        rock.scale.set(1.1, 0.62, 0.9);
-        rock.position.set(isle.cx + Math.cos(a) * rad, 0.35, isle.cz + Math.sin(a) * rad);
-        rock.name = "v50-rock"; rock.userData.noTrim = 1; rock.userData.keepUnpacked = 1;
-        root.add(rock);
+        const r = 0.28 + (i % 3) * 0.08;
+        iRocks.push({ x: isle.cx + Math.cos(a) * rad, y: 0.35, z: isle.cz + Math.sin(a) * rad, sx: r * 1.1, sy: r * 0.62, sz: r * 0.9, c: 0xb7b1a6 });
       }
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
         const rad = (isle.R || 16) * 0.62;
-        const tuft = new K.Mesh(new K.Cone(0.12, 0.38, 5), grassMat);
-        tuft.position.set(isle.cx + Math.cos(a) * rad, 0.2, isle.cz + Math.sin(a) * rad);
-        tuft.name = "v50-grass";
-        root.add(tuft);
+        iGrass.push({ x: isle.cx + Math.cos(a) * rad, y: 0.2, z: isle.cz + Math.sin(a) * rad, sx: 0.12, sy: 0.38, sz: 0.12, c: 0x3f9d45 });
+      }
+      if (iRocks.length) {
+        const rm = new K.Mesh(mergeColorGeo(new K.Sphere(1, 8, 6), iRocks), v50RockMat);
+        rm.name = "v50-rock"; rm.userData.noTrim = 1; rm.userData.keepUnpacked = 1;
+        root.add(rm);
+      }
+      if (iGrass.length) {
+        const gm = new K.Mesh(mergeColorGeo(new K.Cone(1, 1, 5), iGrass), v50GrassMat);
+        gm.name = "v50-grass";
+        root.add(gm);
       }
     });
     /* Wet sand is the sloped beach on each island, not a flat ring. */
+    const homeRocks = [];
+    const homeGrass = [];
     const flowerColors = [0xff5fa2, 0xffd24a, 0xffffff];
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2;
       const rad = 8 + (i % 3) * 2.2;
-      const rock = new K.Mesh(new K.Sphere(0.22 + (i % 3) * 0.08, 7, 5), new K.Lambert({ color: i % 2 ? 0x9aa098 : 0xc4b8a4 }));
-      rock.scale.set(1.15, 0.55, 0.9);
-      rock.position.set(Math.cos(a) * rad, 0.16, Math.sin(a) * rad);
-      rock.name = "v50-rock"; rock.userData.noTrim = 1; rock.userData.keepUnpacked = 1;
-      root.add(rock);
-      const tuft = new K.Mesh(new K.Cone(0.1, 0.28, 5), new K.Lambert({ color: 0x3c9a46 }));
-      tuft.position.set(Math.cos(a + 0.3) * (rad + 1.1), 0.14, Math.sin(a + 0.3) * (rad + 1.1));
-      tuft.name = "v50-grass";
-      root.add(tuft);
+      const r = 0.22 + (i % 3) * 0.08;
+      homeRocks.push({ x: Math.cos(a) * rad, y: 0.16, z: Math.sin(a) * rad, sx: r * 1.15, sy: r * 0.55, sz: r * 0.9, c: i % 2 ? 0x9aa098 : 0xc4b8a4 });
+      homeGrass.push({ x: Math.cos(a + 0.3) * (rad + 1.1), y: 0.14, z: Math.sin(a + 0.3) * (rad + 1.1), sx: 0.1, sy: 0.28, sz: 0.1, c: 0x3c9a46 });
       const bloom = new K.Mesh(new K.Sphere(0.16, 6, 5), new K.Lambert({ color: flowerColors[i % 3] }));
       bloom.position.set(Math.cos(a + 0.5) * (rad - 0.6), 0.28, Math.sin(a + 0.5) * (rad - 0.6));
       bloom.name = "v50-flower";
@@ -2249,19 +2313,23 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
     for (let i = 0; i < 7; i++) {
       const a = shore - 0.35 + i * 0.11;
       const rad = 17.5 + (i % 3) * 1.1;
-      const rock = new K.Mesh(new K.Sphere(0.35 + (i % 4) * 0.16, 7, 5), new K.Lambert({ color: i % 2 ? 0x8e877c : 0xb7aa96 }));
-      rock.scale.set(1.2, 0.55, 0.95);
-      rock.position.set(Math.cos(a) * rad, 0.22, Math.sin(a) * rad);
-      rock.name = "v50-rock"; rock.userData.noTrim = 1; rock.userData.keepUnpacked = 1;
-      root.add(rock);
+      const r = 0.35 + (i % 4) * 0.16;
+      homeRocks.push({ x: Math.cos(a) * rad, y: 0.22, z: Math.sin(a) * rad, sx: r * 1.2, sy: r * 0.55, sz: r * 0.95, c: i % 2 ? 0x8e877c : 0xb7aa96 });
       const bloom = new K.Mesh(new K.Sphere(0.2, 6, 5), new K.Lambert({ color: flowerColors[i % 3] }));
       bloom.position.set(Math.cos(a + 0.06) * (rad - 1.3), 0.32, Math.sin(a + 0.06) * (rad - 1.3));
       bloom.name = "v50-flower";
       root.add(bloom);
-      const tuft = new K.Mesh(new K.Cone(0.16, 0.42, 5), new K.Lambert({ color: 0x3c9a46 }));
-      tuft.position.set(Math.cos(a - 0.05) * (rad - 1.6), 0.2, Math.sin(a - 0.05) * (rad - 1.6));
-      tuft.name = "v50-grass";
-      root.add(tuft);
+      homeGrass.push({ x: Math.cos(a - 0.05) * (rad - 1.6), y: 0.2, z: Math.sin(a - 0.05) * (rad - 1.6), sx: 0.16, sy: 0.42, sz: 0.16, c: 0x3c9a46 });
+    }
+    if (homeRocks.length) {
+      const rMesh = new K.Mesh(mergeColorGeo(new K.Sphere(1, 7, 5), homeRocks), v50RockMat);
+      rMesh.name = "v50-rock"; rMesh.userData.noTrim = 1; rMesh.userData.keepUnpacked = 1;
+      root.add(rMesh);
+    }
+    if (homeGrass.length) {
+      const gMesh = new K.Mesh(mergeColorGeo(new K.Cone(1, 1, 5), homeGrass), v50GrassMat);
+      gMesh.name = "v50-grass";
+      root.add(gMesh);
     }
     softenWater(K);
     const ao = CA.scene.getObjectByName("v35-contact-ao");
@@ -2752,7 +2820,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
         if (CA.scene) CA.scene.traverse((o) => {
           if (o.name === "v50-snow" && o.isPoints) { points = true; count = o.geometry.attributes.position.count; }
           if (o.name === "v50-flake") flakes += 1;
-          if (o.name === "v50-frost") frost += 1;
+          if (o.name === "v50-frost") frost += o.userData.frostCount || 1;
           if (o.name === "v50-roof") roofs += 1;
           if (o.name === "v50-wreath") wreaths += 1;
           let p = o.parent;

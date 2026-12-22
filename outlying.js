@@ -384,11 +384,39 @@
         pilings.setMatrixAt(idx, pm4);
       });
       pilings.instanceMatrix.needsUpdate = true;
+      if (pilings.computeBoundingSphere) pilings.computeBoundingSphere();
       pilings.castShadow = true;
       pilings.receiveShadow = true;
       pilings.name = "outlying-dock";
       pilings.userData.packKeep = 1;
       group.add(pilings);
+      const capGeo = new K.Cyl(0.18, 0.21, 0.12, 8);
+      const caps = new K.Instanced(capGeo, new K.Lambert({ color: 0x5a3e28 }), pilingSpots.length);
+      pilingSpots.forEach(([px, pz], idx) => {
+        pm4.makeTranslation(px, 0.84, pz);
+        caps.setMatrixAt(idx, pm4);
+      });
+      caps.instanceMatrix.needsUpdate = true;
+      if (caps.computeBoundingSphere) caps.computeBoundingSphere();
+      caps.castShadow = false;
+      caps.receiveShadow = true;
+      caps.name = "outlying-dock";
+      caps.userData.packKeep = 1;
+      group.add(caps);
+      const railSpan = Math.max(0.4, length - 0.8);
+      const railSpots = [[-0.55, 0.76], [0.55, 0.76]];
+      const rails = new K.Instanced(new K.Box(0.12, 0.09, railSpan), new K.Lambert({ color: 0xc8a46c }), railSpots.length);
+      railSpots.forEach(([rx, ry], idx) => {
+        pm4.makeTranslation(rx, ry, length / 2);
+        rails.setMatrixAt(idx, pm4);
+      });
+      rails.instanceMatrix.needsUpdate = true;
+      if (rails.computeBoundingSphere) rails.computeBoundingSphere();
+      rails.castShadow = false;
+      rails.receiveShadow = true;
+      rails.name = "outlying-dock";
+      rails.userData.packKeep = 1;
+      group.add(rails);
     } else {
       pilingSpots.forEach(([px, pz]) => addMesh(new K.Cyl(0.16, 0.16, 1.3, 8), 0x6d4c2f, px, 0.15, pz, group, "outlying-dock"));
     }
@@ -648,26 +676,40 @@
       window.CADocks.push({ id: id, boat: d.boat, land: d.land, reach: d.boatReach || 12, yaw: d.boat.yaw });
     });
     buildBoatStops();
-    if (K.Instanced && CA.camera && CA.camera.matrix && stations.length > 1) {
-      const rings = stations.map((st) => st.ring).filter(Boolean);
-      if (rings.length > 1) {
-        const rGeo = new K.Torus(0.85, 0.08, 8, 18);
-        rGeo.rotateX(Math.PI / 2);
+    if (K.Instanced && CA.camera && CA.camera.matrix && stations.length > 0) {
+      const clusters = {};
+      stations.forEach((st) => {
+        if (!st.ring) return;
+        const set = SETS[st.id];
+        const key = (set && set.place ? set.place : "misc") + (st.boat ? "-boat" : "");
+        (clusters[key] = clusters[key] || []).push(st);
+      });
+      const rGeo = new K.Torus(0.85, 0.08, 8, 18);
+      rGeo.rotateX(Math.PI / 2);
+      const rm4 = new CA.camera.matrix.constructor();
+      Object.keys(clusters).forEach((key) => {
+        const list = clusters[key];
         const rMat = new K.Lambert({ color: 0xffc83d });
-        const rBatch = new K.Instanced(rGeo, rMat, rings.length);
-        const rm4 = new CA.camera.matrix.constructor();
-        rings.forEach((rm, idx) => {
-          rm4.makeTranslation(rm.position.x, rm.position.y, rm.position.z);
+        const rBatch = new K.Instanced(rGeo, rMat, list.length);
+        list.forEach((st, idx) => {
+          const rm = st.ring;
+          const ry = rm.position.y;
+          rm4.makeTranslation(rm.position.x, ry, rm.position.z);
           rBatch.setMatrixAt(idx, rm4);
+          st.ringBase = { x: rm.position.x, y: ry, z: rm.position.z };
+          st.ringIdx = idx;
           if (rm.parent) rm.parent.remove(rm);
+          if (rm.geometry && rm.geometry.dispose) rm.geometry.dispose();
+          if (rm.material && rm.material.dispose) rm.material.dispose();
+          st.ring = rBatch;
         });
         rBatch.instanceMatrix.needsUpdate = true;
         if (rBatch.computeBoundingSphere) rBatch.computeBoundingSphere();
         rBatch.name = "outlying-ring";
         rBatch.userData.packKeep = 1;
+        rBatch.userData.cluster = key;
         CA.scene.add(rBatch);
-        stations.forEach((st) => { if (st.ring) st.ring = rBatch; });
-      }
+      });
     }
     CA.scene.traverse((o) => { if (o.name === "lh-rock") rockMeshes.push(o); });
     window.__outlyingGround = groundAt;
@@ -919,9 +961,66 @@
     }
   }
 
+  let activeRingSt = null;
+  let ringMat4 = null;
+  let ringHl = null;
+  function pulseNearestRing() {
+    if (!CA.camera || !CA.camera.matrix) return;
+    const walking = CA.mode === "walk" && CA.captain;
+    const boat = CA.VEH && CA.VEH.motorboat && CA.VEH.motorboat.obj;
+    const srcPos = walking ? CA.captain.position : (boat && boat.visible ? boat.position : null);
+    let best = null;
+    if (srcPos) {
+      const doneBag = bag();
+      let bestD = 28;
+      stations.forEach((st) => {
+        if (!st.ring || !st.ring.isInstancedMesh || !st.ringBase) return;
+        if (doneBag && doneBag.cleared && doneBag.cleared[st.id]) return;
+        const d = Math.hypot(srcPos.x - st.x, srcPos.z - st.z);
+        if (d < bestD) { bestD = d; best = st; }
+      });
+    }
+    if (!ringMat4) ringMat4 = new CA.camera.matrix.constructor();
+    if (activeRingSt && activeRingSt !== best && activeRingSt.ring && activeRingSt.ringBase) {
+      const b = activeRingSt.ringBase;
+      ringMat4.makeTranslation(b.x, b.y, b.z);
+      activeRingSt.ring.setMatrixAt(activeRingSt.ringIdx, ringMat4);
+      activeRingSt.ring.instanceMatrix.needsUpdate = true;
+    }
+    if (best && best.ring && best.ringBase) {
+      const t = performance.now();
+      const s = 1.05 + Math.sin(t / 260) * 0.06;
+      const b = best.ringBase;
+      const by = b.y + 0.08 + Math.sin(t / 340) * 0.1;
+      ringMat4.makeScale(s, s, s);
+      ringMat4.setPosition(b.x, by, b.z);
+      best.ring.setMatrixAt(best.ringIdx, ringMat4);
+      best.ring.instanceMatrix.needsUpdate = true;
+      if (!ringHl && CA.scene) {
+        const hlGeo = new K.Torus(0.94, 0.065, 8, 22);
+        hlGeo.rotateX(Math.PI / 2);
+        ringHl = new K.Mesh(hlGeo, new K.Lambert({ color: 0xffe066, emissive: 0xffaa00, emissiveIntensity: 0.9, transparent: true, opacity: 0.85 }));
+        ringHl.name = "outlying-ring-hl";
+        ringHl.userData.packKeep = 1;
+        ringHl.castShadow = false;
+        ringHl.receiveShadow = false;
+        CA.scene.add(ringHl);
+      }
+      if (ringHl) {
+        ringHl.visible = true;
+        ringHl.position.set(b.x, by, b.z);
+        ringHl.scale.set(s * 1.03, s * 1.03, s * 1.03);
+        if (ringHl.material) ringHl.material.opacity = 0.62 + Math.sin(t / 220) * 0.25;
+      }
+    } else if (ringHl) {
+      ringHl.visible = false;
+    }
+    activeRingSt = best;
+  }
   function frame() {
     pushRock();
     fadeRocks();
+    pulseNearestRing();
     aimWalk();
     if (session) { showPrompt(""); return; }
     if (CA.mode === "walk" && CA.captain) {

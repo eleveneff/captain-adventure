@@ -2375,6 +2375,12 @@ body.v51-racing #v51-race{display:block}
     const nut = new K.Mesh(new K.Sphere(0.14, 6, 4), new K.Lambert({ color: 0x5d4037 }));
     nut.position.set(topX, topY - 0.12, topZ);
     trunks.push(nut);
+    if (palmAt._buckets) {
+      palmAt._buckets.trunks.push.apply(palmAt._buckets.trunks, trunks);
+      palmAt._buckets.fronds.push.apply(palmAt._buckets.fronds, frondsA);
+      palmAt._buckets.fronds.push.apply(palmAt._buckets.fronds, frondsB);
+      return;
+    }
     const hold = new K.Group();
     root.add(hold);
     trunks.concat(frondsA, frondsB).forEach((m) => hold.add(m));
@@ -2388,11 +2394,64 @@ body.v51-racing #v51-race{display:block}
     });
     root.remove(hold);
   }
+  function mergedColorMesh(K, list) {
+    const positions = [];
+    const colors = [];
+    list.forEach((m) => {
+      m.updateWorldMatrix(true, false);
+      const e = m.matrixWorld.elements;
+      const p = m.geometry.attributes.position;
+      const index = m.geometry.index;
+      const count = index ? index.count : p.count;
+      const c = m.material && m.material.color ? m.material.color : { r: 1, g: 1, b: 1 };
+      for (let i = 0; i < count; i++) {
+        const vi = index ? index.getX(i) : i;
+        const x = p.getX(vi), y = p.getY(vi), z = p.getZ(vi);
+        positions.push(
+          e[0] * x + e[4] * y + e[8] * z + e[12],
+          e[1] * x + e[5] * y + e[9] * z + e[13],
+          e[2] * x + e[6] * y + e[10] * z + e[14]
+        );
+        colors.push(c.r, c.g, c.b);
+      }
+      if (m.geometry && m.geometry.dispose) m.geometry.dispose();
+    });
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(positions), 3));
+    geo.setAttribute("color", new K.Attr(new Float32Array(colors), 3));
+    geo.computeVertexNormals();
+    const mesh = new K.Mesh(geo, new K.Lambert({ vertexColors: true }));
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    return mesh;
+  }
   function dressFoliage(K, root, lamb) {
-    [[-13.2, 17.4, 0.4, 4.6, 1], [-14.6, 19.2, -0.3, 5.1, 2], [-15.4, 21.0, 0.5, 4.4, 3],
+    const palmRows = [[-13.2, 17.4, 0.4, 4.6, 1], [-14.6, 19.2, -0.3, 5.1, 2], [-15.4, 21.0, 0.5, 4.4, 3],
       [-13.8, -18.2, 0.2, 4.8, 4], [-15.2, -20.4, -0.4, 5.2, 5], [-16.2, -22.2, 0.3, 4.5, 6],
       [0.6, -23.4, 0.5, 4.7, 7], [0.4, -25.6, -0.2, 5.0, 8], [-1.2, -21.6, 0.4, 4.3, 9],
-      [10.2, 15.6, 0.25, 4.2, 11], [10.4, 26.6, -0.35, 4.4, 12], [2.4, 24.8, 0.15, 4.0, 13]].forEach((row) => palmAt(K, root, row[0], row[1], row[2], row[3], row[4]));
+      [10.2, 15.6, 0.25, 4.2, 11], [10.4, 26.6, -0.35, 4.4, 12], [2.4, 24.8, 0.15, 4.0, 13]];
+    [palmRows.slice(0, 1), palmRows.slice(1)].forEach((groupRows) => {
+      palmAt._buckets = { trunks: [], fronds: [] };
+      groupRows.forEach((row) => palmAt(K, root, row[0], row[1], row[2], row[3], row[4]));
+      const palmB = palmAt._buckets;
+      palmAt._buckets = null;
+      if (palmB.trunks.length || palmB.fronds.length) {
+        const hold = new K.Group();
+        root.add(hold);
+        palmB.trunks.concat(palmB.fronds).forEach((m) => hold.add(m));
+        hold.updateWorldMatrix(true, true);
+        [palmB.trunks, palmB.fronds].forEach((list) => {
+          if (!list.length) return;
+          const mesh = mergedColorMesh(K, list);
+          mesh.name = "v51-palm";
+          mesh.castShadow = false;
+          mesh.userData.v51palmShift = 1;
+          mesh.userData.v51alamoPalm = 1;
+          root.add(mesh);
+        });
+        root.remove(hold);
+      }
+    });
     const bushes = [[18.4, -3.2], [16.2, 3.4], [12.8, -8.6], [11.2, 6.4], [20.4, 9.2], [9.4, -12.4], [21.6, -8.2], [14.2, 14.2], [8.2, 8.4], [19.2, -12.6]];
     bushes.forEach((b, i) => {
       const greens = [0x2f7d32, 0x388e3c, 0x1b5e20];
@@ -2701,6 +2760,39 @@ body.v51-racing #v51-race{display:block}
       lampMesh.instanceMatrix.needsUpdate = true;
       cave.add(postMesh);
       cave.add(lampMesh);
+      const hCanvas = document.createElement("canvas");
+      hCanvas.width = hCanvas.height = 64;
+      const hg = hCanvas.getContext("2d");
+      const hGrad = hg.createRadialGradient(32, 32, 2, 32, 32, 32);
+      hGrad.addColorStop(0, "rgba(255,236,160,0.92)");
+      hGrad.addColorStop(0.38, "rgba(255,185,68,0.48)");
+      hGrad.addColorStop(0.75, "rgba(255,140,28,0.14)");
+      hGrad.addColorStop(1, "rgba(255,120,20,0)");
+      hg.fillStyle = hGrad;
+      hg.fillRect(0, 0, 64, 64);
+      const hTex = new K.CanvasTex(hCanvas);
+      const haloSpots = lanternSpots.map(([x, z]) => [x, 1.95, z]);
+      const hVerts = [];
+      const hUvs = [];
+      const hIdx = [];
+      const hs = 0.28;
+      haloSpots.forEach(([x, y, z], k) => {
+        const o = k * 4;
+        hVerts.push(x - hs, y - hs, z, x + hs, y - hs, z, x + hs, y + hs, z, x - hs, y + hs, z);
+        hUvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+        hIdx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+      });
+      const hGeo = new K.Geo();
+      hGeo.setAttribute("position", new K.Attr(new Float32Array(hVerts), 3));
+      hGeo.setAttribute("uv", new K.Attr(new Float32Array(hUvs), 2));
+      hGeo.setIndex(hIdx);
+      if (hGeo.computeBoundingSphere) hGeo.computeBoundingSphere();
+      const hMat = new K.Basic({ map: hTex, transparent: true, opacity: 0.35, depthWrite: false, blending: 2, side: 2 });
+      const haloMesh = new K.Mesh(hGeo, hMat);
+      haloMesh.name = "v51-lantern-halo";
+      haloMesh.renderOrder = 0;
+      haloMesh.userData.packKeep = 1;
+      cave.add(haloMesh);
     } else {
       lanternSpots.forEach(([x, z]) => {
         const post = new K.Mesh(new K.Cyl(0.05, 0.06, 1.15, 6), lamb(0x4e342e));

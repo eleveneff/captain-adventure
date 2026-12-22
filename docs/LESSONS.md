@@ -233,3 +233,24 @@
 - 2026-12-21 JOH-6 Phase 1 batching (`gemini/joh-6-phase1-batching`, base `e0ced7d`):
   - Removing `packKeep` from `outlying-ring`/`outlying-dock`/`outlying-apron` pushed global `pack-static` chunks across the 5,900-vert split (`55 -> 58` chunks) and raised `home` calls (`249 -> 258`), and splitting `pack-draws.js` `keyOf()` by emissive raised `groups` (`19 -> 27`, `home` calls `+11`). Use targeted `K.Instanced` meshes in `outlying.js` and `v51.js` instead of modifying `pack-draws.js`.
   - Keep `lh-rock` (8 meshes) unbatched because `fadeRocks()` (`outlying.js:687-718`) fades per-rock opacity for camera occlusion, and keep `v51-ring` (5 meshes) unbatched because `v51.js:6351` pulses each ring and `ensureRallyVisible` (`v51.js:3383`) hides them during rally mode.
+
+- 2026-12-22 Harbor Lodge Quarterdeck Round 2 (`JOH-13`, rebased on `f007096`):
+  - Curved decks require stepped `_addWr` walk rects strictly inside the curved railing + a radial `onBow` height clamp + cylindrical `CA.obstacles` for center props (wheel, mast) verified on a `0.2 m` grid (`walkableNotOnDeck === 0`).
+  - Always update `buildLodShell` (`lodge-lod-shell`) in lockstep with full-lodge polish (dark teal window shutters, fascia shadow band, chimney crown + slate cap + clay pot, cupola eaves + weathervane cross-arm + ridge finials, crow's-nest posts, sign post) and verify sunset-fog (`154/476`) swap diff `< 2.0%` at `240 m`, `290 m`, and `300 m`.
+  - Keep stylized low-poly segment counts lean (`cylSmooth` 8 segs, `torSmooth` 6×14, `torThin` 5×12, `sphSmooth` 8×5; 6-sided `cyl` for small pilings/spokes/ropes) and use chunky 2-step chamfered timber/stone caps on bollards, chimney crown, and pier posts to prevent 4× triangle bloat.
+
+- 2026-12-22 Harbor Lodge Quarterdeck Round 3 (`JOH-13`, rebased on `f007096`):
+  - Always gate optional-deck `CA.walkRects` inside `sync()` on part ownership (`own("bowdeck")`) just like `CA.obstacles`, and verify both owned (`0` off-deck points) and unowned (`0` walkable points over open water) states on a `0.2 m` grid.
+  - Freeze animation with `CA.qc(1.0)` and lock camera with `CA.photo(...)` when measuring LOD shell-swap diffs so bobbing boats or camera drift do not pollute pixel-diff measurements.
+  - Check `typeof window.CaptainAdventure.<fn>` at runtime before calling internal game helpers: `CA.tone` is `undefined` at runtime, so interactive prop chimes must use a self-contained Web Audio helper gated on `CA.state().sound === false` and safe-guarded for `Quiet()` mock contexts in headless debug mode.
+
+- 2026-12-22 Harbor Lodge Quarterdeck Round 4 (`JOH-13`, rebased on `f007096`):
+  - Always hook `AudioContext` oscillator starts directly across 2+ rendered frames to verify audio fixes (zero swallowed `try/catch` errors).
+  - Double-check audio helper argument order `(freq, delay, dur)` — never swap `delay` and `dur`.
+  - Match the host r26 LOD swap setup (`2732×2048` pr `1`, sunset fog `154/476`, shadows off) and report exact viewport, fog, and bbox (`r26 bbox` and `union bbox`) in the handoff; mirror roof rafter tails, chimney pot taper, dormer frames/mullions, gable portholes, crow's-nest brass collars, stall/hanging lanterns, and tapered Quarterdeck mast/yardarm in `buildLodShell()`.
+  - Apply `chamfered-lowpoly-webgl` chunky beveled non-symmetric accents (crimson leather king-spoke grip + brass cap on `lodge-bowdeck-wheel`) so 180° turns read unmistakably at gameplay distance, plus a subtle scale/glint pulse for muted players.
+
+- 2026-12-22 Harbor Lodge Quarterdeck Round 5 (`JOH-13`, rebased on `f007096`):
+  - Full-lodge walls (`map: clapTex`, roughness `0.72`) and roofs (`map: shingleTex`, roughness `0.55`, metalness `0.12`) must be mirrored with the same textures inside `lodge-lod-shell` (`lodge-lod-walls` + `lodge-lod-roof` + vertex-colored `lodge-lod-body`), or flat vertex colors trigger plank/shingle swap bands at `240–300 m`.
+  - Keep `addQuarterdeckGeometry(b, isLod)` rail posts (turned cylinders), hull seam, rail bevel, gold coaming, brass cleats, bollard, and wheel king spoke in 1:1 parity with full lodge so the Quarterdeck silhouette never pops on LOD swap.
+  - Pair the bell chime with a ~9.5% wheel glint pulse and crimson king-spoke outer tip, syncing the toast (`220 ms`) with the second bell note.

@@ -9,7 +9,7 @@
     { id: "stilts",    name: "Stilts & Timber Deck",        price: 120, need: [],                       desc: "Braced timber pilings over the turquoise lagoon, boardwalk, and main deck." },
     { id: "walls",     name: "Clapboard Walls & Portholes", price: 180, need: ["stilts"],              desc: "Pastel-yellow clapboard, beveled white trim, spoked portholes, and flower boxes." },
     { id: "roof",      name: "Teal Shingle Roof & Dormer",  price: 180, need: ["walls"],               desc: "Scalloped teal shingled roof with arched dormers and cupola weathervane." },
-    { id: "bowdeck",   name: "Ship's-Bow Deck & Mast",      price: 220, need: ["walls"],               desc: "Curved ship's-bow deck with hull stripes, rope stanchions, mast, and bunting." },
+    { id: "bowdeck",   name: "Ship's-Bow Deck & Mast",      price: 220, need: ["walls"],               desc: "Curved Quarterdeck overlook with hull stripes, coaming strip, mast, and interactive ship's wheel." },
     { id: "hammock",   name: "Hammock & Harbor Lanterns",   price: 140, need: ["bowdeck"],             desc: "Striped harbor hammock, glowing brass lanterns, and life-ring decor." },
     { id: "boathouse", name: "Boardwalk & Boathouse",       price: 240, need: ["stilts"],              desc: "Boardwalk to a shingled boathouse with open slip, fenders, and boat shop." },
     { id: "pool",      name: "Lagoon Pool Terrace & Slide", price: 260, need: ["stilts"],              desc: "Tiled pool, curved water slide, diving board, umbrellas, loungers, and tiki torches." },
@@ -257,9 +257,24 @@
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillText(title, 256, 82);
-    g.fillStyle = "#d95d39";
-    g.font = "bold 27px system-ui, -apple-system, sans-serif";
+    g.fillStyle = "#115e70";
+    g.font = "bold 32px system-ui, -apple-system, sans-serif";
     g.fillText(sub, 256, 138);
+    // Flanking gold anchor icons for crisp nautical contrast
+    const drawAnchor = (ax, ay) => {
+      g.save();
+      g.translate(ax, ay);
+      g.strokeStyle = "#d4a23c";
+      g.lineWidth = 3.5;
+      g.lineCap = "round";
+      g.beginPath(); g.arc(0, -10, 4.5, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.moveTo(0, -5); g.lineTo(0, 12); g.stroke();
+      g.beginPath(); g.moveTo(-7, -1); g.lineTo(7, -1); g.stroke();
+      g.beginPath(); g.arc(0, 4, 9.5, Math.PI * 0.15, Math.PI * 0.85); g.stroke();
+      g.restore();
+    };
+    drawAnchor(64, 137);
+    drawAnchor(448, 137);
     const tex = new K.CanvasTex(c);
     tex.colorSpace = "srgb";
     return tex;
@@ -319,10 +334,14 @@
         box: new K.Box(1, 1, 1),
         cyl: new K.Cyl(1, 1, 1, 6),
         cylThin: new K.Cyl(1, 1, 1, 5),
+        cylSmooth: new K.Cyl(1, 1, 1, 8),
         cone: new K.Cone(1, 1, 6),
         sph: new K.Sphere(1, 6, 4),
         sphHi: new K.Sphere(1, 8, 5),
-        tor: new K.Torus(1, 0.22, 5, 8)
+        sphSmooth: new K.Sphere(1, 8, 5),
+        tor: new K.Torus(1, 0.22, 5, 8),
+        torSmooth: new K.Torus(1, 0.22, 6, 14),
+        torThin: new K.Torus(1, 0.14, 5, 12)
       };
     }
     const baseBox = createBatch._cache.box;
@@ -343,6 +362,108 @@
         return this;
       },
       torus(hex, x, y, z, r, rx, ry, rz) { addGeo(baseTor, hex, x, y, z, rx, ry, rz, r, r, r); return this; },
+      cylSmooth(hex, x, y, z, r, h, rx, ry, rz) { addGeo(createBatch._cache.cylSmooth, hex, x, y, z, rx, ry, rz, r, h, r); return this; },
+      sphSmooth(hex, x, y, z, rxS, ryS, rzS) {
+        const sy = ryS == null ? rxS : ryS, sz = rzS == null ? rxS : rzS;
+        addGeo(createBatch._cache.sphSmooth, hex, x, y, z, 0, 0, 0, rxS, sy, sz);
+        return this;
+      },
+      torusSmooth(hex, x, y, z, r, rx, ry, rz, thin) {
+        addGeo(thin ? createBatch._cache.torThin : createBatch._cache.torSmooth, hex, x, y, z, rx, ry, rz, r, r, r);
+        return this;
+      },
+      rawArcBand(hex, ptFn, r, y, h, thick, segs, aStart, aEnd) {
+        tmpCol.set(hex);
+        const halfH = h * 0.5, halfT = thick * 0.5;
+        const base = vOff;
+        for (let i = 0; i <= segs; i++) {
+          const a = aStart + (i / segs) * (aEnd - aStart);
+          const [cx, cz] = ptFn(a, r);
+          const nx = Math.cos(a), nz = Math.sin(a);
+          const ix = cx - nx * halfT, iz = cz - nz * halfT;
+          const ox = cx + nx * halfT, oz = cz + nz * halfT;
+          // 4 vertices per cross-section: outer-bot, outer-top, inner-top, inner-bot
+          pos.push(ox, y - halfH, oz, ox, y + halfH, oz, ix, y + halfH, iz, ix, y - halfH, iz);
+          norm.push(nx, -0.18, nz, nx, 0.25, nz, -nx, 0.25, -nz, -nx, -0.18, -nz);
+          for (let k = 0; k < 4; k++) { col.push(tmpCol.r, tmpCol.g, tmpCol.b); uv.push(i / segs, k / 3); }
+        }
+        for (let i = 0; i < segs; i++) {
+          const s = base + i * 4, n = s + 4;
+          // outer face
+          idx.push(s, s + 1, n, s + 1, n + 1, n);
+          // top cap
+          idx.push(s + 1, s + 2, n + 1, s + 2, n + 2, n + 1);
+          // inner face
+          idx.push(s + 2, s + 3, n + 2, s + 3, n + 3, n + 2);
+          // bottom cap
+          idx.push(s + 3, s, n + 3, s, n, n + 3);
+        }
+        // start & end caps
+        const e = base + segs * 4;
+        idx.push(base, base + 3, base + 1, base + 1, base + 3, base + 2);
+        idx.push(e, e + 1, e + 3, e + 1, e + 2, e + 3);
+        vOff += (segs + 1) * 4;
+        return this;
+      },
+      torusArc(hex, cx, cy, cz, R, rTube, aStart, aEnd, segs, tubeSegs, yaw) {
+        tmpCol.set(hex);
+        const cyaw = Math.cos(yaw || 0), syaw = Math.sin(yaw || 0);
+        const base = vOff;
+        for (let i = 0; i <= segs; i++) {
+          const u = aStart + (i / segs) * (aEnd - aStart);
+          const cu = Math.cos(u), su = Math.sin(u);
+          for (let j = 0; j <= tubeSegs; j++) {
+            const v = (j / tubeSegs) * Math.PI * 2;
+            const cv = Math.cos(v), sv = Math.sin(v);
+            const ly = (R + rTube * cv) * su;
+            const lz = (R + rTube * cv) * cu;
+            const lx = rTube * sv;
+            const wx = cx + lx * cyaw + lz * syaw;
+            const wz = cz - lx * syaw + lz * cyaw;
+            pos.push(wx, cy + ly, wz);
+            const ny = cv * su, nz = cv * cu, nx = sv;
+            const wnx = nx * cyaw + nz * syaw;
+            const wnz = -nx * syaw + nz * cyaw;
+            norm.push(wnx, ny, wnz);
+            col.push(tmpCol.r, tmpCol.g, tmpCol.b);
+            uv.push(i / segs, j / tubeSegs);
+          }
+        }
+        const stride = tubeSegs + 1;
+        for (let i = 0; i < segs; i++) {
+          for (let j = 0; j < tubeSegs; j++) {
+            const a = base + i * stride + j;
+            const b1 = a + stride;
+            idx.push(a, b1, a + 1, b1, b1 + 1, a + 1);
+          }
+        }
+        vOff += (segs + 1) * stride;
+        return this;
+      },
+      taperCyl(hex, x, y, z, rTop, rBot, h, segs, rx, ry, rz) {
+        tmpCol.set(hex);
+        const halfH = h * 0.5;
+        const base = vOff;
+        const slope = (rBot - rTop) / (h || 1);
+        const nLen = Math.hypot(1, slope) || 1;
+        for (let i = 0; i <= segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          const pTop = rotXYZ(ca * rTop, halfH, sa * rTop, rx, ry, rz);
+          const pBot = rotXYZ(ca * rBot, -halfH, sa * rBot, rx, ry, rz);
+          const nR = rotXYZ(ca / nLen, slope / nLen, sa / nLen, rx, ry, rz);
+          pos.push(pTop[0] + x, pTop[1] + y, pTop[2] + z, pBot[0] + x, pBot[1] + y, pBot[2] + z);
+          norm.push(nR[0], nR[1], nR[2], nR[0], nR[1], nR[2]);
+          col.push(tmpCol.r, tmpCol.g, tmpCol.b, tmpCol.r, tmpCol.g, tmpCol.b);
+          uv.push(i / segs, 1, i / segs, 0);
+        }
+        for (let i = 0; i < segs; i++) {
+          const s = base + i * 2;
+          idx.push(s, s + 1, s + 2, s + 1, s + 3, s + 2);
+        }
+        vOff += (segs + 1) * 2;
+        return this;
+      },
       build(matOpts) {
         const g = new K.Geo();
         g.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
@@ -410,40 +531,70 @@
   }
 
   /* Lush flower box with rounded planter, foliage mounds & multi-petal blooms. */
-  function addFlowerBox(b, x, y, z, w, ry) {
+  function addFlowerBox(b, x, y, z, w, ry, smooth) {
     const c = Math.cos(ry || 0), s = Math.sin(ry || 0);
     const p = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
+    const sp = b.sph.bind(b);
     b.box("#ffffff", x, y, z, w, 0.36, 0.44, 0, ry, 0)
      .box("#6d4c2f", x, y + 0.14, z, w - 0.08, 0.1, 0.34, 0, ry, 0);
+    if (smooth) {
+      b.box("#e9e3d5", x, y + 0.19, z, w + 0.08, 0.05, 0.50, 0, ry, 0);
+      [-w * 0.34, w * 0.34].forEach((ox) => {
+        const [bx, bz] = p(ox, -0.06);
+        b.box("#d8b989", bx, y - 0.21, bz, 0.10, 0.14, 0.26, 0, ry, 0);
+      });
+    }
     const cols = ["#ff5c8a", "#ffd54a", "#ba68c8", "#ff8a65", "#ff4081"];
     for (let i = -2; i <= 2; i++) {
       const [fx, fz] = p(i * (w * 0.18), 0);
-      b.sph(i % 2 ? "#43a047" : "#66bb6a", fx, y + 0.28, fz, 0.18, 0.15, 0.18);
-      b.sph(cols[(i + 5) % cols.length], fx, y + 0.42, fz, 0.11, 0.09, 0.11);
-      b.sph("#fff59d", fx, y + 0.46, fz, 0.045);
+      sp(i % 2 ? "#43a047" : "#66bb6a", fx, y + 0.28, fz, 0.18, 0.15, 0.18);
+      sp(cols[(i + 5) % cols.length], fx, y + 0.42, fz, 0.11, 0.09, 0.11);
+      sp("#fff59d", fx, y + 0.46, fz, 0.045);
     }
   }
 
-  /* Ornate spoked porthole with brass/white bezel, mullions & warm glowing glass. */
-  function addPorthole(b, x, y, z, r, ry) {
+  /* Ornate spoked porthole with brass/white bezel, mullions, warm glowing glass & optional louvered shutters. */
+  function addPorthole(b, x, y, z, r, ry, smooth, shutters) {
     const c = Math.cos(ry || 0), s = Math.sin(ry || 0);
-    const [gx, gz] = [x + Math.sin(ry || 0) * 0.02, z + Math.cos(ry || 0) * 0.02];
-    b.torus("#ffffff", x, y, z, r, 0, ry, 0)
-     .torus("#d4a23c", gx, y, gz, r * 0.88, 0, ry, 0)
-     .cyl("#ffdfa0", x, y, z, r * 0.84, 0.06, Math.PI / 2, ry, 0);
+    const [gx, gz] = [x + s * 0.02, z + c * 0.02];
+    const tor = smooth && b.torusSmooth ? b.torusSmooth.bind(b) : b.torus.bind(b);
+    const cy = smooth && b.cylSmooth ? b.cylSmooth.bind(b) : b.cyl.bind(b);
+    const sp = smooth && b.sphSmooth ? b.sphSmooth.bind(b) : b.sph.bind(b);
+    tor("#ffffff", x, y, z, r, 0, ry, 0, true);
+    tor("#d4a23c", gx, y, gz, r * 0.88, 0, ry, 0, true);
+    cy("#ffdfa0", x, y, z, r * 0.84, 0.06, Math.PI / 2, ry, 0);
     // Spoked mullions
     for (let i = 0; i < 4; i++) {
-      b.box("#1c7d96", gx, y, gz, r * 1.65, 0.06, 0.06, 0, ry, (i * Math.PI) / 4);
+      b.box("#1c7d96", gx, y, gz, r * 1.65, 0.055, 0.055, 0, ry, (i * Math.PI) / 4);
     }
-    b.sph("#d4a23c", gx + s * 0.02, y, gz + c * 0.02, r * 0.16);
+    sp("#d4a23c", gx + s * 0.025, y, gz + c * 0.025, r * 0.15);
+    if (shutters) {
+      [-1, 1].forEach((side) => {
+        const off = side * (r + 0.34);
+        const sx = x + off * c + s * 0.03;
+        const sz = z - off * s + c * 0.03;
+        b.box("#1c7d96", sx, y, sz, 0.36, r * 1.72, 0.07, 0, ry, 0);
+        for (let k = -2; k <= 2; k++) {
+          b.box("#2899b5", sx + s * 0.035, y + k * (r * 0.28), sz + c * 0.035, 0.28, 0.05, 0.04, 0.24, ry, 0);
+        }
+        b.box("#ffffff", sx, y + r * 0.88, sz, 0.39, 0.05, 0.09, 0, ry, 0)
+         .box("#ffffff", sx, y - r * 0.88, sz, 0.39, 0.05, 0.09, 0, ry, 0);
+      });
+    }
   }
 
-  /* Brass lantern with warm glowing globe & cap (optional glowBatch for sunset warmth). */
-  function addLantern(b, x, y, z, glowBatch) {
-    b.cyl("#2c3e50", x, y + 0.28, z, 0.08, 0.08)
-     .cone("#d4a23c", x, y + 0.34, z, 0.18, 0.16)
-     .cyl("#d4a23c", x, y - 0.08, z, 0.14, 0.05);
-    (glowBatch || b).sph("#fff3a1", x, y + 0.12, z, 0.15, 0.19, 0.15);
+  /* Brass lantern with warm glowing globe, cap & optional cage bars (glowBatch for sunset warmth). */
+  function addLantern(b, x, y, z, glowBatch, smooth) {
+    const cy = smooth && b.cylSmooth ? b.cylSmooth.bind(b) : b.cyl.bind(b);
+    const sp = smooth && b.sphSmooth ? b.sphSmooth.bind(b) : b.sph.bind(b);
+    cy("#2c3e50", x, y + 0.28, z, 0.08, 0.08);
+    b.cone("#d4a23c", x, y + 0.34, z, 0.18, 0.16);
+    cy("#d4a23c", x, y - 0.08, z, 0.14, 0.05);
+    if (smooth) {
+      b.box("#a87d24", x + 0.11, y + 0.10, z, 0.025, 0.34, 0.025)
+       .box("#a87d24", x - 0.11, y + 0.10, z, 0.025, 0.34, 0.025);
+    }
+    (glowBatch ? glowBatch.sph.bind(glowBatch) : b.sph.bind(b))("#fff3a1", x, y + 0.12, z, 0.15, 0.19, 0.15);
   }
 
   /* Genuinely detailed multi-part boat rigs (Runabout, Sailboat, Harbor Yacht). */
@@ -761,6 +912,7 @@
         _addWr(10.5, 11.4, 1.6, 1.15);   // shore ramp
         _addWr(10.5, 16.5, 3.7, 1.15);   // boardwalk
         _addWr(10.5, 25.0, 5.0, 4.0);    // main lodge deck (inset inside fascia)
+        // Quarterdeck Overlook stepped walk rects are registered/removed dynamically in sync() gated on own("bowdeck")
         _addWr(17.7, 27.5, 1.15, 3.8);   // connector pier
         _addWr(21.6, 27.5, 3.85, 0.65);  // boathouse crossing threshold (connects pier to both aprons)
         _addWr(25.3, 24.5, 0.78, 3.6);   // boathouse left apron
@@ -1007,34 +1159,50 @@
       const _dm = db.build({ map: deckTex, roughness: 0.78, metalness: 0.04 }); _dm.castShadow = false; g.add(_dm);
 
       const b = createBatch(K);
-      // White beveled fascia skirting around deck
+      // White beveled fascia skirting + dark shadow trim around deck
       b.box("#fffdf5", LODGE_X, DECK_Y - 0.18, LODGE_Z + 4.32, 10.75, 0.28, 0.12)
        .box("#fffdf5", LODGE_X, DECK_Y - 0.18, LODGE_Z - 4.32, 10.75, 0.28, 0.12)
        .box("#fffdf5", LODGE_X - 5.32, DECK_Y - 0.18, LODGE_Z, 0.12, 0.28, 8.75)
-       .box("#fffdf5", LODGE_X + 5.32, DECK_Y - 0.18, LODGE_Z, 0.12, 0.28, 8.75);
-      // Heavy braced timber pilings into the turquoise lagoon
+       .box("#fffdf5", LODGE_X + 5.32, DECK_Y - 0.18, LODGE_Z, 0.12, 0.28, 8.75)
+       .box("#cfd8dc", LODGE_X, DECK_Y - 0.34, LODGE_Z + 4.30, 10.68, 0.06, 0.14)
+       .box("#cfd8dc", LODGE_X, DECK_Y - 0.34, LODGE_Z - 4.30, 10.68, 0.06, 0.14);
+      // Smooth braced timber pilings with waterline weathering & iron collar bands
       for (let x = -4.6; x <= 4.6; x += 2.3) {
         for (let z = -3.6; z <= 3.6; z += 3.6) {
-          b.cyl("#7d4f28", LODGE_X + x, 0.18, LODGE_Z + z, 0.24, 2.25)
-           .cyl("#4f3825", LODGE_X + x, CA.waterY + 0.08, LODGE_Z + z, 0.265, 0.36);
+          b.cylSmooth("#7d4f28", LODGE_X + x, 0.18, LODGE_Z + z, 0.24, 2.25)
+           .cylSmooth("#4f3825", LODGE_X + x, CA.waterY + 0.08, LODGE_Z + z, 0.268, 0.36)
+           .cylSmooth("#3f474d", LODGE_X + x, DECK_Y - 0.36, LODGE_Z + z, 0.26, 0.07);
         }
       }
-      // Diagonal cross-bracing under stilts
+      // Diagonal X-bracing under stilts
       for (let x = -3.45; x <= 3.45; x += 2.3) {
         b.box("#6e4422", LODGE_X + x, 0.32, LODGE_Z + 3.6, 2.4, 0.12, 0.12, 0, 0, 0.32)
-         .box("#6e4422", LODGE_X + x, 0.32, LODGE_Z - 3.6, 2.4, 0.12, 0.12, 0, 0, -0.32);
+         .box("#6e4422", LODGE_X + x, 0.32, LODGE_Z + 3.6, 2.4, 0.11, 0.11, 0, 0, -0.32)
+         .box("#6e4422", LODGE_X + x, 0.32, LODGE_Z - 3.6, 2.4, 0.12, 0.12, 0, 0, -0.32)
+         .box("#6e4422", LODGE_X + x, 0.32, LODGE_Z - 3.6, 2.4, 0.11, 0.11, 0, 0, 0.32);
       }
-      // Boardwalk pilings & white coastal railing with rope accents
+      // Boardwalk smooth pilings & white turned coastal railing with brass collars, finials & rope mid-rail
       for (let x = 13.4; x <= 19.2; x += 1.9) {
-        b.cyl("#7d4f28", x, 0.15, LODGE_Z - 1.15, 0.16, 2.1)
-         .cyl("#7d4f28", x, 0.15, LODGE_Z + 1.15, 0.16, 2.1)
-         .cyl("#fffdf5", x, DECK_Y + 0.45, LODGE_Z - 1.15, 0.08, 0.9)
-         .cyl("#fffdf5", x, DECK_Y + 0.45, LODGE_Z + 1.15, 0.08, 0.9);
+        [-1.15, 1.15].forEach((rz) => {
+          b.cylSmooth("#7d4f28", x, 0.15, LODGE_Z + rz, 0.16, 2.1)
+           .cyl("#fffdf5", x, DECK_Y + 0.45, LODGE_Z + rz, 0.075, 0.9)
+           .cyl("#d4a23c", x, DECK_Y + 0.06, LODGE_Z + rz, 0.095, 0.06)
+           .cyl("#e8e2d3", x, DECK_Y + 0.91, LODGE_Z + rz, 0.095, 0.04)
+           .cyl("#d4a23c", x, DECK_Y + 0.955, LODGE_Z + rz, 0.062, 0.045);
+        });
       }
-      b.box("#fffdf5", 16.4, DECK_Y + 0.86, LODGE_Z - 1.15, 6.2, 0.1, 0.14)
-       .box("#fffdf5", 16.4, DECK_Y + 0.86, LODGE_Z + 1.15, 6.2, 0.1, 0.14)
-       .box("#d8b989", 16.4, DECK_Y + 0.48, LODGE_Z - 1.15, 6.2, 0.06, 0.06)
-       .box("#d8b989", 16.4, DECK_Y + 0.48, LODGE_Z + 1.15, 6.2, 0.06, 0.06);
+      b.box("#fffdf5", 16.4, DECK_Y + 0.86, LODGE_Z - 1.15, 6.2, 0.10, 0.16)
+       .box("#fffdf5", 16.4, DECK_Y + 0.86, LODGE_Z + 1.15, 6.2, 0.10, 0.16)
+       .cyl("#d8b989", 16.4, DECK_Y + 0.48, LODGE_Z - 1.15, 0.036, 6.2, 0, 0, Math.PI / 2)
+       .cyl("#d8b989", 16.4, DECK_Y + 0.48, LODGE_Z + 1.15, 0.036, 6.2, 0, 0, Math.PI / 2);
+      // Arrival side-apron mooring bollard with chunky 2-step chamfered timber cap
+      b.cylSmooth("#5d4037", LODGE_X - 4.95, DECK_Y + 0.28, LODGE_Z - 3.95, 0.14, 0.56)
+       .cyl("#4a3129", LODGE_X - 4.95, DECK_Y + 0.56, LODGE_Z - 3.95, 0.18, 0.055)
+       .cyl("#6e4c36", LODGE_X - 4.95, DECK_Y + 0.615, LODGE_Z - 3.95, 0.135, 0.055)
+       .torus("#c9b187", LODGE_X - 4.95, DECK_Y + 0.22, LODGE_Z - 3.95, 0.19, Math.PI / 2, 0, 0);
+      for (let r = 0; r < 2; r++) {
+        b.torus("#c9b187", LODGE_X - 4.55, DECK_Y + 0.06 + r * 0.052, LODGE_Z - 3.35, 0.24 - r * 0.05, Math.PI / 2, 0, 0);
+      }
       g.add(b.build());
       partsGroup.stilts = g;
       rootGrp.add(g);
@@ -1049,40 +1217,53 @@
       g.add(wb.build({ map: clapTex, roughness: 0.72, metalness: 0.04 }));
 
       const b = createBatch(K);
-      // White beveled corner pilasters & horizontal wainscot trim
+      // White beveled corner pilasters, timber wainscot baseboard & eave frieze
       [[-4.1, -3.35], [4.1, -3.35], [-4.1, 3.35], [4.1, 3.35]].forEach(([dx, dz]) => {
-        b.box("#ffffff", LODGE_X + dx, DECK_Y + 1.95, LODGE_Z + dz, 0.36, 3.92, 0.36)
-         .box("#1c8ca6", LODGE_X + dx, DECK_Y + 0.25, LODGE_Z + dz, 0.42, 0.5, 0.42);
+        b.box("#ffffff", LODGE_X + dx, DECK_Y + 1.95, LODGE_Z + dz, 0.38, 3.92, 0.38)
+         .box("#1c8ca6", LODGE_X + dx, DECK_Y + 0.25, LODGE_Z + dz, 0.44, 0.50, 0.44)
+         .box("#d4a23c", LODGE_X + dx, DECK_Y + 0.52, LODGE_Z + dz, 0.46, 0.05, 0.46);
       });
-      b.box("#ffffff", LODGE_X, DECK_Y + 0.14, LODGE_Z, 8.48, 0.28, 6.98)
-       .box("#ffffff", LODGE_X, DECK_Y + 3.78, LODGE_Z, 8.58, 0.26, 7.08);
-      // Coastal teal entry door with white arched trim & brass knob
+      b.box("#8a5b32", LODGE_X, DECK_Y + 0.34, LODGE_Z, 8.34, 0.68, 6.84)
+       .box("#ffffff", LODGE_X, DECK_Y + 0.70, LODGE_Z, 8.48, 0.10, 6.98)
+       .box("#ffffff", LODGE_X, DECK_Y + 0.12, LODGE_Z, 8.50, 0.24, 7.00)
+       .box("#ffffff", LODGE_X, DECK_Y + 3.78, LODGE_Z, 8.60, 0.26, 7.10)
+       .box("#e9e3d5", LODGE_X, DECK_Y + 3.60, LODGE_Z, 8.40, 0.08, 6.90);
+      // Coastal teal entry door with carved white lintel, iron hinges, transom glass & brass knob
       b.box("#ffffff", LODGE_X - 4.12, DECK_Y + 1.32, LODGE_Z, 0.18, 2.55, 1.72)
+       .box("#ffffff", LODGE_X - 4.20, DECK_Y + 2.66, LODGE_Z, 0.28, 0.16, 1.98)
        .box("#1a7d96", LODGE_X - 4.18, DECK_Y + 1.24, LODGE_Z, 0.14, 2.34, 1.36)
-       .cyl("#ffdfa0", LODGE_X - 4.26, DECK_Y + 1.65, LODGE_Z, 0.34, 0.06, 0, 0, Math.PI / 2)
-       .sph("#ffca28", LODGE_X - 4.28, DECK_Y + 1.12, LODGE_Z + 0.44, 0.085)
-       // Welcome mat & flanking brass sconce lanterns
+       .box("#15677c", LODGE_X - 4.24, DECK_Y + 0.72, LODGE_Z, 0.04, 0.72, 1.00)
+       .box("#3b3f44", LODGE_X - 4.26, DECK_Y + 1.92, LODGE_Z - 0.42, 0.03, 0.07, 0.42)
+       .box("#3b3f44", LODGE_X - 4.26, DECK_Y + 0.56, LODGE_Z - 0.42, 0.03, 0.07, 0.42)
+       .cylSmooth("#ffdfa0", LODGE_X - 4.26, DECK_Y + 1.68, LODGE_Z, 0.34, 0.06, 0, 0, Math.PI / 2)
+       .torusSmooth("#d4a23c", LODGE_X - 4.28, DECK_Y + 1.68, LODGE_Z, 0.35, 0, Math.PI / 2, 0, true)
+       .sphSmooth("#ffca28", LODGE_X - 4.29, DECK_Y + 1.12, LODGE_Z + 0.44, 0.085)
+       // Welcome mat & iron sconce brackets flanking the door
        .box("#d8b989", LODGE_X - 4.72, DECK_Y + 0.04, LODGE_Z, 0.72, 0.05, 1.28)
-       .box("#1c8ca6", LODGE_X - 4.72, DECK_Y + 0.05, LODGE_Z, 0.54, 0.05, 1.02);
+       .box("#1c8ca6", LODGE_X - 4.72, DECK_Y + 0.05, LODGE_Z, 0.54, 0.05, 1.02)
+       .box("#3b3f44", LODGE_X - 4.24, DECK_Y + 2.08, LODGE_Z - 1.15, 0.24, 0.045, 0.045)
+       .box("#3b3f44", LODGE_X - 4.24, DECK_Y + 2.08, LODGE_Z + 1.15, 0.24, 0.045, 0.045);
       const wgb = createBatch(K);
-      addLantern(b, LODGE_X - 4.35, DECK_Y + 1.85, LODGE_Z - 1.15, wgb);
-      addLantern(b, LODGE_X - 4.35, DECK_Y + 1.85, LODGE_Z + 1.15, wgb);
-      // Spoked portholes around walls
-      addPorthole(b, LODGE_X - 2.3, DECK_Y + 2.05, LODGE_Z + 3.4, 0.7, 0);
-      addPorthole(b, LODGE_X + 2.3, DECK_Y + 2.05, LODGE_Z + 3.4, 0.7, 0);
-      addPorthole(b, LODGE_X - 2.3, DECK_Y + 2.05, LODGE_Z - 3.4, 0.7, Math.PI);
-      addPorthole(b, LODGE_X + 2.3, DECK_Y + 2.05, LODGE_Z - 3.4, 0.7, Math.PI);
-      addPorthole(b, LODGE_X + 4.16, DECK_Y + 2.05, LODGE_Z, 0.74, Math.PI / 2);
-      // Lush multi-petal flower boxes beneath portholes
-      addFlowerBox(b, LODGE_X - 2.3, DECK_Y + 1.02, LODGE_Z + 3.62, 1.85, 0);
-      addFlowerBox(b, LODGE_X + 2.3, DECK_Y + 1.02, LODGE_Z + 3.62, 1.85, 0);
-      addFlowerBox(b, LODGE_X + 4.38, DECK_Y + 1.02, LODGE_Z, 2.05, Math.PI / 2);
-      addFlowerBox(b, LODGE_X - 4.38, DECK_Y + 1.02, LODGE_Z - 2.1, 1.7, -Math.PI / 2);
-      addFlowerBox(b, LODGE_X - 4.38, DECK_Y + 1.02, LODGE_Z + 2.1, 1.7, -Math.PI / 2);
-      // Porch awning posts along the front side
+      addLantern(b, LODGE_X - 4.35, DECK_Y + 1.85, LODGE_Z - 1.15, wgb, true);
+      addLantern(b, LODGE_X - 4.35, DECK_Y + 1.85, LODGE_Z + 1.15, wgb, true);
+      // Smooth spoked portholes with angled coastal louvered shutters around walls
+      addPorthole(b, LODGE_X - 2.3, DECK_Y + 2.05, LODGE_Z + 3.4, 0.7, 0, true, true);
+      addPorthole(b, LODGE_X + 2.3, DECK_Y + 2.05, LODGE_Z + 3.4, 0.7, 0, true, true);
+      addPorthole(b, LODGE_X - 2.3, DECK_Y + 2.05, LODGE_Z - 3.4, 0.7, Math.PI, true, true);
+      addPorthole(b, LODGE_X + 2.3, DECK_Y + 2.05, LODGE_Z - 3.4, 0.7, Math.PI, true, true);
+      addPorthole(b, LODGE_X + 4.16, DECK_Y + 2.05, LODGE_Z, 0.74, Math.PI / 2, true, true);
+      // Smooth lush multi-petal flower boxes beneath portholes
+      addFlowerBox(b, LODGE_X - 2.3, DECK_Y + 1.02, LODGE_Z + 3.62, 1.85, 0, true);
+      addFlowerBox(b, LODGE_X + 2.3, DECK_Y + 1.02, LODGE_Z + 3.62, 1.85, 0, true);
+      addFlowerBox(b, LODGE_X + 4.38, DECK_Y + 1.02, LODGE_Z, 2.05, Math.PI / 2, true);
+      addFlowerBox(b, LODGE_X - 4.38, DECK_Y + 1.02, LODGE_Z - 2.1, 1.7, -Math.PI / 2, true);
+      addFlowerBox(b, LODGE_X - 4.38, DECK_Y + 1.02, LODGE_Z + 2.1, 1.7, -Math.PI / 2, true);
+      // Turned porch awning posts with brass collars, pedestal bases & angled knee-braces
       [LODGE_Z - 3.6, LODGE_Z + 3.6].forEach((pz) => {
-        b.cyl("#ffffff", LODGE_X - 5.1, DECK_Y + 1.5, pz, 0.12, 3.0)
-         .box("#1c8ca6", LODGE_X - 5.1, DECK_Y + 0.18, pz, 0.34, 0.36, 0.34);
+        b.cylSmooth("#ffffff", LODGE_X - 5.1, DECK_Y + 1.5, pz, 0.115, 3.0)
+         .box("#1c8ca6", LODGE_X - 5.1, DECK_Y + 0.18, pz, 0.36, 0.36, 0.36)
+         .box("#d4a23c", LODGE_X - 5.1, DECK_Y + 0.38, pz, 0.30, 0.05, 0.30)
+         .box("#ffffff", LODGE_X - 4.82, DECK_Y + 2.75, pz, 0.62, 0.09, 0.09, 0, 0, 0.72);
       });
       g.add(b.build());
       buildGlow(wgb, g, "lodge-walls-glow");
@@ -1106,30 +1287,57 @@
       g.add(rb.build({ map: shingleTex, roughness: 0.55, metalness: 0.12 }));
 
       const b = createBatch(K);
-      // Crisp white ridge beam & fascia trim
-      b.box("#ffffff", LODGE_X, DECK_Y + 6.32, LODGE_Z, 0.42, 0.32, 8.35)
+      // Crisp white ridge cap beam with brass peak finials & gable bargeboards
+      b.box("#ffffff", LODGE_X, DECK_Y + 6.32, LODGE_Z, 0.44, 0.34, 8.42)
+       .cylSmooth("#d4a23c", LODGE_X, DECK_Y + 6.66, LODGE_Z + 4.18, 0.055, 0.44)
+       .sphSmooth("#ffca28", LODGE_X, DECK_Y + 6.92, LODGE_Z + 4.18, 0.095)
+       .cylSmooth("#d4a23c", LODGE_X, DECK_Y + 6.66, LODGE_Z - 4.18, 0.055, 0.44)
+       .sphSmooth("#ffca28", LODGE_X, DECK_Y + 6.92, LODGE_Z - 4.18, 0.095)
+       // Sloped white gable bargeboards flanking front and rear eaves
+       .box("#ffffff", LODGE_X - 2.6, DECK_Y + 4.82, LODGE_Z + 4.12, 5.82, 0.24, 0.14, 0, 0, 0.56)
+       .box("#ffffff", LODGE_X + 2.6, DECK_Y + 4.82, LODGE_Z + 4.12, 5.82, 0.24, 0.14, 0, 0, -0.56)
+       .box("#ffffff", LODGE_X - 2.6, DECK_Y + 4.82, LODGE_Z - 4.12, 5.82, 0.24, 0.14, 0, 0, 0.56)
+       .box("#ffffff", LODGE_X + 2.6, DECK_Y + 4.82, LODGE_Z - 4.12, 5.82, 0.24, 0.14, 0, 0, -0.56)
+       // Exposed timber rafter tails under the seaward (+X) eave
+       .box("#7d5029", LODGE_X + 4.92, DECK_Y + 3.44, LODGE_Z - 3.2, 0.55, 0.12, 0.12)
+       .box("#7d5029", LODGE_X + 4.92, DECK_Y + 3.44, LODGE_Z - 1.6, 0.55, 0.12, 0.12)
+       .box("#7d5029", LODGE_X + 4.92, DECK_Y + 3.44, LODGE_Z,       0.55, 0.12, 0.12)
+       .box("#7d5029", LODGE_X + 4.92, DECK_Y + 3.44, LODGE_Z + 1.6, 0.55, 0.12, 0.12)
+       .box("#7d5029", LODGE_X + 4.92, DECK_Y + 3.44, LODGE_Z + 3.2, 0.55, 0.12, 0.12)
+       // Coastal brick/stone chimney with chunky 2-step chamfered crown & clay pot
+       .box("#9e6b58", LODGE_X - 1.55, DECK_Y + 6.45, LODGE_Z - 2.15, 1.05, 2.35, 1.05)
+       .box("#cfd8dc", LODGE_X - 1.55, DECK_Y + 7.64, LODGE_Z - 2.15, 1.26, 0.12, 1.26)
+       .box("#455a64", LODGE_X - 1.55, DECK_Y + 7.75, LODGE_Z - 2.15, 1.12, 0.10, 1.12)
+       .box("#37474f", LODGE_X - 1.55, DECK_Y + 7.83, LODGE_Z - 2.15, 0.92, 0.06, 0.92)
+       .taperCyl("#b55f42", LODGE_X - 1.55, DECK_Y + 8.01, LODGE_Z - 2.15, 0.18, 0.24, 0.34, 8, 0, 0, 0)
+       // Gable infill triangles
        .box("#fff2b2", LODGE_X, DECK_Y + 4.18, LODGE_Z + 3.28, 6.2, 0.68, 0.25)
        .box("#fff2b2", LODGE_X, DECK_Y + 4.82, LODGE_Z + 3.28, 4.3, 0.68, 0.25)
        .box("#fff2b2", LODGE_X, DECK_Y + 5.45, LODGE_Z + 3.28, 2.35, 0.64, 0.25)
        .box("#fff2b2", LODGE_X, DECK_Y + 4.18, LODGE_Z - 3.28, 6.2, 0.68, 0.25)
        .box("#fff2b2", LODGE_X, DECK_Y + 4.82, LODGE_Z - 3.28, 4.3, 0.68, 0.25)
        .box("#fff2b2", LODGE_X, DECK_Y + 5.45, LODGE_Z - 3.28, 2.35, 0.64, 0.25);
-      // Upper gable spoked portholes
-      addPorthole(b, LODGE_X, DECK_Y + 4.95, LODGE_Z + 3.44, 0.72, 0);
-      addPorthole(b, LODGE_X, DECK_Y + 4.95, LODGE_Z - 3.44, 0.72, Math.PI);
-      // Dormer cheeks & glowing arched windows (glass in shared sunset glow batch)
+      // Smooth upper gable spoked portholes
+      addPorthole(b, LODGE_X, DECK_Y + 4.95, LODGE_Z + 3.44, 0.72, 0, true);
+      addPorthole(b, LODGE_X, DECK_Y + 4.95, LODGE_Z - 3.44, 0.72, Math.PI, true);
+      // Dormer cheeks & glowing arched windows with mullions (glass in shared sunset glow batch)
       const gb = createBatch(K);
       b.box("#fff2b2", LODGE_X - 2.75, DECK_Y + 5.2, LODGE_Z, 2.0, 1.15, 2.2)
-       .box("#ffffff", LODGE_X - 3.76, DECK_Y + 5.2, LODGE_Z, 0.09, 0.9, 1.1)
+       .box("#ffffff", LODGE_X - 3.76, DECK_Y + 5.2, LODGE_Z, 0.09, 0.94, 1.16)
        .box("#fff2b2", LODGE_X + 2.75, DECK_Y + 5.2, LODGE_Z, 2.0, 1.15, 2.2)
-       .box("#ffffff", LODGE_X + 3.76, DECK_Y + 5.2, LODGE_Z, 0.09, 0.9, 1.1);
+       .box("#ffffff", LODGE_X + 3.76, DECK_Y + 5.2, LODGE_Z, 0.09, 0.94, 1.16)
+       .box("#1c7d96", LODGE_X + 3.84, DECK_Y + 5.2, LODGE_Z, 0.03, 0.74, 0.05)
+       .box("#1c7d96", LODGE_X + 3.84, DECK_Y + 5.2, LODGE_Z, 0.03, 0.05, 0.94);
       gb.box("#ffdfa0", LODGE_X - 3.81, DECK_Y + 5.2, LODGE_Z, 0.08, 0.72, 0.92)
         .box("#ffdfa0", LODGE_X + 3.81, DECK_Y + 5.2, LODGE_Z, 0.08, 0.72, 0.92);
-      // Cupola lantern tower & golden weathervane finial
-      b.box("#ffffff", LODGE_X, DECK_Y + 6.72, LODGE_Z, 1.35, 0.9, 1.35)
-       .cone("#1c8ca6", LODGE_X, DECK_Y + 7.52, LODGE_Z, 1.18, 0.82)
-       .cyl("#d4a23c", LODGE_X, DECK_Y + 8.12, LODGE_Z, 0.045, 0.65)
-       .sph("#ffca28", LODGE_X, DECK_Y + 8.48, LODGE_Z, 0.11);
+      // Cupola lantern tower, overhanging eaves & golden weathervane with cross-arm
+      b.box("#ffffff", LODGE_X, DECK_Y + 6.72, LODGE_Z, 1.38, 0.90, 1.38)
+       .box("#e9e3d5", LODGE_X, DECK_Y + 7.16, LODGE_Z, 1.56, 0.08, 1.56)
+       .cone("#1c8ca6", LODGE_X, DECK_Y + 7.56, LODGE_Z, 1.22, 0.84)
+       .cylSmooth("#d4a23c", LODGE_X, DECK_Y + 8.16, LODGE_Z, 0.045, 0.68)
+       .box("#d4a23c", LODGE_X, DECK_Y + 8.32, LODGE_Z, 0.72, 0.045, 0.045)
+       .box("#d4a23c", LODGE_X, DECK_Y + 8.32, LODGE_Z, 0.045, 0.045, 0.72)
+       .sphSmooth("#ffca28", LODGE_X, DECK_Y + 8.54, LODGE_Z, 0.11);
       gb.box("#ffdfa0", LODGE_X, DECK_Y + 6.75, LODGE_Z, 1.4, 0.45, 0.85)
         .box("#ffdfa0", LODGE_X, DECK_Y + 6.75, LODGE_Z, 0.85, 0.45, 1.4);
       g.add(b.build());
@@ -1138,75 +1346,319 @@
       rootGrp.add(g);
     }
 
-    // 6. Part 4: Ornate Ship's-Bow Front Deck, Rope Stanchions, Mast & Bunting
+    // 6. Part 4: Captain's Quarterdeck Overlook (+X open-water half-arc prow, navy/white hull, wheel, life ring, side mast)
+    const BOW_CX = LODGE_X + 6.9;
+    const BOW_CZ = LODGE_Z;
+    const MAST_X = BOW_CX - 0.85;
+    const MAST_Z = BOW_CZ + 2.55;
+    let wheelMesh = null;
+    let wheelRot = 0;
+    let wheelTargetRot = 0;
+    function addQuarterdeckGeometry(b, isLod, wheelBatch) {
+      const segs = isLod ? 10 : 16;
+      // Smooth half-arc prow curve projecting +X into open lagoon water:
+      // -PI/2 (north/pool flank) -> 0 (open-water tip +X) -> +PI/2 (south/pier flank)
+      function bowPt(ang, r) {
+        const taper = 1 + 0.08 * Math.pow(Math.cos(ang), 2);
+        return [BOW_CX + Math.cos(ang) * r * taper, BOW_CZ + Math.sin(ang) * r];
+      }
+      function addArcBand(hex, r, y, h, thick) {
+        b.rawArcBand(hex, bowPt, r, y, h, thick, segs, -Math.PI * 0.5, Math.PI * 0.5);
+      }
+
+      // Smooth continuous curved hull prow with warm lower wood strakes, gold pinstripe, crisp white & navy bands
+      addArcBand("#5e3e26", 2.50, DECK_Y - 1.04, 0.34, 0.42);
+      addArcBand("#7a5233", 2.65, DECK_Y - 0.73, 0.30, 0.40);
+      addArcBand("#966a42", 2.78, DECK_Y - 0.44, 0.28, 0.36);
+      addArcBand("#3d2818", 2.83, DECK_Y - 0.30, 0.045, 0.35); // subtle hull seam shadow
+      addArcBand("#f4efe6", 2.86, DECK_Y - 0.14, 0.28, 0.32); // crisp ivory-white stripe
+      addArcBand("#d8a93e", 2.91, DECK_Y + 0.015, 0.048, 0.33); // fine gold pinstripe between white & navy
+      addArcBand("#294d7c", 2.92, DECK_Y + 0.19, 0.34, 0.30); // rich navy band
+      addArcBand("#4f331d", 2.98, DECK_Y + 0.40, 0.14, 0.36); // beveled dark mahogany rub rail / gunwale
+
+      // Vertical timber stem post at the open-water nose + iron cap + rope lashing wrap
+      const [tipX, tipZ] = bowPt(0, 3.04);
+      b.box("#734b2b", tipX, DECK_Y - 0.18, tipZ, 0.34, 1.92, 0.30)
+       .box("#4f331d", tipX, DECK_Y + 0.82, tipZ, 0.42, 0.13, 0.38)
+       .box("#d4a23c", tipX + 0.16, DECK_Y + 0.82, tipZ, 0.06, 0.07, 0.34);
+      if (!isLod) {
+        for (let w = 0; w < 2; w++) {
+          b.torus("#c9b187", tipX, DECK_Y + 0.57 + w * 0.08, tipZ, 0.21, Math.PI / 2, 0, 0);
+        }
+      }
+
+      // Open half-arc low warm-timber railing with smooth turned posts, brass collars & cap finials
+      const railR = 2.82;
+      const postCount = 6;
+      for (let i = 0; i <= postCount; i++) {
+        const a = -Math.PI * 0.48 + (i / postCount) * (Math.PI * 0.96);
+        const [rx, rz] = bowPt(a, railR);
+        b.cyl("#7d5029", rx, DECK_Y + 0.68, rz, 0.072, 0.68)
+         .cyl("#d4a23c", rx, DECK_Y + 0.44, rz, 0.095, 0.07)
+         .cyl("#8d5b32", rx, DECK_Y + 1.10, rz, 0.088, 0.04)
+         .cyl("#d4a23c", rx, DECK_Y + 1.14, rz, 0.055, 0.04);
+      }
+      addArcBand("#9e6b3c", railR, DECK_Y + 1.04, 0.10, 0.24); // wide flat rounded cap rail
+      addArcBand("#b5814e", railR, DECK_Y + 1.095, 0.032, 0.18); // soft top highlight bevel
+      addArcBand("#82552d", railR, DECK_Y + 0.64, 0.068, 0.11); // lower horizontal rail
+      // Crisp contrasting cream/brass deck-edge coaming strip right inside the curved railing
+      addArcBand("#f4efe6", 2.66, DECK_Y + 0.08, 0.075, 0.12);
+      addArcBand("#d8a93e", 2.59, DECK_Y + 0.085, 0.045, 0.04);
+
+      // Small decorative brass nameplate plaque on the hero (+Z) bow flank
+      if (!isLod) {
+        const [plX, plZ] = bowPt(0.56, 3.09);
+        b.box("#d4a23c", plX, DECK_Y + 0.20, plZ, 0.04, 0.20, 0.64, 0, -0.56, 0)
+         .box("#5a3b1f", plX + Math.cos(0.56) * 0.015, DECK_Y + 0.20, plZ + Math.sin(0.56) * 0.015, 0.03, 0.14, 0.56, 0, -0.56, 0);
+      }
+
+      // Decorative brass cleats flanking the gunwale rail + timber mooring bollard on north-west apron
+      [-0.78, 0.78].forEach((ca) => {
+        const [clX, clZ] = bowPt(ca, 2.86);
+        b.box("#d4a23c", clX, DECK_Y + 1.12, clZ, 0.06, 0.04, 0.24, 0, -ca, 0)
+         .cyl("#a87d24", clX, DECK_Y + 1.09, clZ, 0.03, 0.06);
+      });
+      b.cyl("#5d4037", BOW_CX - 1.78, DECK_Y + 0.30, BOW_CZ - 2.55, 0.14, 0.58)
+       .cyl("#4a3129", BOW_CX - 1.78, DECK_Y + 0.59, BOW_CZ - 2.55, 0.18, 0.055)
+       .cyl("#6e4c36", BOW_CX - 1.78, DECK_Y + 0.645, BOW_CZ - 2.55, 0.135, 0.055)
+       .torus("#c9b187", BOW_CX - 1.78, DECK_Y + 0.24, BOW_CZ - 2.55, 0.19, Math.PI / 2, 0, 0);
+
+      // Subtle prow deck caulking / radial plank seam accents
+      if (!isLod) {
+        for (let s = -2; s <= 2; s++) {
+          const a = s * 0.28;
+          const [sx, sz] = bowPt(a, 1.42);
+          b.box("#7b5535", sx, DECK_Y + 0.056, sz, 2.45, 0.008, 0.025, 0, -a, 0);
+        }
+      }
+
+      // Wooden ship's wheel on tapered timber pedestal centered near front bow overlook (facing +X)
+      const whX = BOW_CX + 1.48;
+      const whZ = BOW_CZ;
+      const whY = DECK_Y + 1.24;
+      b.box("#5e3e26", whX, DECK_Y + 0.08, whZ, 0.50, 0.16, 0.64)
+       .box("#4f331d", whX, DECK_Y + 0.96, whZ, 0.32, 0.11, 0.40);
+      if (isLod) {
+        b.taperCyl("#7a4f2b", whX, DECK_Y + 0.55, whZ, 0.12, 0.19, 0.80, 8, 0, 0, 0)
+         .cyl("#d4a23c", whX, DECK_Y + 0.20, whZ, 0.20, 0.055)
+         .cyl("#d4a23c", whX + 0.16, whY, whZ, 0.13, 0.15, 0, 0, Math.PI / 2)
+         .sph("#f0c954", whX + 0.24, whY, whZ, 0.055, 0.075, 0.075)
+         .torus("#633a1d", whX + 0.16, whY, whZ, 0.53, 0, Math.PI / 2, 0)
+         .torus("#d4a23c", whX + 0.16, whY, whZ, 0.39, 0, Math.PI / 2, 0);
+      } else {
+        b.taperCyl("#7a4f2b", whX, DECK_Y + 0.55, whZ, 0.12, 0.19, 0.80, 8, 0, 0, 0)
+         .cyl("#d4a23c", whX, DECK_Y + 0.20, whZ, 0.20, 0.055);
+        const wb = wheelBatch || b;
+        const ox = wheelBatch ? 0 : whX + 0.16;
+        const oy = wheelBatch ? 0 : whY;
+        const oz = wheelBatch ? 0 : whZ;
+        wb.cyl("#d4a23c", ox, oy, oz, 0.13, 0.15, 0, 0, Math.PI / 2)
+          .sph("#f0c954", ox + 0.08, oy, oz, 0.055, 0.075, 0.075)
+          .torusSmooth("#633a1d", ox, oy, oz, 0.53, 0, Math.PI / 2, 0, true)
+          .torus("#d4a23c", ox, oy, oz, 0.39, 0, Math.PI / 2, 0);
+      }
+      // 8 turned spokes extending outward into crisp grab handles
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        if (isLod) {
+          if (i === 2) {
+            b.cyl("#c62828", whX + 0.16, whY + Math.sin(a) * 0.42, whZ + Math.cos(a) * 0.42, 0.038, 0.68, -a + Math.PI / 2, 0, 0)
+             .sph("#c62828", whX + 0.16, whY + Math.sin(a) * 0.84, whZ + Math.cos(a) * 0.84, 0.064, 0.064, 0.064);
+          } else {
+            b.cyl("#85522b", whX + 0.16, whY + Math.sin(a) * 0.38, whZ + Math.cos(a) * 0.38, 0.028, 0.76, -a + Math.PI / 2, 0, 0);
+          }
+        } else {
+          const wb = wheelBatch || b;
+          const ox = wheelBatch ? 0 : whX + 0.16;
+          const oy = wheelBatch ? 0 : whY;
+          const oz = wheelBatch ? 0 : whZ;
+          if (i === 2) {
+            // Non-symmetric king spoke (top at 0°, bottom at 180°): chunky beveled crimson leather grip + brass cap
+            wb.cyl("#c62828", ox, oy + Math.sin(a) * 0.42, oz + Math.cos(a) * 0.42, 0.038, 0.68, -a + Math.PI / 2, 0, 0)
+              .cyl("#d4a23c", ox, oy + Math.sin(a) * 0.54, oz + Math.cos(a) * 0.54, 0.056, 0.075, -a + Math.PI / 2, 0, 0)
+              .cyl("#c62828", ox, oy + Math.sin(a) * 0.67, oz + Math.cos(a) * 0.67, 0.052, 0.16, -a + Math.PI / 2, 0, 0)
+              .cyl("#d4a23c", ox, oy + Math.sin(a) * 0.76, oz + Math.cos(a) * 0.76, 0.062, 0.045, -a + Math.PI / 2, 0, 0)
+              .sph("#c62828", ox, oy + Math.sin(a) * 0.84, oz + Math.cos(a) * 0.84, 0.068, 0.068, 0.068)
+              .cyl("#ffd54a", ox, oy + Math.sin(a) * 0.90, oz + Math.cos(a) * 0.90, 0.044, 0.04, -a + Math.PI / 2, 0, 0);
+          } else {
+            wb.cyl("#85522b", ox, oy + Math.sin(a) * 0.38, oz + Math.cos(a) * 0.38, 0.028, 0.76, -a + Math.PI / 2, 0, 0)
+              .sph("#9e6b3c", ox, oy + Math.sin(a) * 0.76, oz + Math.cos(a) * 0.76, 0.044, 0.044, 0.044);
+          }
+        }
+      }
+
+      // Smooth rounded red-and-white life ring mounted on outside front-south prow
+      const lrX = BOW_CX + 3.32;
+      const lrY = DECK_Y + 0.50;
+      const lrZ = BOW_CZ + 0.78;
+      const lrAngY = -0.24;
+      const lrSegs = isLod ? 2 : 3;
+      const lrTube = isLod ? 6 : 6;
+      for (let i = 0; i < 8; i++) {
+        const a0 = (i / 8) * Math.PI * 2;
+        const a1 = ((i + 1) / 8) * Math.PI * 2;
+        const col = i % 2 === 0 ? "#d94330" : "#f7f4ee";
+        b.torusArc(col, lrX, lrY, lrZ, 0.37, 0.115, a0, a1, lrSegs, lrTube, lrAngY);
+      }
+      // Subtle grab-line rope loop + hanging strap up to top cap rail
+      b.box("#c9b187", lrX - 0.13, lrY + 0.56, lrZ - 0.02, 0.055, 0.36, 0.055, 0, lrAngY, 0.34);
+
+      // Coiled rope resting on north side dock apron (+ smaller rope coil near mast base)
+      if (!isLod) {
+        for (let r = 0; r < 2; r++) {
+          b.torus("#c9b187", BOW_CX - 0.55, DECK_Y + 0.09 + r * 0.068, BOW_CZ - 2.38, 0.35 - r * 0.085, Math.PI / 2, 0, 0);
+        }
+        b.box("#c9b187", BOW_CX - 0.35, DECK_Y + 0.08, BOW_CZ - 2.02, 0.085, 0.055, 0.42, 0, 0.45, 0);
+        b.torus("#c9b187", MAST_X + 0.38, DECK_Y + 0.08, MAST_Z - 0.52, 0.23, Math.PI / 2, 0, 0);
+      }
+
+      // Tapered smooth mast tucked off to the south flank with iron collars, base rope wrap, yard & furled sail folds
+      if (isLod) {
+        b.taperCyl("#7d5029", MAST_X, DECK_Y + 3.55, MAST_Z, 0.105, 0.17, 6.9, 8, 0, 0, 0)
+         .cyl("#5c3d24", MAST_X, DECK_Y + 0.24, MAST_Z, 0.24, 0.34)
+         .cyl("#3f474d", MAST_X, DECK_Y + 1.85, MAST_Z, 0.16, 0.07)
+         .cyl("#3f474d", MAST_X, DECK_Y + 4.85, MAST_Z, 0.135, 0.09)
+         .cyl("#8f5f35", MAST_X + 0.18, DECK_Y + 4.85, MAST_Z, 0.072, 2.95, Math.PI / 2, 0, 0)
+         .sph("#d4a23c", MAST_X + 0.18, DECK_Y + 4.85, MAST_Z - 1.50, 0.065, 0.065, 0.065)
+         .sph("#d4a23c", MAST_X + 0.18, DECK_Y + 4.85, MAST_Z + 1.50, 0.065, 0.065, 0.065);
+      } else {
+        b.taperCyl("#7d5029", MAST_X, DECK_Y + 3.55, MAST_Z, 0.105, 0.17, 6.9, 8, 0, 0, 0)
+         .cylSmooth("#5c3d24", MAST_X, DECK_Y + 0.24, MAST_Z, 0.24, 0.34)
+         .cyl("#3f474d", MAST_X, DECK_Y + 1.85, MAST_Z, 0.16, 0.07)
+         .cyl("#3f474d", MAST_X, DECK_Y + 4.85, MAST_Z, 0.135, 0.09)
+         .torus("#c9b187", MAST_X, DECK_Y + 0.44, MAST_Z, 0.19, Math.PI / 2, 0, 0)
+         .cylSmooth("#8f5f35", MAST_X + 0.18, DECK_Y + 4.85, MAST_Z, 0.072, 2.95, Math.PI / 2, 0, 0)
+         .sph("#d4a23c", MAST_X + 0.18, DECK_Y + 4.85, MAST_Z - 1.50, 0.065, 0.065, 0.065)
+         .sph("#d4a23c", MAST_X + 0.18, DECK_Y + 4.85, MAST_Z + 1.50, 0.065, 0.065, 0.065);
+      }
+      // Furled cream sail bundle hanging beneath the yard with 5 tie-straps
+      if (isLod) {
+        b.cyl("#f2e9d4", MAST_X + 0.22, DECK_Y + 4.63, MAST_Z - 0.85, 0.18, 0.82, Math.PI / 2, 0, 0)
+         .cyl("#e8dcc2", MAST_X + 0.22, DECK_Y + 4.58, MAST_Z - 0.28, 0.155, 0.52, Math.PI / 2, 0, 0)
+         .cyl("#f2e9d4", MAST_X + 0.22, DECK_Y + 4.60, MAST_Z + 0.28, 0.16, 0.54, Math.PI / 2, 0, 0)
+         .cyl("#e8dcc2", MAST_X + 0.22, DECK_Y + 4.63, MAST_Z + 0.85, 0.18, 0.82, Math.PI / 2, 0, 0);
+      } else {
+        b.cylSmooth("#f2e9d4", MAST_X + 0.22, DECK_Y + 4.63, MAST_Z - 0.85, 0.18, 0.82, Math.PI / 2, 0, 0)
+         .cylSmooth("#e8dcc2", MAST_X + 0.22, DECK_Y + 4.58, MAST_Z - 0.28, 0.155, 0.52, Math.PI / 2, 0, 0)
+         .cylSmooth("#f2e9d4", MAST_X + 0.22, DECK_Y + 4.60, MAST_Z + 0.28, 0.16, 0.54, Math.PI / 2, 0, 0)
+         .cylSmooth("#e8dcc2", MAST_X + 0.22, DECK_Y + 4.63, MAST_Z + 0.85, 0.18, 0.82, Math.PI / 2, 0, 0);
+        [-1.08, -0.56, 0.0, 0.56, 1.08].forEach((sz) => {
+          b.torus("#9b7c4e", MAST_X + 0.22, DECK_Y + 4.61, MAST_Z + sz, 0.17, 0, 0, 0);
+        });
+      }
+      // Simple rope stays & crisp 6-rung ratline ladder on mast side stay
+      b.cyl("#d4c29c", MAST_X + 1.05, DECK_Y + 3.4, MAST_Z + 0.12, 0.024, 6.2, 0, 0, 0.34)
+       .cyl("#d4c29c", MAST_X + 0.12, DECK_Y + 3.1, MAST_Z - 0.55, 0.024, 5.9, -0.22, 0, 0)
+       .cyl("#d4c29c", MAST_X + 0.45, DECK_Y + 3.1, MAST_Z - 0.82, 0.024, 5.8, -0.24, 0, 0.06);
+      if (!isLod) {
+        for (let r = 0; r < 6; r++) {
+          const t = (r + 1) / 7;
+          const ry = DECK_Y + 0.95 + t * 3.45;
+          const rz = MAST_Z - 0.80 + t * 0.44;
+          b.box("#c9b187", MAST_X + 0.28, ry, rz, 0.34, 0.036, 0.036, 0, 0.3, 0);
+        }
+      }
+
+      // Tiny triangular pennant string tucked under the lodge seaward (+X) eave with sagged rope cord
+      const pennCols = ["#e04f3e", "#f2c138", "#2f9bb0", "#f0e6cf", "#e04f3e"];
+      if (!isLod) {
+        for (let i = 0; i < 4; i++) {
+          const t0 = i / 4, t1 = (i + 1) / 4, tm = (t0 + t1) * 0.5;
+          const pz = LODGE_Z - 1.35 + tm * 2.7;
+          const sag = Math.sin(tm * Math.PI) * 0.18;
+          b.cyl("#d4c29c", LODGE_X + 4.32, DECK_Y + 3.58 - sag, pz, 0.014, 0.72, Math.PI / 2, 0, 0);
+        }
+      }
+      for (let i = 0; i < 5; i++) {
+        const t = i / 4;
+        const pz = LODGE_Z - 1.35 + t * 2.7;
+        const sag = Math.sin(t * Math.PI) * 0.18;
+        b.cone(pennCols[i], LODGE_X + 4.32, DECK_Y + 3.42 - sag, pz, 0.14, 0.32, Math.PI, 0, 0);
+      }
+
+      // Iron bracket arm for the warm hanging lantern on the seaward lodge facade
+      if (!isLod) {
+        b.box("#3b3f44", LODGE_X + 4.22, DECK_Y + 2.68, LODGE_Z + 1.65, 0.28, 0.045, 0.045)
+         .box("#3b3f44", LODGE_X + 4.32, DECK_Y + 2.62, LODGE_Z + 1.65, 0.04, 0.14, 0.04);
+      }
+
+      // Brass binnacle / compass pedestal flanking north side of the Quarterdeck entry
+      const binX = BOW_CX - 1.75;
+      const binZ = BOW_CZ - 1.85;
+      if (isLod) {
+        b.cyl("#a87d24", binX, DECK_Y + 0.08, binZ, 0.24, 0.16)
+         .cyl("#cfa036", binX, DECK_Y + 0.54, binZ, 0.11, 0.82)
+         .sph("#cfa036", binX, DECK_Y + 1.02, binZ, 0.20, 0.22, 0.20)
+         .cyl("#f7f4eb", binX + 0.14, DECK_Y + 1.08, binZ, 0.14, 0.05, 0, 0, -Math.PI * 0.38);
+      } else {
+        b.cyl("#a87d24", binX, DECK_Y + 0.07, binZ, 0.26, 0.14)
+         .cyl("#cfa036", binX, DECK_Y + 0.18, binZ, 0.20, 0.08)
+         .taperCyl("#cfa036", binX, DECK_Y + 0.58, binZ, 0.095, 0.14, 0.72, 8, 0, 0, 0)
+         .cyl("#e8c35b", binX, DECK_Y + 0.94, binZ, 0.17, 0.06)
+         .sphSmooth("#d4a23c", binX, DECK_Y + 1.06, binZ, 0.20, 0.22, 0.20)
+         .cyl("#f7f4eb", binX + 0.14, DECK_Y + 1.08, binZ, 0.14, 0.045, 0, 0, -Math.PI * 0.38)
+         .box("#c62828", binX + 0.17, DECK_Y + 1.09, binZ, 0.025, 0.09, 0.02, 0, 0, -Math.PI * 0.38);
+      }
+    }
+
     {
       const g = new K.Group();
       g.name = "lodge-part-bowdeck";
       const db = createBatch(K);
-      db.box("#ffffff", LODGE_X, DECK_Y - 0.05, LODGE_Z + 5.45, 6.2, 0.2, 3.0)
-        .cyl("#ffffff", LODGE_X, DECK_Y - 0.05, LODGE_Z + 6.95, 2.55, 0.2);
+      // Rectangular porch apron flush against lodge +X deck edge + true half-arc curved bow deck
+      db.box("#ffffff", LODGE_X + 5.55, DECK_Y - 0.05, LODGE_Z, 2.75, 0.2, 6.2);
+      const bowDeckSegs = 12;
+      for (let i = 0; i < bowDeckSegs; i++) {
+        const a0 = -Math.PI * 0.5 + (i / bowDeckSegs) * Math.PI;
+        const a1 = -Math.PI * 0.5 + ((i + 1) / bowDeckSegs) * Math.PI;
+        const am = (a0 + a1) * 0.5;
+        const rMid = 1.48;
+        const taper = 1 + 0.08 * Math.pow(Math.cos(am), 2);
+        const px = BOW_CX + Math.cos(am) * rMid * 0.92 * taper;
+        const pz = BOW_CZ + Math.sin(am) * rMid * 0.92;
+        db.box("#ffffff", px, DECK_Y - 0.05, pz, 2.92, 0.2, 0.95, 0, -am, 0);
+      }
       const _dm = db.build({ map: deckTex, roughness: 0.78 }); _dm.castShadow = false; g.add(_dm);
 
       const b = createBatch(K);
-      // Layered curved ship's-bow hull bands (navy, teal, yellow & white)
-      b.cyl("#1a6380", LODGE_X, DECK_Y - 0.72, LODGE_Z + 6.7, 2.75, 0.42)
-       .cyl("#2095ad", LODGE_X, DECK_Y - 0.38, LODGE_Z + 6.82, 2.86, 0.34)
-       .cyl("#f5d470", LODGE_X, DECK_Y - 0.08, LODGE_Z + 6.92, 2.94, 0.3)
-       .cyl("#ffffff", LODGE_X, DECK_Y + 0.18, LODGE_Z + 6.96, 3.0, 0.22);
-      // Bow railing stanchions & curved top rail
-      for (let i = -3; i <= 3; i++) {
-        const a = (i / 3) * (Math.PI * 0.48);
-        const rx = LODGE_X + Math.sin(a) * 2.75;
-        const rz = LODGE_Z + 6.92 + Math.cos(a) * 2.75;
-        b.cyl("#ffffff", rx, DECK_Y + 0.62, rz, 0.085, 0.96)
-         .sph("#d4a23c", rx, DECK_Y + 1.14, rz, 0.1);
-      }
-      b.torus("#fffdf5", LODGE_X, DECK_Y + 0.98, LODGE_Z + 6.92, 2.76, Math.PI / 2, 0, 0)
-       .torus("#d8b989", LODGE_X, DECK_Y + 0.54, LODGE_Z + 6.92, 2.76, Math.PI / 2, 0, 0);
-      // Carved bowsprit & mooring post with coiled rope
-      b.cyl("#8d5a2b", LODGE_X, DECK_Y + 0.72, LODGE_Z + 9.45, 0.15, 2.35, Math.PI / 2 - 0.24, 0, 0)
-       .cyl("#7d5029", LODGE_X - 2.6, DECK_Y + 0.65, LODGE_Z + 6.0, 0.28, 1.35)
-       .torus("#d8b989", LODGE_X - 2.6, DECK_Y + 0.96, LODGE_Z + 6.0, 0.31, Math.PI / 2, 0, 0)
-       .torus("#d8b989", LODGE_X - 2.6, DECK_Y + 0.84, LODGE_Z + 6.0, 0.31, Math.PI / 2, 0, 0);
-      // Tall ship's mast, cross-tree, diagonal rigging stays & colorful pennant bunting
-      b.cyl("#7d5029", LODGE_X, DECK_Y + 4.3, LODGE_Z + 6.2, 0.2, 7.6)
-       .box("#a67442", LODGE_X, DECK_Y + 6.5, LODGE_Z + 6.2, 2.75, 0.14, 0.14)
-       .cyl("#e0d2b8", LODGE_X, DECK_Y + 4.85, LODGE_Z + 7.9, 0.025, 5.2, -0.58, 0, 0)
-       .cyl("#e0d2b8", LODGE_X, DECK_Y + 6.25, LODGE_Z + 3.8, 0.025, 4.9, 1.12, 0, 0)
-       .cone("#e53935", LODGE_X + 0.62, DECK_Y + 7.95, LODGE_Z + 6.2, 0.24, 1.25, 0, 0, -Math.PI / 2);
-      const pennCols = ["#ff5252", "#ffca28", "#26c6da", "#66bb6a", "#ab47bc", "#ff7043"];
-      for (let i = 0; i < 6; i++) {
-        const t = i / 5;
-        b.cone(pennCols[i], LODGE_X, DECK_Y + 6.8 - t * 0.45, LODGE_Z + 5.75 - t * 4.4, 0.22, 0.56, Math.PI, 0, 0);
-      }
+      const wb = createBatch(K);
+      addQuarterdeckGeometry(b, false, wb);
+      const gGlow = createBatch(K);
+      addLantern(b, LODGE_X + 4.32, DECK_Y + 2.45, LODGE_Z + 1.65, gGlow);
       g.add(b.build());
+      wheelMesh = wb.build();
+      wheelMesh.name = "lodge-bowdeck-wheel";
+      wheelMesh.position.set(BOW_CX + 1.48 + 0.16, DECK_Y + 1.24, BOW_CZ);
+      g.add(wheelMesh);
+      buildGlow(gGlow, g, "lodge-bowdeck-glow");
       partsGroup.bowdeck = g;
       rootGrp.add(g);
     }
 
-    // 7. Part 5: Striped Hammock, Brass Lanterns & Life-Ring
+    // 7. Part 5: Striped Hammock (tucked on SW deck apron, clear of Quarterdeck & pier), Brass Lanterns & Life-Ring
     {
       const g = new K.Group();
       g.name = "lodge-part-hammock";
       const b = createBatch(K);
-      b.cyl("#6e4422", LODGE_X - 3.0, DECK_Y + 0.95, LODGE_Z + 4.95, 0.11, 1.9)
-       .cyl("#6e4422", LODGE_X + 2.6, DECK_Y + 0.95, LODGE_Z + 4.95, 0.11, 1.9);
+      const hmZ = LODGE_Z + 3.92;
+      b.cyl("#6e4422", LODGE_X - 4.45, DECK_Y + 0.95, hmZ, 0.11, 1.9)
+       .cyl("#6e4422", LODGE_X - 0.05, DECK_Y + 0.95, hmZ, 0.11, 1.9);
       const hCols = ["#ff7043", "#ffd54a", "#26c6da", "#ff5c8a", "#ffd54a", "#ff7043"];
       for (let i = 0; i < 6; i++) {
         const t = i / 5;
-        const hx = LODGE_X - 2.3 + t * 4.2;
+        const hx = LODGE_X - 3.95 + t * 3.4;
         const hy = DECK_Y + 1.1 + Math.pow((t - 0.5) * 2, 2) * 0.52;
-        b.box(hCols[i], hx, hy, LODGE_Z + 4.95, 0.8, 0.08, 1.28, 0, 0, (t - 0.5) * 0.5);
+        b.box(hCols[i], hx, hy, hmZ, 0.72, 0.08, 1.08, 0, 0, (t - 0.5) * 0.5);
       }
-      b.sph("#fff8e1", LODGE_X - 1.95, DECK_Y + 1.48, LODGE_Z + 4.95, 0.34, 0.16, 0.42);
-      // Warm glowing harbor lanterns on bow & porch posts (shared sunset glow)
+      b.sph("#fff8e1", LODGE_X - 3.65, DECK_Y + 1.48, hmZ, 0.32, 0.15, 0.38);
+      // Warm glowing harbor lanterns on porch posts & bow rail (shared sunset glow)
       const hgb = createBatch(K);
       addLantern(b, LODGE_X - 4.75, DECK_Y + 2.65, LODGE_Z + 3.4, hgb);
       addLantern(b, LODGE_X - 4.75, DECK_Y + 2.65, LODGE_Z - 3.4, hgb);
-      addLantern(b, LODGE_X + 2.4, DECK_Y + 1.35, LODGE_Z + 6.9, hgb);
+      addLantern(b, BOW_CX + 0.65, DECK_Y + 1.32, BOW_CZ - 2.65, hgb);
       // Red & white life ring
-      b.torus("#e53935", LODGE_X - 4.18, DECK_Y + 1.65, LODGE_Z + 2.25, 0.44, 0, Math.PI / 2, 0)
-       .torus("#ffffff", LODGE_X - 4.18, DECK_Y + 1.65, LODGE_Z + 2.25, 0.44, Math.PI / 2, Math.PI / 2, 0);
+      b.torusSmooth("#e53935", LODGE_X - 4.18, DECK_Y + 2.18, LODGE_Z + 2.25, 0.40, 0, Math.PI / 2, 0, true)
+       .torusSmooth("#ffffff", LODGE_X - 4.18, DECK_Y + 2.18, LODGE_Z + 2.25, 0.40, Math.PI / 2, Math.PI / 2, 0, true);
       g.add(b.build());
       buildGlow(hgb, g, "lodge-hammock-glow");
       partsGroup.hammock = g;
@@ -1240,27 +1692,42 @@
        .box("#fff2b2", BH_X, DECK_Y + 3.25, BH_Z + 2.95, 4.8, 0.56, 0.25)
        .box("#fff2b2", BH_X, DECK_Y + 3.76, BH_Z + 2.95, 3.25, 0.54, 0.25)
        .box("#fff2b2", BH_X, DECK_Y + 4.24, BH_Z + 2.95, 1.65, 0.5, 0.25)
-       // Mooring bollards with coiled rope on dock corners
-       .cyl("#5d4037", BH_X - 3.35, DECK_Y + 0.32, BH_Z + 3.4, 0.16, 0.62)
-       .torus("#d8b989", BH_X - 3.35, DECK_Y + 0.14, BH_Z + 3.4, 0.22, Math.PI / 2, 0, 0)
-       .cyl("#5d4037", BH_X + 3.35, DECK_Y + 0.32, BH_Z + 3.4, 0.16, 0.62)
-       .torus("#d8b989", BH_X + 3.35, DECK_Y + 0.14, BH_Z + 3.4, 0.22, Math.PI / 2, 0, 0)
-       // Boathouse life-ring buoy & wooden boarding ladder rungs into the lagoon
-       .torus("#e53935", BH_X + 3.25, DECK_Y + 1.55, BH_Z + 3.16, 0.38, 0, 0, 0)
-       .torus("#ffffff", BH_X + 3.25, DECK_Y + 1.55, BH_Z + 3.16, 0.38, 0, 0, Math.PI / 4)
+       // Mooring bollards with chunky 2-step chamfered caps & rope wraps
+       .cylSmooth("#5d4037", BH_X - 3.35, DECK_Y + 0.32, BH_Z + 3.4, 0.16, 0.62)
+       .cyl("#4a3129", BH_X - 3.35, DECK_Y + 0.63, BH_Z + 3.4, 0.20, 0.055)
+       .cyl("#6e4c36", BH_X - 3.35, DECK_Y + 0.685, BH_Z + 3.4, 0.15, 0.055)
+       .torus("#d8b989", BH_X - 3.35, DECK_Y + 0.16, BH_Z + 3.4, 0.22, Math.PI / 2, 0, 0)
+       .cylSmooth("#5d4037", BH_X + 3.35, DECK_Y + 0.32, BH_Z + 3.4, 0.16, 0.62)
+       .cyl("#4a3129", BH_X + 3.35, DECK_Y + 0.63, BH_Z + 3.4, 0.20, 0.055)
+       .cyl("#6e4c36", BH_X + 3.35, DECK_Y + 0.685, BH_Z + 3.4, 0.15, 0.055)
+       .torus("#d8b989", BH_X + 3.35, DECK_Y + 0.16, BH_Z + 3.4, 0.22, Math.PI / 2, 0, 0)
+       // Connector pier side-apron bollard with 2-step cap + rope wrap
+       .cylSmooth("#5d4037", LODGE_X + 1.38, DECK_Y + 0.28, LODGE_Z + 6.95, 0.13, 0.56)
+       .cyl("#4a3129", LODGE_X + 1.38, DECK_Y + 0.56, LODGE_Z + 6.95, 0.17, 0.05)
+       .cyl("#6e4c36", LODGE_X + 1.38, DECK_Y + 0.61, LODGE_Z + 6.95, 0.125, 0.05)
+       .torus("#c9b187", LODGE_X + 1.38, DECK_Y + 0.18, LODGE_Z + 6.95, 0.18, Math.PI / 2, 0, 0)
+       // Boarding ladder rails & rungs into the lagoon
        .cyl("#dfe8ec", BH_X - 2.15, DECK_Y - 0.55, BH_Z + 2.85, 0.045, 1.65)
        .cyl("#dfe8ec", BH_X - 2.15, DECK_Y - 0.55, BH_Z + 3.35, 0.045, 1.65)
        .cyl("#dfe8ec", BH_X - 2.15, DECK_Y - 0.15, BH_Z + 3.1, 0.035, 0.52, Math.PI / 2, 0, 0)
        .cyl("#dfe8ec", BH_X - 2.15, DECK_Y - 0.55, BH_Z + 3.1, 0.035, 0.52, Math.PI / 2, 0, 0)
        .cyl("#dfe8ec", BH_X - 2.15, DECK_Y - 0.95, BH_Z + 3.1, 0.035, 0.52, Math.PI / 2, 0, 0);
-      addPorthole(b, BH_X, DECK_Y + 3.75, BH_Z + 3.12, 0.58, 0);
-      addLantern(b, BH_X - 2.65, DECK_Y + 2.35, BH_Z + 3.1);
-      addLantern(b, BH_X + 2.65, DECK_Y + 2.35, BH_Z + 3.1);
-      // Heavy pilings, rubber dock fenders & brass cleats
+      // Rounded red-and-white life-ring buoy on boathouse front & coiled rope on side apron
+      for (let i = 0; i < 8; i++) {
+        b.torusArc(i % 2 === 0 ? "#d94330" : "#f7f4ee", BH_X + 3.25, DECK_Y + 1.55, BH_Z + 3.18, 0.34, 0.10, (i / 8) * Math.PI * 2, ((i + 1) / 8) * Math.PI * 2, 3, 6, Math.PI / 2);
+      }
+      b.torus("#c9b187", BH_X + 3.05, DECK_Y + 0.06, BH_Z + 1.35, 0.24, Math.PI / 2, 0, 0);
+      addPorthole(b, BH_X, DECK_Y + 3.75, BH_Z + 3.12, 0.58, 0, true);
+      addLantern(b, BH_X - 2.65, DECK_Y + 2.35, BH_Z + 3.1, null, true);
+      addLantern(b, BH_X + 2.65, DECK_Y + 2.35, BH_Z + 3.1, null, true);
+      // Smooth arrival sign post frame facing the connector pier ("Harbor Isle")
+      b.cylSmooth("#7d5029", LODGE_X + 3.68, DECK_Y + 0.78, LODGE_Z + 6.95, 0.08, 1.56);
+      // Smooth heavy pilings, rubber dock fenders & brass cleats
       [BH_X - 3.25, BH_X + 3.25].forEach((px) => {
         [BH_Z - 3.2, BH_Z, BH_Z + 3.2].forEach((pz) => {
-          b.cyl("#6e4422", px, 0.18, pz, 0.24, 2.3)
-           .cyl("#4f3825", px, CA.waterY + 0.08, pz, 0.26, 0.34);
+          b.cylSmooth("#6e4422", px, 0.18, pz, 0.24, 2.3)
+           .cylSmooth("#4f3825", px, CA.waterY + 0.08, pz, 0.265, 0.34)
+           .cylSmooth("#3f474d", px, DECK_Y - 0.35, pz, 0.258, 0.07);
         });
       });
       [BH_Z - 1.5, BH_Z + 1.5].forEach((fz) => {
@@ -1279,6 +1746,17 @@
       dockSign.userData.keepUnpacked = true;
       dockSign.userData.noMerge = true;
       if (sharedLagoonRef) sharedLagoonRef.add(dockSign); else g.add(dockSign);
+
+      // Crisp unlit-basic "HARBOR ISLE" arrival sign on the connector pier edge
+      const hiSignTex = makeSignTex(K, "HARBOR ISLE", "Welcome Ashore", "#1c8ca6");
+      const hiSign = new K.Mesh(new K.Plane(1.95, 0.72), new K.Basic({ map: hiSignTex, side: 2 }));
+      hiSign.name = "lodge-harbor-isle-sign";
+      hiSign.position.set(LODGE_X + 3.68, DECK_Y + 1.88, LODGE_Z + 6.95);
+      hiSign.rotation.y = Math.PI / 2;
+      hiSign.userData.packKeep = 1;
+      hiSign.userData.keepUnpacked = true;
+      hiSign.userData.noMerge = true;
+      if (sharedLagoonRef) sharedLagoonRef.add(hiSign); else g.add(hiSign);
 
       partsGroup.boathouse = g;
       rootGrp.add(g);
@@ -1315,15 +1793,16 @@
        .box("#ffffff", POOL_X, DECK_Y + 0.12, POOL_Z - 2.08, 6.0, 0.18, 0.24)
        .box("#ffffff", POOL_X - 2.88, DECK_Y + 0.12, POOL_Z, 0.24, 0.18, 4.2)
        .box("#ffffff", POOL_X + 2.88, DECK_Y + 0.12, POOL_Z, 0.24, 0.18, 4.2);
-      // Pool pilings
+      // Smooth pool pilings with waterline collar
       [POOL_X - 4.2, POOL_X + 4.2].forEach((px) => {
         [POOL_Z - 3.2, POOL_Z + 3.2].forEach((pz) => {
-          b.cyl("#7d4f28", px, 0.18, pz, 0.22, 2.25);
+          b.cylSmooth("#7d4f28", px, 0.18, pz, 0.22, 2.25)
+           .cylSmooth("#4f3825", px, CA.waterY + 0.08, pz, 0.245, 0.34);
         });
       });
-      // Curved blue-and-yellow water slide with ladder & handrails
-      b.cyl("#7d5029", POOL_X + 3.9, DECK_Y + 1.05, POOL_Z - 1.5, 0.12, 2.1)
-       .cyl("#7d5029", POOL_X + 3.9, DECK_Y + 1.05, POOL_Z - 0.5, 0.12, 2.1)
+      // Curved blue-and-yellow water slide with smooth ladder & handrails
+      b.cylSmooth("#7d5029", POOL_X + 3.9, DECK_Y + 1.05, POOL_Z - 1.5, 0.12, 2.1)
+       .cylSmooth("#7d5029", POOL_X + 3.9, DECK_Y + 1.05, POOL_Z - 0.5, 0.12, 2.1)
        .box("#1e8ca6", POOL_X + 3.9, DECK_Y + 2.1, POOL_Z - 1.0, 1.05, 0.14, 1.35)
        .box("#ffca28", POOL_X + 2.95, DECK_Y + 1.15, POOL_Z - 1.0, 2.75, 0.18, 0.85, 0, 0, 0.62)
        .box("#1e8ca6", POOL_X + 2.95, DECK_Y + 1.32, POOL_Z - 1.42, 2.75, 0.18, 0.09, 0, 0, 0.62)
@@ -1340,22 +1819,23 @@
          .box("#fff8e1", POOL_X + ox - 0.58, DECK_Y + 0.44, POOL_Z - 2.9, 0.55, 0.16, 0.78, 0, 0, -0.5)
          .box(idx === 0 ? "#ff7043" : "#26c6da", POOL_X + ox + 0.2, DECK_Y + 0.35, POOL_Z - 2.9, 0.95, 0.06, 0.62);
       });
-      // Striped beach umbrellas
+      // Smooth striped beach umbrellas with brass finial tips
       [POOL_X - 3.7, POOL_X + 3.7].forEach((ux, i) => {
-        b.cyl("#7d5029", ux, DECK_Y + 1.35, POOL_Z + 2.4, 0.07, 2.7)
+        b.cylSmooth("#7d5029", ux, DECK_Y + 1.35, POOL_Z + 2.4, 0.07, 2.7)
          .cone(i === 0 ? "#ff7043" : "#1e8ca6", ux, DECK_Y + 2.75, POOL_Z + 2.4, 1.55, 0.65)
-         .cone("#fff8e1", ux, DECK_Y + 2.78, POOL_Z + 2.4, 1.05, 0.5);
+         .cone("#fff8e1", ux, DECK_Y + 2.78, POOL_Z + 2.4, 1.05, 0.5)
+         .sphSmooth("#d4a23c", ux, DECK_Y + 3.10, POOL_Z + 2.4, 0.07);
       });
       // Warm glowing tiki torches on deck corners (flames in shared sunset glow)
       const pgb = createBatch(K);
       [[POOL_X - 4.4, POOL_Z - 3.3], [POOL_X + 4.4, POOL_Z - 3.3], [POOL_X - 4.4, POOL_Z + 3.3]].forEach(([tx, tz]) => {
-        b.cyl("#6e4422", tx, DECK_Y + 0.85, tz, 0.07, 1.7)
-         .cyl("#b8844c", tx, DECK_Y + 1.65, tz, 0.15, 0.22);
-        pgb.sph("#ffca28", tx, DECK_Y + 1.88, tz, 0.13, 0.2, 0.13);
+        b.cylSmooth("#6e4422", tx, DECK_Y + 0.85, tz, 0.068, 1.7)
+         .taperCyl("#b8844c", tx, DECK_Y + 1.66, tz, 0.16, 0.10, 0.24, 12, 0, 0, 0);
+        pgb.sphSmooth("#ffca28", tx, DECK_Y + 1.88, tz, 0.13, 0.2, 0.13);
       });
-      // Cheerful striped beach ball near loungers
-      b.sph("#ff5252", POOL_X + 0.1, DECK_Y + 0.34, POOL_Z - 2.85, 0.26, 0.26, 0.26)
-       .sph("#fff8e1", POOL_X + 0.12, DECK_Y + 0.36, POOL_Z - 2.83, 0.22, 0.22, 0.22);
+      // Cheerful smooth beach ball near loungers
+      b.sphSmooth("#ff5252", POOL_X + 0.1, DECK_Y + 0.34, POOL_Z - 2.85, 0.26, 0.26, 0.26)
+       .sphSmooth("#fff8e1", POOL_X + 0.12, DECK_Y + 0.36, POOL_Z - 2.83, 0.22, 0.22, 0.22);
       g.add(b.build());
       buildGlow(pgb, g, "lodge-pool-glow");
       partsGroup.pool = g;
@@ -1373,11 +1853,13 @@
       const g = new K.Group();
       g.name = "lodge-part-crowsnest";
       const b = createBatch(K);
-      b.cyl("#7d5029", LODGE_X, DECK_Y + 5.75, LODGE_Z + 6.2, 1.15, 0.22)
-       .torus("#fff8e1", LODGE_X, DECK_Y + 6.45, LODGE_Z + 6.2, 1.1, Math.PI / 2, 0, 0);
+      b.cylSmooth("#7d5029", MAST_X, DECK_Y + 5.85, MAST_Z, 1.05, 0.20)
+       .cylSmooth("#5c3d24", MAST_X, DECK_Y + 5.73, MAST_Z, 1.09, 0.06)
+       .torusSmooth("#fff8e1", MAST_X, DECK_Y + 6.50, MAST_Z, 1.0, Math.PI / 2, 0, 0, true);
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
-        b.cyl("#fff8e1", LODGE_X + Math.cos(a) * 1.05, DECK_Y + 6.1, LODGE_Z + 6.2 + Math.sin(a) * 1.05, 0.06, 0.72);
+        b.cylSmooth("#fff8e1", MAST_X + Math.cos(a) * 0.96, DECK_Y + 6.18, MAST_Z + Math.sin(a) * 0.96, 0.055, 0.68)
+         .cylSmooth("#d4a23c", MAST_X + Math.cos(a) * 0.96, DECK_Y + 5.95, MAST_Z + Math.sin(a) * 0.96, 0.072, 0.05);
       }
       g.add(b.build());
       partsGroup.crowsnest = g;
@@ -1507,6 +1989,41 @@
         if (boatMeshes[b.id]) boatMeshes[b.id].visible = hasBH && ownBoat(b.id);
       });
       if (anyOwned && hasBH && boatMeshes.runabout.visible) boatMeshes.skiff.visible = false;
+      // Register stepped Quarterdeck walk rects & wheel/mast obstacles (both gated on own("bowdeck"))
+      const wantBow = own("bowdeck");
+      if (CA.walkRects) {
+        if (!sync._bowWalk) {
+          const mkWr = (fw, rt, hw, hl) => {
+            const p = W(fw, rt, 0);
+            return { cx: p.x, cz: p.z, ang: lodgeYaw, hw, hl };
+          };
+          sync._bowWalk = [
+            mkWr(10.5, 30.8, 1.35, 2.62),   // Quarterdeck Overlook step 1 (apron, widened N/S)
+            mkWr(10.5, 32.75, 0.75, 2.15),  // Quarterdeck Overlook step 2 (mid arc, widened N/S)
+            mkWr(10.5, 33.8, 0.45, 1.45)    // Quarterdeck Overlook step 3 (prow tip, widened N/S)
+          ];
+        }
+        sync._bowWalk.forEach((wr) => {
+          const i = CA.walkRects.indexOf(wr);
+          if (wantBow && i < 0) CA.walkRects.push(wr);
+          else if (!wantBow && i >= 0) CA.walkRects.splice(i, 1);
+        });
+      }
+      if (CA.obstacles) {
+        if (!sync._bowObs) {
+          const wp = W(BOW_CZ, BOW_CX + 1.48, DECK_Y);
+          const mp = W(MAST_Z, MAST_X, DECK_Y);
+          sync._bowObs = [
+            { x: wp.x, z: wp.z, r: 0.48 },
+            { x: mp.x, z: mp.z, r: 0.38 }
+          ];
+        }
+        sync._bowObs.forEach((ob) => {
+          const i = CA.obstacles.indexOf(ob);
+          if (wantBow && i < 0) CA.obstacles.push(ob);
+          else if (!wantBow && i >= 0) CA.obstacles.splice(i, 1);
+        });
+      }
     }
     sync();
 
@@ -1785,6 +2302,9 @@
       if (own("boathouse")) {
         spots.push({ id: "lodge:dock", p: W(LODGE_Z + 10.0, LODGE_X + 2.5, DECK_Y), r: 3.6 });
       }
+      if (own("bowdeck")) {
+        spots.push({ id: "lodge:wheel", p: W(BOW_CZ, BOW_CX + 0.55, DECK_Y), r: 2.2 });
+      }
       let best = null;
       spots.forEach((sp) => {
         const d = Math.hypot(pos.x - sp.p.x, pos.z - sp.p.z);
@@ -1797,6 +2317,7 @@
       if (id === "lodge:stall") return "Harbor Lodge Market<br>Press <b>E</b> to build &amp; customize";
       if (id === "lodge:door") return own("greatroom") ? "Harbor Lodge Door<br>Press <b>E</b> to go inside" : "Harbor Lodge Door<br>Press <b>E</b> to unlock Great Room";
       if (id === "lodge:dock") return "Boathouse Dock<br>Press <b>E</b> to buy or sail boats";
+      if (id === "lodge:wheel") return "Captain's Wheel<br>Press <b>E</b>: Spin Helm / Ring Bell";
       return "Harbor Lodge";
     }
 
@@ -1804,12 +2325,77 @@
       if (id === "lodge:stall") return "Build";
       if (id === "lodge:door") return own("greatroom") ? "Enter" : "Build";
       if (id === "lodge:dock") return "Boats";
+      if (id === "lodge:wheel") return "Helm";
       return "Use";
     }
+
+    function ringShipBell() {
+      try {
+        if (CA.state && CA.state() && CA.state().sound === false) return;
+        const AC = root.AudioContext || root.webkitAudioContext;
+        if (!AC) return;
+        const ctx = ringShipBell._ctx || (ringShipBell._ctx = new AC());
+        if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+          try { ctx.resume(); } catch (_r) {}
+        }
+        const now = Number(ctx.currentTime) || 0;
+        [
+          { freq: 1174.66, delay: 0.0, dur: 0.72, gain: 0.14 },
+          { freq: 1567.98, delay: 0.22, dur: 0.72, gain: 0.14 }
+        ].forEach((n) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = "triangle";
+          if (osc.frequency && typeof osc.frequency.setValueAtTime === "function") {
+            osc.frequency.setValueAtTime(n.freq, now + n.delay);
+          } else if (osc.frequency) {
+            osc.frequency.value = n.freq;
+          }
+          if (g.gain && typeof g.gain.setValueAtTime === "function") {
+            g.gain.setValueAtTime(0.001, now + n.delay);
+          }
+          if (g.gain && typeof g.gain.exponentialRampToValueAtTime === "function") {
+            g.gain.exponentialRampToValueAtTime(n.gain, now + n.delay + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.0008, now + n.delay + n.dur);
+          } else if (g.gain) {
+            g.gain.value = n.gain;
+          }
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start(now + n.delay);
+          osc.stop(now + n.delay + n.dur + 0.04);
+        });
+      } catch (_e) {}
+    }
+    let wheelTurnCount = 0;
+    let wheelGlintTimer = 0;
 
     function act(id) {
       if (id === "lodge:stall") { openShop("lodge"); return; }
       if (id === "lodge:dock") { openShop("boats"); return; }
+      if (id === "lodge:wheel") {
+        wheelTurnCount += 1;
+        wheelTargetRot += Math.PI;
+        wheelGlintTimer = 0.75;
+        ringShipBell();
+        const heading = wheelTurnCount % 2 === 1 ? "180° starboard" : "180° port";
+        const names = [];
+        try {
+          if (Array.isArray(CA.isl)) {
+            CA.isl.forEach((il) => {
+              if (il && il.id !== "harbor" && il.name && names.length < 3) names.push(il.name);
+            });
+          }
+        } catch (_e) {}
+        const horizon = names.length ? names.join(", ") : "Lighthouse Isle, Beacon Reef & Coral Cove";
+        const toastTurn = wheelTurnCount;
+        setTimeout(() => {
+          if (toastTurn === wheelTurnCount) {
+            showToast("Helm spun " + heading + "! Spyglass lookout: " + horizon + " on the horizon.", 3600);
+          }
+        }, 220);
+        return;
+      }
       if (id === "lodge:door") {
         if (!own("greatroom")) { openShop("lodge"); return; }
         if (root.HarborLodgeInterior && root.HarborLodgeInterior.enter) {
@@ -1823,7 +2409,11 @@
     // gable triangles, dormers, portholes, flower boxes, bowdeck, open-slip boathouse, pool terrace, palms,
     // striped stall + sign banner, and all 3 boats 1:1. Material stays roughness 0.78 / metalness 0.04.
     const lodShell = (function () {
+      const grp = new K.Group();
+      grp.name = "lodge-lod-shell";
       const sb = createBatch(K);
+      const wb = createBatch(K);
+      const rb = createBatch(K);
       // Average sRGB colors matching procedural CanvasTextures
       const COL_CLAP = "#edca50";    // clapTex * #fff2b2
       const COL_SHINGLE = "#2c8097"; // shingleTex (RGB-matched to rendered roof)
@@ -1848,7 +2438,9 @@
         .box("#fffdf5", LODGE_X, DECK_Y - 0.18, LODGE_Z + 4.32, 10.75, 0.28, 0.12)
         .box("#fffdf5", LODGE_X, DECK_Y - 0.18, LODGE_Z - 4.32, 10.75, 0.28, 0.12)
         .box("#fffdf5", LODGE_X - 5.32, DECK_Y - 0.18, LODGE_Z, 0.12, 0.28, 8.75)
-        .box("#fffdf5", LODGE_X + 5.32, DECK_Y - 0.18, LODGE_Z, 0.12, 0.28, 8.75);
+        .box("#fffdf5", LODGE_X + 5.32, DECK_Y - 0.18, LODGE_Z, 0.12, 0.28, 8.75)
+        .box("#cfd8dc", LODGE_X, DECK_Y - 0.34, LODGE_Z + 4.30, 10.68, 0.06, 0.14)
+        .box("#cfd8dc", LODGE_X, DECK_Y - 0.34, LODGE_Z - 4.30, 10.68, 0.06, 0.14);
 
       // Heavy braced timber pilings + dark waterline bands under main deck
       for (let x = -4.6; x <= 4.6; x += 2.3) {
@@ -1873,9 +2465,9 @@
         .box("#d8b989", 16.4, DECK_Y + 0.48, LODGE_Z - 1.15, 6.2, 0.06, 0.06)
         .box("#d8b989", 16.4, DECK_Y + 0.48, LODGE_Z + 1.15, 6.2, 0.06, 0.06);
 
-      // Clapboard yellow walls, corner pilasters, wainscot/eave trim, front door & porch
-      sb.box(COL_CLAP, LODGE_X, DECK_Y + 1.95, LODGE_Z, 8.2, 3.8, 6.7)
-        .box("#ffffff", LODGE_X, DECK_Y + 0.14, LODGE_Z, 8.48, 0.28, 6.98)
+      // Clapboard yellow walls (textured 1:1 with clapTex), corner pilasters, wainscot/eave trim, front door & porch
+      wb.box("#fff2b2", LODGE_X, DECK_Y + 1.95, LODGE_Z, 8.2, 3.8, 6.7);
+      sb.box("#ffffff", LODGE_X, DECK_Y + 0.14, LODGE_Z, 8.48, 0.28, 6.98)
         .box("#ffffff", LODGE_X, DECK_Y + 3.78, LODGE_Z, 8.58, 0.26, 7.08)
         .box("#ffffff", LODGE_X - 4.12, DECK_Y + 1.32, LODGE_Z, 0.18, 2.55, 1.72)
         .box("#1a7d96", LODGE_X - 4.18, DECK_Y + 1.24, LODGE_Z, 0.14, 2.34, 1.36)
@@ -1885,28 +2477,45 @@
           .box("#1c8ca6", LODGE_X + dx, DECK_Y + 0.25, LODGE_Z + dz, 0.42, 0.5, 0.42);
       });
       [LODGE_Z - 3.6, LODGE_Z + 3.6].forEach((pz) => {
-        sb.cyl("#ffffff", LODGE_X - 5.1, DECK_Y + 1.5, pz, 0.12, 3.0)
-          .box("#1c8ca6", LODGE_X - 5.1, DECK_Y + 0.18, pz, 0.34, 0.36, 0.34);
+        sb.cyl("#ffffff", LODGE_X - 5.1, DECK_Y + 1.5, pz, 0.115, 3.0)
+          .box("#1c8ca6", LODGE_X - 5.1, DECK_Y + 0.18, pz, 0.36, 0.36, 0.36)
+          .box("#d4a23c", LODGE_X - 5.1, DECK_Y + 0.38, pz, 0.30, 0.05, 0.30)
+          .box("#ffffff", LODGE_X - 4.82, DECK_Y + 2.75, pz, 0.62, 0.09, 0.09, 0, 0, 0.72);
       });
-      // Spoked portholes (white rim + warm glass) & flower boxes matching walls
-      addPorthole(sb, LODGE_X - 2.3, DECK_Y + 2.05, LODGE_Z + 3.4, 0.7, 0);
-      addPorthole(sb, LODGE_X + 2.3, DECK_Y + 2.05, LODGE_Z + 3.4, 0.7, 0);
-      addPorthole(sb, LODGE_X - 2.3, DECK_Y + 2.05, LODGE_Z - 3.4, 0.7, Math.PI);
-      addPorthole(sb, LODGE_X + 2.3, DECK_Y + 2.05, LODGE_Z - 3.4, 0.7, Math.PI);
-      addPorthole(sb, LODGE_X + 4.16, DECK_Y + 2.05, LODGE_Z, 0.74, Math.PI / 2);
+      // Spoked portholes with dark teal louvered shutters & flower boxes matching walls
+      addPorthole(sb, LODGE_X - 2.3, DECK_Y + 2.05, LODGE_Z + 3.4, 0.7, 0, false, true);
+      addPorthole(sb, LODGE_X + 2.3, DECK_Y + 2.05, LODGE_Z + 3.4, 0.7, 0, false, true);
+      addPorthole(sb, LODGE_X - 2.3, DECK_Y + 2.05, LODGE_Z - 3.4, 0.7, Math.PI, false, true);
+      addPorthole(sb, LODGE_X + 2.3, DECK_Y + 2.05, LODGE_Z - 3.4, 0.7, Math.PI, false, true);
+      addPorthole(sb, LODGE_X + 4.16, DECK_Y + 2.05, LODGE_Z, 0.74, Math.PI / 2, false, true);
       addFlowerBox(sb, LODGE_X - 2.3, DECK_Y + 1.02, LODGE_Z + 3.62, 1.85, 0);
       addFlowerBox(sb, LODGE_X + 2.3, DECK_Y + 1.02, LODGE_Z + 3.62, 1.85, 0);
       addFlowerBox(sb, LODGE_X + 4.38, DECK_Y + 1.02, LODGE_Z, 2.05, Math.PI / 2);
       addFlowerBox(sb, LODGE_X - 4.38, DECK_Y + 1.02, LODGE_Z - 2.1, 1.7, -Math.PI / 2);
       addFlowerBox(sb, LODGE_X - 4.38, DECK_Y + 1.02, LODGE_Z + 2.1, 1.7, -Math.PI / 2);
 
-      // Pitched deep-teal shingled roof, front porch overhang, gable triangles, dormers & cupola
-      sb.box(COL_SHINGLE, LODGE_X - 2.6, DECK_Y + 4.82, LODGE_Z, 5.75, 0.36, 8.2, 0, 0, 0.56)
-        .box(COL_SHINGLE, LODGE_X + 2.6, DECK_Y + 4.82, LODGE_Z, 5.75, 0.36, 8.2, 0, 0, -0.56)
-        .box(COL_SHINGLE, LODGE_X - 2.85, DECK_Y + 5.72, LODGE_Z, 2.3, 0.2, 2.75, 0, 0, 0.38)
-        .box(COL_SHINGLE, LODGE_X + 2.85, DECK_Y + 5.72, LODGE_Z, 2.3, 0.2, 2.75, 0, 0, -0.38)
-        .box(COL_SHINGLE, LODGE_X - 4.7, DECK_Y + 3.22, LODGE_Z, 2.1, 0.22, 8.1, 0, 0, 0.26)
-        .box("#ffffff", LODGE_X, DECK_Y + 6.32, LODGE_Z, 0.42, 0.32, 8.35)
+      // Pitched deep-teal shingled roof (textured 1:1 with shingleTex), front porch overhang, gable triangles, dormers & cupola
+      rb.box("#ffffff", LODGE_X - 2.6, DECK_Y + 4.82, LODGE_Z, 5.75, 0.36, 8.2, 0, 0, 0.56)
+        .box("#ffffff", LODGE_X + 2.6, DECK_Y + 4.82, LODGE_Z, 5.75, 0.36, 8.2, 0, 0, -0.56)
+        .box("#ffffff", LODGE_X - 2.85, DECK_Y + 5.72, LODGE_Z, 2.3, 0.2, 2.75, 0, 0, 0.38)
+        .box("#ffffff", LODGE_X + 2.85, DECK_Y + 5.72, LODGE_Z, 2.3, 0.2, 2.75, 0, 0, -0.38)
+        .box("#ffffff", LODGE_X - 4.7, DECK_Y + 3.22, LODGE_Z, 2.1, 0.22, 8.1, 0, 0, 0.26);
+      sb.box("#ffffff", LODGE_X, DECK_Y + 6.32, LODGE_Z, 0.44, 0.34, 8.42)
+        .box("#9e6b58", LODGE_X - 1.55, DECK_Y + 6.45, LODGE_Z - 2.15, 1.05, 2.35, 1.05)
+        .box("#cfd8dc", LODGE_X - 1.55, DECK_Y + 7.64, LODGE_Z - 2.15, 1.26, 0.12, 1.26)
+        .box("#455a64", LODGE_X - 1.55, DECK_Y + 7.75, LODGE_Z - 2.15, 1.12, 0.10, 1.12)
+        .box("#37474f", LODGE_X - 1.55, DECK_Y + 7.83, LODGE_Z - 2.15, 0.92, 0.06, 0.92)
+        .taperCyl("#b55f42", LODGE_X - 1.55, DECK_Y + 8.01, LODGE_Z - 2.15, 0.18, 0.24, 0.34, 8, 0, 0, 0)
+        // Exposed timber rafter tails under seaward (+X) eave
+        .box("#7d5029", LODGE_X + 4.92, DECK_Y + 3.44, LODGE_Z - 3.2, 0.55, 0.12, 0.12)
+        .box("#7d5029", LODGE_X + 4.92, DECK_Y + 3.44, LODGE_Z - 1.6, 0.55, 0.12, 0.12)
+        .box("#7d5029", LODGE_X + 4.92, DECK_Y + 3.44, LODGE_Z,       0.55, 0.12, 0.12)
+        .box("#7d5029", LODGE_X + 4.92, DECK_Y + 3.44, LODGE_Z + 1.6, 0.55, 0.12, 0.12)
+        .box("#7d5029", LODGE_X + 4.92, DECK_Y + 3.44, LODGE_Z + 3.2, 0.55, 0.12, 0.12)
+        .box("#ffffff", LODGE_X - 2.6, DECK_Y + 4.82, LODGE_Z + 4.12, 5.82, 0.24, 0.14, 0, 0, 0.56)
+        .box("#ffffff", LODGE_X + 2.6, DECK_Y + 4.82, LODGE_Z + 4.12, 5.82, 0.24, 0.14, 0, 0, -0.56)
+        .box("#ffffff", LODGE_X - 2.6, DECK_Y + 4.82, LODGE_Z - 4.12, 5.82, 0.24, 0.14, 0, 0, 0.56)
+        .box("#ffffff", LODGE_X + 2.6, DECK_Y + 4.82, LODGE_Z - 4.12, 5.82, 0.24, 0.14, 0, 0, -0.56)
         .box("#fff2b2", LODGE_X, DECK_Y + 4.18, LODGE_Z + 3.28, 6.2, 0.68, 0.25)
         .box("#fff2b2", LODGE_X, DECK_Y + 4.82, LODGE_Z + 3.28, 4.3, 0.68, 0.25)
         .box("#fff2b2", LODGE_X, DECK_Y + 5.45, LODGE_Z + 3.28, 2.35, 0.64, 0.25)
@@ -1914,58 +2523,73 @@
         .box("#fff2b2", LODGE_X, DECK_Y + 4.82, LODGE_Z - 3.28, 4.3, 0.68, 0.25)
         .box("#fff2b2", LODGE_X, DECK_Y + 5.45, LODGE_Z - 3.28, 2.35, 0.64, 0.25)
         .box("#fff2b2", LODGE_X - 2.75, DECK_Y + 5.2, LODGE_Z, 2.0, 1.15, 2.2)
-        .box("#ffffff", LODGE_X - 3.76, DECK_Y + 5.2, LODGE_Z, 0.09, 0.9, 1.1)
+        .box("#ffffff", LODGE_X - 3.76, DECK_Y + 5.2, LODGE_Z, 0.09, 0.94, 1.16)
         .box("#ffdfa0", LODGE_X - 3.81, DECK_Y + 5.2, LODGE_Z, 0.08, 0.72, 0.92)
         .box("#fff2b2", LODGE_X + 2.75, DECK_Y + 5.2, LODGE_Z, 2.0, 1.15, 2.2)
-        .box("#ffffff", LODGE_X + 3.76, DECK_Y + 5.2, LODGE_Z, 0.09, 0.9, 1.1)
+        .box("#ffffff", LODGE_X + 3.76, DECK_Y + 5.2, LODGE_Z, 0.09, 0.94, 1.16)
+        .box("#1c7d96", LODGE_X + 3.84, DECK_Y + 5.2, LODGE_Z, 0.03, 0.74, 0.05)
+        .box("#1c7d96", LODGE_X + 3.84, DECK_Y + 5.2, LODGE_Z, 0.03, 0.05, 0.94)
         .box("#ffdfa0", LODGE_X + 3.81, DECK_Y + 5.2, LODGE_Z, 0.08, 0.72, 0.92)
-        .box("#ffffff", LODGE_X, DECK_Y + 6.72, LODGE_Z, 1.35, 0.9, 1.35)
+        .box("#ffffff", LODGE_X, DECK_Y + 6.72, LODGE_Z, 1.38, 0.90, 1.38)
+        .box("#e9e3d5", LODGE_X, DECK_Y + 7.16, LODGE_Z, 1.56, 0.08, 1.56)
         .box("#ffdfa0", LODGE_X, DECK_Y + 6.75, LODGE_Z, 1.4, 0.45, 0.85)
         .box("#ffdfa0", LODGE_X, DECK_Y + 6.75, LODGE_Z, 0.85, 0.45, 1.4)
-        .cone("#1c8ca6", LODGE_X, DECK_Y + 7.52, LODGE_Z, 1.18, 0.82)
-        .cyl("#d4a23c", LODGE_X, DECK_Y + 8.12, LODGE_Z, 0.045, 0.65)
-        .sph("#ffca28", LODGE_X, DECK_Y + 8.48, LODGE_Z, 0.11);
-      addPorthole(sb, LODGE_X, DECK_Y + 4.95, LODGE_Z + 3.44, 0.72, 0);
-      addPorthole(sb, LODGE_X, DECK_Y + 4.95, LODGE_Z - 3.44, 0.72, Math.PI);
+        .cone("#1c8ca6", LODGE_X, DECK_Y + 7.56, LODGE_Z, 1.22, 0.84)
+        .cyl("#d4a23c", LODGE_X, DECK_Y + 8.16, LODGE_Z, 0.045, 0.68)
+        .box("#d4a23c", LODGE_X, DECK_Y + 8.32, LODGE_Z, 0.72, 0.045, 0.045)
+        .box("#d4a23c", LODGE_X, DECK_Y + 8.32, LODGE_Z, 0.045, 0.045, 0.72)
+        .sph("#ffca28", LODGE_X, DECK_Y + 8.54, LODGE_Z, 0.11)
+        .cyl("#d4a23c", LODGE_X, DECK_Y + 6.66, LODGE_Z + 4.18, 0.055, 0.44)
+        .sph("#ffca28", LODGE_X, DECK_Y + 6.92, LODGE_Z + 4.18, 0.095)
+        .cyl("#d4a23c", LODGE_X, DECK_Y + 6.66, LODGE_Z - 4.18, 0.055, 0.44)
+        .sph("#ffca28", LODGE_X, DECK_Y + 6.92, LODGE_Z - 4.18, 0.095);
+      addPorthole(sb, LODGE_X, DECK_Y + 4.95, LODGE_Z + 3.44, 0.72, 0, true);
+      addPorthole(sb, LODGE_X, DECK_Y + 4.95, LODGE_Z - 3.44, 0.72, Math.PI, true);
 
-      // Ship's-bow front deck (4 hull bands), railings, bowsprit, mast, bunting & crow's-nest
-      sb.box(COL_DECK, LODGE_X, DECK_Y - 0.05, LODGE_Z + 5.45, 6.2, 0.2, 3.0)
-        .cyl("#1a6380", LODGE_X, DECK_Y - 0.72, LODGE_Z + 6.7, 2.75, 0.42)
-        .cyl("#2095ad", LODGE_X, DECK_Y - 0.38, LODGE_Z + 6.82, 2.86, 0.34)
-        .cyl("#f5d470", LODGE_X, DECK_Y - 0.08, LODGE_Z + 6.92, 2.94, 0.3)
-        .cyl("#ffffff", LODGE_X, DECK_Y + 0.18, LODGE_Z + 6.96, 3.0, 0.22)
-        .torus("#fffdf5", LODGE_X, DECK_Y + 0.98, LODGE_Z + 6.92, 2.76, Math.PI / 2, 0, 0)
-        .torus("#d8b989", LODGE_X, DECK_Y + 0.54, LODGE_Z + 6.92, 2.76, Math.PI / 2, 0, 0)
-        .cyl("#8d5a2b", LODGE_X, DECK_Y + 0.72, LODGE_Z + 9.45, 0.15, 2.35, Math.PI / 2 - 0.24, 0, 0)
-        .cyl("#7d5029", LODGE_X, DECK_Y + 4.3, LODGE_Z + 6.2, 0.2, 7.6)
-        .box("#a67442", LODGE_X, DECK_Y + 6.5, LODGE_Z + 6.2, 2.75, 0.14, 0.14)
-        .cone("#e53935", LODGE_X + 0.62, DECK_Y + 7.95, LODGE_Z + 6.2, 0.24, 1.25, 0, 0, -Math.PI / 2)
-        .cyl("#7d5029", LODGE_X, DECK_Y + 5.75, LODGE_Z + 6.2, 1.15, 0.22)
-        .torus("#fff8e1", LODGE_X, DECK_Y + 6.45, LODGE_Z + 6.2, 1.1, Math.PI / 2, 0, 0);
-      const lodPenn = ["#ff5252", "#ffca28", "#26c6da", "#66bb6a", "#ab47bc", "#ff7043"];
-      for (let i = 0; i < 6; i++) {
-        const t = i / 5;
-        sb.cone(lodPenn[i], LODGE_X, DECK_Y + 6.8 - t * 0.45, LODGE_Z + 5.75 - t * 4.4, 0.22, 0.56, Math.PI, 0, 0);
+      // Captain's Quarterdeck Overlook (+X open-water prow, shared silhouette with full lodge so 290-300 m swap never pops)
+      sb.box(COL_DECK, LODGE_X + 5.55, DECK_Y - 0.05, LODGE_Z, 2.75, 0.2, 6.2);
+      for (let i = 0; i < 8; i++) {
+        const a0 = -Math.PI * 0.5 + (i / 8) * Math.PI;
+        const a1 = -Math.PI * 0.5 + ((i + 1) / 8) * Math.PI;
+        const am = (a0 + a1) * 0.5;
+        const taper = 1 + 0.08 * Math.pow(Math.cos(am), 2);
+        const px = BOW_CX + Math.cos(am) * 1.36 * taper;
+        const pz = BOW_CZ + Math.sin(am) * 1.36;
+        sb.box(COL_DECK, px, DECK_Y - 0.05, pz, 2.9, 0.2, 1.15, 0, -am, 0);
       }
-      // Hammock posts & stripe band
-      sb.cyl("#6e4422", LODGE_X - 3.0, DECK_Y + 0.95, LODGE_Z + 4.95, 0.11, 1.9)
-        .cyl("#6e4422", LODGE_X + 2.6, DECK_Y + 0.95, LODGE_Z + 4.95, 0.11, 1.9);
+      addQuarterdeckGeometry(sb, true);
+      sb.cyl("#7d5029", MAST_X, DECK_Y + 5.85, MAST_Z, 1.05, 0.20)
+        .cyl("#5c3d24", MAST_X, DECK_Y + 5.73, MAST_Z, 1.09, 0.06)
+        .torus("#fff8e1", MAST_X, DECK_Y + 6.50, MAST_Z, 1.0, Math.PI / 2, 0, 0);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        sb.cyl("#fff8e1", MAST_X + Math.cos(a) * 0.96, DECK_Y + 6.18, MAST_Z + Math.sin(a) * 0.96, 0.055, 0.68)
+          .cyl("#d4a23c", MAST_X + Math.cos(a) * 0.96, DECK_Y + 5.95, MAST_Z + Math.sin(a) * 0.96, 0.072, 0.05);
+      }
+      // Seaward hanging lantern bracket & lantern matching full lodge bowdeck
+      sb.box("#3b3f44", LODGE_X + 4.22, DECK_Y + 2.68, LODGE_Z + 1.65, 0.28, 0.045, 0.045)
+        .box("#3b3f44", LODGE_X + 4.32, DECK_Y + 2.62, LODGE_Z + 1.65, 0.04, 0.14, 0.04);
+      addLantern(sb, LODGE_X + 4.32, DECK_Y + 2.45, LODGE_Z + 1.65);
+      // Hammock posts & stripe band (SW deck edge)
+      const lodHmZ = LODGE_Z + 3.92;
+      sb.cyl("#6e4422", LODGE_X - 4.45, DECK_Y + 0.95, lodHmZ, 0.11, 1.9)
+        .cyl("#6e4422", LODGE_X - 0.05, DECK_Y + 0.95, lodHmZ, 0.11, 1.9);
       const lodHCols = ["#ff7043", "#ffd54a", "#26c6da", "#ff5c8a", "#ffd54a", "#ff7043"];
       for (let i = 0; i < 6; i++) {
         const t = i / 5;
-        sb.box(lodHCols[i], LODGE_X - 2.3 + t * 4.2, DECK_Y + 1.1 + Math.pow((t - 0.5) * 2, 2) * 0.52, LODGE_Z + 4.95, 0.8, 0.08, 1.28, 0, 0, (t - 0.5) * 0.5);
+        sb.box(lodHCols[i], LODGE_X - 3.95 + t * 3.4, DECK_Y + 1.1 + Math.pow((t - 0.5) * 2, 2) * 0.52, lodHmZ, 0.72, 0.08, 1.08, 0, 0, (t - 0.5) * 0.5);
       }
 
       // Open-slip Boathouse, connector pier from bowdeck, side docks, pilings, fenders, gable & porthole
+      wb.box("#fff2b2", BH_X - 3.25, DECK_Y + 1.55, BH_Z, 0.55, 3.1, 6.2)
+        .box("#fff2b2", BH_X + 3.25, DECK_Y + 1.55, BH_Z, 0.55, 3.1, 6.2)
+        .box("#fff2b2", BH_X, DECK_Y + 1.55, BH_Z - 3.0, 7.0, 3.1, 0.55);
+      rb.box("#ffffff", BH_X - 1.95, DECK_Y + 3.7, BH_Z, 4.75, 0.28, 7.2, 0, 0, 0.52)
+        .box("#ffffff", BH_X + 1.95, DECK_Y + 3.7, BH_Z, 4.75, 0.28, 7.2, 0, 0, -0.52);
       sb.box(COL_DECK, LODGE_X + 2.5, DECK_Y - 0.1, LODGE_Z + 7.2, 2.7, 0.2, 7.6)
         .box(COL_DECK, BH_X, DECK_Y - 0.1, 21.6, 7.8, 0.2, 1.3)
         .box(COL_DECK, BH_X - 3.0, DECK_Y - 0.1, BH_Z - 0.2, 1.8, 0.2, 7.4)
         .box(COL_DECK, BH_X + 3.0, DECK_Y - 0.1, BH_Z - 0.2, 1.8, 0.2, 7.4)
-        .box(COL_CLAP, BH_X - 3.25, DECK_Y + 1.55, BH_Z, 0.55, 3.1, 6.2)
-        .box(COL_CLAP, BH_X + 3.25, DECK_Y + 1.55, BH_Z, 0.55, 3.1, 6.2)
-        .box(COL_CLAP, BH_X, DECK_Y + 1.55, BH_Z - 3.0, 7.0, 3.1, 0.55)
-        .box(COL_SHINGLE, BH_X - 1.95, DECK_Y + 3.7, BH_Z, 4.75, 0.28, 7.2, 0, 0, 0.52)
-        .box(COL_SHINGLE, BH_X + 1.95, DECK_Y + 3.7, BH_Z, 4.75, 0.28, 7.2, 0, 0, -0.52)
         .box("#ffffff", BH_X, DECK_Y + 4.82, BH_Z, 0.34, 0.26, 7.4)
         .box("#fff2b2", BH_X, DECK_Y + 3.25, BH_Z + 2.95, 4.8, 0.56, 0.25)
         .box("#fff2b2", BH_X, DECK_Y + 3.76, BH_Z + 2.95, 3.25, 0.54, 0.25)
@@ -1981,7 +2605,8 @@
         .cyl("#dfe8ec", BH_X - 2.15, DECK_Y - 0.55, BH_Z + 2.85, 0.045, 1.65)
         .cyl("#dfe8ec", BH_X - 2.15, DECK_Y - 0.55, BH_Z + 3.35, 0.045, 1.65)
         .cyl("#dfe8ec", BH_X - 2.15, DECK_Y - 0.15, BH_Z + 3.1, 0.035, 0.52, Math.PI / 2, 0, 0)
-        .cyl("#dfe8ec", BH_X - 2.15, DECK_Y - 0.55, BH_Z + 3.1, 0.035, 0.52, Math.PI / 2, 0, 0);
+        .cyl("#dfe8ec", BH_X - 2.15, DECK_Y - 0.55, BH_Z + 3.1, 0.035, 0.52, Math.PI / 2, 0, 0)
+        .cyl("#7d5029", LODGE_X + 3.68, DECK_Y + 0.78, LODGE_Z + 6.95, 0.08, 1.56);
       addPorthole(sb, BH_X, DECK_Y + 3.75, BH_Z + 3.12, 0.58, 0);
       [BH_X - 3.25, BH_X + 3.25].forEach((px) => {
         [BH_Z - 3.2, BH_Z, BH_Z + 3.2].forEach((pz) => {
@@ -2038,21 +2663,32 @@
         .cyl("#1e8ca6", STALL_X + 0.2, sy + 1.38, STALL_Z - 0.58, 0.15, 0.3)
         .cyl("#f5c84c", STALL_X + 0.55, sy + 1.38, STALL_Z - 0.58, 0.15, 0.3)
         .cyl("#ff7043", STALL_X + 0.9, sy + 1.38, STALL_Z - 0.58, 0.15, 0.3);
+      addLantern(sb, STALL_X - 1.5, sy + 2.52, STALL_Z + 0.95);
+      addLantern(sb, STALL_X + 1.5, sy + 2.52, STALL_Z + 0.95);
 
       // Palms, bark rings & coral beach rocks live on shared sibling lodge-shared-lagoon (0 swap diff)
 
       // Moored boats live on shared sibling lodge-shared-boats (exact 1:1 geometry/material/rotY, 0 swap diff)
 
-      const m = sb.build({ roughness: 0.78, metalness: 0.04 });
-      m.name = "lodge-lod-shell";
-      m.castShadow = false;
-      m.receiveShadow = false;
-      m.visible = false;
-      m.userData.packKeep = 1;
-      m.userData.keepUnpacked = true;
-      m.userData.noTrim = true;
-      m.userData.noMerge = true;
-      return m;
+      const tagLod = (mesh, name) => {
+        mesh.name = name;
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        mesh.userData.packKeep = 1;
+        mesh.userData.keepUnpacked = true;
+        mesh.userData.noTrim = true;
+        mesh.userData.noMerge = true;
+        grp.add(mesh);
+      };
+      tagLod(sb.build({ roughness: 0.78, metalness: 0.04 }), "lodge-lod-body");
+      tagLod(wb.build({ map: clapTex, roughness: 0.72, metalness: 0.04 }), "lodge-lod-walls");
+      tagLod(rb.build({ map: shingleTex, roughness: 0.55, metalness: 0.12 }), "lodge-lod-roof");
+      grp.visible = false;
+      grp.userData.packKeep = 1;
+      grp.userData.keepUnpacked = true;
+      grp.userData.noTrim = true;
+      grp.userData.noMerge = true;
+      return grp;
     })();
     const lodParent = rootGrp.parent || CA.scene;
     const lodWrap = new K.Group();
@@ -2139,6 +2775,20 @@
         restoreMotorboatRig();
       }
 
+      // Smooth Captain's Wheel spin animation (180° per E press) + subtle visual glint pulse for muted players
+      if (wheelMesh && Math.abs(wheelTargetRot - wheelRot) > 0.002) {
+        wheelRot += (wheelTargetRot - wheelRot) * Math.min(1, (dt || 0.016) * 5.2);
+        if (Math.abs(wheelTargetRot - wheelRot) <= 0.002) wheelRot = wheelTargetRot;
+        wheelMesh.rotation.x = wheelRot;
+      }
+      if (wheelGlintTimer > 0 && wheelMesh) {
+        wheelGlintTimer = Math.max(0, wheelGlintTimer - (dt || 0.016));
+        const p = 1.0 + Math.sin(wheelGlintTimer * Math.PI * 5.3) * 0.095 * (wheelGlintTimer / 0.75);
+        wheelMesh.scale.setScalar(p);
+      } else if (wheelMesh && wheelMesh.scale.x !== 1) {
+        wheelMesh.scale.setScalar(1);
+      }
+
       // Sunset lantern glow pass (reads Ne.sunset -> smooth warm emissive boost)
       const isSunset = !!(CA.state && CA.state() && CA.state().sunset);
       const targetGlow = isSunset ? 0.98 : 0.28;
@@ -2191,7 +2841,10 @@
         const lx = dx * right.x + dz * right.z;
         const lz = dx * inward.x + dz * inward.z;
         const onMain = Math.abs(lx - LODGE_X) <= 5.5 && Math.abs(lz - LODGE_Z) <= 4.5;
-        const onBow = own("bowdeck") && Math.abs(lx - LODGE_X) <= 3.8 && lz >= LODGE_Z + 4.0 && lz <= LODGE_Z + 8.5;
+        const onBow = own("bowdeck") && (
+          (lx >= LODGE_X + 4.15 && lx <= BOW_CX && Math.abs(lz - BOW_CZ) <= 2.75) ||
+          Math.hypot((lx - BOW_CX) / 1.05, lz - BOW_CZ) <= 2.75
+        );
         const onPool = own("pool") && ((Math.abs(lx - POOL_X) <= 4.9 && Math.abs(lz - POOL_Z) <= 3.9) || (Math.abs(lx - POOL_X) <= 2.0 && lz >= POOL_Z + 3.2 && lz <= LODGE_Z - 3.8));
         const onBH = own("boathouse") && ((Math.abs(lx - (LODGE_X + 2.5)) <= 1.4 && lz >= LODGE_Z + 3.5 && lz <= LODGE_Z + 11.0) || (Math.abs(lx - BH_X) <= 4.0 && Math.abs(lz - BH_Z) <= 4.2));
         const onBoardwalk = lx >= 12.8 && lx <= 20.0 && Math.abs(lz - LODGE_Z) <= 1.5;

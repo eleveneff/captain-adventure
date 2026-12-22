@@ -609,7 +609,9 @@
       findDoor();
       requestAnimationFrame(function loop() {
         try { frame(); } catch (err) {
-          window.__rushMaqErr = String(err && err.stack || err); window["__" + cfg.id + "Err"] = String(err && err.message || err); }
+          window["__" + cfg.id + "FrameErr"] = String(err && err.stack || err);
+          window["__" + cfg.id + "Err"] = String(err && err.message || err);
+        }
         requestAnimationFrame(loop);
       });
     }
@@ -921,6 +923,99 @@
       room.add(maqGroup);
       window.__rushMaqLoaded = false;
       window.__rushMaqErr = null;
+      window.__rushMaqTris = 0;
+      const makeLoadingPlaque = () => {
+        const c = document.createElement("canvas");
+        c.width = 640;
+        c.height = 176;
+        const g = c.getContext("2d");
+        g.fillStyle = "#f6efe2";
+        g.fillRect(0, 0, c.width, c.height);
+        g.strokeStyle = "#b5892e";
+        g.lineWidth = 12;
+        g.strokeRect(8, 8, c.width - 16, c.height - 16);
+        g.strokeStyle = "#e6bc5a";
+        g.lineWidth = 4;
+        g.strokeRect(20, 20, c.width - 40, c.height - 40);
+        g.fillStyle = "#2c2118";
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.font = "bold 34px Georgia, serif";
+        g.fillText("Unveiling Mount Rushmore…", c.width / 2, c.height / 2);
+        const tex = new K.CanvasTex(c);
+        tex.colorSpace = "srgb";
+        tex.needsUpdate = true;
+        const mat = new K.Basic({ map: tex, transparent: true, opacity: 0.96, depthWrite: false });
+        return new K.Mesh(new K.Plane(3.4, 3.4 * (c.height / c.width)), mat);
+      };
+      const loadingPlaque = makeLoadingPlaque();
+      loadingPlaque.name = "rush-maq-loading";
+      loadingPlaque.position.set(0, 2.35, 3.45);
+      room.add(loadingPlaque);
+      let maqSettled = false;
+      let maqReady = false;
+      let maqSparklePlayed = false;
+      let maqSparkleActive = false;
+      let wasInRushRoom = false;
+      let maqCheckedOnEnter = false;
+      const dropLoadingPlaque = () => {
+        if (!loadingPlaque.parent) return;
+        loadingPlaque.parent.remove(loadingPlaque);
+        loadingPlaque.traverse((o) => {
+          if (o.geometry && o.geometry.dispose) o.geometry.dispose();
+          if (o.material) {
+            if (o.material.map && o.material.map.dispose) o.material.map.dispose();
+            if (o.material.dispose) o.material.dispose();
+          }
+        });
+      };
+      // Placed in room-local coords strictly outside maqRoomBox (x:[-4.1,4.1], y:[0.99,6.13], z:[-1.32,3.22])
+      const playRevealSparkle = () => {
+        if (maqSparklePlayed || maqSparkleActive) return;
+        maqSparklePlayed = true;
+        maqSparkleActive = true;
+        const g = new K.Group();
+        g.name = "rush-maq-sparkle";
+        const spGeo = new K.Sphere(0.18, 8, 6);
+        const spMat = new K.Basic({ color: 0xffe082, transparent: true, opacity: 0.98, depthWrite: false });
+        const bits = [[-2.95, 4.55, 3.45], [0.0, 5.95, 3.50], [2.95, 4.75, 3.45]].map(([bx, by, bz]) => {
+          const m = new K.Mesh(spGeo, spMat);
+          m.position.set(bx, by, bz);
+          g.add(m);
+          return { m, by };
+        });
+        room.add(g);
+        const t0 = performance.now();
+        const dur = 650;
+        const step = () => {
+          const k = Math.min(1, (performance.now() - t0) / dur);
+          spMat.opacity = (1 - k) * 0.98;
+          bits.forEach(({ m, by }, i) => {
+            m.position.y = by + k * (0.40 + i * 0.06);
+            const sc = 1.0 + Math.sin(k * Math.PI) * 0.35 - k * 0.45;
+            m.scale.set(sc, sc, sc);
+          });
+          if (k < 1) {
+            requestAnimationFrame(step);
+          } else {
+            maqSparkleActive = false;
+            if (g.parent) g.parent.remove(g);
+            if (spGeo.dispose) spGeo.dispose();
+            if (spMat.dispose) spMat.dispose();
+          }
+        };
+        requestAnimationFrame(step);
+      };
+      window.__checkRushMaq = () => {
+        const tris = window.__rushMaqTris || 0;
+        const ok = window.__rushMaqLoaded === true && window.__rushMaqErr === null && tris >= 15000;
+        if (!ok) {
+          console.error("[landmarks-v2] Rushmore maquette assertion failed:", { loaded: window.__rushMaqLoaded, tris, err: window.__rushMaqErr });
+        }
+        const res = { ok, loaded: window.__rushMaqLoaded, tris, err: window.__rushMaqErr };
+        window.__rushMaqCheck = res;
+        return res;
+      };
       (async () => {
         try {
           if (typeof document !== "undefined" && document.readyState === "loading") {
@@ -949,6 +1044,7 @@
           const cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5, cz = (minZ + maxZ) * 0.5;
           const sx = Math.max(0.01, maxX - minX), sy = Math.max(0.01, maxY - minY);
           const sc = 8.2 / sx;
+          let maqTris = 0;
           model.traverse((o) => {
             if (!o.isMesh || !o.geometry) return;
             const g = o.geometry;
@@ -960,6 +1056,7 @@
             const deg = new Uint16Array(n);
             const idx = g.index;
             const triC = idx ? Math.floor(idx.count / 3) : Math.floor(n / 3);
+            maqTris += triC;
             const addE = (a, b) => { sumX[a] += pos.getX(b); sumY[a] += pos.getY(b); sumZ[a] += pos.getZ(b); deg[a]++; };
             for (let t = 0; t < triC; t++) {
               const a = idx ? idx.getX(t * 3) : t * 3;
@@ -1002,11 +1099,21 @@
             km.position.set(-cx * sc, (sy * 0.5 - cy) * sc - 0.36, -cz * sc + 0.15);
             maqGroup.add(km);
           });
+          dropLoadingPlaque();
+          window.__rushMaqTris = maqTris;
           window.__rushMaqLoaded = true;
+          maqReady = true;
+          maqSettled = true;
+          window.__checkRushMaq();
+          if (room.visible) playRevealSparkle();
         } catch (err) {
+          dropLoadingPlaque();
+          window.__rushMaqTris = 0;
           window.__rushMaqLoaded = false;
           window.__rushMaqErr = String(err && err.stack || err);
+          maqSettled = true;
           console.error("[landmarks-v2] Failed to load Rushmore GLTF maquette (__rushMaqLoaded=false):", err);
+          window.__checkRushMaq();
           const fallback = buildRushmoreMaquette();
           fallback.position.set(0, 1.4, 0.05);
           maqGroup.add(fallback);
@@ -1184,6 +1291,20 @@
 
       return function animate(now) {
         guide.position.y = Math.sin(now * 0.0022) * 0.03;
+        if (loadingPlaque.parent && loadingPlaque.material) {
+          loadingPlaque.material.opacity = 0.78 + 0.18 * Math.sin(now * 0.004);
+        }
+        const inRoom = !!room.visible;
+        if (inRoom && !wasInRushRoom) {
+          if (maqSettled && !maqCheckedOnEnter) {
+            maqCheckedOnEnter = true;
+            window.__checkRushMaq();
+          }
+          if (maqReady && !maqSparklePlayed) {
+            playRevealSparkle();
+          }
+        }
+        wasInRushRoom = inRoom;
       };
     }
   });

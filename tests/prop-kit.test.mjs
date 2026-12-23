@@ -185,4 +185,74 @@ dispMerger.dispose(true);
 assert.equal(JSON.stringify(dispMerger.getState()), JSON.stringify({ inputParts: 0, buckets: 0, builtRefs: 0, skippedZeroArea: 0 }));
 
 assert.ok(warnings.length >= 3, "expected warnings for empty inputs and skipped InstancedMesh");
-console.log("tests/prop-kit.test.mjs: ALL 9 HARDENING CHECKS PASSED (" + warnings.length + " guarded warnings)");
+
+// 10. boxProjectUV actually runs and differs from unprojected UVs across mirrored/scaled Object3D (JOH-40 R2)
+const mParent = new THREE.Group();
+mParent.scale.set(-1, 2, 1);
+const mChild = new THREE.Mesh(PK.cBox(1, 0.5, 0.5, 0.02), new THREE.MeshBasicMaterial());
+mChild.position.set(2, 1, -1);
+mParent.add(mChild);
+
+const uvMerger = PK.createMerger({ boxUVScale: 0.5 });
+uvMerger.add(mChild.geometry, mChild, PK.PALETTE.woodWarm, "uv");
+const uvBuilt = uvMerger.build();
+const mUv = uvBuilt.meshes[0].geometry.getAttribute("uv");
+
+const rawMerger = PK.createMerger();
+rawMerger.add(mChild.geometry, mChild, PK.PALETTE.woodWarm, "uv");
+const rawBuilt = rawMerger.build();
+const rUv = rawBuilt.meshes[0].geometry.getAttribute("uv");
+
+assert.ok(mUv && mUv.count > 0, "mirrored Object3D must emit uv attribute");
+assert.equal(uvBuilt.stats.skippedZeroArea, 0, "mirrored cBox should have 0 zero-area triangles");
+let uvDiffs = 0;
+for (let i = 0; i < mUv.count; i++) {
+  assert.equal(Number.isFinite(mUv.getX(i)), true, "UV X must be finite");
+  assert.equal(Number.isFinite(mUv.getY(i)), true, "UV Y must be finite");
+  if (Math.abs(mUv.getX(i) - rUv.getX(i)) > 1e-4 || Math.abs(mUv.getY(i) - rUv.getY(i)) > 1e-4) uvDiffs++;
+}
+assert.ok(uvDiffs > 0, "boxProjectUV with boxUVScale=0.5 must produce UVs differing from unprojected cBox UVs");
+rawMerger.dispose(true);
+
+const mw = countWinding(uvBuilt.meshes[0].geometry);
+assert.equal(mw.outward, 28, "mirrored Object3D cBox should have 28 outward tris");
+assert.equal(mw.inward, 0, "mirrored Object3D cBox should have 0 inward tris");
+
+// 11. Dispose spy verifies every built geometry returns to baseline (JOH-40)
+let disposedGeos = 0;
+const origDispose = uvBuilt.meshes[0].geometry.dispose.bind(uvBuilt.meshes[0].geometry);
+uvBuilt.meshes[0].geometry.dispose = () => { disposedGeos++; origDispose(); };
+uvMerger.dispose(true);
+assert.equal(disposedGeos, 1, "dispose(true) must dispose built merged geometry");
+
+// 12. Single-box merger output sanity (real room renderer.info budget enforced in tests/qa-gate-phase3.mjs)
+assert.equal(uvBuilt.stats.buckets, 1, "single mirrored cBox should merge into 1 bucket");
+assert.equal(uvBuilt.stats.totalTris, 28, "single mirrored cBox should have 28 triangles");
+
+// 13. materialFactory throw leak guard disposes earlier geometries/materials and keeps builtRefs clean (JOH-40 R2)
+const leakMerger = PK.createMerger({ cellSize: 10 });
+leakMerger.add(PK.cBox(1, 1, 1), { x: 0, y: 0, z: 0 }, PK.PALETTE.woodWarm, "b1");
+leakMerger.add(PK.cBox(1, 1, 1), { x: 25, y: 0, z: 0 }, PK.PALETTE.stoneWarm, "b2");
+let geoDisposed = 0;
+let matDisposed = 0;
+const origGeoDispose = THREE.BufferGeometry.prototype.dispose;
+THREE.BufferGeometry.prototype.dispose = function () { geoDisposed++; return origGeoDispose.apply(this, arguments); };
+try {
+  let callCount = 0;
+  assert.throws(() => leakMerger.build(() => {
+    callCount++;
+    if (callCount === 2) throw new Error("boom-bucket-2");
+    const m = new THREE.MeshBasicMaterial();
+    const origMatDispose = m.dispose.bind(m);
+    m.dispose = () => { matDisposed++; origMatDispose(); };
+    return m;
+  }), /boom-bucket-2/);
+} finally {
+  THREE.BufferGeometry.prototype.dispose = origGeoDispose;
+}
+assert.equal(geoDisposed, 2, "materialFactory throw on bucket 2 must dispose both merged geometries");
+assert.equal(matDisposed, 1, "materialFactory throw on bucket 2 must dispose bucket 1 material");
+assert.equal(leakMerger.getState().builtRefs, 0, "builtRefs must remain 0 after failed build");
+leakMerger.dispose(true);
+
+console.log("tests/prop-kit.test.mjs: ALL 13 HARDENING & QA CHECKS PASSED (" + warnings.length + " guarded warnings)");

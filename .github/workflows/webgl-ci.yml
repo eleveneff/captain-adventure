@@ -33,6 +33,8 @@ jobs:
         with:
           chrome-version: stable
       - run: npm i --no-save puppeteer-core@24
+      - name: Fast Node unit checks
+        run: npm run check:unit
       - name: Clean-tip check (headless Chrome + SwiftShader WebGL)
         id: check
         shell: bash

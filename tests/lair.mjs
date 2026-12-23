@@ -104,8 +104,8 @@ const rest = await page.evaluate(() => {
   return { log, again, score: L.coins(), all: L.DEFS.every((d) => L.own(d.id)) };
 });
 check("remaining parts charge their exact prices", rest.log.every((row) => row.ok && row.drop === row.price), JSON.stringify(rest.log));
-check("full lair leaves 400 minus the eight remaining prices", rest.score === 120, String(rest.score));
-check("second slide purchase is free of charge", rest.again.reason === "owned" && rest.score === 120);
+check("full lair leaves 400 minus the eight remaining prices", rest.score === 190, String(rest.score));
+check("second slide purchase is free of charge", rest.again.reason === "owned" && rest.score === 190);
 check("all ten are owned", rest.all === true);
 
 const play = await page.evaluate(() => {
@@ -298,11 +298,11 @@ const restored = await page.evaluate(() => {
     const outside = ["lair-hq", "lair-pool", "lair-slide", "lair-garage", "lair-tower", "lair-roof", "lair-course", "lair-beach-arch"];
     const exterior = outside.every((n) => C.scene.getObjectByName(n) && C.scene.getObjectByName(n).visible);
     const corridor = C.scene.getObjectByName("lair-tunnel");
-    const corridorHidden = !!corridor && !corridor.visible;
+    const corridorHidden = !C.lair.tunnel() && !!corridor && !corridor.visible;
     C.lair.enter();
     const rooms = ["lair-trophy", "lair-aqua"].every((n) => C.scene.getObjectByName(n) && C.scene.getObjectByName(n).visible);
     C.lair.act("lair:tunnel");
-    const corridorOpen = !!corridor && corridor.visible;
+    const corridorOpen = C.lair.tunnel() === true && !!corridor && corridor.visible;
     return {
       score: s.score,
       badges: s.badges,

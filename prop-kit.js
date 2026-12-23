@@ -569,15 +569,31 @@
         if (!merged) continue;
         const pos = merged.getAttribute("position");
         totalVerts += pos ? pos.count : 0;
-        const mat = typeof materialFactory === "function"
-          ? materialFactory(key)
-          : new T.MeshStandardMaterial({
-              vertexColors: true,
-              roughness: 0.72,
-              metalness: 0.04
-            });
+        let mat;
+        try {
+          mat = typeof materialFactory === "function"
+            ? materialFactory(key)
+            : new T.MeshStandardMaterial({
+                vertexColors: true,
+                roughness: 0.72,
+                metalness: 0.04
+              });
+        } catch (err) {
+          merged.dispose();
+          for (const prev of meshes) {
+            if (prev.geometry && typeof prev.geometry.dispose === "function") prev.geometry.dispose();
+            if (prev.material && typeof prev.material.dispose === "function") prev.material.dispose();
+          }
+          meshes.length = 0;
+          throw err;
+        }
         if (!mat || Array.isArray(mat)) {
           merged.dispose();
+          for (const prev of meshes) {
+            if (prev.geometry && typeof prev.geometry.dispose === "function") prev.geometry.dispose();
+            if (prev.material && typeof prev.material.dispose === "function") prev.material.dispose();
+          }
+          meshes.length = 0;
           throw new TypeError("PropKit.createMerger.build: materialFactory must return a single Material (arrays rejected)");
         }
         const mesh = new T.Mesh(merged, mat);
@@ -585,8 +601,8 @@
         mesh.castShadow = !!options.castShadow;
         mesh.receiveShadow = options.receiveShadow !== false;
         meshes.push(mesh);
-        builtRefs.push(mesh);
       }
+      for (const mesh of meshes) builtRefs.push(mesh);
       return {
         meshes,
         stats: {

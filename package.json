@@ -5,9 +5,11 @@
   "type": "module",
   "description": "Captain Adventure (no build step; static site)",
   "scripts": {
-    "check": "node tests/clean-tip-check.mjs",
+    "check": "node tests/prop-kit.test.mjs && node tests/monument-data.test.mjs && node tests/clean-tip-check.mjs",
     "check:staging": "node tests/clean-tip-check.mjs --repo https://github.com/eleveneff/captain-adventure-staging --ref main",
-    "check:strict": "GOLDEN_STRICT=1 node tests/clean-tip-check.mjs"
+    "check:strict": "npm run check:unit && GOLDEN_STRICT=1 node tests/clean-tip-check.mjs",
+    "check:unit": "node tests/prop-kit.test.mjs && node tests/monument-data.test.mjs",
+    "check:phase3": "node tests/qa-gate-phase3.mjs"
   },
   "devDependencies": {
     "puppeteer-core": "^24.0.0"

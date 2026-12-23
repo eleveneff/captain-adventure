@@ -1330,12 +1330,26 @@
     fillLight = null;
     faceLight = null;
     warmLights = [];
-    if (canoe && canoe.scene) {
-      disposeTree(canoe.scene, seenG, seenM, seenT);
+    disposeCanoe(seenG, seenM, seenT);
+  }
+  function disposeCanoe(seenG, seenM, seenT) {
+    if (!canoe) return;
+    const gSet = seenG || new Set();
+    const mSet = seenM || new Set();
+    const tSet = seenT || new Set();
+    if (canoe.scene) {
+      disposeTree(canoe.scene, gSet, mSet, tSet);
       if (canoe.scene.parent) canoe.scene.parent.remove(canoe.scene);
-      canoe.alive = false;
-      canoe = null;
     }
+    if (canoe.waterMat && canoe.waterMat.dispose && !mSet.has(canoe.waterMat)) {
+      mSet.add(canoe.waterMat);
+      canoe.waterMat.dispose();
+    }
+    canoe.alive = false;
+    canoe.waterMat = null;
+    canoe.rippleTime = null;
+    canoe.clearTargets = null;
+    canoe = null;
   }
 
   function findArch() {
@@ -1946,7 +1960,24 @@
     waterGeo.setAttribute("color", new K.Attr(new Float32Array(waterCol), 3));
     waterGeo.setIndex(waterIdx);
     waterGeo.computeVertexNormals();
-    const water = new K.Mesh(waterGeo, new K.Basic({ map: flow, vertexColors: true, side: 2 }));
+    const rippleTime = { value: 0 };
+    const waterMat = new K.Basic({ map: flow, vertexColors: true, side: 2 });
+    if (waterMat && typeof waterMat.onBeforeCompile === "function") {
+      waterMat.customProgramCacheKey = () => "arch-canoe-water-ripple-v1";
+      waterMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uRippleTime = rippleTime;
+        shader.vertexShader = shader.vertexShader
+          .replace("#include <common>", "#include <common>\nvarying vec2 vArchWaterUv;")
+          .replace("#include <uv_vertex>", "#include <uv_vertex>\nvArchWaterUv = uv;");
+        shader.fragmentShader = shader.fragmentShader
+          .replace("#include <common>", "#include <common>\nuniform float uRippleTime;\nvarying vec2 vArchWaterUv;")
+          .replace(
+            "#include <map_fragment>",
+            "#include <map_fragment>\nfloat shore = smoothstep(0.18, 0.0, vArchWaterUv.x) + smoothstep(0.37, 0.55, vArchWaterUv.x);\nfloat rip = 0.5 + 0.5 * sin(vArchWaterUv.y * 28.0 - uRippleTime * 2.2 + sin(vArchWaterUv.x * 18.0) * 1.4);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.97, 1.0), clamp(shore, 0.0, 1.0) * rip * 0.14);"
+          );
+      };
+    }
+    const water = new K.Mesh(waterGeo, waterMat);
     water.name = "arch-water";
     water.frustumCulled = false;
     scene.add(water);
@@ -2565,6 +2596,9 @@
       prevSwing: 0,
       bank: bank,
       bankBase: bankBase,
+      waterMat: waterMat,
+      rippleTime: rippleTime,
+      clearTargets: [bank, bluffs].filter(Boolean),
       time: 0,
       tier: "apprentice",
       cargo: 4,
@@ -2678,18 +2712,51 @@
       canoe.bundles.instanceMatrix.needsUpdate = true;
     }
   }
-  function aimCanoe() {
+  const canoeRay = (window.THREE && window.THREE.Raycaster) ? new window.THREE.Raycaster() : null;
+  const canoeCamOrigin = new K.Vector3();
+  const canoeCamWant = new K.Vector3();
+  const canoeCamDir = new K.Vector3();
+  function dampFactor(rate, dt) {
+    const step = Math.min(0.05, Math.max(0, Number.isFinite(dt) ? dt : 0.016));
+    return 1 - Math.exp(-rate * step);
+  }
+  function aimCanoe(dt) {
     if (!canoe) return;
     const reduce = reduceMotion();
     const want = canoe.u - CAM_BACK;
-    canoe.camU = reduce ? want : canoe.camU + (want - canoe.camU) * 0.18;
+    const step = Math.min(0.05, Math.max(0, Number.isFinite(dt) ? dt : 0.016));
+    canoe.camU = reduce ? want : canoe.camU + (want - canoe.camU) * dampFactor(11.9, step);
     const back = riverFrame(canoe.camU);
     const look = riverFrame(canoe.u + CAM_AHEAD);
     const cam = canoe.cam;
     const lean = reduce ? 0 : Math.max(-0.16, Math.min(0.16, (canoe.yaw || 0) * 0.7));
     const shake = canoe.feel && canoe.feel.offset ? canoe.feel.offset() : null;
+    const wantX = back.x + back.rx * canoe.side * 0.3 + (shake ? shake.x : 0);
+    const wantY = CAM_UP + (shake ? shake.y : 0);
+    const wantZ = back.z + back.rz * canoe.side * 0.3;
+    let camX = wantX, camY = wantY, camZ = wantZ;
+    if (canoeRay && canoe.clearTargets && canoe.clearTargets.length && canoe.boat) {
+      const bf = riverFrame(canoe.u);
+      canoeCamOrigin.set(bf.x + bf.rx * canoe.side, 1.35, bf.z + bf.rz * canoe.side);
+      canoeCamWant.set(wantX, wantY, wantZ);
+      canoeCamDir.subVectors(canoeCamWant, canoeCamOrigin);
+      const dist = canoeCamDir.length();
+      if (dist > 0.5) {
+        canoeCamDir.multiplyScalar(1 / dist);
+        canoeRay.set(canoeCamOrigin, canoeCamDir);
+        canoeRay.near = 0.1;
+        canoeRay.far = dist;
+        const hits = canoeRay.intersectObjects(canoe.clearTargets, false);
+        if (hits && hits.length && hits[0].distance < dist) {
+          const safe = Math.max(1.8, hits[0].distance - 0.45);
+          camX = canoeCamOrigin.x + canoeCamDir.x * safe;
+          camY = Math.max(1.6, canoeCamOrigin.y + canoeCamDir.y * safe);
+          camZ = canoeCamOrigin.z + canoeCamDir.z * safe;
+        }
+      }
+    }
     cam.up.set(Math.sin(lean), Math.cos(lean), 0);
-    cam.position.set(back.x + back.rx * canoe.side * 0.3 + (shake ? shake.x : 0), CAM_UP + (shake ? shake.y : 0), back.z + back.rz * canoe.side * 0.3);
+    cam.position.set(camX, camY, camZ);
     if (cam.lookAt) cam.lookAt(look.x, 0.6, look.z);
   }
   function tierSpec() {
@@ -2894,7 +2961,7 @@
   function stepCanoe(dt) {
     if (!canoe || canoe.paused || session) return;
     const stepDt = canoe.feel ? canoe.feel.tick(dt) : dt;
-    if (stepDt === 0) { placeBoat(); aimCanoe(); updateRideHud(); return; }
+    if (stepDt === 0) { placeBoat(); aimCanoe(0); updateRideHud(); return; }
     const fwd = (held.w || held.up ? 1 : 0) - (held.z || held.down ? 1 : 0);
     const steer = (held.s || held.right ? 1 : 0) - (held.a || held.left ? 1 : 0);
     const tier = tierSpec();
@@ -2904,7 +2971,7 @@
     if (canoe.duckT > 0) target *= 0.7;
     if (canoe.portT > 0) target *= 0.55;
     if (canoe.drag > 0) target *= 0.65;
-    canoe.speed += (target - canoe.speed) * Math.min(1, stepDt * 2.4);
+    canoe.speed += (target - canoe.speed) * dampFactor(2.4, stepDt);
     if (canoe.runner) {
       canoe.runner.speed = 0;
       if (canoe.portT > 0) {
@@ -2917,7 +2984,7 @@
       }
     } else {
       canoe.yaw = Math.max(-0.55, Math.min(0.55, canoe.yaw + steer * stepDt * 1.4));
-      if (!steer) canoe.yaw *= 0.96;
+      if (!steer) canoe.yaw *= Math.exp(-2.45 * stepDt);
       canoe.side = Math.max(-3.4, Math.min(3.4, canoe.side + canoe.yaw * Math.max(0.35, canoe.speed) * stepDt * 0.45));
     }
     if (canoe.boost > 0) canoe.boost = Math.max(0, canoe.boost - stepDt);
@@ -2975,9 +3042,12 @@
     });
     if (attempt && attempt.done[0] && !attempt.done[1] && before < CP[0] && canoe.u >= CP[0]) openCheckpoint(1);
     else if (attempt && attempt.done[1] && !attempt.done[2] && before < CP[1] && canoe.u >= CP[1]) openCheckpoint(2);
-    if (canoe.flow) {
-      canoe.flow.offset.y = (canoe.flow.offset.y - dt * 0.35) % 1;
+    if (canoe.flow && !window.__videoPause) {
+      canoe.flow.offset.y = (canoe.flow.offset.y - stepDt * 0.35) % 1;
       canoe.flow.offset.x = Math.sin((canoe.u || 0) * 0.05) * 0.04;
+    }
+    if (canoe.rippleTime && !window.__videoPause && !reduceMotion()) {
+      canoe.rippleTime.value += stepDt;
     }
     if (canoe.paddle) {
       const swing = Math.sin(canoe.u * 0.42);
@@ -3048,7 +3118,7 @@
     }
     if (inRapids(canoe.u) && canoe.sfx && Math.sin(canoe.u * 0.5) > 0.92) canoe.sfx.play("paddle");
     placeBoat();
-    aimCanoe();
+    aimCanoe(stepDt);
     updateRideHud();
     if (canoe.u >= FINISH && attempt && attempt.done[2] && !canoe.recapShown) {
       canoe.recapShown = true;
@@ -3095,6 +3165,7 @@
     updateRideHud();
     if (window.CAKit && CAKit.input) CAKit.input.clearHeld();
     else Object.keys(held).forEach((k) => { held[k] = 0; });
+    disposeCanoe();
     if (backToDock && inside) stand(AX + 5.2, 0, AZ + 3.6, Math.PI);
     if (inside) pin();
   }
@@ -3112,7 +3183,7 @@
       const now = performance.now();
       const dt = Math.min(0.05, (now - (frame.then || now)) / 1000);
       frame.then = now;
-      if (!window.__archHold) stepCanoe(dt || 0);
+      if (!window.__archHold && !window.__videoPause) stepCanoe(dt || 0);
       if (CA.renderer && canoe.cam) CA.renderer.render(canoe.scene, canoe.cam);
       return;
     }

@@ -192,6 +192,10 @@
   }
 
   function makeRoomModule(cfg) {
+    if (typeof window.makeRoomModule !== "function") {
+      console.error("room-runtime.js missing or failed to load (window.makeRoomModule unavailable)");
+      return null;
+    }
     return window.makeRoomModule(cfg, { CA, K, PAY_PERFECT, PAY_RETRY, state, award, esc });
   }
 

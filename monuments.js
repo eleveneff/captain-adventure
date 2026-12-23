@@ -7,7 +7,10 @@
 
   const K = CA.gfxKit;
   const MD = window.MonumentData;
-  if (!MD) return;
+  if (!MD) {
+    console.error("monument-data.js missing or failed to load");
+    return;
+  }
   const {
     IX, IZ, DECK_Y,
     PAY_PERFECT, PAY_RETRY, STAMPS_FOR_BOAT, BOAT_ID,
@@ -1876,6 +1879,8 @@
       vault = null;
     }
     CA.scene.fog = savedFog;
+    savedFog = null;
+    if (window.InteriorRoom && window.InteriorRoom.restoreMeshes) window.InteriorRoom.restoreMeshes(interior);
     interior.visible = false;
     savedLights.forEach((s) => { s.o.intensity = s.i; });
     savedLights = [];
@@ -1886,6 +1891,8 @@
     if (fill) fill.intensity = 0;
     const deckLamp = interior.getObjectByName("mon-deck-light");
     if (deckLamp) deckLamp.intensity = 0;
+    const win = interior.children.filter((o) => o.isLight && o !== washLight && o.name !== "mon-fill" && o.name !== "mon-deck-light");
+    win.forEach((o) => { o.intensity = 0; });
     setDeck(false);
   }
 
@@ -2184,6 +2191,7 @@
     dropDisk();
     showWorld();
     closeCard();
+    showPrompt("");
     if (window.CAV8) window.CAV8.onExit();
     stand(back.x, back.y, back.z + 1.2, Math.atan2(-back.x, -back.z));
     return true;
@@ -2284,7 +2292,7 @@
 
   function openReading() {
     ensureCard();
-    session = { phase: "read", i: 0, first: [], second: false };
+    session = { phase: "read", i: 0, first: [], second: false, practiceByIdx: {} };
     card.style.display = "block";
     card.innerHTML = `<div style="font-weight:800">George Washington, guide</div><div id="mon-pass">${esc(PASSAGE)}</div><button type="button" class="mon-next" id="mon-go">Questions</button><button type="button" id="mon-close">Close</button>`;
     document.getElementById("mon-go").onclick = () => { session.phase = "ask"; renderQ(); };
@@ -2293,11 +2301,19 @@
 
   function renderQ() {
     const item = QUESTIONS[session.i];
-    const shown = session.phase === "practice" ? item.practice : item;
+    const shown = session.phase === "practice"
+      ? ((session.practiceByIdx && session.practiceByIdx[session.i]) || practiceFor(item))
+      : item;
     const title = session.phase === "practice" ? "Practice · 0 coins" : (session.phase === "teach" ? "Let's learn it" : "Washington Monument");
     if (session.phase === "teach") {
       card.innerHTML = `<div style="font-weight:800">${title}</div><p>A miss is a lesson. Coins do not change on this step.</p><p><b>Fact.</b> ${esc(item.fact)}</p><p>${esc(item.explanation)}</p><button type="button" class="mon-next" id="mon-prac">Practice</button>`;
       document.getElementById("mon-prac").onclick = () => { session.phase = "practice"; renderQ(); };
+      return;
+    }
+    if (!shown || !Array.isArray(shown.choices) || !shown.choices.length) {
+      card.innerHTML = `<div style="font-weight:800">${title}</div><p>Take another look at the fact: ${esc(item && item.explanation || "")}</p><button type="button" class="mon-next" id="mon-retry">Try again</button><button type="button" id="mon-close">Close</button>`;
+      document.getElementById("mon-retry").onclick = () => { session.phase = "ask"; renderQ(); };
+      document.getElementById("mon-close").onclick = closeCard;
       return;
     }
     const buttons = shown.choices.map((choice, i) =>
@@ -2330,7 +2346,8 @@
     if (pick !== item.answer) {
       session.first[session.i] = false;
       session.phase = "teach";
-      item.practice = practiceFor(item);
+      if (!session.practiceByIdx) session.practiceByIdx = {};
+      session.practiceByIdx[session.i] = practiceFor(item);
       renderQ();
       return;
     }

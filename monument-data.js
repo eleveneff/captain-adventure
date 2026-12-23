@@ -59,7 +59,15 @@
     { name: "Yorktown", year: "1781", x: 0.50, y: 0.80 }
   ];
 
-  window.MonumentData = {
+  QUESTIONS.forEach((q) => {
+    if (Array.isArray(q.choices)) Object.freeze(q.choices);
+    Object.freeze(q);
+  });
+  Object.freeze(QUESTIONS);
+  BATTLES.forEach((b) => Object.freeze(b));
+  Object.freeze(BATTLES);
+
+  window.MonumentData = Object.freeze({
     IX,
     IZ,
     DECK_Y,
@@ -70,5 +78,5 @@
     PASSAGE,
     QUESTIONS,
     BATTLES
-  };
+  });
 })();

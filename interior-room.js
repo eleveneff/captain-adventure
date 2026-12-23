@@ -35,6 +35,7 @@
   }
 
   let watched = null;
+  let lastGroup = null;
   let hooked = false;
 
   function hookRender() {
@@ -87,8 +88,48 @@
     return box;
   }
 
-  function rest() {
+  function keepHeroMaterial(mat) {
+    if (!mat) return mat;
+    if (!mat.userData) mat.userData = {};
+    if (mat.vertexColors === true) mat.userData.keepVertexColors = 1;
+    if (mat.userData.roomOrigOpaque == null) mat.userData.roomOrigOpaque = mat.transparent === false;
+    if (mat.userData.roomOrigDepthWrite == null) mat.userData.roomOrigDepthWrite = mat.depthWrite;
+    return mat;
+  }
+
+  function restoreMeshes(group) {
+    if (!group || !group.traverse) return;
+    group.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.userData && o.userData.roomHid) {
+        o.visible = true;
+        o.userData.roomHid = 0;
+      }
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      mats.forEach((m) => {
+        if (!m || !m.userData) return;
+        if (m.userData.keepVertexColors === 1 && m.vertexColors !== true) {
+          console.error("interior-room: vertexColors unexpectedly cleared on hero material", o.name || m.name || "(unnamed)");
+          m.vertexColors = true;
+          m.needsUpdate = true;
+        }
+        if (m.userData.roomOrigOpaque === true && o.name !== "room-marker") {
+          const flipped = m.transparent !== false;
+          m.transparent = false;
+          m.opacity = 1;
+          m.depthWrite = m.userData.roomOrigDepthWrite != null ? m.userData.roomOrigDepthWrite : true;
+          if (flipped) m.needsUpdate = true;
+        }
+      });
+    });
+  }
+
+  function rest(group, opts) {
     watched = null;
+    if (opts && opts.skipRestore) return;
+    const target = group || lastGroup;
+    if (target) restoreMeshes(target);
+    lastGroup = null;
   }
 
   setInterval(function () {
@@ -136,6 +177,7 @@
 
   function soften(cam, group) {
     if (!cam || !group) return;
+    lastGroup = group;
     if (cam.near > 0.2) {
       cam.near = 0.12;
       if (cam.updateProjectionMatrix) cam.updateProjectionMatrix();
@@ -144,6 +186,7 @@
       if (!o.isMesh || !o.geometry) return;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       mats.forEach((m) => {
+        keepHeroMaterial(m);
         armFade(m);
         if (m && m.userData.roomCam) m.userData.roomCam.value.copy(cam.position);
       });
@@ -217,6 +260,8 @@
     contains: contains,
     clampPos: clampPos,
     soften: soften,
+    keepHeroMaterial: keepHeroMaterial,
+    restoreMeshes: restoreMeshes,
     recordClue: recordClue,
     clueCount: clueCount,
     hasClue: hasClue,

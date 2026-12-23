@@ -27,4 +27,16 @@ if (missing.length) {
   console.error(`FAIL script-tags-exist: missing local script file(s): ${missing.join(", ")}`);
   process.exit(1);
 }
-console.log(`PASS script-tags-exist: ${checked.length} local <script src> tags verified, tags balanced (${openCount}/${closeCount})`);
+const orderChecks = [
+  ["room-runtime.js", "landmarks-v2.js"],
+  ["monument-data.js", "monuments.js"]
+];
+for (const [before, after] of orderChecks) {
+  const bi = checked.indexOf(before);
+  const ai = checked.indexOf(after);
+  if (bi < 0 || ai < 0 || bi >= ai) {
+    console.error(`FAIL script-tags-exist: expected ${before} (idx ${bi}) to load before ${after} (idx ${ai})`);
+    process.exit(1);
+  }
+}
+console.log(`PASS script-tags-exist: ${checked.length} local <script src> tags verified, tags balanced (${openCount}/${closeCount}), load-order checks passed (${orderChecks.map(([a, b]) => `${a}<${b}`).join(", ")})`);

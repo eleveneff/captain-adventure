@@ -105,7 +105,9 @@
         vault = null;
       }
       CA.scene.fog = savedFog;
-      room.visible = false;
+      savedFog = null;
+      if (window.InteriorRoom && window.InteriorRoom.restoreMeshes) window.InteriorRoom.restoreMeshes(room);
+      if (room) room.visible = false;
       savedLights.forEach((s) => { s.o.intensity = s.i; });
       savedLights = [];
       if (savedExposure != null && CA.renderer) CA.renderer.toneMappingExposure = savedExposure;
@@ -303,6 +305,7 @@
       dropDisk();
       showWorld();
       closeCard();
+      showPrompt("");
       if (CA.setCam) CA.setCam(0, 7.4, 10);
       stand(back.x, back.y, back.z + 1.4, Math.atan2(-back.x, -back.z));
       return true;

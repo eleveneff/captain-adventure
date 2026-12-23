@@ -877,6 +877,7 @@
       savedOutdoor = [];
       if (CA.scene) {
         CA.scene.background = savedBg;
+        savedBg = null;
         if (CA.scene.fog && savedFogRange) {
           CA.scene.fog.near = savedFogRange.near;
           CA.scene.fog.far = savedFogRange.far;
@@ -903,6 +904,7 @@
 
     function leave() {
       inside = false;
+      if (root.InteriorRoom && root.InteriorRoom.restoreMeshes) root.InteriorRoom.restoreMeshes(master);
       master.visible = false;
       bar.style.display = "none";
       restoreOutdoorWorld();

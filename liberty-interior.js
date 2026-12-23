@@ -1747,6 +1747,8 @@
       vault = null;
     }
     CA.scene.fog = savedFog;
+    savedFog = null;
+    if (window.InteriorRoom && window.InteriorRoom.restoreMeshes) window.InteriorRoom.restoreMeshes(interior);
     interior.visible = false;
     savedLights.forEach((s) => { s.o.intensity = s.i; });
     savedLights = [];

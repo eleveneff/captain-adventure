@@ -1434,8 +1434,13 @@
       vault = null;
     }
     CA.scene.fog = savedFog;
+    savedFog = null;
     CA.scene.background = savedBg;
-    if (interior) interior.visible = false;
+    savedBg = null;
+    if (interior) {
+      if (window.InteriorRoom && window.InteriorRoom.restoreMeshes) window.InteriorRoom.restoreMeshes(interior);
+      interior.visible = false;
+    }
     savedLights.forEach((s) => { s.o.intensity = s.i; });
     savedLights = [];
     if (savedExposure != null && CA.renderer) {
@@ -1443,6 +1448,7 @@
       if (savedTone != null) CA.renderer.toneMapping = savedTone;
     }
     savedExposure = null;
+    savedTone = null;
     if (CA.camera && savedFov != null) {
       CA.camera.fov = savedFov;
       if (CA.camera.updateProjectionMatrix) CA.camera.updateProjectionMatrix();
@@ -1483,14 +1489,17 @@
     document.body.appendChild(fadeEl);
     return fadeEl;
   }
+  let fadeRaf = 0;
   function fadeThrough(swap) {
+    if (fadeRaf) { cancelAnimationFrame(fadeRaf); fadeRaf = 0; }
     const el = fadeElNode();
     el.dataset.ms = "500";
     el.dataset.sparkle = "0";
     el.style.transition = "none";
     el.style.opacity = "1";
     swap();
-    requestAnimationFrame(() => {
+    fadeRaf = requestAnimationFrame(() => {
+      fadeRaf = 0;
       el.style.transition = "opacity 0.5s linear";
       el.style.opacity = "0";
     });
@@ -3060,7 +3069,7 @@
     canoe.paused = false;
     canoe.got = {};
     canoeOn = true;
-    if (window.InteriorRoom) window.InteriorRoom.rest();
+    if (window.InteriorRoom) window.InteriorRoom.rest(null, { skipRestore: true });
     window.__MG_OPEN = 1;
     if (CA.renderer && CA.renderer.setClearColor) {
       canoe.clear = new K.Color();

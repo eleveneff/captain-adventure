@@ -90,8 +90,7 @@ const ROOMS = [
     rootName: "lib-interior",
     rebuildsOnEnter: false,
     reEnterFadeWaitMs: 260,
-    expectColliders: false,
-    colliderJustification: "no per-prop colliders defined in liberty-interior.js (bounded by InteriorRoom.hold)",
+    expectColliders: true,
     allowZeroRecess: true,
     recessJustification: "no #2c2219 recess or alcove water meshes defined in liberty-interior.js",
     expectedCam: { pos: [14000, 1.85, 14016.4], look: [14000, 1.35, 14008.2] },
@@ -113,8 +112,7 @@ const ROOMS = [
     rootName: "rush-room",
     rebuildsOnEnter: false,
     reEnterFadeWaitMs: 260,
-    expectColliders: false,
-    colliderJustification: "no per-prop colliders defined in landmarks-v2.js/room-runtime.js (bounded by InteriorRoom.hold)",
+    expectColliders: true,
     allowZeroRecess: true,
     recessJustification: "open-studio maquette table (no recessed dark wall alcove in landmarks-v2.js)",
     expectedCam: { pos: [18498.95, 2.55, 18514.7], look: [18500.25, 2.35, 18500.2] },
@@ -125,8 +123,7 @@ const ROOMS = [
     rootName: "bell-room",
     rebuildsOnEnter: false,
     reEnterFadeWaitMs: 260,
-    expectColliders: false,
-    colliderJustification: "no per-prop colliders defined in landmarks-v2.js/room-runtime.js (bounded by InteriorRoom.hold)",
+    expectColliders: true,
     allowZeroRecess: true,
     recessJustification: "open Independence Hall chamber (no recessed dark wall alcove in landmarks-v2.js)",
     expectedCam: { pos: [22998.85, 2.55, 23014.5], look: [23000.05, 2.25, 23001.8] },
@@ -434,27 +431,48 @@ export function collectColliderOverhangPairs(THREE, roomRoot, obstacles, opts = 
       );
 
       let plinthBox = new THREE.Box3();
-      // Direct named group match (e.g., liberty-bell -> mon-bell)
-      if (col.id === "liberty-bell") {
-        const bellObj = roomRoot.getObjectByName ? roomRoot.getObjectByName("mon-bell") : null;
-        if (bellObj && isVis(bellObj)) {
-          plinthBox.setFromObject(bellObj);
+      const instM = new THREE.Matrix4();
+      const instWorld = new THREE.Matrix4();
+      // Expand plinthBox by a mesh's world-space vertices; InstancedMesh instances use
+      // getMatrixAt(i) x matrixWorld (raw local vertices ignore instance transforms).
+      // Optional clip keeps only vertices inside the padded collider search box.
+      const expandMeshVertices = (m, clip) => {
+        const pos = m.geometry && m.geometry.getAttribute && m.geometry.getAttribute("position");
+        if (!pos) return;
+        m.updateWorldMatrix(true, false);
+        const inst = !!m.isInstancedMesh;
+        const n = inst ? (m.count || 0) : 1;
+        for (let k = 0; k < n; k++) {
+          let mat = m.matrixWorld;
+          if (inst) {
+            m.getMatrixAt(k, instM);
+            instWorld.multiplyMatrices(m.matrixWorld, instM);
+            mat = instWorld;
+          }
+          for (let i = 0; i < pos.count; i++) {
+            tmpV.fromBufferAttribute(pos, i).applyMatrix4(mat);
+            if (clip && !(tmpV.x >= clip[0] && tmpV.x <= clip[1] && tmpV.y >= clip[2] && tmpV.y <= clip[3] && tmpV.z >= clip[4] && tmpV.z <= clip[5])) continue;
+            plinthBox.expandByPoint(tmpV);
+          }
+        }
+      };
+      // Direct named match: honor col.matchName (Liberty / Rushmore / Bell prop groups),
+      // keeping the liberty-bell -> mon-bell fallback (Washington).
+      const matchName = col.matchName || (col.id === "liberty-bell" ? "mon-bell" : null);
+      if (matchName && roomRoot.getObjectByName) {
+        const namedObj = roomRoot.getObjectByName(matchName);
+        if (namedObj && isVis(namedObj)) {
+          namedObj.traverse((o) => {
+            if (!o.isMesh || !o.geometry || !isVis(o)) return;
+            expandMeshVertices(o, null);
+          });
         }
       }
       if (plinthBox.isEmpty()) {
         const pad = 0.35;
-        const sMinX = colBox.min.x - pad, sMaxX = colBox.max.x + pad;
-        const sMinY = colBox.min.y - pad, sMaxY = colBox.max.y + pad;
-        const sMinZ = colBox.min.z - pad, sMaxZ = colBox.max.z + pad;
+        const clip = [colBox.min.x - pad, colBox.max.x + pad, colBox.min.y - pad, colBox.max.y + pad, colBox.min.z - pad, colBox.max.z + pad];
         for (const m of propMeshes) {
-          const pos = m.geometry.getAttribute && m.geometry.getAttribute("position");
-          if (!pos) continue;
-          for (let i = 0; i < pos.count; i++) {
-            tmpV.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
-            if (tmpV.x >= sMinX && tmpV.x <= sMaxX && tmpV.y >= sMinY && tmpV.y <= sMaxY && tmpV.z >= sMinZ && tmpV.z <= sMaxZ) {
-              plinthBox.expandByPoint(tmpV);
-            }
-          }
+          expandMeshVertices(m, clip);
         }
       }
 

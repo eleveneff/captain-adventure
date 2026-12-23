@@ -1425,12 +1425,33 @@
     CA.scene.children.forEach((o) => {
       if (!o.isLight) return;
       savedLights.push({ o: o, i: o.intensity });
+      o.intensity = o.intensity * 0.35;
     });
+    if (interior && !interior.getObjectByName("arch-p4-hemi") && window.THREE && window.THREE.HemisphereLight) {
+      const p4Hemi = new window.THREE.HemisphereLight(0xeaf6ff, 0xd8c3a5, 0);
+      p4Hemi.name = "arch-p4-hemi";
+      interior.add(p4Hemi);
+    }
+    if (interior && !interior.getObjectByName("arch-p4-key") && window.THREE && window.THREE.DirectionalLight) {
+      const p4Key = new window.THREE.DirectionalLight(0xffe7c4, 0);
+      p4Key.position.set(7, 13, 8);
+      p4Key.name = "arch-p4-key";
+      p4Key.target.position.set(0, 0, 0); // room-local center = world (AX, 0, AZ)
+      interior.add(p4Key);
+      interior.add(p4Key.target);
+    }
+    if (interior) {
+      const p4Hemi = interior.getObjectByName("arch-p4-hemi");
+      if (p4Hemi) p4Hemi.intensity = 0.85;
+      const p4Key = interior.getObjectByName("arch-p4-key");
+      if (p4Key) p4Key.intensity = 0.95;
+    }
     if (CA.renderer) {
       savedExposure = CA.renderer.toneMappingExposure;
       savedTone = CA.renderer.toneMapping;
       CA.renderer.toneMapping = 4;
-      CA.renderer.toneMappingExposure = 1.05;
+      CA.renderer.toneMappingExposure = 1.12;
+      if ("outputColorSpace" in CA.renderer) CA.renderer.outputColorSpace = "srgb";
     }
     if (CA.camera) {
       savedFov = CA.camera.fov;
@@ -1452,6 +1473,10 @@
     CA.scene.background = savedBg;
     savedBg = null;
     if (interior) {
+      const p4Hemi = interior.getObjectByName("arch-p4-hemi");
+      if (p4Hemi) p4Hemi.intensity = 0;
+      const p4Key = interior.getObjectByName("arch-p4-key");
+      if (p4Key) p4Key.intensity = 0;
       if (window.InteriorRoom && window.InteriorRoom.restoreMeshes) window.InteriorRoom.restoreMeshes(interior);
       interior.visible = false;
     }

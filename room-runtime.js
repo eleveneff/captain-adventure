@@ -89,11 +89,32 @@
       CA.scene.children.forEach((o) => {
         if (!o.isLight) return;
         savedLights.push({ o, i: o.intensity });
-        o.intensity = o.intensity * 0.88;
+        o.intensity = o.intensity * 0.35;
       });
+      if (room && !room.getObjectByName(cfg.id + "-p4-hemi") && window.THREE && window.THREE.HemisphereLight) {
+        const p4Hemi = new window.THREE.HemisphereLight(0xeaf6ff, 0xd8c3a5, 0);
+        p4Hemi.name = cfg.id + "-p4-hemi";
+        room.add(p4Hemi);
+      }
+      if (room && !room.getObjectByName(cfg.id + "-p4-key") && window.THREE && window.THREE.DirectionalLight) {
+        const p4Key = new window.THREE.DirectionalLight(0xffe7c4, 0);
+        p4Key.position.set(7, 13, 8);
+        p4Key.name = cfg.id + "-p4-key";
+        p4Key.target.position.set(0, 0, 0); // room-local center = world (OX, 0, OZ)
+        room.add(p4Key);
+        room.add(p4Key.target);
+      }
+      if (room) {
+        const p4Hemi = room.getObjectByName(cfg.id + "-p4-hemi");
+        if (p4Hemi) p4Hemi.intensity = 0.85;
+        const p4Key = room.getObjectByName(cfg.id + "-p4-key");
+        if (p4Key) p4Key.intensity = 0.95;
+      }
       if (CA.renderer) {
         savedExposure = CA.renderer.toneMappingExposure;
-        CA.renderer.toneMappingExposure = 1.06;
+        CA.renderer.toneMapping = 4;
+        CA.renderer.toneMappingExposure = 1.12;
+        if ("outputColorSpace" in CA.renderer) CA.renderer.outputColorSpace = "srgb";
       }
       lights.forEach((l) => { l.light.intensity = l.on; });
     }
@@ -107,7 +128,13 @@
       CA.scene.fog = savedFog;
       savedFog = null;
       if (window.InteriorRoom && window.InteriorRoom.restoreMeshes) window.InteriorRoom.restoreMeshes(room);
-      if (room) room.visible = false;
+      if (room) {
+        const p4Hemi = room.getObjectByName(cfg.id + "-p4-hemi");
+        if (p4Hemi) p4Hemi.intensity = 0;
+        const p4Key = room.getObjectByName(cfg.id + "-p4-key");
+        if (p4Key) p4Key.intensity = 0;
+        room.visible = false;
+      }
       savedLights.forEach((s) => { s.o.intensity = s.i; });
       savedLights = [];
       if (savedExposure != null && CA.renderer) CA.renderer.toneMappingExposure = savedExposure;
@@ -292,8 +319,12 @@
       hideWorld();
       ensureDisk();
       inside = true;
+      const sx = OX - (cfg.spawnX != null ? cfg.spawnX : 2.6);
+      const sz = OZ + (cfg.spawnZ != null ? cfg.spawnZ : D / 2 - 4.2);
       if (CA.setCam) CA.setCam(cfg.camX != null ? cfg.camX : 1.55, cfg.camY != null ? cfg.camY : 2.65, cfg.camZ != null ? cfg.camZ : 6.4);
-      stand(OX - (cfg.spawnX != null ? cfg.spawnX : 2.6), 0, OZ + (cfg.spawnZ != null ? cfg.spawnZ : D / 2 - 4.2), Math.PI - 0.28);
+      stand(sx, 0, sz, Math.PI - 0.28);
+      if (CA.snapCamera) CA.snapCamera();
+      stand(sx, 0, sz, Math.PI - 0.28);
       pin();
       return true;
     }
@@ -309,6 +340,7 @@
       showPrompt("");
       if (CA.setCam) CA.setCam(0, 7.4, 10);
       stand(back.x, back.y, back.z + 1.4, Math.atan2(-back.x, -back.z));
+      if (CA.snapCamera) CA.snapCamera();
       return true;
     }
 
@@ -353,6 +385,24 @@
 
     function frame() {
       if (animHook) animHook(performance.now());
+      if (inside && CA.captain && room && Array.isArray(room.userData.propColliders)) {
+        const cp = CA.captain.position;
+        const pad = 0.42;
+        const cols = room.userData.propColliders;
+        for (let i = 0; i < cols.length; i++) {
+          const c = cols[i];
+          const minX = OX + c.min[0] - pad, maxX = OX + c.max[0] + pad;
+          const minZ = OZ + c.min[2] - pad, maxZ = OZ + c.max[2] + pad;
+          if (cp.x > minX && cp.x < maxX && cp.z > minZ && cp.z < maxZ) {
+            const dl = cp.x - minX, dr = maxX - cp.x, db = cp.z - minZ, df = maxZ - cp.z;
+            const m = Math.min(dl, dr, db, df);
+            if (m === dl) cp.x = minX;
+            else if (m === dr) cp.x = maxX;
+            else if (m === db) cp.z = minZ;
+            else cp.z = maxZ;
+          }
+        }
+      }
       if (inside && window.InteriorRoom) {
         pin();
         window.InteriorRoom.soften(CA.camera, room);

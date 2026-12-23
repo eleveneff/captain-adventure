@@ -1130,7 +1130,7 @@
     torch.position.set(0.35, 0, 6.1);
     torch.name = "lib-torch";
     hall.add(torch);
-    solid(hall, granite, 0.9, 0.1, 0.9, 0.35, 0.08, 6.1);
+    solid(torch, granite, 0.9, 0.1, 0.9, 0, 0.08, 0);
     add(torchCopper(), copperBody, 0, 0, 0, torch, "lib-torch");
     const amber = new K.Standard({
       color: 0xc47a32, roughness: 0.25, metalness: 0.15,
@@ -1204,11 +1204,11 @@
     table.position.set(0, 0, -16.2);
     table.name = "lib-copper";
     hall.add(table);
-    solid(hall, wood, 3.2, 0.1, 1.15, 0, 0.92, -16.2);
-    solid(hall, wood, 0.14, 0.86, 0.14, -1.35, 0.48, -16.6);
-    solid(hall, wood, 0.14, 0.86, 0.14, 1.35, 0.48, -16.6);
-    solid(hall, wood, 0.14, 0.86, 0.14, -1.35, 0.48, -15.8);
-    solid(hall, wood, 0.14, 0.86, 0.14, 1.35, 0.48, -15.8);
+    solid(table, wood, 3.2, 0.1, 1.15, 0, 0.92, 0);
+    solid(table, wood, 0.14, 0.86, 0.14, -1.35, 0.48, -0.4);
+    solid(table, wood, 0.14, 0.86, 0.14, 1.35, 0.48, -0.4);
+    solid(table, wood, 0.14, 0.86, 0.14, -1.35, 0.48, 0.4);
+    solid(table, wood, 0.14, 0.86, 0.14, 1.35, 0.48, 0.4);
     const penny = std({ color: 0xffc48a, roughness: 0.28, metalness: 0.88, emissive: 0xc46a28, emissiveIntensity: 0.28, side: 2 });
     const patina = std({ color: 0x6aaa7a, roughness: 0.4, metalness: 0.5, emissive: 0x1a6b40, emissiveIntensity: 0.12, side: 2 });
     function sheetGeo() {
@@ -1220,36 +1220,36 @@
       geo.computeVertexNormals();
       return geo;
     }
-    const brown = add(sheetGeo(), penny, -0.36, 1.16, -15.5, hall, "lib-penny");
-    const green = add(sheetGeo(), patina, 0.36, 1.16, -15.5, hall, "lib-patina");
+    const brown = add(sheetGeo(), penny, -0.36, 1.16, 0.7, table, "lib-penny");
+    const green = add(sheetGeo(), patina, 0.36, 1.16, 0.7, table, "lib-patina");
     brown.rotation.y = -0.25;
     green.rotation.y = 0.25;
     for (let i = 0; i < 6; i++) {
-      solid(hall, copperBody, 0.02, 0.02, 0.02, -0.58 + (i % 3) * 0.18, 1.02 + Math.floor(i / 3) * 0.12, -15.48);
-      solid(hall, copperBody, 0.02, 0.02, 0.02, 0.16 + (i % 3) * 0.18, 1.02 + Math.floor(i / 3) * 0.12, -15.48);
+      solid(table, copperBody, 0.02, 0.02, 0.02, -0.58 + (i % 3) * 0.18, 1.02 + Math.floor(i / 3) * 0.12, 0.72);
+      solid(table, copperBody, 0.02, 0.02, 0.02, 0.16 + (i % 3) * 0.18, 1.02 + Math.floor(i / 3) * 0.12, 0.72);
     }
-    solid(hall, wood, 0.22, 0.16, 0.16, 0.85, 1.02, -16.05);
-    solid(hall, wood, 0.5, 0.08, 0.28, -0.95, 1.0, -16.15);
-    solid(hall, copperBody, 0.06, 0.04, 0.16, -0.95, 1.08, -16.05);
+    solid(table, wood, 0.22, 0.16, 0.16, 0.85, 1.02, 0.15);
+    solid(table, wood, 0.5, 0.08, 0.28, -0.95, 1.0, 0.05);
+    solid(table, copperBody, 0.06, 0.04, 0.16, -0.95, 1.08, 0.15);
     plaque("New copper     Patina\nThe green is not paint", table, 0, 0.48, 0.66, 1.45, 0);
 
     const ellis = new K.Group();
     ellis.position.set(0, 0, -25.4);
     ellis.name = "lib-ellis";
     hall.add(ellis);
-    solid(hall, granite, 2.4, 0.16, 1.15, -0.2, 0.2, -25.4);
+    solid(ellis, granite, 2.4, 0.16, 1.15, -0.2, 0.2, 0);
     const steamer = add(steamerGeo(), new K.Lambert({ vertexColors: true }), -0.15, 0.32, 0.05, ellis, "lib-steamer");
     steamer.rotation.y = 0.5;
     const trunks = add(trunkGeo(), new K.Lambert({ vertexColors: true }), 1.25, 0.02, 0.2, ellis, "lib-trunks");
     trunks.rotation.y = -0.4;
-    solid(hall, brass, 0.045, 0.36, 0.045, -0.95, 0.4, -25.95);
-    solid(hall, brass, 0.045, 0.36, 0.045, 0.55, 0.4, -25.95);
-    solid(hall, brass, 0.045, 0.36, 0.045, -0.95, 0.4, -24.9);
-    solid(hall, brass, 0.045, 0.36, 0.045, 0.55, 0.4, -24.9);
-    solid(hall, brass, 1.6, 0.04, 0.04, -0.2, 0.56, -25.95);
-    solid(hall, brass, 1.6, 0.04, 0.04, -0.2, 0.56, -24.9);
-    solid(hall, brass, 0.04, 0.04, 1.15, -0.95, 0.56, -25.4);
-    solid(hall, brass, 0.04, 0.04, 1.15, 0.55, 0.56, -25.4);
+    solid(ellis, brass, 0.045, 0.36, 0.045, -0.95, 0.4, -0.55);
+    solid(ellis, brass, 0.045, 0.36, 0.045, 0.55, 0.4, -0.55);
+    solid(ellis, brass, 0.045, 0.36, 0.045, -0.95, 0.4, 0.5);
+    solid(ellis, brass, 0.045, 0.36, 0.045, 0.55, 0.4, 0.5);
+    solid(ellis, brass, 1.6, 0.04, 0.04, -0.2, 0.56, -0.55);
+    solid(ellis, brass, 1.6, 0.04, 0.04, -0.2, 0.56, 0.5);
+    solid(ellis, brass, 0.04, 0.04, 1.15, -0.95, 0.56, 0);
+    solid(ellis, brass, 0.04, 0.04, 1.15, 0.55, 0.56, 0);
     [[-1.7, -24.2], [0.5, -24.2], [-1.7, -23.2], [0.5, -23.2]].forEach((p) => {
       solid(hall, wood, 1.25, 0.06, 0.36, p[0], 0.42, p[1]);
       solid(hall, wood, 1.25, 0.36, 0.05, p[0], 0.64, p[1] - 0.16);
@@ -1634,7 +1634,26 @@
     crownLight.position.set(0, CROWN_Y + 3.2, 1);
     crownLight.name = "lib-crown-light";
     interior.add(crownLight);
+    if (window.THREE && window.THREE.HemisphereLight) {
+      const p4Hemi = new window.THREE.HemisphereLight(0xeaf6ff, 0xd8c3a5, 0);
+      p4Hemi.name = "lib-p4-hemi";
+      interior.add(p4Hemi);
+    }
+    if (window.THREE && window.THREE.DirectionalLight) {
+      const p4Key = new window.THREE.DirectionalLight(0xffe7c4, 0);
+      p4Key.position.set(7, 13, 8);
+      p4Key.name = "lib-p4-key";
+      p4Key.target.position.set(0.35, 1.0, 2.0); // room-local focal bias toward hero torch exhibit
+      interior.add(p4Key);
+      interior.add(p4Key.target);
+    }
 
+    interior.userData.propColliders = [
+      { id: "lib-torch", min: [-0.1, 0.03, 5.65], max: [0.8, 1.12, 6.55], matchName: "lib-torch" },
+      { id: "lib-iron", min: [-2.812, 0, -10.456], max: [2.712, 5.3, -6.486], matchName: "lib-iron" },
+      { id: "lib-copper", min: [-1.6, 0.05, -16.775], max: [1.6, 1.36, -15.404], matchName: "lib-copper" },
+      { id: "lib-ellis", min: [-1.4, 0.02, -26.182], max: [1.917, 0.99, -24.518], matchName: "lib-ellis" }
+    ];
     spots.push({ id: "read", x: LX, z: LZ + 12.2, y: 0, label: "E · Read the passage" });
     spots.push({ id: "iron", x: LX, z: LZ - 2.2, y: 0, label: "The iron frame" });
     spots.push({ id: "copper", x: LX, z: LZ - 13.2, y: 0, label: "Copper and patina" });
@@ -1725,18 +1744,24 @@
     CA.scene.children.forEach((o) => {
       if (!o.isLight) return;
       savedLights.push({ o: o, i: o.intensity });
+      o.intensity = o.intensity * 0.35;
     });
     if (CA.renderer) {
       savedExposure = CA.renderer.toneMappingExposure;
       savedTone = CA.renderer.toneMapping;
       CA.renderer.toneMapping = 4;
-      CA.renderer.toneMappingExposure = 1.05;
+      CA.renderer.toneMappingExposure = 1.12;
+      if ("outputColorSpace" in CA.renderer) CA.renderer.outputColorSpace = "srgb";
     }
-    if (fillLight) fillLight.intensity = 1.5;
-    if (warmLight) warmLight.intensity = 1.8;
-    if (faceLight) faceLight.intensity = 1.15;
-    if (ironLight) ironLight.intensity = 3.2;
+    if (fillLight) fillLight.intensity = 1.35;
+    if (warmLight) warmLight.intensity = 1.65;
+    if (faceLight) faceLight.intensity = 1.1;
+    if (ironLight) ironLight.intensity = 2.8;
     if (crownLight) crownLight.intensity = 0;
+    const p4Hemi = interior.getObjectByName("lib-p4-hemi");
+    if (p4Hemi) p4Hemi.intensity = 0.85;
+    const p4Key = interior.getObjectByName("lib-p4-key");
+    if (p4Key) p4Key.intensity = 0.95;
   }
 
   function showWorld() {
@@ -1763,6 +1788,10 @@
     if (faceLight) faceLight.intensity = 0;
     if (ironLight) ironLight.intensity = 0;
     if (crownLight) crownLight.intensity = 0;
+    const p4Hemi = interior.getObjectByName("lib-p4-hemi");
+    if (p4Hemi) p4Hemi.intensity = 0;
+    const p4Key = interior.getObjectByName("lib-p4-key");
+    if (p4Key) p4Key.intensity = 0;
   }
 
   function ensureDisk() {
@@ -2273,6 +2302,24 @@
         ly: CROWN_Y - 10,
         lz: LZ - 26
       };
+    }
+    if (inside && !onCrown && CA.captain && interior && Array.isArray(interior.userData.propColliders)) {
+      const cp = CA.captain.position;
+      const pad = 0.42;
+      const cols = interior.userData.propColliders;
+      for (let i = 0; i < cols.length; i++) {
+        const c = cols[i];
+        const minX = LX + c.min[0] - pad, maxX = LX + c.max[0] + pad;
+        const minZ = LZ + c.min[2] - pad, maxZ = LZ + c.max[2] + pad;
+        if (cp.x > minX && cp.x < maxX && cp.z > minZ && cp.z < maxZ) {
+          const dl = cp.x - minX, dr = maxX - cp.x, db = cp.z - minZ, df = maxZ - cp.z;
+          const m = Math.min(dl, dr, db, df);
+          if (m === dl) cp.x = minX;
+          else if (m === dr) cp.x = maxX;
+          else if (m === db) cp.z = minZ;
+          else cp.z = maxZ;
+        }
+      }
     }
     if (inside && window.InteriorRoom) {
       pin();

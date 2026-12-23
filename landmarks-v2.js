@@ -427,6 +427,18 @@
       const floor = new K.Lambert({ color: 0x6b4b32 });
       const rugMat = new K.Lambert({ color: 0x8b2f24 });
       const rugTrim = new K.Lambert({ color: 0xd9b87a });
+      const propGroup = (name, parts) => {
+        const g = new K.Group();
+        g.name = name;
+        parts.forEach(([mat, w, h, d, x, y, z]) => {
+          const m = new K.Mesh(new K.Box(w, h, d), mat);
+          m.position.set(x, y, z);
+          m.name = name;
+          g.add(m);
+        });
+        room.add(g);
+        return g;
+      };
 
       // Shell: timber floor, granite cavern walls, pine rafters
       solid(floor, 24, 0.3, 34, 0, -0.15, 0);
@@ -446,8 +458,10 @@
       solid(rugMat, 10.6, 0.03, 10.8, 0, 0.02, 2.8);
 
       // Centerpiece: Sculpted 1:12 4-President Mountain Maquette pulled forward to center of shot
-      solid(timber, 8.2, 0.9, 3.0, 0, 0.45, 0.8);
-      solid(graniteDark, 9.4, 0.55, 2.6, 0, 1.07, 0.8);
+      propGroup("rush-maquette-plinth", [
+        [timber, 8.2, 0.9, 3.0, 0, 0.45, 0.8],
+        [graniteDark, 9.4, 0.55, 2.6, 0, 1.07, 0.8]
+      ]);
       const maqGroup = new K.Group();
       maqGroup.name = "rush-maquette";
       maqGroup.position.set(0, 1.35, 0.8);
@@ -744,15 +758,17 @@
       room.add(castMesh);
 
       // Timber & Steel Scaffolding Tower beside the Maquette (right midground)
-      solid(steel, 0.08, 5.2, 0.08, 4.4, 2.6, -2.8);
-      solid(steel, 0.08, 5.2, 0.08, 6.2, 2.6, -2.8);
-      solid(steel, 0.08, 5.2, 0.08, 4.4, 2.6, -1.4);
-      solid(steel, 0.08, 5.2, 0.08, 6.2, 2.6, -1.4);
-      solid(timber, 2.1, 0.12, 1.6, 5.3, 2.4, -2.1);
-      solid(timber, 2.1, 0.12, 1.6, 5.3, 4.2, -2.1);
-      solid(steel, 0.04, 5.4, 0.04, 5.0, 5.9, -2.1);
-      solid(steel, 0.04, 5.4, 0.04, 5.7, 5.9, -2.1);
-      solid(timberDark, 1.1, 0.10, 0.55, 5.35, 3.2, -2.1);
+      propGroup("rush-scaffolding", [
+        [steel, 0.08, 5.2, 0.08, 4.4, 2.6, -2.8],
+        [steel, 0.08, 5.2, 0.08, 6.2, 2.6, -2.8],
+        [steel, 0.08, 5.2, 0.08, 4.4, 2.6, -1.4],
+        [steel, 0.08, 5.2, 0.08, 6.2, 2.6, -1.4],
+        [timber, 2.1, 0.12, 1.6, 5.3, 2.4, -2.1],
+        [timber, 2.1, 0.12, 1.6, 5.3, 4.2, -2.1],
+        [steel, 0.04, 5.4, 0.04, 5.0, 5.9, -2.1],
+        [steel, 0.04, 5.4, 0.04, 5.7, 5.9, -2.1],
+        [timberDark, 1.1, 0.10, 0.55, 5.35, 3.2, -2.1]
+      ]);
 
       // Soft rounded studio stools & draped plaster mounds at outer sides (unobstructed foreground)
       [[-6.4, 5.4], [6.4, 5.2]].forEach(([dx, dz]) => {
@@ -766,25 +782,32 @@
       });
 
       // Low rounded Sculptor's Plaster Cart (far right)
-      solid(timber, 1.9, 0.10, 1.05, 5.6, 0.62, 3.6);
-      solid(timberDark, 0.08, 0.52, 0.08, 4.75, 0.34, 3.15);
-      solid(timberDark, 0.08, 0.52, 0.08, 6.45, 0.34, 3.15);
-      solid(timberDark, 0.08, 0.52, 0.08, 4.75, 0.34, 4.05);
-      solid(timberDark, 0.08, 0.52, 0.08, 6.45, 0.34, 4.05);
+      const rushCartGroup = propGroup("rush-cart", [
+        [timber, 1.9, 0.10, 1.05, 5.6, 0.62, 3.6],
+        [timberDark, 0.08, 0.52, 0.08, 4.75, 0.34, 3.15],
+        [timberDark, 0.08, 0.52, 0.08, 6.45, 0.34, 3.15],
+        [timberDark, 0.08, 0.52, 0.08, 4.75, 0.34, 4.05],
+        [timberDark, 0.08, 0.52, 0.08, 6.45, 0.34, 4.05]
+      ]);
       const clayMound = new K.Mesh(new K.Cyl(0.28, 0.34, 0.44, 12), dustSheetMat);
       clayMound.position.set(5.3, 0.89, 3.6);
-      room.add(clayMound);
+      rushCartGroup.add(clayMound);
       const bucket = new K.Mesh(new K.Cyl(0.24, 0.19, 0.38, 12), steel);
       bucket.position.set(6.0, 0.86, 3.6);
-      room.add(bucket);
+      rushCartGroup.add(bucket);
 
       // Sculptor's Workbench (left foreground) with mallets, chisels & calipers
-      solid(timber, 3.2, 0.12, 1.3, -4.8, 0.92, 4.0);
-      [[-6.2, 3.45], [-3.4, 3.45], [-6.2, 4.55], [-3.4, 4.55]].forEach((l) => solid(timberDark, 0.14, 0.9, 0.14, l[0], 0.45, l[1]));
-      solid(timberDark, 0.36, 0.18, 0.20, -5.4, 1.08, 4.0);
-      solid(timber, 0.07, 0.07, 0.46, -5.4, 1.05, 4.25);
-      solid(steel, 0.04, 0.04, 0.48, -4.6, 1.01, 3.95);
-      solid(brass, 0.32, 0.03, 0.32, -3.9, 1.01, 4.0);
+      propGroup("rush-workbench", [
+        [timber, 3.2, 0.12, 1.3, -4.8, 0.92, 4.0],
+        [timberDark, 0.14, 0.9, 0.14, -6.2, 0.45, 3.45],
+        [timberDark, 0.14, 0.9, 0.14, -3.4, 0.45, 3.45],
+        [timberDark, 0.14, 0.9, 0.14, -6.2, 0.45, 4.55],
+        [timberDark, 0.14, 0.9, 0.14, -3.4, 0.45, 4.55],
+        [timberDark, 0.36, 0.18, 0.20, -5.4, 1.08, 4.0],
+        [timber, 0.07, 0.07, 0.46, -5.4, 1.05, 4.25],
+        [steel, 0.04, 0.04, 0.48, -4.6, 1.01, 3.95],
+        [brass, 0.32, 0.03, 0.32, -3.9, 1.01, 4.0]
+      ]);
       const benchPlaque = makePlaque("Sculptor's Workbench\nMallets, Chisels & Calipers", 2.0);
       benchPlaque.position.set(-4.8, 1.45, 3.4);
       benchPlaque.rotation.y = 0.45;
@@ -826,7 +849,9 @@
       // North Wall: Hall of Records Granite Vault & Titanium Chest
       solid(graniteDark, 5.6, 5.2, 0.8, 4.2, 2.6, -15.8);
       solid(brass, 3.4, 3.8, 0.25, 4.2, 2.1, -15.3);
-      solid(brass, 1.5, 0.85, 0.9, 4.2, 0.55, -13.6);
+      propGroup("rush-vault", [
+        [brass, 1.5, 0.85, 0.9, 4.2, 0.55, -13.6]
+      ]);
       const vaultPlaque = makePlaque("Hall of Records Vault\nFounding Documents Archive", 2.4);
       vaultPlaque.position.set(4.2, 4.4, -15.0);
       room.add(vaultPlaque);
@@ -848,6 +873,13 @@
       addLight(0xffcf88, 1.35, 28, 0, 7.6, 2);
       addLight(0xffe5b8, 1.25, 24, 0, 6.5, -11);
 
+      room.userData.propColliders = [
+        { id: "rush-maquette-plinth", min: [-4.7, 0, -0.7], max: [4.7, 1.345, 2.3], matchName: "rush-maquette-plinth" },
+        { id: "rush-scaffolding", min: [4.25, 0, -2.9], max: [6.35, 8.6, -1.3], matchName: "rush-scaffolding" },
+        { id: "rush-cart", min: [4.65, 0.08, 3.075], max: [6.55, 1.11, 4.125], matchName: "rush-cart" },
+        { id: "rush-workbench", min: [-6.4, 0, 3.35], max: [-3.2, 1.17, 4.65], matchName: "rush-workbench" },
+        { id: "rush-vault", min: [3.45, 0.125, -14.05], max: [4.95, 0.975, -13.15], matchName: "rush-vault" }
+      ];
       addSpot("read", -2.2, 7.2, "E · Read the passage");
       addSpot("maquette", 0, 3.0, "E · Inspect the 1:12 maquette", (openNote) => {
         openNote("1:12 Scale Studio Model", "Every 1 inch on this sculpted plaster model equaled 1 foot on the granite mountain. Workers lowered plumb bobs from the wooden frame above to mark exact drill depths.", "maquette");
@@ -983,8 +1015,22 @@
       });
 
       // Centerpiece: Large Hero Liberty Bell brought forward, centered at eye height, clear of yoke posts
-      solid(brick, 6.2, 0.36, 5.4, 0, 0.18, 1.8);
-      solid(brass, 6.35, 0.08, 5.55, 0, 0.38, 1.8);
+      const propGroup = (name, parts) => {
+        const g = new K.Group();
+        g.name = name;
+        parts.forEach(([mat, w, h, d, x, y, z]) => {
+          const m = new K.Mesh(new K.Box(w, h, d), mat);
+          m.position.set(x, y, z);
+          m.name = name;
+          g.add(m);
+        });
+        room.add(g);
+        return g;
+      };
+      propGroup("bell-plinth", [
+        [brick, 6.2, 0.36, 5.4, 0, 0.18, 1.8],
+        [brass, 6.35, 0.08, 5.55, 0, 0.38, 1.8]
+      ]);
       const bellGroup = new K.Group();
       bellGroup.position.set(0, 0.42, 1.8);
       bellGroup.scale.setScalar(1.72);
@@ -1081,6 +1127,7 @@
       // Rounded Glass Display Case (right foreground) with 1776 Declaration Parchment
       const caseGlass = new K.Basic({ color: 0xcfeef0, transparent: true, opacity: 0.18, depthWrite: false });
       const dCase = new K.Group();
+      dCase.name = "bell-declaration-case";
       dCase.position.set(4.5, 0, 2.8);
       [
         [new K.Cyl(0.88, 0.96, 1.05, 18), oakDark, 0.52],
@@ -1102,14 +1149,15 @@
       chairMesh.frustumCulled = false;
       let ci = 0;
       const mat4 = CA.captain.matrix.clone();
-      const addTable = (tx, tz, tw, td) => {
-        solid(oak, tw, 0.14, td, tx, 0.85, tz);
+      const addTable = (name, tx, tz, tw, td) => {
+        const parts = [[oak, tw, 0.14, td, tx, 0.85, tz]];
         [[-tw / 2 + 0.25, -td / 2 + 0.2], [tw / 2 - 0.25, -td / 2 + 0.2], [-tw / 2 + 0.25, td / 2 - 0.2], [tw / 2 - 0.25, td / 2 - 0.2]].forEach((l) => {
-          solid(oakDark, 0.14, 0.8, 0.14, tx + l[0], 0.4, tz + l[1]);
+          parts.push([oakDark, 0.14, 0.8, 0.14, tx + l[0], 0.4, tz + l[1]]);
         });
-        solid(baize, tw - 0.25, 0.04, td - 0.25, tx, 0.94, tz);
-        solid(parchment, 0.72, 0.02, 0.52, tx - 0.5, 0.97, tz);
-        solid(brass, 0.14, 0.22, 0.14, tx + 0.85, 1.06, tz - 0.1);
+        parts.push([baize, tw - 0.25, 0.04, td - 0.25, tx, 0.94, tz]);
+        parts.push([parchment, 0.72, 0.02, 0.52, tx - 0.5, 0.97, tz]);
+        parts.push([brass, 0.14, 0.22, 0.14, tx + 0.85, 1.06, tz - 0.1]);
+        propGroup(name, parts);
         [-1.1, 1.1].forEach((cx) => {
           if (ci < 12) {
             mat4.makeRotationY(0);
@@ -1123,15 +1171,17 @@
           }
         });
       };
-      addTable(0, -7.8, 4.2, 1.7);
-      addTable(-5.6, -7.8, 3.2, 1.5);
-      addTable(5.6, -7.8, 3.2, 1.5);
+      addTable("bell-table-center", 0, -7.8, 4.2, 1.7);
+      addTable("bell-table-west", -5.6, -7.8, 3.2, 1.5);
+      addTable("bell-table-east", 5.6, -7.8, 3.2, 1.5);
       chairMesh.count = ci;
       chairMesh.instanceMatrix.needsUpdate = true;
       room.add(chairMesh);
 
       // George Washington's Rising-Sun Speaker's Chair on Raised Dais (North Wall)
-      solid(oakDark, 4.2, 0.38, 2.8, 0, 0.19, -12.6);
+      propGroup("bell-dais", [
+        [oakDark, 4.2, 0.38, 2.8, 0, 0.19, -12.6]
+      ]);
       solid(oak, 1.5, 0.12, 1.0, 0, 1.12, -11.9);
       solid(baize, 1.3, 0.04, 0.82, 0, 1.20, -11.9);
       solid(oak, 0.95, 0.12, 0.75, 0, 0.82, -13.1); // chair seat
@@ -1159,8 +1209,16 @@
       addLight(0xffe8c4, 1.1, 18, 4, 4.5, 4);
 
       let ringUntil = 0;
+      room.userData.propColliders = [
+        { id: "bell-plinth", min: [-3.175, 0, -0.975], max: [3.175, 0.42, 4.575], matchName: "bell-plinth" },
+        { id: "bell-declaration-case", min: [3.555, -0.005, 1.84], max: [5.445, 2.075, 3.76], matchName: "bell-declaration-case" },
+        { id: "bell-table-center", min: [-2.1, 0, -8.65], max: [2.1, 1.17, -6.95], matchName: "bell-table-center" },
+        { id: "bell-table-west", min: [-7.2, 0, -8.55], max: [-4.0, 1.17, -7.05], matchName: "bell-table-west" },
+        { id: "bell-table-east", min: [4.0, 0, -8.55], max: [7.2, 1.17, -7.05], matchName: "bell-table-east" },
+        { id: "bell-dais", min: [-2.1, 0, -14.0], max: [2.1, 0.38, -11.2], matchName: "bell-dais" }
+      ];
       addSpot("read", -2.2, 6.2, "E · Read the passage");
-      addSpot("ring", 0, 2.5, "E · Ring the Liberty Bell", (openNote) => {
+      addSpot("ring", 0, 5.25, "E · Ring the Liberty Bell", (openNote) => {
         ringUntil = performance.now() + 3600;
         if (CA.tone) CA.tone(528, 0, 0.7, "triangle", 0.08);
         openNote("The Liberty Bell (1753)", "You give the bell a gentle ceremonial tap! Cast in 1753 for the Pennsylvania State House, it rang to summon lawmakers and celebrate liberty before its 1846 crack.", "ring");

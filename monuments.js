@@ -1769,6 +1769,19 @@
     fill.position.set(-8, 2.4, -8);
     fill.name = "mon-fill";
     interior.add(fill);
+    if (window.THREE && window.THREE.HemisphereLight) {
+      const p4Hemi = new window.THREE.HemisphereLight(0xeaf6ff, 0xd8c3a5, 0);
+      p4Hemi.name = "mon-p4-hemi";
+      interior.add(p4Hemi);
+    }
+    if (window.THREE && window.THREE.DirectionalLight) {
+      const p4Key = new window.THREE.DirectionalLight(0xffe7c4, 0);
+      p4Key.position.set(7, 13, 8);
+      p4Key.name = "mon-p4-key";
+      p4Key.target.position.set(0, 0, 0); // room-local center = world (IX, 0, IZ)
+      interior.add(p4Key);
+      interior.add(p4Key.target);
+    }
     const winLight = new K.PointLight(0xffd7a0, 0, 14);
     winLight.position.set(6, 4.6, -4);
     interior.add(winLight);
@@ -1857,19 +1870,25 @@
     CA.scene.children.forEach((o) => {
       if (!o.isLight) return;
       savedLights.push({ o: o, i: o.intensity });
-      o.intensity = o.intensity * 0.88;
+      o.intensity = o.intensity * 0.25;
     });
     if (CA.renderer) {
       savedExposure = CA.renderer.toneMappingExposure;
-      CA.renderer.toneMappingExposure = 1.05;
+      CA.renderer.toneMapping = 4;
+      CA.renderer.toneMappingExposure = 1.12;
+      if ("outputColorSpace" in CA.renderer) CA.renderer.outputColorSpace = "srgb";
     }
-    if (washLight) washLight.intensity = 1.15;
+    if (washLight) washLight.intensity = 0.95;
     const fill = interior.getObjectByName("mon-fill");
-    if (fill) fill.intensity = 0.85;
+    if (fill) fill.intensity = 0.65;
     const deckLamp = interior.getObjectByName("mon-deck-light");
     if (deckLamp) deckLamp.intensity = 1.5;
-    const win = interior.children.filter((o) => o.isLight && o !== washLight && o.name !== "mon-fill" && o.name !== "mon-deck-light");
-    win.forEach((o) => { o.intensity = 1.05; });
+    const p4Hemi = interior.getObjectByName("mon-p4-hemi");
+    if (p4Hemi) p4Hemi.intensity = 0.68;
+    const p4Key = interior.getObjectByName("mon-p4-key");
+    if (p4Key) p4Key.intensity = 0.85;
+    const win = interior.children.filter((o) => o.isLight && o !== washLight && o.name !== "mon-fill" && o.name !== "mon-deck-light" && o.name !== "mon-p4-hemi" && o.name !== "mon-p4-key");
+    win.forEach((o) => { o.intensity = 0.85; });
   }
 
   function showWorld() {
@@ -1891,7 +1910,11 @@
     if (fill) fill.intensity = 0;
     const deckLamp = interior.getObjectByName("mon-deck-light");
     if (deckLamp) deckLamp.intensity = 0;
-    const win = interior.children.filter((o) => o.isLight && o !== washLight && o.name !== "mon-fill" && o.name !== "mon-deck-light");
+    const p4Hemi = interior.getObjectByName("mon-p4-hemi");
+    if (p4Hemi) p4Hemi.intensity = 0;
+    const p4Key = interior.getObjectByName("mon-p4-key");
+    if (p4Key) p4Key.intensity = 0;
+    const win = interior.children.filter((o) => o.isLight && o !== washLight && o.name !== "mon-fill" && o.name !== "mon-deck-light" && o.name !== "mon-p4-hemi" && o.name !== "mon-p4-key");
     win.forEach((o) => { o.intensity = 0; });
     setDeck(false);
   }

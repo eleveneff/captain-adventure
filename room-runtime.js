@@ -240,7 +240,8 @@
       if (cfg.onFinish) cfg.onFinish();
       const paid = firstRound ? ` +${gain} coins. Your passport has a stamp.` : " You already finished this lesson, so this round did not pay again.";
       const body = perfect ? "Three out of three on the first try." : "You worked through the lesson.";
-      card.innerHTML = `<div style="font-weight:800">${esc(cfg.title)}</div><p>${body}${paid}</p><button type="button" class="rm-next" id="${cfg.id}-done">Done</button>`;
+      const stamp = firstRound ? `<div class="ca-passport-stamp" role="img" aria-label="Passport stamped">PASSPORT STAMPED</div>` : "";
+      card.innerHTML = `<div style="font-weight:800">${esc(cfg.title)}</div>${stamp}<p>${body}${paid}</p><button type="button" class="rm-next" id="${cfg.id}-done">Done</button>`;
       document.getElementById(cfg.id + "-done").onclick = closeCard;
     }
 

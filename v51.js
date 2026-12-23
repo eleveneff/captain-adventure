@@ -127,7 +127,8 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
 .liberty-fact{background:#fff;border:4px solid #14336b;border-radius:16px;padding:10px;margin:8px 0}
 .liberty-fact b{display:block;font-size:18px}
 .postcard{position:relative;background:#fff8e8;border:3px solid #c0392b;border-radius:8px;padding:12px 14px 10px;margin:8px 0;box-shadow:4px 4px 0 rgba(20,40,80,.15);min-height:92px}
-.postcard .stamp{position:absolute;top:8px;right:8px;width:42px;height:48px;border:2px dashed #c0392b;color:#c0392b;font-weight:800;display:flex;align-items:center;justify-content:center;transform:rotate(8deg)}
+.postcard .stamp{position:absolute;top:8px;right:8px;width:42px;height:48px;border:2px dashed #c0392b;color:#c0392b;font-weight:800;display:flex;align-items:center;justify-content:center;transform:rotate(8deg);animation:caPassportStamp .48s cubic-bezier(.22,1,.36,1) both}
+@media (prefers-reduced-motion:reduce){.postcard .stamp{animation:none}}
 .postcard b{display:block;font-size:18px;margin-right:52px}
 .wheel-wrap{position:relative;width:230px;height:230px;margin:10px auto 4px}
 .wheel-pointer{position:absolute;left:50%;top:-2px;transform:translateX(-50%);width:0;height:0;border-left:11px solid transparent;border-right:11px solid transparent;border-top:20px solid #10234d;z-index:2}

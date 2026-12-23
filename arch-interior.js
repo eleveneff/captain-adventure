@@ -1758,7 +1758,8 @@
     } else a.paid = true;
     const paid = firstRound ? " +" + gain + " coins. Your passport has a stamp." : " You already finished this lesson, so this round did not pay again.";
     card.style.display = "block";
-    card.innerHTML = `<div style="font-weight:800">Lesson complete</div><p>${perfect ? "A perfect first try." : "Round complete."}${paid}</p><button type="button" id="arch-done">Back to the dock</button>`;
+    const stamp = firstRound ? `<div class="ca-passport-stamp" role="img" aria-label="Passport stamped">PASSPORT STAMPED</div>` : "";
+    card.innerHTML = `<div style="font-weight:800">Lesson complete</div>${stamp}<p>${perfect ? "A perfect first try." : "Round complete."}${paid}</p><button type="button" id="arch-done">Back to the dock</button>`;
     document.getElementById("arch-done").onclick = () => {
       closeCard();
       stopCanoe(true);

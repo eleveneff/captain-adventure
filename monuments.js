@@ -1031,6 +1031,161 @@
     return g;
   }
 
+
+  /* Chunky 45-degree chamfered/beveled geometry helpers (Slice 1 — WebGL2 only). */
+  function chamferBoxGeo(w, h, d, bevel) {
+    const T = window.THREE;
+    const b = Math.max(0.004, Math.min(bevel || 0.03, w * 0.24, h * 0.24, d * 0.24));
+    if (T && T.Shape && T.ExtrudeGeometry) {
+      const hw = w * 0.5 - b;
+      const hh = h * 0.5 - b;
+      const s = new T.Shape();
+      s.moveTo(-hw, -hh);
+      s.lineTo(hw, -hh);
+      s.lineTo(hw, hh);
+      s.lineTo(-hw, hh);
+      s.closePath();
+      const geo = new T.ExtrudeGeometry(s, {
+        depth: Math.max(0.004, d - b * 2),
+        bevelEnabled: true,
+        bevelSegments: 1,
+        steps: 1,
+        bevelSize: b,
+        bevelThickness: b
+      });
+      geo.translate(0, 0, -(d * 0.5 - b));
+      geo.computeVertexNormals();
+      return geo;
+    }
+    return new K.Box(w, h, d);
+  }
+
+  function chamferFrameGeo(outerW, outerH, depth, border, bevel) {
+    const T = window.THREE;
+    const b = Math.max(0.003, Math.min(bevel || 0.018, border * 0.3, depth * 0.3));
+    if (T && T.Shape && T.Path && T.ExtrudeGeometry) {
+      const hw = outerW * 0.5 - b;
+      const hh = outerH * 0.5 - b;
+      const iw = Math.max(0.05, outerW * 0.5 - border + b);
+      const ih = Math.max(0.05, outerH * 0.5 - border + b);
+      const s = new T.Shape();
+      s.moveTo(-hw, -hh);
+      s.lineTo(hw, -hh);
+      s.lineTo(hw, hh);
+      s.lineTo(-hw, hh);
+      s.closePath();
+      const hole = new T.Path();
+      hole.moveTo(-iw, -ih);
+      hole.lineTo(-iw, ih);
+      hole.lineTo(iw, ih);
+      hole.lineTo(iw, -ih);
+      hole.closePath();
+      s.holes.push(hole);
+      const geo = new T.ExtrudeGeometry(s, {
+        depth: Math.max(0.004, depth - b * 2),
+        bevelEnabled: true,
+        bevelSegments: 1,
+        steps: 1,
+        bevelSize: b,
+        bevelThickness: b
+      });
+      geo.translate(0, 0, -(depth * 0.5 - b));
+      geo.computeVertexNormals();
+      return geo;
+    }
+    return new K.Box(outerW, outerH, depth);
+  }
+
+  function archBackGeo(radius, legH, depth) {
+    const T = window.THREE;
+    if (T && T.Shape && T.ExtrudeGeometry) {
+      const s = new T.Shape();
+      s.moveTo(-radius, 0);
+      s.lineTo(radius, 0);
+      s.lineTo(radius, legH);
+      s.absarc(0, legH, radius, 0, Math.PI, false);
+      s.closePath();
+      const geo = new T.ExtrudeGeometry(s, { depth: depth, bevelEnabled: false, steps: 1, curveSegments: 10 });
+      geo.translate(0, 0, -depth * 0.5);
+      geo.computeVertexNormals();
+      return geo;
+    }
+    return new K.Box(radius * 2, legH + radius, depth);
+  }
+
+  function semiArchGeo(outerR, innerR, depth) {
+    const T = window.THREE;
+    if (T && T.Shape && T.ExtrudeGeometry) {
+      const s = new T.Shape();
+      s.absarc(0, 0, outerR, 0, Math.PI, false);
+      s.lineTo(-innerR, 0);
+      s.absarc(0, 0, innerR, Math.PI, 0, true);
+      s.closePath();
+      const geo = new T.ExtrudeGeometry(s, { depth: depth, bevelEnabled: false, steps: 1, curveSegments: 10 });
+      geo.translate(0, 0, -depth * 0.5);
+      geo.computeVertexNormals();
+      return geo;
+    }
+    return new K.Box(outerR * 2, outerR, depth);
+  }
+
+  function pushMergedPart(bucket, geo, x, y, z, rx, ry, rz, sx, sy, sz) {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    const pa = g.attributes.position;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const nAttr = g.attributes.normal;
+    const uva = g.attributes.uv;
+    if (!bucket.uv) bucket.uv = [];
+    const uvScale = bucket.uvScale || 0.42;
+    const cx = Math.cos(rx || 0), sxi = Math.sin(rx || 0);
+    const cy = Math.cos(ry || 0), syi = Math.sin(ry || 0);
+    const cz = Math.cos(rz || 0), szi = Math.sin(rz || 0);
+    const scx = sx == null ? 1 : sx;
+    const scy = sy == null ? 1 : sy;
+    const scz = sz == null ? 1 : sz;
+    for (let i = 0; i < pa.count; i++) {
+      let px = pa.getX(i) * scx, py = pa.getY(i) * scy, pz = pa.getZ(i) * scz;
+      let nx = nAttr.getX(i), ny = nAttr.getY(i), nz = nAttr.getZ(i);
+      if (rz) {
+        const tx = px * cz - py * szi, ty = px * szi + py * cz; px = tx; py = ty;
+        const tnx = nx * cz - ny * szi, tny = nx * szi + ny * cz; nx = tnx; ny = tny;
+      }
+      if (rx) {
+        const ty = py * cx - pz * sxi, tz = py * sxi + pz * cx; py = ty; pz = tz;
+        const tny = ny * cx - nz * sxi, tnz = ny * sxi + nz * cx; ny = tny; nz = tnz;
+      }
+      if (ry) {
+        const tx = px * cy + pz * syi, tz = -px * syi + pz * cy; px = tx; pz = tz;
+        const tnx = nx * cy + nz * syi, tnz = -nx * syi + nz * cy; nx = tnx; nz = tnz;
+      }
+      const wx = px + (x || 0), wy = py + (y || 0), wz = pz + (z || 0);
+      bucket.pos.push(wx, wy, wz);
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      const nnx = nx / nl, nny = ny / nl, nnz = nz / nl;
+      bucket.norm.push(nnx, nny, nnz);
+      if (bucket.boxUv || !uva) {
+        const anx = Math.abs(nnx), any = Math.abs(nny), anz = Math.abs(nnz);
+        if (any >= anx && any >= anz) bucket.uv.push(wx * uvScale, wz * uvScale);
+        else if (anx >= anz) bucket.uv.push(wz * uvScale, wy * uvScale);
+        else bucket.uv.push(wx * uvScale, wy * uvScale);
+      } else {
+        bucket.uv.push(uva.getX(i), uva.getY(i));
+      }
+    }
+    if (g !== geo && g.dispose) g.dispose();
+    if (geo && geo.dispose) geo.dispose();
+  }
+
+  function finishMergedBucket(bucket, mat, parent, name) {
+    if (!bucket.pos.length) return null;
+    const geo = new K.Geo();
+    geo.setAttribute("position", new K.Attr(new Float32Array(bucket.pos), 3));
+    geo.setAttribute("normal", new K.Attr(new Float32Array(bucket.norm), 3));
+    geo.setAttribute("uv", new K.Attr(new Float32Array(bucket.uv || new Array((bucket.pos.length / 3) * 2).fill(0)), 2));
+    geo.computeBoundingSphere();
+    return add(geo, mat, 0, 0, 0, parent, name);
+  }
+
   function buildInterior(mats) {
     interior = new K.Group();
     interior.name = "mon-interior";
@@ -1098,6 +1253,26 @@
     const shaftMat = new K.Basic({
       color: 0xffc56a, transparent: true, opacity: 0.2, depthWrite: false, side: 2
     });
+    const recessDark = std({
+      color: 0x2c2219,
+      roughness: 0.94,
+      metalness: 0.02
+    });
+    const chamferBuckets = {
+      wood: { pos: [], norm: [], uv: [], boxUv: true, uvScale: 0.45 },
+      marble: { pos: [], norm: [], uv: [], boxUv: true, uvScale: 0.30 },
+      marbleDark: { pos: [], norm: [], uv: [], boxUv: true, uvScale: 0.32 },
+      brass: { pos: [], norm: [], uv: [], boxUv: true, uvScale: 0.5 },
+      recess: { pos: [], norm: [], uv: [], boxUv: true, uvScale: 0.5 }
+    };
+    const propColliders = [];
+    function regCollider(id, cx, cy, cz, w, h, d) {
+      propColliders.push({
+        id: id,
+        min: [+(cx - w * 0.5).toFixed(4), +(cy - h * 0.5).toFixed(4), +(cz - d * 0.5).toFixed(4)],
+        max: [+(cx + w * 0.5).toFixed(4), +(cy + h * 0.5).toFixed(4), +(cz + d * 0.5).toFixed(4)]
+      });
+    }
 
     const solids = [];
     function solid(mat, w, h, d, x, y, z) {
@@ -1171,6 +1346,15 @@
       }
     }
     archAt(0, 4.15, FAR + 0.7, 2.2, "x");
+    pushMergedPart(chamferBuckets.recess, archBackGeo(2.02, 4.15, 0.14), 0, 0, FAR + 0.34);
+    pushMergedPart(chamferBuckets.marbleDark, chamferBoxGeo(0.14, 4.10, 0.12, 0.018), -1.36, 2.05, FAR + 0.44);
+    pushMergedPart(chamferBuckets.marbleDark, chamferBoxGeo(0.14, 4.10, 0.12, 0.018), 1.36, 2.05, FAR + 0.44);
+    pushMergedPart(chamferBuckets.brass, chamferBoxGeo(0.06, 4.08, 0.04, 0.008), -1.26, 2.04, FAR + 0.49);
+    pushMergedPart(chamferBuckets.brass, chamferBoxGeo(0.06, 4.08, 0.04, 0.008), 1.26, 2.04, FAR + 0.49);
+    pushMergedPart(chamferBuckets.marbleDark, chamferBoxGeo(4.56, 0.18, 0.62, 0.025), 0, 0.09, FAR + 0.66);
+    pushMergedPart(chamferBuckets.marbleDark, chamferBoxGeo(0.56, 0.62, 0.64, 0.045), 0, 6.38, FAR + 0.72);
+    pushMergedPart(chamferBuckets.marbleDark, chamferBoxGeo(0.68, 0.24, 0.62, 0.03), -2.2, 4.15, FAR + 0.72);
+    pushMergedPart(chamferBuckets.marbleDark, chamferBoxGeo(0.68, 0.24, 0.62, 0.03), 2.2, 4.15, FAR + 0.72);
 
     const shafts = instances(new K.Cone(0.55, 6.5, 8, 1, true), shaftMat, 2, interior, "mon-shaft");
     shafts.rotation.z = 2.2;
@@ -1353,10 +1537,8 @@
       tex.needsUpdate = true;
       return tex;
     }
-    solid(brass, 2.4, 0.1, 0.08, 7.2, 4.15, 7.55);
-    solid(brass, 2.4, 0.1, 0.08, 7.2, 0.95, 7.55);
-    solid(brass, 0.1, 3.3, 0.08, 5.95, 2.55, 7.55);
-    solid(brass, 0.1, 3.3, 0.08, 8.45, 2.55, 7.55);
+    pushMergedPart(chamferBuckets.brass, chamferFrameGeo(2.50, 3.30, 0.12, 0.15, 0.022), 7.2, 2.55, 7.40);
+    pushMergedPart(chamferBuckets.recess, new K.Box(2.22, 3.02, 0.04), 7.2, 2.55, 7.35);
     function paintPortrait() {
       const c = document.createElement("canvas");
       c.width = 256;
@@ -1399,23 +1581,28 @@
     placeInstance(portraits, 0, -5.4, 2.35, 8.6, 1, 1, 1);
     placeInstance(portraits, 1, 5.2, 2.35, 2.2, 1, 1, 1);
     portraits.instanceMatrix.needsUpdate = true;
-    solid(brass, 1.35, 0.08, 0.06, -5.4, 3.15, 8.7);
-    solid(brass, 1.35, 0.08, 0.06, -5.4, 1.55, 8.7);
-    solid(brass, 0.08, 1.7, 0.06, -6.15, 2.35, 8.7);
-    solid(brass, 0.08, 1.7, 0.06, -4.65, 2.35, 8.7);
-    solid(brass, 1.35, 0.08, 0.06, 5.2, 3.15, 2.3);
-    solid(brass, 1.35, 0.08, 0.06, 5.2, 1.55, 2.3);
-    solid(brass, 0.08, 1.7, 0.06, 4.45, 2.35, 2.3);
-    solid(brass, 0.08, 1.7, 0.06, 5.95, 2.35, 2.3);
+    pushMergedPart(chamferBuckets.brass, chamferFrameGeo(1.42, 1.72, 0.10, 0.135, 0.018), -5.4, 2.35, 8.60);
+    pushMergedPart(chamferBuckets.recess, new K.Box(1.18, 1.48, 0.04), -5.4, 2.35, 8.55);
+    pushMergedPart(chamferBuckets.brass, chamferFrameGeo(1.42, 1.72, 0.10, 0.135, 0.018), 5.2, 2.35, 2.20);
+    pushMergedPart(chamferBuckets.recess, new K.Box(1.18, 1.48, 0.04), 5.2, 2.35, 2.15);
 
     const cases = instances(new K.Box(1.35, 0.55, 0.7), glass, 3, interior, "mon-cases");
     [[-3.7, 5.4], [3.8, 5.5], [0.2, 6.3]].forEach((p, i) => placeInstance(cases, i, p[0], 0.85, p[1], 1, 1, 1));
     cases.instanceMatrix.needsUpdate = true;
     const relics = instances(new K.Box(0.9, 0.08, 0.12), cloth.shoe, 3, interior, "mon-relic");
-    placeInstance(relics, 0, -3.7, 0.95, 5.4, 1.1, 1, 1);
-    placeInstance(relics, 1, 3.8, 0.92, 5.5, 0.55, 2.2, 1.4);
-    placeInstance(relics, 2, 0.2, 0.9, 6.3, 0.7, 1, 1.6);
+    placeInstance(relics, 0, -3.7, 0.68, 5.4, 1.1, 1, 1);
+    placeInstance(relics, 1, 3.8, 0.74, 5.5, 0.55, 2.2, 1.4);
+    placeInstance(relics, 2, 0.2, 0.68, 6.3, 0.7, 1, 1.6);
     relics.instanceMatrix.needsUpdate = true;
+    [[-3.7, 5.4], [3.8, 5.5], [0.2, 6.3]].forEach((p, idx) => {
+      pushMergedPart(chamferBuckets.wood, chamferBoxGeo(1.46, 0.56, 0.80, 0.032), p[0], 0.28, p[1]);
+      pushMergedPart(chamferBuckets.brass, chamferBoxGeo(1.48, 0.05, 0.82, 0.014), p[0], 0.57, p[1]);
+      pushMergedPart(chamferBuckets.recess, new K.Box(1.30, 0.03, 0.65), p[0], 0.59, p[1]);
+      [[-0.68, -0.35], [0.68, -0.35], [-0.68, 0.35], [0.68, 0.35]].forEach((c) => {
+        pushMergedPart(chamferBuckets.brass, chamferBoxGeo(0.08, 0.06, 0.08, 0.012), p[0] + c[0], 0.615, p[1] + c[1]);
+      });
+      regCollider("case-" + idx, p[0], 0.565, p[1], 1.48, 1.13, 0.82);
+    });
     solid(wood, 0.55, 0.02, 0.4, -3.7, 0.72, 5.4);
 
     const plants = instances(geoFromBake(propBakes.plant), new K.Lambert({ vertexColors: true }), 4, interior, "mon-plant");
@@ -1425,10 +1612,13 @@
     plants.instanceMatrix.needsUpdate = true;
 
     const posts = instances(new K.Cyl(0.06, 0.08, 1.05, 8), brass, 8, interior, "mon-stanchion");
-    const ropes = instances(new K.Box(1.6, 0.04, 0.04), std({ color: 0x8d1c1c, roughness: 0.6, metalness: 0 }), 6, interior, "mon-rope");
+    const ropes = instances(new K.Cyl(0.038, 0.038, 4.0, 6), std({ color: 0x8d1c1c, roughness: 0.58, metalness: 0 }), 6, interior, "mon-rope");
     [-5.2, 5.2].forEach((x, i) => {
-      [-14, -10].forEach((z, k) => placeInstance(posts, i * 2 + k, x, 0.7, z, 1, 1, 1));
-      placeInstance(ropes, i, x, 1.05, -12, 0.04 / 1.6, 1, 4 / 0.04);
+      [-14, -10].forEach((z, k) => {
+        placeInstance(posts, i * 2 + k, x, 0.7, z, 1, 1, 1);
+        pushMergedPart(chamferBuckets.brass, chamferBoxGeo(0.22, 0.08, 0.22, 0.02), x, 0.04, z);
+      });
+      placeInstance(ropes, i, x, 1.05, -12, 1, 1, 1, Math.PI / 2);
     });
     posts.count = 4;
     ropes.count = 2;
@@ -1460,10 +1650,15 @@
     solid(wood, 1.5, 0.42, 0.42, 3.5, 0.4, 6.1);
 
     const tableY = 0.78;
-    solid(wood, 5.2, 0.1, 1.45, 0.1, tableY, 3.55);
+    pushMergedPart(chamferBuckets.wood, chamferBoxGeo(5.2, 0.11, 1.45, 0.032), 0.1, tableY, 3.55);
+    pushMergedPart(chamferBuckets.wood, chamferBoxGeo(4.78, 0.12, 1.12, 0.022), 0.1, tableY - 0.11, 3.55);
+    pushMergedPart(chamferBuckets.brass, chamferBoxGeo(4.84, 0.025, 1.24, 0.008), 0.1, tableY + 0.052, 3.55);
+    pushMergedPart(chamferBuckets.brass, chamferBoxGeo(0.92, 0.08, 0.03, 0.008), 0.1, tableY - 0.11, 4.125);
     [[-2.35, 2.95], [2.55, 2.95], [-2.35, 4.15], [2.55, 4.15]].forEach((p) => {
-      solid(wood, 0.12, 0.68, 0.12, p[0], 0.34, p[1]);
+      pushMergedPart(chamferBuckets.wood, chamferBoxGeo(0.14, 0.64, 0.14, 0.026), p[0], 0.40, p[1]);
+      pushMergedPart(chamferBuckets.brass, chamferBoxGeo(0.15, 0.08, 0.15, 0.016), p[0], 0.04, p[1]);
     });
+    regCollider("signing-table", 0.1, 0.4175, 3.55, 5.2, 0.835, 1.45);
     const baize = add(new K.Plane(4.7, 1.15), new K.Lambert({ color: 0x1e6b45 }), 0.1, tableY + 0.07, 3.55, interior, "mon-baize");
     baize.rotation.x = -Math.PI / 2;
     function paintDoc() {
@@ -1497,7 +1692,8 @@
     quill.rotation.z = -0.9;
     quill.userData.dress = 1;
     quill.userData.rad = 0.2;
-    solid(cloth.shoe, 0.16, 0.14, 0.16, 0.85, tableY + 0.14, 3.35);
+    pushMergedPart(chamferBuckets.brass, chamferBoxGeo(0.20, 0.035, 0.20, 0.009), 0.85, tableY + 0.082, 3.35);
+    solid(cloth.shoe, 0.14, 0.12, 0.14, 0.85, tableY + 0.155, 3.35);
 
     function windsorGeo() {
       const parts = [
@@ -1549,24 +1745,43 @@
     bellPivot.scale.set(1.55, 1.55, 1.55);
     bellPivot.name = "mon-bell";
     interior.add(bellPivot);
-    const yoke = std({ color: 0x6a4328, roughness: 0.72, metalness: 0.02 });
-    const bellPosts = instances(new K.Box(0.12, 1.55, 0.12), yoke, 2, bellPivot, "mon-bell");
-    placeInstance(bellPosts, 0, -0.55, 0.95, 0, 1, 1, 1);
-    placeInstance(bellPosts, 1, 0.55, 0.95, 0, 1, 1, 1);
-    bellPosts.instanceMatrix.needsUpdate = true;
-    add(new K.Box(1.35, 0.12, 0.16), yoke, 0, 1.68, 0, bellPivot, "mon-bell");
-    add(new K.Box(1.2, 0.1, 0.55), yoke, 0, 0.08, 0, bellPivot, "mon-bell");
-    const profile = instances(new K.Cyl(1, 1, 1, 20), bronze, 4, bellPivot, "mon-bell");
-    [[0.16, 0.16, 1.42], [0.4, 0.2, 1.2], [0.46, 0.62, 0.78], [0.74, 0.14, 0.32]].forEach((ring, i) => {
-      placeInstance(profile, i, 0, ring[2], 0, ring[0], ring[1], ring[0]);
-    });
-    profile.instanceMatrix.needsUpdate = true;
-    const crack = add(new K.Box(0.03, 0.55, 0.015), std({ color: 0x1a0c08, roughness: 0.95, metalness: 0 }), 0.06, 0.48, 0.72, bellPivot, "mon-bell");
-    crack.rotation.z = -0.08;
+    const yoke = std({ color: 0x6a4328, roughness: 0.68, metalness: 0.04 });
+    const bellWood = { pos: [], norm: [], uv: [], boxUv: true, uvScale: 0.45 };
+    pushMergedPart(bellWood, chamferBoxGeo(1.24, 0.12, 0.58, 0.026), 0, 0.06, 0);
+    pushMergedPart(bellWood, chamferBoxGeo(0.13, 1.56, 0.14, 0.024), -0.55, 0.90, 0);
+    pushMergedPart(bellWood, chamferBoxGeo(0.13, 1.56, 0.14, 0.024), 0.55, 0.90, 0);
+    pushMergedPart(bellWood, chamferBoxGeo(1.38, 0.16, 0.20, 0.028), 0, 1.70, 0);
+    pushMergedPart(bellWood, chamferBoxGeo(0.09, 0.42, 0.11, 0.016), -0.42, 1.52, 0, 0, 0, 0.78);
+    pushMergedPart(bellWood, chamferBoxGeo(0.09, 0.42, 0.11, 0.016), 0.42, 1.52, 0, 0, 0, -0.78);
+    finishMergedBucket(bellWood, yoke, bellPivot, "mon-bell");
+    const bellBronze = { pos: [], norm: [], uv: [], boxUv: true, uvScale: 0.5 };
+    const bellProfile = [
+      [0.08, 1.62], [0.22, 1.58], [0.24, 1.46], [0.36, 1.32],
+      [0.41, 1.12], [0.46, 0.86], [0.58, 0.56], [0.74, 0.34],
+      [0.72, 0.27], [0.60, 0.30], [0.48, 0.54], [0.34, 1.08], [0.08, 1.38]
+    ];
+    pushMergedPart(bellBronze, lathe(bellProfile, 14), 0, 0, 0);
+    finishMergedBucket(bellBronze, bronze, bellPivot, "mon-bell");
+    const bellBrass = { pos: [], norm: [], uv: [], boxUv: true, uvScale: 0.5 };
+    pushMergedPart(bellBrass, chamferBoxGeo(0.16, 0.18, 0.22, 0.014), -0.55, 1.70, 0);
+    pushMergedPart(bellBrass, chamferBoxGeo(0.16, 0.18, 0.22, 0.014), 0.55, 1.70, 0);
+    pushMergedPart(bellBrass, chamferBoxGeo(0.28, 0.12, 0.22, 0.016), 0, 1.62, 0);
+    finishMergedBucket(bellBrass, brass, bellPivot, "mon-bell");
+    const bellCrack = { pos: [], norm: [], uv: [], boxUv: true, uvScale: 1.0 };
+    pushMergedPart(bellCrack, chamferBoxGeo(0.026, 0.20, 0.022, 0.004), 0.03, 0.80, 0.50, -0.38, 0, -0.14);
+    pushMergedPart(bellCrack, chamferBoxGeo(0.028, 0.22, 0.022, 0.004), 0.06, 0.62, 0.58, -0.44, 0, 0.16);
+    pushMergedPart(bellCrack, chamferBoxGeo(0.030, 0.22, 0.022, 0.004), 0.04, 0.43, 0.70, -0.56, 0, -0.12);
+    finishMergedBucket(bellCrack, std({ color: 0x1a120c, roughness: 0.96, metalness: 0.0 }), bellPivot, "mon-bell");
+    regCollider("liberty-bell", 2.7, 1.39, 3.15, 2.30, 2.78, 2.30);
     plaque("Liberty Bell\nPhiladelphia, 1753", interior, 2.7, 0.55, 4.35, 1.35);
 
-    solid(marbleDark, 8.6, 0.7, 5.2, 0, 0.45, -16);
-    solid(wood, 8.2, 0.16, 4.8, 0, 0.86, -16);
+    pushMergedPart(chamferBuckets.marbleDark, chamferBoxGeo(8.6, 0.70, 5.2, 0.045), 0, 0.45, -16);
+    pushMergedPart(chamferBuckets.marble, chamferBoxGeo(8.84, 0.14, 5.44, 0.032), 0, 0.07, -16);
+    pushMergedPart(chamferBuckets.wood, chamferBoxGeo(8.2, 0.16, 4.8, 0.035), 0, 0.86, -16);
+    [[-3.95, -18.25], [3.95, -18.25], [-3.95, -13.75], [3.95, -13.75]].forEach((p) => {
+      pushMergedPart(chamferBuckets.brass, chamferBoxGeo(0.24, 0.06, 0.24, 0.015), p[0], 0.945, p[1]);
+    });
+    regCollider("map-table", 0, 0.4875, -16, 8.84, 0.975, 5.44);
     const mapTop = add(new K.Plane(7.8, 4.5), new K.Basic({ map: paintMap() }), 0, 0.96, -16, interior, "mon-map");
     mapTop.rotation.x = -Math.PI / 2;
     deckView = new K.Group();
@@ -1585,7 +1800,14 @@
     solid(marble, 12.2, 0.42, 0.5, 0, deckY + 0.22, -4.55);
     plaque("Harbor lookout\nIsland, sea, and boats", interior, 0, deckY + 0.55, -3.2, 2.2);
 
-    solid(marbleDark, 1.6, 2.4, 0.2, -14.8, 1.3, 12);
+    pushMergedPart(chamferBuckets.recess, new K.Box(1.48, 2.28, 0.12), -15.70, 1.24, 12, 0, Math.PI / 2);
+    pushMergedPart(chamferBuckets.wood, chamferBoxGeo(0.68, 2.22, 0.08, 0.018), -15.60, 1.22, 11.64, 0, Math.PI / 2);
+    pushMergedPart(chamferBuckets.wood, chamferBoxGeo(0.68, 2.22, 0.08, 0.018), -15.60, 1.22, 12.36, 0, Math.PI / 2);
+    pushMergedPart(chamferBuckets.brass, chamferFrameGeo(1.80, 2.52, 0.22, 0.16, 0.025), -15.56, 1.32, 12, 0, Math.PI / 2);
+    pushMergedPart(chamferBuckets.marbleDark, chamferBoxGeo(0.26, 0.22, 2.04, 0.03), -15.56, 2.66, 12);
+    pushMergedPart(chamferBuckets.brass, semiArchGeo(0.32, 0.22, 0.06), -15.42, 2.56, 12, 0, Math.PI / 2);
+    pushMergedPart(chamferBuckets.brass, chamferBoxGeo(0.06, 0.24, 0.14, 0.012), -15.42, 1.24, 13.06);
+    regCollider("elevator-alcove", -15.575, 1.385, 12, 0.37, 2.77, 2.26);
 
     washLight = new K.PointLight(0xffb25a, 0, 22);
     washLight.position.set(9.5, 5.4, 3.2);
@@ -1602,6 +1824,12 @@
     deckLight.name = "mon-deck-light";
     interior.add(deckLight);
 
+    finishMergedBucket(chamferBuckets.wood, wood, interior, "mon-chamfer-wood");
+    finishMergedBucket(chamferBuckets.marble, marble, interior, "mon-chamfer-marble");
+    finishMergedBucket(chamferBuckets.marbleDark, marbleDark, interior, "mon-chamfer-marble-dark");
+    finishMergedBucket(chamferBuckets.brass, brass, interior, "mon-chamfer-brass");
+    finishMergedBucket(chamferBuckets.recess, recessDark, interior, "mon-chamfer-recess");
+    interior.userData.propColliders = propColliders;
     flushSolids();
     spots.push({ id: "read", x: IX, z: IZ + 10, y: 0, label: "E · Read the passage" });
     spots.push({ id: "sign", x: IX - 6, z: IZ + 2, y: 0, label: "E · The signing room" });

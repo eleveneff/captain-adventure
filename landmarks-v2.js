@@ -926,27 +926,27 @@
       window.__rushMaqTris = 0;
       const makeLoadingPlaque = () => {
         const c = document.createElement("canvas");
-        c.width = 640;
-        c.height = 176;
+        c.width = 1024;
+        c.height = 256;
         const g = c.getContext("2d");
         g.fillStyle = "#f6efe2";
         g.fillRect(0, 0, c.width, c.height);
         g.strokeStyle = "#b5892e";
-        g.lineWidth = 12;
-        g.strokeRect(8, 8, c.width - 16, c.height - 16);
+        g.lineWidth = 16;
+        g.strokeRect(10, 10, c.width - 20, c.height - 20);
         g.strokeStyle = "#e6bc5a";
-        g.lineWidth = 4;
-        g.strokeRect(20, 20, c.width - 40, c.height - 40);
+        g.lineWidth = 6;
+        g.strokeRect(28, 28, c.width - 56, c.height - 56);
         g.fillStyle = "#2c2118";
         g.textAlign = "center";
         g.textBaseline = "middle";
-        g.font = "bold 34px Georgia, serif";
+        g.font = "bold 64px Georgia, serif";
         g.fillText("Unveiling Mount Rushmore…", c.width / 2, c.height / 2);
         const tex = new K.CanvasTex(c);
         tex.colorSpace = "srgb";
         tex.needsUpdate = true;
         const mat = new K.Basic({ map: tex, transparent: true, opacity: 0.96, depthWrite: false });
-        return new K.Mesh(new K.Plane(3.4, 3.4 * (c.height / c.width)), mat);
+        return new K.Mesh(new K.Plane(3.6, 3.6 * (c.height / c.width)), mat);
       };
       const loadingPlaque = makeLoadingPlaque();
       loadingPlaque.name = "rush-maq-loading";
@@ -969,6 +969,21 @@
           }
         });
       };
+      const makeFourPointStarGeo = (outerR, innerR) => {
+        const verts = [0, 0, 0];
+        const idx = [];
+        for (let i = 0; i < 8; i++) {
+          const a = (i * Math.PI) / 4;
+          const r = i % 2 === 0 ? outerR : innerR;
+          verts.push(Math.cos(a) * r, Math.sin(a) * r, 0);
+          idx.push(0, i + 1, ((i + 1) % 8) + 1);
+        }
+        const geo = new K.Geo();
+        geo.setAttribute("position", new K.Attr(new Float32Array(verts), 3));
+        geo.setIndex(idx);
+        geo.computeVertexNormals();
+        return geo;
+      };
       // Placed in room-local coords strictly outside maqRoomBox (x:[-4.1,4.1], y:[0.99,6.13], z:[-1.32,3.22])
       const playRevealSparkle = () => {
         if (maqSparklePlayed || maqSparkleActive) return;
@@ -976,9 +991,9 @@
         maqSparkleActive = true;
         const g = new K.Group();
         g.name = "rush-maq-sparkle";
-        const spGeo = new K.Sphere(0.18, 8, 6);
-        const spMat = new K.Basic({ color: 0xffe082, transparent: true, opacity: 0.98, depthWrite: false });
-        const bits = [[-2.95, 4.55, 3.45], [0.0, 5.95, 3.50], [2.95, 4.75, 3.45]].map(([bx, by, bz]) => {
+        const spGeo = makeFourPointStarGeo(0.28, 0.09);
+        const spMat = new K.Basic({ color: 0xffc947, transparent: true, opacity: 0.98, depthWrite: false, side: 2 });
+        const bits = [[-2.95, 4.55, 3.60], [0.0, 5.95, 3.50], [2.95, 4.75, 3.45]].map(([bx, by, bz]) => {
           const m = new K.Mesh(spGeo, spMat);
           m.position.set(bx, by, bz);
           g.add(m);
@@ -992,7 +1007,8 @@
           spMat.opacity = (1 - k) * 0.98;
           bits.forEach(({ m, by }, i) => {
             m.position.y = by + k * (0.40 + i * 0.06);
-            const sc = 1.0 + Math.sin(k * Math.PI) * 0.35 - k * 0.45;
+            m.rotation.z = k * 0.65 * (i === 1 ? -1 : 1);
+            const sc = 1.0 + Math.sin(k * Math.PI) * 0.40 - k * 0.45;
             m.scale.set(sc, sc, sc);
           });
           if (k < 1) {
@@ -1002,6 +1018,26 @@
             if (g.parent) g.parent.remove(g);
             if (spGeo.dispose) spGeo.dispose();
             if (spMat.dispose) spMat.dispose();
+          }
+        };
+        requestAnimationFrame(step);
+      };
+      const fadeInMaquette = (mats) => {
+        if (!mats.length) return;
+        const t0 = performance.now();
+        const dur = 300;
+        const step = () => {
+          const k = Math.min(1, (performance.now() - t0) / dur);
+          const ease = k * (2 - k);
+          mats.forEach((m) => { m.opacity = ease; });
+          if (k < 1) {
+            requestAnimationFrame(step);
+          } else {
+            mats.forEach((m) => {
+              m.opacity = 1;
+              m.transparent = false;
+              m.needsUpdate = true;
+            });
           }
         };
         requestAnimationFrame(step);
@@ -1045,6 +1081,7 @@
           const sx = Math.max(0.01, maxX - minX), sy = Math.max(0.01, maxY - minY);
           const sc = 8.2 / sx;
           let maqTris = 0;
+          const maqMats = [];
           model.traverse((o) => {
             if (!o.isMesh || !o.geometry) return;
             const g = o.geometry;
@@ -1094,12 +1131,15 @@
               for (let i = 0; i < idx.count; i++) idxArr[i] = idx.getX(i);
               kg.setIndex(new K.Attr(idxArr, 1));
             }
-            const km = new K.Mesh(kg, new K.Lambert({ color: 0xffffff, vertexColors: true, side: 2 }));
+            const kmMat = new K.Lambert({ color: 0xffffff, vertexColors: true, side: 2, transparent: true, opacity: 0 });
+            maqMats.push(kmMat);
+            const km = new K.Mesh(kg, kmMat);
             km.scale.setScalar(sc);
             km.position.set(-cx * sc, (sy * 0.5 - cy) * sc - 0.36, -cz * sc + 0.15);
             maqGroup.add(km);
           });
           dropLoadingPlaque();
+          fadeInMaquette(maqMats);
           window.__rushMaqTris = maqTris;
           window.__rushMaqLoaded = true;
           maqReady = true;

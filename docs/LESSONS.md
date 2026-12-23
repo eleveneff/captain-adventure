@@ -279,3 +279,8 @@
   - Verify VFX coordinates against the target mesh's room-local bounding box so particles never spawn inside solid geometry (Rushmore GLB sits at `x:[-4.1,4.1], y:[0.99,6.13], z:[-1.32,3.22]`; sparkles sit outside in front at `z = 3.45–3.50, y = 4.55–5.95`).
   - Never trigger one-shot reveal VFX while a room is hidden at boot; defer the `650 ms` reveal sparkle until first studio entry (or when loading completes while inside), keep the brass-trimmed `"Unveiling Mount Rushmore…"` museum card pulsing while loading, and dispose both on completion (`0` extra persistent draw calls once settled).
   - Invoke `window.__checkRushMaq()` actively on load completion, failure, and studio entry so any fallback slab or `< 15,000` tris logs a loud `console.error` automatically. Always include studio-pose screenshots and clean-copy apply/syntax check output in the handoff.
+
+- 2026-12-22 Rushmore polish pass (base `d6345c3`):
+  - Keep celebration star sparkles warm gold (`0xffc947`) as a single shared 4-point star `BufferGeometry` (`8` tris per star, `DoubleSide`), left flank nudged to `z = 3.60` for clean framing margin.
+  - Render the plinth loading card at `1024×256` with `bold 64px Georgia, serif` for crisp `2732×2048 @ 1.5` iPad Pro readability.
+  - Fade the loaded Rushmore maquette from `opacity: 0 → 1` over `300 ms`, then reset `transparent = false` (`needsUpdate = true`) so settled rendering incurs zero persistent transparency overhead.

@@ -35,10 +35,17 @@
   "sha": "7ac70eb94dfc2bdc",
   "users": []
  },
+ "assets/monuments/rushmore-hill.glb": {
+  "sha": "d335a677faf3f0d3",
+  "users": [
+   "v82-rushmore.js"
+  ]
+ },
  "assets/monuments/rushmore.glb": {
   "sha": "9a96feea7dee2f34",
   "users": [
-   "landmarks-v2.js"
+   "landmarks-v2.js",
+   "v82-rushmore.js"
   ]
  },
  "assets/monuments/ship.bin": {
@@ -209,13 +216,15 @@
  "vendor/three/addons/libs/meshopt_decoder.module.js": {
   "sha": "d428e73a000057c6",
   "users": [
-   "landmarks-v2.js"
+   "landmarks-v2.js",
+   "v82-rushmore.js"
   ]
  },
  "vendor/three/addons/loaders/GLTFLoader.js": {
   "sha": "131c0f78c01d1936",
   "users": [
-   "landmarks-v2.js"
+   "landmarks-v2.js",
+   "v82-rushmore.js"
   ]
  },
  "vendor/three/addons/utils/BufferGeometryUtils.js": {

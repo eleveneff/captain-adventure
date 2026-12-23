@@ -346,7 +346,10 @@
           const dx = cam.position.x - wx;
           const dy = cam.position.y - wy;
           const dz = cam.position.z - wz;
-          mesh.visible = dx * dx + dy * dy + dz * dz < bitLimit * bitLimit;
+          const bitFar = dx * dx + dy * dy + dz * dz >= bitLimit * bitLimit;
+          if (bitFar) mesh.visible = false;
+          else if (mesh.userData.v82bit) mesh.visible = true;
+          mesh.userData.v82bit = bitFar ? 1 : 0;
         }
         const dust = scene && scene.getObjectByName && scene.getObjectByName("v8-dust");
         const exhaust = scene && scene.getObjectByName && scene.getObjectByName("v8-exhaust");
@@ -415,7 +418,7 @@
     const skipVisOrMode = (o) => {
       let p = o;
       while (p) {
-        if (!p.visible) return true;
+        if (!p.visible && !(p === o && p.userData && (p.userData.v82far || p.userData.v82bit))) return true;
         const nm = p.name || "";
         if (nm === "v82-bf-scenery" || nm === "lib-hall" || nm === "mon-interior" || /^(lib|mon|arch)-/.test(nm)) return true;
         p = p.parent;

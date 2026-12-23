@@ -4842,9 +4842,11 @@ body.v51-racing #v51-race{display:block}
     const g = new K.Group();
     g.position.set((ends.ax + ends.bx) / 2, 0, (ends.az + ends.bz) / 2);
     g.rotation.y = Math.atan2(-dz, dx);
-    const orange = lamb(0xf04a00);
-    const dark = lamb(0xc2410c);
-    const concrete = lamb(0xc8c2b8);
+    const orange = lamb(0xc0362c);      // Authentic Golden Gate International Orange
+    const dark = lamb(0x8e241d);        // Recessed Art Deco panel bays & stiffening truss
+    const concrete = lamb(0xc8c2b8);    // Chamfered pier fenders & flared anchorages
+    const beaconMat = new K.Basic({ color: 0xff3b30 });
+    const lampMat = new K.Basic({ color: 0xffe4a0 });
     const deckPos = [];
     const deckIdx = [];
     const segs = 28;
@@ -4923,74 +4925,208 @@ body.v51-racing #v51-race{display:block}
         g.add(post);
       }
     });
+    // JOH-60: Batched Art Deco Golden Gate Bridge (merged by material for low draw count)
+    function makeBuf() { return { pos: [], idx: [] }; }
+    function addBox(buf, cx, cy, cz, sx, sy, sz) {
+      const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
+      const o = buf.pos.length / 3;
+      const v = [
+        [cx - hx, cy - hy, cz - hz], [cx + hx, cy - hy, cz - hz],
+        [cx + hx, cy + hy, cz - hz], [cx - hx, cy + hy, cz - hz],
+        [cx - hx, cy - hy, cz + hz], [cx + hx, cy - hy, cz + hz],
+        [cx + hx, cy + hy, cz + hz], [cx - hx, cy + hy, cz + hz]
+      ];
+      for (let i = 0; i < 8; i++) buf.pos.push(v[i][0], v[i][1], v[i][2]);
+      buf.idx.push(
+        o + 0, o + 2, o + 1, o + 0, o + 3, o + 2,
+        o + 4, o + 5, o + 6, o + 4, o + 6, o + 7,
+        o + 0, o + 4, o + 7, o + 0, o + 7, o + 3,
+        o + 1, o + 2, o + 6, o + 1, o + 6, o + 5,
+        o + 3, o + 7, o + 6, o + 3, o + 6, o + 2,
+        o + 0, o + 1, o + 5, o + 0, o + 5, o + 4
+      );
+    }
+    function addOctPier(buf, cx, y0, y1, cz, rx, rz) {
+      const sides = 8;
+      const base = buf.pos.length / 3;
+      for (let i = 0; i < sides; i++) {
+        const a = (i / sides) * Math.PI * 2;
+        const px = cx + Math.cos(a) * rx;
+        const pz = cz + Math.sin(a) * rz;
+        buf.pos.push(px, y0, pz, px, y1, pz);
+      }
+      const topC = buf.pos.length / 3;
+      buf.pos.push(cx, y1, cz);
+      for (let i = 0; i < sides; i++) {
+        const n = (i + 1) % sides;
+        const a0 = base + i * 2, a1 = a0 + 1;
+        const b0 = base + n * 2, b1 = b0 + 1;
+        buf.idx.push(a0, b0, b1, a0, b1, a1);
+        buf.idx.push(a1, b1, topC);
+      }
+    }
+    function addStrut(buf, x0, y0, z0, x1, y1, z1, r, sides) {
+      const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+      const d = Math.hypot(dx, dy, dz) || 1;
+      const tx = dx / d, ty = dy / d, tz = dz / d;
+      const ax = Math.abs(ty) < 0.9 ? 0 : 1, ay = Math.abs(ty) < 0.9 ? 1 : 0, az = 0;
+      let ux = ty * az - tz * ay, uy = tz * ax - tx * az, uz = tx * ay - ty * ax;
+      const ul = Math.hypot(ux, uy, uz) || 1;
+      ux /= ul; uy /= ul; uz /= ul;
+      const vx = ty * uz - tz * uy, vy = tz * ux - tx * uz, vz = tx * uy - ty * ux;
+      const base = buf.pos.length / 3;
+      for (let i = 0; i < sides; i++) {
+        const ang = (i / sides) * Math.PI * 2;
+        const ca = Math.cos(ang) * r, sa = Math.sin(ang) * r;
+        const ox = ux * ca + vx * sa, oy = uy * ca + vy * sa, oz = uz * ca + vz * sa;
+        buf.pos.push(x0 + ox, y0 + oy, z0 + oz, x1 + ox, y1 + oy, z1 + oz);
+      }
+      for (let i = 0; i < sides; i++) {
+        const n = (i + 1) % sides;
+        const a0 = base + i * 2, a1 = a0 + 1;
+        const b0 = base + n * 2, b1 = b0 + 1;
+        buf.idx.push(a0, a1, b1, a0, b1, b0);
+      }
+    }
+    function finishBuf(buf, mat, name) {
+      if (!buf.idx.length) return null;
+      const geo = new K.Geo();
+      geo.setAttribute("position", new K.Attr(new Float32Array(buf.pos), 3));
+      geo.setIndex(buf.idx);
+      geo.computeVertexNormals();
+      const mesh = new K.Mesh(geo, mat);
+      if (name) mesh.name = name;
+      g.add(mesh);
+      return mesh;
+    }
+
+    const bOrange = makeBuf();
+    const bDark = makeBuf();
+    const bConc = makeBuf();
+    const bAbut = makeBuf();
     const towerX = len * 0.22;
     const towerTop = deckY + 8.6;
     const legBottom = -0.35;
-    const legH = towerTop - legBottom;
-    [-towerX, towerX].forEach((x) => {
-      [-1.08, 1.08].forEach((z) => {
-        const leg = new K.Mesh(new K.Box(0.16, legH, 0.16), orange);
-        leg.position.set(x, (towerTop + legBottom) / 2, z);
-        g.add(leg);
-      });
-      const pier = new K.Mesh(new K.Cyl(0.16, 0.2, 1.35, 7), dark);
-      pier.position.set(x, 0.15, 0);
-      g.add(pier);
-      [deckY + 1.9, deckY + 4.05, towerTop - 0.55].forEach((y, i) => {
-        const beam = new K.Mesh(new K.Box(0.2, i === 2 ? 0.28 : 0.12, 2.4), i === 2 ? dark : orange);
-        beam.position.set(x, y, 0);
-        g.add(beam);
-      });
-    });
-    const pos = [];
-    const idx = [];
-    function quad(a, b, c, d) {
-      const o = pos.length / 3;
-      [a, b, c, d].forEach((p) => pos.push(p[0], p[1], p[2]));
-      idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
-    }
-    function cableStrip(z, x0, y0, x1, y1, sag) {
-      const n = 8;
-      const w = 0.07;
-      for (let i = 0; i < n; i++) {
-        const t0 = i / n;
-        const t1 = (i + 1) / n;
-        const sx0 = x0 + (x1 - x0) * t0;
-        const sx1 = x0 + (x1 - x0) * t1;
-        const bow = (t) => Math.sin(t * Math.PI) * sag;
-        const sy0 = y0 + (y1 - y0) * t0 - bow(t0);
-        const sy1 = y0 + (y1 - y0) * t1 - bow(t1);
-        quad([sx0, sy0, z - w], [sx1, sy1, z - w], [sx1, sy1, z + w], [sx0, sy0, z + w]);
-      }
-    }
     const top = towerTop - 0.35;
-    const mainSag = Math.max(1.6, towerX * 0.55);
-    [-1.08, 1.08].forEach((z) => {
-      cableStrip(z, -len / 2 + 0.7, yA + 0.85, -towerX, top, 0.8);
-      cableStrip(z, -towerX, top, towerX, top, mainSag);
-      cableStrip(z, towerX, top, len / 2 - 0.7, yB + 0.85, 0.8);
-      const steps = Math.max(6, Math.round(towerX * 1.4));
-      for (let i = 1; i < steps; i++) {
-        const t = i / steps;
-        const x = -towerX + t * towerX * 2;
-        const y = top - Math.sin(t * Math.PI) * mainSag;
-        if (y - deckY < 0.45) continue;
-        quad([x - 0.025, deckY + 0.22, z], [x + 0.025, deckY + 0.22, z], [x + 0.025, y, z], [x - 0.025, y, z]);
-      }
-    });
-    const geo = new K.Geo();
-    geo.setAttribute("position", new K.Attr(new Float32Array(pos), 3));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    g.add(new K.Mesh(geo, orange));
-    [[-len / 2 + 0.4, deckA], [len / 2 - 0.4, deckB]].forEach((end) => {
+    const beaconPos = [];
+    const lampPos = [];
+
+    // 1. Art Deco stepped twin towers + concrete octagonal pier fenders
+    [-towerX, towerX].forEach((x) => {
+      // Chamfered octagonal concrete fender grounded below waterline (-0.65 -> +0.85) + cap lip
+      addOctPier(bConc, x, -0.65, 0.85, 0, 1.05, 2.05);
+      addOctPier(bConc, x, 0.85, 1.02, 0, 0.94, 1.92);
+      // Lower pier shaft up to deck plinth
+      addBox(bConc, x, (0.95 + deckY - 0.25) * 0.5, 0, 0.72, Math.max(0.4, deckY - 1.2), 2.86);
+
+      // 3 stepped Art Deco setbacks on each vertical tower leg
+      const tiers = [
+        [legBottom, deckY + 2.0, 0.42],
+        [deckY + 2.0, deckY + 4.35, 0.34],
+        [deckY + 4.35, deckY + 6.55, 0.27],
+        [deckY + 6.55, towerTop, 0.21]
+      ];
+      [-1.08, 1.08].forEach((z) => {
+        tiers.forEach(([y0, y1, w]) => {
+          addBox(bOrange, x, (y0 + y1) * 0.5, z, w, y1 - y0, w);
+        });
+        // Recessed vertical Art Deco channel fluting on outer faces
+        addBox(bDark, x, (deckY + 0.2 + towerTop - 0.45) * 0.5, z + (z > 0 ? 0.14 : -0.14), 0.12, towerTop - deckY - 0.65, 0.08);
+        // Saddle cap crowning each tower leg
+        addBox(bDark, x, towerTop + 0.08, z, 0.32, 0.18, 0.34);
+        beaconPos.push([x, towerTop + 0.28, z]);
+        lampPos.push([x, deckY + 1.45, z * 0.92]);
+      });
+
+      // 4 horizontal Art Deco cross-bracing struts + recessed dark panel bays
+      [deckY + 1.75, deckY + 3.65, deckY + 5.75, towerTop - 0.62].forEach((y, i) => {
+        const h = i === 3 ? 0.44 : 0.32 - i * 0.03;
+        const d = i === 3 ? 0.30 : 0.24;
+        addBox(bOrange, x, y, 0, d, h, 2.24);
+        addBox(bDark, x, y, 0, d + 0.05, h * 0.52, 1.64);
+      });
+      // Angled portal knee-braces between deck and first strut
       [-1, 1].forEach((side) => {
-        const block = new K.Mesh(new K.Box(1.5, 0.5, 0.38), concrete);
-        block.name = "v51-abutment";
-        block.position.set(end[0], end[1] + 0.12, side * 1.28);
-        g.add(block);
+        addStrut(bOrange, x, deckY + 0.55, side * 1.02, x, deckY + 1.72, side * 0.48, 0.09, 4);
       });
     });
+
+    // 2. Under-deck steel stiffening truss chords & rhythmic vertical posts (no flat gap under road)
+    const trussBotOff = 0.88;
+    const trussSteps = Math.max(10, Math.round(len / 2.4));
+    [-halfW + 0.05, halfW - 0.05].forEach((z) => {
+      for (let i = 0; i < trussSteps; i++) {
+        const a0 = -lead + (span * i) / trussSteps;
+        const a1 = -lead + (span * (i + 1)) / trussSteps;
+        const x0 = -len / 2 + a0, x1 = -len / 2 + a1;
+        const y0 = yAt(a0) - 0.42, y1 = yAt(a1) - 0.42;
+        addStrut(bDark, x0, y0 - trussBotOff + 0.42, z, x1, y1 - trussBotOff + 0.42, z, 0.06, 4);
+        addStrut(bDark, x0, y0, z, x0, y0 - trussBotOff + 0.42, z, 0.045, 4);
+        if (i % 2 === 0) {
+          addStrut(bDark, x0, y0 - trussBotOff + 0.42, z, x1, y1, z, 0.038, 4);
+        } else {
+          addStrut(bDark, x0, y0, z, x1, y1 - trussBotOff + 0.42, z, 0.038, 4);
+        }
+      }
+    });
+
+    // 3. True parabolic catenary 3D hex suspension cables & 4-sided vertical suspenders
+    const mainSag = Math.max(1.8, towerX * 0.58);
+    const catenaryY = (u, yL, yR, sag) => {
+      const lin = yL + (yR - yL) * u;
+      return lin - sag * (1 - (2 * u - 1) * (2 * u - 1));
+    };
+    function addCable(z, x0, y0, x1, y1, sag, segN) {
+      for (let i = 0; i < segN; i++) {
+        const u0 = i / segN, u1 = (i + 1) / segN;
+        const sx0 = x0 + (x1 - x0) * u0, sx1 = x0 + (x1 - x0) * u1;
+        const sy0 = catenaryY(u0, y0, y1, sag), sy1 = catenaryY(u1, y0, y1, sag);
+        addStrut(bOrange, sx0, sy0, z, sx1, sy1, z, 0.085, 6);
+      }
+    }
+    [-1.08, 1.08].forEach((z) => {
+      addCable(z, -len / 2 + 0.55, deckA + 0.92, -towerX, top, 0.72, 10);
+      addCable(z, -towerX, top, towerX, top, mainSag, 16);
+      addCable(z, towerX, top, len / 2 - 0.55, deckB + 0.92, 0.72, 10);
+      const steps = Math.max(8, Math.round(towerX * 1.4));
+      for (let i = 1; i < steps; i++) {
+        const u = i / steps;
+        const x = -towerX + u * towerX * 2;
+        const y = catenaryY(u, top, top, mainSag);
+        if (y - deckY < 0.45) continue;
+        addStrut(bOrange, x, deckY + 0.22, z, x, y, z, 0.028, 4);
+      }
+    });
+
+    // Subtle mid-span warm deck lamps (no dynamic shadow lights)
+    [-towerX * 0.5, 0, towerX * 0.5].forEach((x) => {
+      [-halfW + 0.02, halfW - 0.02].forEach((z) => {
+        lampPos.push([x, deckY + 1.08, z]);
+      });
+    });
+
+    // 4. Flared Art Deco concrete anchorages seated firmly into both abutments (separate mesh so rally hide keeps tower piers visible)
+    [[-len / 2 + 0.35, deckA], [len / 2 - 0.35, deckB]].forEach((end) => {
+      [-1, 1].forEach((side) => {
+        const az = side * 1.24;
+        addBox(bAbut, end[0], end[1] - 0.12, az, 1.85, 1.25, 0.54);
+        addBox(bAbut, end[0], end[1] + 0.56, az, 1.42, 0.28, 0.42);
+      });
+    });
+
+    // Flush batched bridge groups (keep v51-abutment solely on anchorage blocks for rally camera fade)
+    finishBuf(bOrange, orange, "v51-goldengate-orange");
+    finishBuf(bDark, dark, "v51-goldengate-truss");
+    finishBuf(bConc, concrete, "v51-goldengate-piers");
+    finishBuf(bAbut, concrete, "v51-abutment");
+
+    // 5. Merged aviation beacons & warm deck lamp globes (2 tiny Basic draw calls total)
+    const bBeacons = makeBuf();
+    beaconPos.forEach(([bx, by, bz]) => addOctPier(bBeacons, bx, by - 0.11, by + 0.11, bz, 0.12, 0.12));
+    finishBuf(bBeacons, beaconMat, "v51-goldengate-beacons");
+    const bLamps = makeBuf();
+    lampPos.forEach(([lx, ly, lz]) => addOctPier(bLamps, lx, ly - 0.09, ly + 0.09, lz, 0.10, 0.10));
+    finishBuf(bLamps, lampMat, "v51-goldengate-lamps");
     root.add(g);
     bridgeWalk = {
       ax: ends.ax, az: ends.az, bx: ends.bx, bz: ends.bz,

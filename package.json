@@ -8,7 +8,7 @@
     "check": "node tests/prop-kit.test.mjs && node tests/monument-data.test.mjs && node tests/clean-tip-check.mjs",
     "check:staging": "node tests/clean-tip-check.mjs --repo https://github.com/eleveneff/captain-adventure-staging --ref main",
     "check:strict": "npm run check:unit && GOLDEN_STRICT=1 node tests/clean-tip-check.mjs",
-    "check:unit": "node tests/prop-kit.test.mjs && node tests/monument-data.test.mjs",
+    "check:unit": "node tests/prop-kit.test.mjs && node tests/monument-data.test.mjs && node tests/driving-steering.test.mjs",
     "check:phase3": "node tests/qa-gate-phase3.mjs"
   },
   "devDependencies": {

@@ -7,7 +7,7 @@ import * as THREE from 'three';
 const lerp = (a, b, t) => a + (b - a) * t;
 
 // damped spring for body roll / pitch: const r = makeSpring(); r.step(dt, target) -> value
-export function makeSpring(k = 40, c = 8) { const s = { x: 0, v: 0, step(dt, target) { const h = Math.min(dt, 0.033); s.v += ((target - s.x) * k - s.v * c) * h; s.x += s.v * h; return s.x; } }; return s; }
+export function makeSpring(k = 40, c = 10.5) { const s = { x: 0, v: 0, step(dt, target) { const total = Math.max(0, Math.min(dt, 0.15)); const n = Math.max(1, Math.ceil(total / 0.016 - 1e-6)); const h = total / n; for (let i = 0; i < n; i++) { s.v += ((target - s.x) * k - s.v * c) * h; s.x += s.v * h; } return s.x; } }; return s; }
 
 // speed streaks: n thin boxes in a lane around the player that stream past (z decreases relative to the player). update(px, py, pz, k, t)
 export function makeSpeedLines(kit, root, { n = 36, spread = 5, reach = 14 } = {}) {

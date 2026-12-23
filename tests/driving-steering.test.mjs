@@ -13,7 +13,7 @@
  *
  * Modes:
  *   node tests/driving-steering.test.mjs            -> run all behavioral invariants + print [TUNE] diagnostics
- *   node tests/driving-steering.test.mjs --fault    -> inject all 13 real-code faults (P1-P13); exit 0 iff 13/13 fail
+ *   node tests/driving-steering.test.mjs --fault    -> inject all 14 real-code faults (P1-P14); exit 0 iff 14/14 fail
  *   node tests/driving-steering.test.mjs --selftest -> alias for --fault
  */
 
@@ -492,21 +492,33 @@ async function runSuite(sources, { useDataUrls = false, verbose = true } = {}) {
   });
 
   check('BF-4', 'BlueFlame low-speed yaw scaling uses 7.5 m/s anchor', () => {
-    // At v=3.75 (half of 7.5), turn scale should be ~0.5x of full turn rate, not saturated at 1.0x (as with anchor=2.0).
-    const slow = bf.step({ v: 3.75, yaw: 0 }, 1, 1 / 60, () => ({ keys: { KeyS: true } }));
-    // Account for 1-step coast drag before yaw integration in n4 (v_eff = 3.75 * (1 - 0.6/60)) and c = -1.
-    const vEff = 3.75 * (1 - 0.6 / 60);
-    const expected = -1.7 * (1 / 60) * (vEff / 7.5) / (1 + vEff / 70);
-    const err = Math.abs(slow.vehicle.yaw - expected);
-    assert.ok(err < 1e-5, `expected yaw delta ${expected.toFixed(6)} at v=3.75, got ${slow.vehicle.yaw.toFixed(6)}`);
-    return `v=3.75 dyaw=${slow.vehicle.yaw.toFixed(6)} (expected ${expected.toFixed(6)})`;
+    // Measure after steer smoothing settles (60 frames holding right steer) with speed reset to 3.75 each tick.
+    const dt = 1 / 60;
+    let lastYaw = 0;
+    const settled = bf.step({ v: 3.75, yaw: 0, _st: -1 }, 60, dt, (_i, _t, vehicle) => {
+      lastYaw = vehicle.yaw;
+      vehicle.v = 3.75;
+      return { keys: { KeyS: true } };
+    });
+    const dyaw = settled.vehicle.yaw - lastYaw;
+    const vEff = 3.75 * Math.exp(-0.6 * dt);
+    const expected = -1.7 * dt * (vEff / 7.5) / (1 + vEff / 70);
+    const err = Math.abs(dyaw - expected);
+    assert.ok(err < 1e-5, `expected yaw delta ${expected.toFixed(6)} at v=3.75, got ${dyaw.toFixed(6)}`);
+    return `v=3.75 settled dyaw=${dyaw.toFixed(6)} (expected ${expected.toFixed(6)})`;
   });
 
   check('BF-5', 'BlueFlame throttle acceleration reaches cruising speed', () => {
-    const r = bf.step({ v: 0, yaw: 0 }, 120, 1 / 60, () => ({ keys: { KeyW: true } }));
-    // At accel=22.5, drag=0.15, after 2s v ~= 38.9; at accel=5, v ~= 8.6.
-    assert.ok(r.vehicle.v > 32 && r.vehicle.v <= 45.1, `expected v in (32, 45.1], got ${r.vehicle.v.toFixed(2)}`);
-    return `v@2s=${r.vehicle.v.toFixed(2)} m/s`;
+    const r2 = bf.step({ v: 0, yaw: 0 }, 120, 1 / 60, () => ({ keys: { KeyW: true } }));
+    const r10 = bf.step({ v: 0, yaw: 0 }, 600, 1 / 60, (_i, _t, vehicle) => {
+      // Keep car inside the test ring (ss=500) so we measure open-road top speed, not wall bounce damping.
+      vehicle.obj.position.set(0, 0.06, 100);
+      return { keys: { KeyW: true } };
+    });
+    // At accel=22.5, drag=0.15, after 2s v ~= 38.8; steady-state unboosted held-W top speed ~= 52.1 m/s.
+    assert.ok(r2.vehicle.v > 32 && r2.vehicle.v <= 52.5, `expected v@2s in (32, 52.5], got ${r2.vehicle.v.toFixed(2)}`);
+    assert.ok(r10.vehicle.v >= 50.0 && r10.vehicle.v <= 53.0, `expected unboosted top speed in [50, 53], got ${r10.vehicle.v.toFixed(2)}`);
+    return `v@2s=${r2.vehicle.v.toFixed(2)} m/s, topW=${r10.vehicle.v.toFixed(2)} m/s`;
   });
 
   check('BF-6', 'BlueFlame coast drag decays speed significantly over 2s', () => {
@@ -556,29 +568,78 @@ async function runSuite(sources, { useDataUrls = false, verbose = true } = {}) {
   });
 
   check('RAL-3', 'Rally lateral edge clamp enforces ±1.15 bounds', () => {
-    const r = rally.step(120, 1000 / 60, () => ({ keys: { KeyS: true } }), 0);
-    const l = rally.step(120, 1000 / 60, () => ({ keys: { KeyA: true } }), 0);
+    const r = rally.step(1, 1000 / 60, () => ({ keys: { KeyS: true } }), 1.5);
+    const l = rally.step(1, 1000 / 60, () => ({ keys: { KeyA: true } }), -1.5);
     assert.ok(r.player.lat <= 1.15 + 1e-9 && r.player.lat >= 1.14, `expected right clamp 1.15, got ${r.player.lat}`);
     assert.ok(l.player.lat >= -1.15 - 1e-9 && l.player.lat <= -1.14, `expected left clamp -1.15, got ${l.player.lat}`);
     return `maxR=${r.player.lat.toFixed(4)}, maxL=${l.player.lat.toFixed(4)}`;
   });
 
   // --- Toboggan (v82-toboggan.js step) ---
-  check('TOB-1', 'Toboggan steering right/left signs and symmetry', () => {
+  check('TOB-1', 'Toboggan steering right/left signs, symmetry, and full ±1.05 carving range', () => {
     const r = tob.step(30, 1 / 60, () => ({ keys: { KeyS: true } }));
     const l = tob.step(30, 1 / 60, () => ({ keys: { KeyA: true } }));
     assert.ok(r.lat > 0.25, `Toboggan right steer should increase lat > 0.25, got ${r.lat}`);
     assert.ok(l.lat < -0.25, `Toboggan left steer should decrease lat < -0.25, got ${l.lat}`);
     const diff = Math.abs(Math.abs(r.lat) - Math.abs(l.lat));
     assert.ok(diff < 1e-9, `Toboggan asymmetry ${diff}`);
-    return `latR=${r.lat.toFixed(4)}, latL=${l.lat.toFixed(4)}`;
+    const fullR = tob.step(180, 1 / 60, () => ({ keys: { KeyS: true } }));
+    const fullL = tob.step(180, 1 / 60, () => ({ keys: { KeyA: true } }));
+    assert.ok(Math.abs(fullR.lat - 1.05) < 1e-6, `Toboggan right carve should reach 1.05 edge, got ${fullR.lat.toFixed(4)}`);
+    assert.ok(Math.abs(fullL.lat + 1.05) < 1e-6, `Toboggan left carve should reach -1.05 edge, got ${fullL.lat.toFixed(4)}`);
+    return `latR=${r.lat.toFixed(4)}, latL=${l.lat.toFixed(4)}, fullRange=±${fullR.lat.toFixed(4)}`;
   });
 
   check('TOB-2', 'Toboggan auto-centering decays lat toward 0 when neutral', () => {
     const r = tob.step(60, 1 / 60, () => ({ keys: {} }), 0.8);
-    // Math.pow(0.55, 1) * 0.8 = 0.44
-    assert.ok(r.lat < 0.6 && r.lat > 0.25, `expected lat decay to ~0.44, got ${r.lat.toFixed(4)}`);
+    // Math.pow(0.28, 1) * 0.8 = 0.224
+    assert.ok(r.lat < 0.35 && r.lat > 0.15, `expected lat decay to ~0.224, got ${r.lat.toFixed(4)}`);
     return `lat0=0.8 -> lat@1s=${r.lat.toFixed(4)}`;
+  });
+
+  check('TOB-3', 'Toboggan onKey records KeyD (keydown+keyup) so holding D turns right to +1.05', () => {
+    const onKeySrc = extractBalancedFunction(sources.toboggan, /function onKey\(e\)\s*\{/, 'v82-toboggan.js:onKey');
+    const stepSrc = extractBalancedFunction(sources.toboggan, /function step\(dt\)\s*\{/, 'v82-toboggan.js:step');
+    const keys = {};
+    let prevented = 0;
+    const ctx = {
+      running: true,
+      phase: 'ride',
+      keys,
+      BOOST: 36,
+      CRUISE: 24,
+      LEN: 1000,
+      slowUntil: 0,
+      speed: 20,
+      lat: 0,
+      z: 0,
+      gates: [],
+      feel: { markOk() {}, inCoyote: () => false },
+      pending: null,
+      laneNow: () => 1,
+      taught: false,
+      card: null,
+      showTeach() {},
+      aim() {},
+      hud() {},
+      finish() {},
+      performance: { now: () => 0 },
+      Math,
+    };
+    vm.createContext(ctx);
+    vm.runInContext(onKeySrc + '\n' + stepSrc, ctx);
+    const ev = (type, code) => ({ type, code, preventDefault() { prevented++; } });
+    ctx.onKey(ev('keydown', 'KeyD'));
+    assert.equal(keys.KeyD, true, `keydown KeyD should be recorded by onKey whitelist, got ${keys.KeyD}`);
+    assert.ok(prevented >= 1, 'keydown KeyD should be preventDefault-ed while riding');
+    for (let i = 0; i < 180; i++) ctx.step(1 / 60);
+    const held = ctx.lat;
+    assert.ok(Math.abs(held - 1.05) < 1e-6, `holding D should carve right to +1.05, got ${held.toFixed(4)}`);
+    ctx.onKey(ev('keyup', 'KeyD'));
+    assert.equal(keys.KeyD, false, `keyup KeyD should release the key, got ${keys.KeyD}`);
+    for (let i = 0; i < 60; i++) ctx.step(1 / 60);
+    assert.ok(ctx.lat < held - 0.3, `after releasing D the sled should re-center, lat=${ctx.lat.toFixed(4)}`);
+    return `KeyD held -> lat=${held.toFixed(4)}, released -> lat@1s=${ctx.lat.toFixed(4)}`;
   });
 
   // --- Ride.makeSpring (vendor/game-kit/minigame/ride.js) ---
@@ -639,7 +700,7 @@ const FAULTS = [
     id: 'P1',
     file: 'indexHtml',
     desc: 'BlueFlame yaw steering sign inverted',
-    apply: (s) => mutateOnce(s.indexHtml, 'a.yaw+=c*1.7*n*', 'a.yaw-=c*1.7*n*', 'P1'),
+    apply: (s) => mutateOnce(s.indexHtml, 'a.yaw+=a._st*1.7*n*', 'a.yaw-=a._st*1.7*n*', 'P1'),
     expectedTest: 'BF-3',
   },
   {
@@ -667,7 +728,7 @@ const FAULTS = [
     id: 'P5',
     file: 'v51',
     desc: 'Rally centering removed',
-    apply: (s) => mutateOnce(s.v51, 'player.lat *= Math.pow(0.35, dt);', 'player.lat *= 1;', 'P5'),
+    apply: (s) => mutateOnce(s.v51, 'player.lat *= Math.pow(0.22, dt);', 'player.lat *= 1;', 'P5'),
     expectedTest: 'RAL-2',
   },
   {
@@ -681,7 +742,7 @@ const FAULTS = [
     id: 'P7',
     file: 'toboggan',
     desc: 'Toboggan steering inverted',
-    apply: (s) => mutateOnce(s.toboggan, 'lat += steer * dt * 0.85;', 'lat -= steer * dt * 0.85;', 'P7'),
+    apply: (s) => mutateOnce(s.toboggan, 'lat += steer * dt * 1.8;', 'lat -= steer * dt * 1.8;', 'P7'),
     expectedTest: 'TOB-1',
   },
   {
@@ -695,14 +756,14 @@ const FAULTS = [
     id: 'P9',
     file: 'cars',
     desc: 'Car front-wheel steering frozen',
-    apply: (s) => mutateOnce(s.cars, 'w.pivot.rotation.y += (steerAngle - w.pivot.rotation.y) * Math.min(1, dt * 14);', '/* frozen */', 'P9'),
+    apply: (s) => mutateOnce(s.cars, 'w.pivot.rotation.y += (steerAngle - w.pivot.rotation.y) * (1 - Math.exp(-14 * dt));', '/* frozen */', 'P9'),
     expectedTest: 'CAR-1',
   },
   {
     id: 'P10',
     file: 'indexHtml',
     desc: 'BlueFlame right-turn key disabled',
-    apply: (s) => mutateOnce(s.indexHtml, '(Kt.KeyS||Kt.ArrowRight)&&(d+=1)', 'false&&(d+=1)', 'P10'),
+    apply: (s) => mutateOnce(s.indexHtml, '(Kt.KeyS||Kt.KeyD||Kt.ArrowRight)&&(d+=1)', 'false&&(d+=1)', 'P10'),
     expectedTest: 'BF-2',
   },
   {
@@ -723,14 +784,26 @@ const FAULTS = [
     id: 'P13',
     file: 'toboggan',
     desc: 'Toboggan centering removed',
-    apply: (s) => mutateOnce(s.toboggan, 'lat *= Math.pow(0.55, dt);', 'lat *= 1;', 'P13'),
+    apply: (s) => mutateOnce(s.toboggan, 'lat *= Math.pow(0.28, dt);', 'lat *= 1;', 'P13'),
     expectedTest: 'TOB-2',
+  },
+  {
+    id: 'P14',
+    file: 'toboggan',
+    desc: 'Toboggan onKey whitelist drops KeyD (JOH-76 R2 bug)',
+    apply: (s) => {
+      const o = '/KeyW|KeyZ|KeyA|KeyS|KeyD|Arrow|Space|Shift/';
+      const n = s.toboggan.split(o).length - 1;
+      if (n !== 2) throw new Error(`[P14] expected 2 onKey regexes with KeyD, found ${n}`);
+      return s.toboggan.split(o).join('/KeyW|KeyZ|KeyA|KeyS|Arrow|Space|Shift/');
+    },
+    expectedTest: 'TOB-3',
   },
 ];
 
 async function runFaultSuite() {
   const base = loadRawSources();
-  console.log('=== Driving & Steering Fault-Injection Selftest (13 real-code mutations) ===\n');
+  console.log('=== Driving & Steering Fault-Injection Selftest (14 real-code mutations) ===\n');
   let caught = 0;
   for (const fault of FAULTS) {
     const mutated = { ...base, [fault.file]: fault.apply(base) };

@@ -118,7 +118,7 @@ check("finishing does not mint coins or clear the collection", flow.finish && fl
 const correct = flow.practiceChoices[flow.practiceAnswer];
 const namedYear = String(flow.practiceText || "").match(/\b(1[5-9]\d{2}|20\d{2})\b/);
 check("practice answers are the missed skill and never a made-up 1776", flow.practiceAnswer >= 0 && (namedYear ? correct === namedYear[1] : correct !== "1776"), JSON.stringify({ correct, text: flow.practiceText }));
-check("the control map is W/Up gas, Z/Down back, A/Left left, S/Right right, and D is unused", flow.map.gas.join() === "KeyW,ArrowUp" && flow.map.back.join() === "KeyZ,ArrowDown" && flow.map.left.join() === "KeyA,ArrowLeft" && flow.map.right.join() === "KeyS,ArrowRight" && flow.map.unused.join() === "KeyD", JSON.stringify(flow.map));
+check("the control map is W/Up gas, Z/Down back, A/Left left, S/D/Right right", flow.map.gas.join() === "KeyW,ArrowUp" && flow.map.back.join() === "KeyZ,ArrowDown" && flow.map.left.join() === "KeyA,ArrowLeft" && flow.map.right.join() === "KeyS,KeyD,ArrowRight" && flow.map.unused.length === 0, JSON.stringify(flow.map));
 check("a stopped car can finish behind the rivals", flow.parkedPlace > 1, String(flow.parkedPlace));
 check("a second Start does not charge another 10 coins", flow.doubled && flow.still === flow.held && flow.held === flow.coinsAfterFinish - 10, JSON.stringify({ held: flow.held, still: flow.still, after: flow.coinsAfterFinish }));
 

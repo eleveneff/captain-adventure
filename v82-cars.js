@@ -458,7 +458,7 @@ export function buildRallyCar(THREE, color = 0xc62828, cabinColor = 0xffe082, ki
  * Animates wheel spin, front wheel steering, body roll/pitch, brake-light glow,
  * and exhaust afterburner flames for both BlueFlame and Cruis'n Liberty rally cars.
  */
-export function updateCarVisuals(carGroup, { speed = 0, maxSpeed = 60, steer = 0, boosting = false, braking = false, driftTier = 0, dt = 0.016 } = {}) {
+export function updateCarVisuals(carGroup, { speed = 0, maxSpeed = 60, steer = 0, boosting = false, braking = false, driftTier = 0, dt = 0.016, skipBodyTilt = false } = {}) {
   const data = carGroup?.userData?.v82Car;
   if (!data) return;
 
@@ -466,15 +466,17 @@ export function updateCarVisuals(carGroup, { speed = 0, maxSpeed = 60, steer = 0
   // Body roll into turns, squat on boost, nose-dive on braking
   const targetRoll = -steer * 0.11 * Math.min(1, Math.abs(speed) / Math.max(1, maxSpeed * 0.25));
   const targetPitch = boosting ? -0.06 : braking ? 0.045 : normV > 0.1 ? -0.02 * normV : normV < -0.1 ? 0.032 : 0;
-  data.bodyTilt.rotation.z += (targetRoll - data.bodyTilt.rotation.z) * Math.min(1, dt * 11);
-  data.bodyTilt.rotation.x += (targetPitch - data.bodyTilt.rotation.x) * Math.min(1, dt * 9);
+  if (!skipBodyTilt) {
+    data.bodyTilt.rotation.z += (targetRoll - data.bodyTilt.rotation.z) * (1 - Math.exp(-11 * dt));
+    data.bodyTilt.rotation.x += (targetPitch - data.bodyTilt.rotation.x) * (1 - Math.exp(-9 * dt));
+  }
 
   // Wheels spin & front steering
   const spinDelta = speed * dt * 1.4;
   const steerAngle = steer * 0.36;
   for (const w of data.wheels) {
     if (w.front) {
-      w.pivot.rotation.y += (steerAngle - w.pivot.rotation.y) * Math.min(1, dt * 14);
+      w.pivot.rotation.y += (steerAngle - w.pivot.rotation.y) * (1 - Math.exp(-14 * dt));
     }
     w.spin.rotation.x += spinDelta;
   }
@@ -485,7 +487,7 @@ export function updateCarVisuals(carGroup, { speed = 0, maxSpeed = 60, steer = 0
   }
   if (data.brakePool && data.brakePool.material) {
     const targetOp = braking ? 0.65 : boosting ? 0.48 : 0.0;
-    data.brakePool.material.opacity += (targetOp - data.brakePool.material.opacity) * Math.min(1, dt * 12);
+    data.brakePool.material.opacity += (targetOp - data.brakePool.material.opacity) * (1 - Math.exp(-12 * dt));
     if (braking) { data.brakePool.material.color.setHex(0xff3d2e); data.brakePool.scale.set(1.0, 1.0, 1.0); }
     else if (boosting) { data.brakePool.material.color.setHex(0x00e5ff); data.brakePool.scale.set(1.22, 1.0, 1.75); }
   }

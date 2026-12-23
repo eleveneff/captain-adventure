@@ -22,8 +22,10 @@ let camReady = false;
 let sky = null;
 let lines = null;
 let lineRoot = null;
-const rollSpring = Ride.makeSpring(40, 8);
-const pitchSpring = Ride.makeSpring(40, 8);
+const rollSpring = Ride.makeSpring(40, 10.5);
+const pitchSpring = Ride.makeSpring(40, 10.5);
+let lastFrameMs = 0;
+let lastRallyMs = 0;
 let rushmoreBuilt = null;
 let tier = 0;
 let highFor = 0;
@@ -349,14 +351,16 @@ function beforeRender(CA, cam) {
   if (mode === "blueflame") {
     const car = CA.VEH && CA.VEH.blueflame;
     if (car && car.obj) {
-      const dt = 0.016;
+      const nowMs = performance.now();
+      const dt = lastFrameMs ? Math.max(0.001, Math.min(0.05, (nowMs - lastFrameMs) / 1000)) : 1 / 60;
+      lastFrameMs = nowMs;
       chase(cam, car.obj.position, car.yaw || 0, car.v || 0, 95, { behind0: 11, behind1: 13, height0: 3.8, height1: 4.4, look: 4.5, lookY: 0.7, fov0: 52, fovKick: 10 }, dt);
-      const steer = (CA.keys && (CA.keys.KeyA || CA.keys.ArrowLeft) ? 1 : 0) - (CA.keys && (CA.keys.KeyS || CA.keys.ArrowRight) ? 1 : 0);
+      const steer = (CA.keys && (CA.keys.KeyA || CA.keys.ArrowLeft) ? 1 : 0) - (CA.keys && (CA.keys.KeyS || CA.keys.KeyD || CA.keys.ArrowRight) ? 1 : 0);
       if (car.obj.userData.v82Car) {
         const body = car.obj.userData.v82Car.bodyTilt;
         const lean = rollSpring.step(dt, Feel.turnRoll(steer, Math.min(1, Math.abs(car.v || 0) / 95)));
         const nose = pitchSpring.step(dt, car.boosting ? -0.05 : 0);
-        Cars.updateCarVisuals(car.obj, { speed: car.v || 0, maxSpeed: 95, steer: steer, boosting: !!car.boosting, dt: dt });
+        Cars.updateCarVisuals(car.obj, { speed: car.v || 0, maxSpeed: 95, steer: steer, boosting: !!car.boosting, dt: dt, skipBodyTilt: true });
         if (body) {
           body.rotation.z = lean;
           body.rotation.x = nose;
@@ -407,7 +411,9 @@ function boot(CA) {
   window.CAV82 = {
     aimRally(cam, race) {
       if (!race || !race.pose) return false;
-      const dt = 0.016;
+      const nowMs = performance.now();
+      const dt = lastRallyMs ? Math.max(0.001, Math.min(0.05, (nowMs - lastRallyMs) / 1000)) : 1 / 60;
+      lastRallyMs = nowMs;
       chase(cam, race.pose, race.pose.heading || 0, Math.max(0.4, race.speed || 0), 1.85, { behind0: 6.4, behind1: 7.6, height0: 2.8, height1: 3.3, look: 3.2, lookY: 0.6, fov0: 52, fovKick: 8 }, dt);
       return true;
     },

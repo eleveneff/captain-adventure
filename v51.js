@@ -3910,7 +3910,7 @@ body.v51-racing #v51-race{display:block}
     const gas = !!(raceKeys.ArrowUp || raceKeys.KeyW || raceKeys.w || raceKeys.W || touch.gas);
     const back = !!(raceKeys.ArrowDown || raceKeys.KeyZ || raceKeys.z || raceKeys.Z || touch.back);
     const left = !!(raceKeys.ArrowLeft || raceKeys.KeyA || raceKeys.a || raceKeys.A || touch.left);
-    const right = !!(raceKeys.ArrowRight || raceKeys.KeyS || raceKeys.s || raceKeys.S || touch.right);
+    const right = !!(raceKeys.ArrowRight || raceKeys.KeyS || raceKeys.s || raceKeys.S || raceKeys.KeyD || raceKeys.d || raceKeys.D || touch.right);
     const boost = !!(raceKeys.ShiftLeft || raceKeys.ShiftRight || touch.boost);
     const player = race.cars[0];
     const br = race.baseRate || 0.034; let rate = gas && !back ? br : back && !gas ? -br * 0.65 : 0;
@@ -3995,7 +3995,7 @@ body.v51-racing #v51-race{display:block}
       if (race.forkBlend < 0.02) race.forkBlend = 0;
       race.forkToastSent = false;
     }
-    player.lat *= Math.pow(0.35, dt);
+    player.lat *= Math.pow(0.22, dt);
     if (Math.abs(player.lat) > 1) {
       if (!onFork) rate *= 0.62;
       player.lat = Math.max(-1.15, Math.min(1.15, player.lat));
@@ -4092,7 +4092,7 @@ body.v51-racing #v51-race{display:block}
     race.speed = Math.abs(rate) / (race.baseRate || 0.034);
     const curMph = Math.round(race.speed * 120);
     if (curMph > (race.topMph || 0)) race.topMph = curMph;
-    race.roll = (race.roll || 0) + (((right ? -1 : 0) + (left ? 1 : 0)) * 0.045 - (race.roll || 0)) * Math.min(1, dt * 6);
+    race.roll = (race.roll || 0) + (((right ? -1 : 0) + (left ? 1 : 0)) * 0.045 - (race.roll || 0)) * (1 - Math.exp(-6 * dt));
     race.time -= dt;
     coursePose(player.u, player.lat, race.pose, forkExtraLat);
     if (race.airY) race.pose.y += race.airY;
@@ -6722,7 +6722,7 @@ body.v51-racing #v51-race{display:block}
     document.addEventListener("keydown", (e) => {
       raceKeys[e.code] = true;
       raceKeys[e.key] = true;
-      if (race && !race.over && /Arrow|KeyW|KeyA|KeyS|KeyZ|Shift/.test(e.code)) {
+      if (race && !race.over && /Arrow|KeyW|KeyA|KeyS|KeyD|KeyZ|Shift/.test(e.code)) {
         e.preventDefault();
         e.stopImmediatePropagation();
       }
@@ -6792,8 +6792,8 @@ body.v51-racing #v51-race{display:block}
       gas: ["KeyW", "ArrowUp"],
       back: ["KeyZ", "ArrowDown"],
       left: ["KeyA", "ArrowLeft"],
-      right: ["KeyS", "ArrowRight"],
-      unused: ["KeyD"]
+      right: ["KeyS", "KeyD", "ArrowRight"],
+      unused: []
     }),
     drive(opts) {
       if (!race || race.over) return CA.liberty.race();

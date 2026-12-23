@@ -291,7 +291,7 @@ export function installToboggan(THREE, CA, hooks) {
     cam.fov += (pose.fov - cam.fov) * a;
     cam.lookAt(p.x + fx * pose.lz, 1.2, p.z + fz * pose.lz);
     cam.updateProjectionMatrix();
-    const lean = roll.step(dt, Feel.turnRoll((keys.KeyA || keys.ArrowLeft ? -1 : 0) + (keys.KeyS || keys.ArrowRight ? 1 : 0), k));
+    const lean = roll.step(dt, Feel.turnRoll((keys.KeyA || keys.ArrowLeft ? -1 : 0) + (keys.KeyS || keys.KeyD || keys.ArrowRight ? 1 : 0), k));
     cam.rotateZ(lean);
     sled.position.set(p.x, 0.15, p.z);
     sled.rotation.set(0, p.yaw, lean);
@@ -311,10 +311,10 @@ export function installToboggan(THREE, CA, hooks) {
     const back = keys.KeyZ || keys.ArrowDown;
     let target = gas && !back ? (boost ? BOOST : CRUISE) : back ? 8 : CRUISE * 0.7;
     if (performance.now() < slowUntil) target *= 0.55;
-    speed += (target - speed) * Math.min(1, dt * 1.6);
-    const steer = (keys.KeyS || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-    lat += steer * dt * 0.85;
-    lat *= Math.pow(0.55, dt);
+    speed += (target - speed) * (1 - Math.exp(-1.6 * dt));
+    const steer = (keys.KeyS || keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+    lat += steer * dt * 1.8;
+    lat *= Math.pow(0.28, dt);
     lat = Math.max(-1.05, Math.min(1.05, lat));
     z += speed * dt;
     const lane = laneNow();
@@ -418,7 +418,7 @@ export function installToboggan(THREE, CA, hooks) {
     window.__MG_OPEN = 1;
     cam.position.set(centerX(12) , 4, 2);
     aim(0.016, false);
-    hud("W gas · A left · S right · Space boost");
+    hud("W gas · A left · S / D right · Space boost");
   }
 
   function stop() {
@@ -434,9 +434,9 @@ export function installToboggan(THREE, CA, hooks) {
 
   function onKey(e) {
     const go = e.type === "keydown";
-    if (e.code in keys || /KeyW|KeyZ|KeyA|KeyS|Arrow|Space|Shift/.test(e.code)) keys[e.code] = go;
+    if (e.code in keys || /KeyW|KeyZ|KeyA|KeyS|KeyD|Arrow|Space|Shift/.test(e.code)) keys[e.code] = go;
     if (!running && phase !== "gate") return;
-    if (/KeyW|KeyZ|KeyA|KeyS|Arrow|Space|Shift/.test(e.code)) e.preventDefault();
+    if (/KeyW|KeyZ|KeyA|KeyS|KeyD|Arrow|Space|Shift/.test(e.code)) e.preventDefault();
   }
   document.addEventListener("keydown", onKey, true);
   document.addEventListener("keyup", onKey, true);

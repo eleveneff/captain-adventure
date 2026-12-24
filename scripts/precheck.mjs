@@ -85,7 +85,7 @@ async function syntaxCheck() {
 }
 
 // ---------- 2. prompt radii ----------
-function num(src, re) { const m = src.match(re); return m ? Number(m[1]) : null; }
+function num(src, re, gi = 1) { const m = src.match(re); return m ? Number(m[gi]) : null; }
 
 function captainSpots() {
   const spots = [];
@@ -93,10 +93,14 @@ function captainSpots() {
   const idx = exists("index.html") ? read("index.html") : "";
   const ot = num(idx, /\bOt\s*=\s*([\d.]+)/);
   const g = idx.match(/\bnl\s*=\s*new\s+\w+\(\s*(-?[\d.]+)\s*\*\s*Ot\s*,\s*0\s*,\s*(-?[\d.]+)\s*\*\s*Ot\s*\+\s*(-?[\d.]+)\s*\)/);
-  const gr = num(idx, /Math\.hypot\(\w+\.x\s*-\s*nl\.x\s*,\s*\w+\.z\s*-\s*nl\.z\)\s*<\s*([\d.]+)\s*&&\s*\(\s*\w+\s*=\s*"garage"\s*\)/);
+  const gr =
+    num(idx, /Math\.hypot\(\w+\.x\s*-\s*nl\.x\s*,\s*\w+\.z\s*-\s*nl\.z\)\s*<\s*([\d.]+)\s*&&\s*\([^)]*\b\w+\s*=\s*"garage"\s*\)/) ??
+    num(idx, /Math\.hypot\(\w+\.x\s*-\s*nl\.x\s*,\s*\w+\.z\s*-\s*nl\.z\)\s*;\s*(\w+)\s*<\s*([\d.]+)\s*&&\s*\1\s*<\s*\w+\s*&&\s*\([^)]*\b\w+\s*=\s*"garage"\s*\)/, 2);
   if (ot && g && gr) {
     // Garage is assigned after every other candidate, so it overrides unless it compares distances.
-    const guarded = /nl\.z\s*-\s*nl\.z\)\s*<\s*[\d.]+\s*&&[^;]{0,80}\b\w+\s*<\s*h\b/.test(idx);
+    const guarded =
+      /\.z\s*-\s*nl\.z\)\s*;\s*(\w+)\s*<\s*[\d.]+\s*&&\s*\1\s*<\s*\w+\s*&&\s*\([^)]*\b\w+\s*=\s*"garage"/.test(idx) ||
+      /\.z\s*-\s*nl\.z\)\s*<\s*[\d.]+\s*&&[^;]{0,80}\b\w+\s*<\s*h\b/.test(idx);
     spots.push({ id: "garage", name: "Captain's Garage", x: Number(g[1]) * ot, z: Number(g[2]) * ot + Number(g[3]), r: gr, group: "engine", override: !guarded, file: "index.html" });
   } else notes.push("garage spot formula not found (skipped)");
   if (exists("explorer-outposts.js") && /explorer-outposts\.js/.test(idx)) {
@@ -257,7 +261,7 @@ function windingCheck() {
 
 // ---------- 4. pure-Node tests ----------
 const NODE_TESTS = {
-  captain: ["tests/prop-kit.test.mjs", "tests/monument-data.test.mjs", "tests/driving-steering.test.mjs", "tests/import-exists.mjs", "tests/script-tags-exist.mjs", "tests/version-guard.mjs", "tests/joh90-audit-fixes.test.mjs", "tests/rally-nitro-tier1.test.mjs", "tests/arcade.mjs"],
+  captain: ["tests/prop-kit.test.mjs", "tests/monument-data.test.mjs", "tests/driving-steering.test.mjs", "tests/import-exists.mjs", "tests/script-tags-exist.mjs", "tests/version-guard.mjs", "tests/joh90-audit-fixes.test.mjs", "tests/rally-nitro-tier1.test.mjs", "tests/explorer-features.test.mjs", "tests/joh85-cleanups-polish.test.mjs", "tests/arcade.mjs"],
   princess: ["tests/prop-kit.mjs", "tests/joh-53-propkit-slice.mjs", "tests/joh-65-cam-bob.mjs", "tests/joh-83-stable-sunridge-prompt.mjs", "tests/joh-adaptive-questions.mjs", "tests/joh-builder-stars.mjs", "tests/joh-care-ui-frostmere-cost.mjs", "tests/joh-exit-fountain-cam.mjs", "tests/joh-sir-biscuit-stuck.mjs"],
 };
 const BROWSER_RE = /(?:from|require\(|import\()\s*["'][^"']*(?:puppeteer|playwright|chromium)|process\.env\.CHROME_PATH/i;

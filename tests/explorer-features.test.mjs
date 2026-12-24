@@ -349,4 +349,104 @@ test("quiz answer lengths are balanced on polished questions and hist-26 has no 
   assert.ok(!hist26.choices.some((c) => /astronaut/i.test(c)), "hist-26 must not contain Astronauts distractor");
 });
 
+
+// Test 13: JOH-87 R2 load-stub smoke check — explorer-outposts.js must load when CA lacks THREE
+test("explorer-outposts.js loads safely when CaptainAdventure lacks THREE (uses window.THREE)", () => {
+  const src = fs.readFileSync(path.join(ROOT, "explorer-outposts.js"), "utf8");
+  function makeStubEnv(source) {
+    class StubObj {
+      constructor() { this.position = { set() {}, copy() {}, x: 0, y: 0, z: 0 }; this.rotation = { set() {}, x: 0, y: 0, z: 0 }; this.scale = { set() {}, setScalar() {} }; this.userData = {}; this.children = []; this.material = { opacity: 1, emissiveIntensity: 0 }; }
+      add(c) { this.children.push(c); return this; }
+    }
+    function stubGeo() { const pos = { count: 3, getX: () => 0, getY: () => 0, getZ: () => 0, setXYZ() {} }; return { attributes: { position: pos }, getAttribute() { return pos; }, setAttribute() {}, clone() { return stubGeo(); }, applyMatrix4() { return this; }, translate() { return this; }, rotateX() { return this; }, rotateY() { return this; }, rotateZ() { return this; }, scale() { return this; }, computeVertexNormals() {}, dispose() {} }; }
+    const THREEStub = {
+      Group: StubObj,
+      Mesh: StubObj,
+      CanvasTexture: function () { this.colorSpace = ""; this.needsUpdate = false; },
+      MeshStandardMaterial: function (o) { Object.assign(this, o); },
+      MeshBasicMaterial: function (o) { Object.assign(this, o); },
+      RingGeometry: stubGeo,
+      CircleGeometry: stubGeo,
+      PlaneGeometry: stubGeo,
+      BoxGeometry: stubGeo,
+      CylinderGeometry: stubGeo,
+      ConeGeometry: stubGeo,
+      SphereGeometry: stubGeo,
+      TorusGeometry: stubGeo,
+      OctahedronGeometry: stubGeo,
+      IcosahedronGeometry: stubGeo,
+      DodecahedronGeometry: stubGeo,
+      ExtrudeGeometry: stubGeo,
+      Matrix4: function () { this.makeRotationFromEuler = () => this; this.setPosition = () => this; this.multiply = () => this; },
+      Euler: function () {},
+      Color: function () { this.r = 1; this.g = 1; this.b = 1; },
+      BufferAttribute: function (arr, n) { this.array = arr; this.itemSize = n; },
+      Sprite: StubObj,
+      SpriteMaterial: function (o) { Object.assign(this, o); },
+      DoubleSide: 2,
+      SRGBColorSpace: "srgb",
+    };
+    const stubGfxKit = {
+      G: { box: stubGeo(), cyl: stubGeo(), cone: stubGeo(), sph: stubGeo(), torus: stubGeo(), ring: stubGeo() },
+      Batcher() {
+        return {
+          add() { return this; },
+          build(parent) { if (parent && parent.add) parent.add(new StubObj()); return []; },
+        };
+      },
+      cBox: stubGeo,
+      chamferedBox: stubGeo,
+      mergeStatic() {},
+      addAO() {},
+    };
+    const stubScene = new StubObj();
+    const win = {
+      THREE: THREEStub,
+      CaptainAdventure: { scene: stubScene, gfxKit: stubGfxKit, obstacles: [], walkCircles: [] }, // intentionally NO .THREE
+      ExplorerBanks: { ensureDeck() {}, pickRound() { return []; }, getDeckStats() { return { unseen: 32, total: 32 }; } },
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    const noopCtx = { fillRect() {}, fillText() {}, strokeRect() {}, beginPath() {}, arc() {}, stroke() {}, fill() {}, clearRect() {}, moveTo() {}, lineTo() {}, closePath() {}, save() {}, restore() {}, translate() {}, rotate() {}, createLinearGradient() { return { addColorStop() {} }; }, roundRect() {}, arcTo() {}, setLineDash() {} };
+    const ctx = {
+      window: win,
+      document: {
+        createElement() { return { width: 0, height: 0, style: {}, classList: { add() {}, remove() {}, toggle() {} }, addEventListener() {}, getContext() { return noopCtx; }, appendChild() {}, remove() {}, setAttribute() {} }; },
+        getElementById() { return null; },
+        body: { appendChild() {}, classList: { contains() { return false; } } },
+      },
+      console,
+      Math,
+      Object,
+      Array,
+      Number,
+      String,
+      Boolean,
+      JSON,
+      Date,
+      setTimeout,
+      clearTimeout,
+    };
+    vm.runInNewContext(source, ctx, { filename: "explorer-outposts.js" });
+    return { win, scene: stubScene };
+  }
+
+  // Positive check: current code loads cleanly and builds both outposts
+  const { win, scene } = makeStubEnv(src);
+  assert(win.ExplorerOutposts, "window.ExplorerOutposts should be defined");
+  assert.strictEqual(typeof win.ExplorerOutposts.near, "function", "near() must be exposed");
+  assert.strictEqual(typeof win.ExplorerOutposts.act, "function", "act() must be exposed");
+  assert.strictEqual(typeof win.ExplorerOutposts.isOpen, "function", "isOpen() must be exposed");
+  assert(scene.children.some((c) => c.name === "outpost-cartographer"), "outpost-cartographer must be added to scene");
+  assert(scene.children.some((c) => c.name === "outpost-chronicle"), "outpost-chronicle must be added to scene");
+
+  // Negative check: regressing to bare `const THREE = CA.THREE;` MUST throw at load
+  const brokenSrc = src.replace(
+    /const\s+THREE\s*=\s*CA\.THREE\s*\|\|[^;]+;/,
+    "const THREE = CA.THREE;"
+  );
+  assert.notStrictEqual(brokenSrc, src, "fallback guard pattern must exist in explorer-outposts.js");
+  assert.throws(() => makeStubEnv(brokenSrc), /MeshStandardMaterial|undefined/);
+});
+
 console.log(`\nALL ${passed} EXPLORER FEATURE TESTS PASSED.`);

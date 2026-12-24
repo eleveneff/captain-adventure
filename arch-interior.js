@@ -1794,8 +1794,13 @@
       v.canoeMaster = 1;
       a.paid = true;
       persist();
-    } else a.paid = true;
-    const paid = firstRound ? " +" + gain + " coins. Your passport has a stamp." : " You already finished this lesson, so this round did not pay again.";
+    } else {
+      gain = perfect ? Math.max(1, Math.floor(PAY_PERFECT / 2)) : Math.max(1, Math.floor(PAY_RETRY / 2));
+      addCoins(gain);
+      a.paid = true;
+      persist();
+    }
+    const paid = firstRound ? " +" + gain + " coins. Your passport has a stamp." : " +" + gain + " bonus coins! Play again to earn more coins.";
     card.style.display = "block";
     const stamp = firstRound ? `<div class="ca-passport-stamp" role="img" aria-label="Passport stamped">PASSPORT STAMPED</div>` : "";
     card.innerHTML = `<div style="font-weight:800">Lesson complete</div>${stamp}<p>${perfect ? "A perfect first try." : "Round complete."}${paid}</p><button type="button" id="arch-done">Back to the dock</button>`;

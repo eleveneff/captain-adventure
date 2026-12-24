@@ -2400,9 +2400,13 @@
       const n = Object.keys(v.stamps).filter((k) => v.stamps[k]).length;
       if (n >= STAMPS_FOR_BOAT) v.boat = BOAT_ID;
       persist();
+    } else {
+      gain = perfect ? Math.max(1, Math.floor(PAY_PERFECT / 2)) : Math.max(1, Math.floor(PAY_RETRY / 2));
+      addCoins(gain);
+      persist();
     }
     ringBell();
-    const paid = firstRound ? " +" + gain + " coins. The bell rings. Your passport has a stamp." : " You already finished this lesson, so this round did not pay again.";
+    const paid = firstRound ? " +" + gain + " coins. The bell rings. Your passport has a stamp." : " +" + gain + " bonus coins! The bell rings. Play again to earn more coins.";
     const stamp = firstRound ? `<div class="ca-passport-stamp" role="img" aria-label="Passport stamped">PASSPORT STAMPED</div>` : "";
     card.innerHTML = `<div style="font-weight:800">Lesson complete</div>${stamp}<p>${perfect ? "A perfect first try." : "Round complete."}${paid}</p><button type="button" id="mon-done">Back to the hall</button>`;
     document.getElementById("mon-done").onclick = closeCard;

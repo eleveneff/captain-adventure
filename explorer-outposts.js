@@ -1,0 +1,670 @@
+/* Captain Adventure — Explorer Outposts
+   Two chamfered low-poly WebGL2 quiz locations on Home Island:
+   1. Cartographer's Lookout (Geography) at (16.63, 0, -6.89)
+   2. Explorer's Chronicle Post (History) at (-16.63, 0, 6.89)
+   Both support repeatable coin earning, non-repeating deck rotation,
+   and a Geography + History mixed bonus round. */
+(function () {
+  "use strict";
+
+  const OUTPOSTS = Object.freeze({
+    cartographer: Object.freeze({
+      id: "cartographer",
+      actId: "outpost:cartographer",
+      bankId: "geography",
+      name: "Cartographer's Lookout",
+      subject: "Geography",
+      emoji: "\u{1F9ED}",
+      color: "#1e88e5",
+      pos: Object.freeze({ x: 16.63, z: -6.89 }),
+      spot: Object.freeze({ x: 13.40, z: -5.55 }),
+      rotY: -Math.PI * 0.375,
+      blurb: "States, capitals, rivers, Great Lakes, borders, latitude, longitude & time zones.",
+      radius: 2.3,
+    }),
+    chronicle: Object.freeze({
+      id: "chronicle",
+      actId: "outpost:chronicle",
+      bankId: "history",
+      name: "Explorer's Chronicle Post",
+      subject: "History",
+      emoji: "\u{1F4DC}",
+      color: "#d97706",
+      pos: Object.freeze({ x: -16.63, z: 6.89 }),
+      spot: Object.freeze({ x: -13.40, z: 5.55 }),
+      rotY: Math.PI * 0.625,
+      blurb: "Colonial era, Constitution, Lewis & Clark, railroads, inventors, Ellis Island & landmarks.",
+      radius: 2.3,
+    }),
+  });
+
+  const PAY_FIRST_TRY = 10;
+  const PAY_SECOND_TRY = 4;
+  const BONUS_FIRST_SET = 20;
+  const BONUS_REPEAT_SET = 10;
+  const ROUND_SIZE = 5;
+  const MIXED_SIZE = 6;
+  const SPOT_DIST = 3.1;
+
+  function calcRoundPayout(opts) {
+    const firstRound = !!(opts && opts.firstRound);
+    const questionCoins = Number.isFinite(Number(opts && opts.questionCoins)) ? Math.max(0, Math.floor(Number(opts.questionCoins))) : 0;
+    const bonus = firstRound ? BONUS_FIRST_SET : BONUS_REPEAT_SET;
+    return { questionCoins, bonus, total: questionCoins + bonus, firstRound };
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+  }
+
+  const CA = typeof window !== "undefined" ? window.CaptainAdventure : null;
+  const PK = typeof window !== "undefined" ? window.PropKit : null;
+  const EB = typeof window !== "undefined" ? window.ExplorerBanks : null;
+
+  // Expose testable helpers even when loaded headless without Three.js/scene.
+  const pureApi = {
+    OUTPOSTS,
+    PAY_FIRST_TRY,
+    PAY_SECOND_TRY,
+    BONUS_FIRST_SET,
+    BONUS_REPEAT_SET,
+    ROUND_SIZE,
+    MIXED_SIZE,
+    SPOT_DIST,
+    calcRoundPayout,
+  };
+
+  if (!CA || !CA.scene || !CA.gfxKit || !EB) {
+    if (typeof window !== "undefined") window.ExplorerOutposts = pureApi;
+    if (typeof module !== "undefined" && module.exports) module.exports = pureApi;
+    return;
+  }
+
+  const THREE = CA.THREE || (typeof window !== "undefined" ? window.THREE : null);
+  const K = CA.gfxKit;
+  const scene = CA.scene;
+  const obstacles = Array.isArray(CA.obstacles) ? CA.obstacles : [];
+  const walkCircles = Array.isArray(CA.walkCircles) ? CA.walkCircles : [];
+
+  const animated = { globe: null, pennant: null, lanternGlow: null, rings: {} };
+  let card = null;
+  let session = null;
+
+  function groundY(x, z) {
+    return typeof CA.groundAt === "function" ? CA.groundAt(x, z) : 0;
+  }
+
+  function addColoredPart(merger, geom, colorHex, x, y, z, rx, ry, rz) {
+    if (PK && PK.paintVertexColor) {
+      PK.paintVertexColor(geom, colorHex);
+    } else if (geom.attributes && geom.attributes.position) {
+      const c = new THREE.Color(colorHex);
+      const count = geom.attributes.position.count;
+      const arr = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        arr[i * 3] = c.r;
+        arr[i * 3 + 1] = c.g;
+        arr[i * 3 + 2] = c.b;
+      }
+      geom.setAttribute("color", new THREE.BufferAttribute(arr, 3));
+    }
+    if (rx || ry || rz) {
+      const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0));
+      geom.applyMatrix4(m);
+    }
+    if (x || y || z) geom.translate(x || 0, y || 0, z || 0);
+    merger.push(geom);
+  }
+
+  function makeBox(w, h, d, bevel) {
+    if (PK && PK.cBox) return PK.cBox(w, h, d, bevel != null ? bevel : 0.05);
+    return new THREE.BoxGeometry(w, h, d);
+  }
+
+  function buildMergedMesh(parts, mat) {
+    const merged = PK && PK.mergeGeometries
+      ? PK.mergeGeometries(parts, false)
+      : parts[0];
+    if (!merged) return null;
+    const mesh = new THREE.Mesh(merged, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  function makeSignSprite(title, sub, accent) {
+    const cv = document.createElement("canvas");
+    cv.width = 512;
+    cv.height = 148;
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "rgba(18, 34, 52, 0.90)";
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(10, 10, 492, 128, 26);
+    else ctx.rect(10, 10, 492, 128);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#fff8eb";
+    ctx.font = "800 34px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(title, 256, 68);
+    ctx.fillStyle = "#ffd98a";
+    ctx.font = "600 24px system-ui, -apple-system, sans-serif";
+    ctx.fillText(sub, 256, 112);
+    const tex = new THREE.CanvasTexture(cv);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sp = new THREE.Sprite(mat);
+    sp.scale.set(4.1, 1.18, 1);
+    return sp;
+  }
+
+  function makeSpotRing(colorHex) {
+    const geom = new THREE.RingGeometry(0.95, 1.28, 20);
+    const mat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(geom, mat);
+    ring.rotation.x = -Math.PI / 2;
+    return ring;
+  }
+
+  const sharedStoneMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.78,
+    metalness: 0.06,
+    flatShading: true,
+  });
+
+  const sharedMetalMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.34,
+    metalness: 0.68,
+    flatShading: true,
+  });
+
+  function buildCartographerLookout() {
+    const cfg = OUTPOSTS.cartographer;
+    const group = new THREE.Group();
+    group.name = "outpost-cartographer";
+    const y0 = groundY(cfg.pos.x, cfg.pos.z);
+    group.position.set(cfg.pos.x, y0, cfg.pos.z);
+    group.rotation.y = cfg.rotY;
+
+    // 1. Merged stone/wood deck & pillars (1 draw call)
+    const stoneParts = [];
+    // Stepped octagonal foundation plinth sunk slightly to prevent floating edges
+    addColoredPart(stoneParts, new THREE.CylinderGeometry(2.35, 2.55, 0.55, 8), "#d7cfbe", 0, 0.02, 0);
+    addColoredPart(stoneParts, new THREE.CylinderGeometry(1.95, 2.12, 0.28, 8), "#efe6d3", 0, 0.42, 0);
+    // Low balustrade corner stone posts (4 cardinal directions)
+    const postAngles = [0.785, 2.356, 3.927, 5.498];
+    for (let i = 0; i < postAngles.length; i++) {
+      const a = postAngles[i];
+      const px = Math.cos(a) * 1.68;
+      const pz = Math.sin(a) * 1.68;
+      addColoredPart(stoneParts, makeBox(0.32, 0.88, 0.32, 0.04), "#c9bfa8", px, 0.92, pz);
+      addColoredPart(stoneParts, makeBox(0.42, 0.14, 0.42, 0.03), "#f2ead8", px, 1.40, pz);
+    }
+    // Central globe pedestal
+    addColoredPart(stoneParts, new THREE.CylinderGeometry(0.46, 0.62, 0.95, 8), "#cfc6b4", 0, 1.02, 0);
+    addColoredPart(stoneParts, makeBox(0.96, 0.14, 0.96, 0.03), "#f2ead8", 0, 1.54, 0);
+    // Distinct stepped sapphire-trimmed cardinal arch finials for long-range silhouette (0 extra draws)
+    addColoredPart(stoneParts, makeBox(0.18, 1.35, 0.18, 0.03), "#1e88e5", 0, 3.68, 0);
+    addColoredPart(stoneParts, new THREE.OctahedronGeometry(0.24, 0), "#42a5f5", 0, 4.46, 0);
+    const stoneMesh = buildMergedMesh(stoneParts, sharedStoneMat);
+    if (stoneMesh) group.add(stoneMesh);
+
+    // 2. Merged brass compass rose & meridian ring (1 draw call)
+    const brassParts = [];
+    // Compass rose star points inlaid on terrace
+    for (let i = 0; i < 4; i++) {
+      const ang = i * (Math.PI / 2);
+      addColoredPart(brassParts, new THREE.ConeGeometry(0.24, 1.45, 4), i === 0 ? "#c94c4c" : "#d4a44a", Math.sin(ang) * 0.78, 0.58, Math.cos(ang) * 0.78, Math.PI / 2, ang, 0);
+    }
+    // Tilted meridian arch cradling the globe
+    addColoredPart(brassParts, new THREE.TorusGeometry(0.92, 0.055, 6, 16), "#e0b34c", 0, 2.55, 0, 0, 0, 0.38);
+    addColoredPart(brassParts, new THREE.CylinderGeometry(0.08, 0.11, 0.32, 6), "#c99733", 0, 1.72, 0);
+    // Tall outer brass astrolabe ring & spyglass finial for crisp maritime skyline (0 extra draws)
+    addColoredPart(brassParts, new THREE.TorusGeometry(1.12, 0.045, 6, 16), "#f5c451", 0, 2.55, 0, Math.PI / 2, 0, 0);
+    addColoredPart(brassParts, new THREE.ConeGeometry(0.16, 0.42, 6), "#d4a44a", 0, 3.92, 0);
+    const brassMesh = buildMergedMesh(brassParts, sharedMetalMat);
+    if (brassMesh) group.add(brassMesh);
+
+    // 3. Spinning stylized low-poly globe (1 draw call)
+    const globeGroup = new THREE.Group();
+    globeGroup.position.set(0, 2.55, 0);
+    globeGroup.rotation.z = 0.28;
+    const globeParts = [];
+    addColoredPart(globeParts, new THREE.SphereGeometry(0.76, 10, 7), "#2b86c5", 0, 0, 0);
+    // Stylized low-poly landmass caps
+    addColoredPart(globeParts, new THREE.BoxGeometry(0.38, 0.32, 0.22), "#4ea854", 0.32, 0.22, 0.58, 0.1, 0.5, 0);
+    addColoredPart(globeParts, new THREE.BoxGeometry(0.42, 0.28, 0.22), "#5cb85c", -0.26, 0.14, 0.62, -0.1, -0.4, 0.2);
+    addColoredPart(globeParts, new THREE.BoxGeometry(0.34, 0.26, 0.22), "#4ea854", 0.08, -0.28, -0.60, 0.2, 0.1, 0);
+    addColoredPart(globeParts, new THREE.BoxGeometry(0.45, 0.22, 0.20), "#63b76c", -0.45, -0.08, -0.48, 0, 0.7, 0);
+    const globeMesh = buildMergedMesh(globeParts, sharedStoneMat);
+    if (globeMesh) globeGroup.add(globeMesh);
+    group.add(globeGroup);
+    animated.globe = globeGroup;
+
+    // 4. Floating sign (1 draw call)
+    const sign = makeSignSprite("\u{1F9ED} Cartographer's Lookout", "Geography · Earn Coins", cfg.color);
+    sign.position.set(0, 4.35, 0);
+    group.add(sign);
+
+    // 5. Interaction spot ring (1 draw call)
+    const ring = makeSpotRing(cfg.color);
+    ring.position.set(cfg.spot.x, groundY(cfg.spot.x, cfg.spot.z) + 0.08, cfg.spot.z);
+    scene.add(ring);
+    animated.rings[cfg.id] = ring;
+
+    scene.add(group);
+    obstacles.push({ x: cfg.pos.x, z: cfg.pos.z, r: cfg.radius });
+    walkCircles.push({ x: cfg.spot.x, z: cfg.spot.z, r: 2.2 });
+    return group;
+  }
+
+  function buildChroniclePost() {
+    const cfg = OUTPOSTS.chronicle;
+    const group = new THREE.Group();
+    group.name = "outpost-chronicle";
+    const y0 = groundY(cfg.pos.x, cfg.pos.z);
+    group.position.set(cfg.pos.x, y0, cfg.pos.z);
+    group.rotation.y = cfg.rotY;
+
+    // 1. Merged warm timber deck, posts, counter & display board (1 draw call)
+    const woodParts = [];
+    // Deck foundation sunk slightly
+    addColoredPart(woodParts, makeBox(3.8, 0.48, 2.8, 0.06), "#7a5230", 0, 0.04, 0);
+    addColoredPart(woodParts, makeBox(3.4, 0.14, 2.4, 0.04), "#b07d4f", 0, 0.34, 0);
+    // Front trading counter
+    addColoredPart(woodParts, makeBox(2.8, 0.92, 0.65, 0.05), "#8c5d36", 0, 0.86, 0.65);
+    addColoredPart(woodParts, makeBox(3.0, 0.14, 0.82, 0.04), "#d9b382", 0, 1.38, 0.65);
+    // 4 corner chamfered timber posts
+    const corners = [[-1.45, -0.95], [1.45, -0.95], [-1.45, 0.95], [1.45, 0.95]];
+    for (let i = 0; i < corners.length; i++) {
+      addColoredPart(woodParts, makeBox(0.24, 2.45, 0.24, 0.03), "#6e4728", corners[i][0], 1.62, corners[i][1]);
+    }
+    // Back chronicle display board frame + parchment panel
+    addColoredPart(woodParts, makeBox(2.4, 1.35, 0.16, 0.04), "#5c3a20", 0, 1.82, -0.86);
+    addColoredPart(woodParts, makeBox(2.1, 1.05, 0.08, 0.02), "#f5e6c8", 0, 1.82, -0.76);
+    // Distinct twin parchment scroll posts & amber side signboards (0 extra draws)
+    addColoredPart(woodParts, new THREE.CylinderGeometry(0.13, 0.13, 1.52, 8), "#f5e6c8", -1.16, 1.82, -0.74);
+    addColoredPart(woodParts, new THREE.CylinderGeometry(0.13, 0.13, 1.52, 8), "#f5e6c8", 1.16, 1.82, -0.74);
+    addColoredPart(woodParts, makeBox(2.55, 0.22, 0.24, 0.03), "#b45309", 0, 2.58, -0.82);
+    const woodMesh = buildMergedMesh(woodParts, sharedStoneMat);
+    if (woodMesh) group.add(woodMesh);
+
+    // 2. Merged pitched copper roof, bracket & flagpole (1 draw call)
+    const copperParts = [];
+    // Two pitched roof halves meeting at ridge
+    addColoredPart(copperParts, makeBox(4.1, 0.18, 1.95, 0.04), "#c87241", 0, 3.06, -0.72, 0.36, 0, 0);
+    addColoredPart(copperParts, makeBox(4.1, 0.18, 1.95, 0.04), "#b56236", 0, 3.06, 0.72, -0.36, 0, 0);
+    // Ridge beam
+    addColoredPart(copperParts, makeBox(4.2, 0.18, 0.28, 0.04), "#e09a5e", 0, 3.42, 0);
+    // Side lantern arm & cap
+    addColoredPart(copperParts, makeBox(0.62, 0.10, 0.10, 0.02), "#5e4632", 1.72, 2.25, 0.85);
+    addColoredPart(copperParts, new THREE.ConeGeometry(0.24, 0.22, 6), "#c87241", 1.95, 2.02, 0.85);
+    // Pennant pole
+    addColoredPart(copperParts, new THREE.CylinderGeometry(0.05, 0.06, 1.35, 6), "#d4a44a", -1.45, 3.55, 0.85);
+    // Raised chronicle roof cupola cap & finial for warm pavilion skyline (0 extra draws)
+    addColoredPart(copperParts, makeBox(1.15, 0.36, 0.85, 0.04), "#c87241", 0, 3.66, 0);
+    addColoredPart(copperParts, new THREE.ConeGeometry(0.48, 0.45, 4), "#e09a5e", 0, 4.02, 0, 0, Math.PI / 4, 0);
+    const copperMesh = buildMergedMesh(copperParts, sharedMetalMat);
+    if (copperMesh) group.add(copperMesh);
+
+    // 3. Warm emissive lantern core (1 draw call)
+    const lantern = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.18, 0),
+      new THREE.MeshBasicMaterial({ color: "#ffe082" })
+    );
+    lantern.position.set(1.95, 1.82, 0.85);
+    group.add(lantern);
+    animated.lanternGlow = lantern;
+
+    // 4. Fluttering pennant flag (1 draw call)
+    const pennant = new THREE.Mesh(
+      new THREE.ConeGeometry(0.22, 0.85, 3),
+      new THREE.MeshStandardMaterial({ color: "#d94e41", roughness: 0.6, flatShading: true })
+    );
+    pennant.rotation.z = -Math.PI / 2;
+    pennant.position.set(-1.02, 4.02, 0.85);
+    group.add(pennant);
+    animated.pennant = pennant;
+
+    // 5. Floating sign (1 draw call)
+    const sign = makeSignSprite("\u{1F4DC} Explorer's Chronicle Post", "History · Earn Coins", cfg.color);
+    sign.position.set(0, 4.65, 0);
+    group.add(sign);
+
+    // 6. Interaction spot ring (1 draw call)
+    const ring = makeSpotRing(cfg.color);
+    ring.position.set(cfg.spot.x, groundY(cfg.spot.x, cfg.spot.z) + 0.08, cfg.spot.z);
+    scene.add(ring);
+    animated.rings[cfg.id] = ring;
+
+    scene.add(group);
+    obstacles.push({ x: cfg.pos.x, z: cfg.pos.z, r: cfg.radius });
+    walkCircles.push({ x: cfg.spot.x, z: cfg.spot.z, r: 2.2 });
+    return group;
+  }
+
+  function ensureCard() {
+    if (card) return card;
+    card = document.createElement("div");
+    card.id = "explorer-outpost-card";
+    card.style.cssText = [
+      "position:fixed",
+      "left:50%",
+      "top:50%",
+      "transform:translate(-50%,-50%)",
+      "z-index:950",
+      "width:min(520px,92vw)",
+      "max-height:86vh",
+      "overflow-y:auto",
+      "background:#fffaf0",
+      "color:#1d2b3a",
+      "border:4px solid #1e88e5",
+      "border-radius:18px",
+      "padding:18px 20px",
+      "box-shadow:0 18px 48px rgba(0,0,0,.35)",
+      "font:600 15px/1.45 system-ui,-apple-system,sans-serif",
+      "display:none",
+    ].join(";");
+    document.body.appendChild(card);
+    return card;
+  }
+
+  function getOutpostBag() {
+    const s = CA.state();
+    if (!s.explorerOutposts || typeof s.explorerOutposts !== "object" || Array.isArray(s.explorerOutposts)) {
+      s.explorerOutposts = {};
+    }
+    return s.explorerOutposts;
+  }
+
+  function addCoins(amount) {
+    if (!amount || amount <= 0) return;
+    const s = CA.state();
+    s.score = (Number(s.score) || 0) + amount;
+    if (typeof CA.save === "function") CA.save();
+    if (typeof CA.renderHUD === "function") CA.renderHUD();
+  }
+
+  function resetKeys() {
+    if (CA && CA.keys && typeof CA.keys === "object") {
+      for (const k in CA.keys) CA.keys[k] = false;
+    }
+    if (typeof window !== "undefined" && window.CAInput && typeof window.CAInput.reset === "function") {
+      window.CAInput.reset("outpost");
+    }
+  }
+
+  function closeCard() {
+    session = null;
+    if (card) card.style.display = "none";
+    resetKeys();
+  }
+
+  function isOpen() {
+    return !!(card && card.style.display !== "none");
+  }
+
+  function onKey(e) {
+    if (!e || !isOpen()) return false;
+    if (e.key === "Escape" || e.code === "Escape") {
+      if (typeof e.preventDefault === "function") e.preventDefault();
+      closeCard();
+      return true;
+    }
+    return false;
+  }
+
+  function startRound(outpostId, mode) {
+    const cfg = OUTPOSTS[outpostId];
+    if (!cfg) return;
+    const isMixed = mode === "mixed";
+    const draw = isMixed ? EB.drawMixedRound(MIXED_SIZE) : EB.drawRound(cfg.bankId, ROUND_SIZE);
+    session = {
+      outpostId,
+      mode: isMixed ? "mixed" : "single",
+      bankId: isMixed ? "mixed" : cfg.bankId,
+      draw,
+      questions: draw.questions,
+      idx: 0,
+      tries: 0,
+      questionCoins: 0,
+      correctFirst: 0,
+      answered: false,
+      perm: null,
+    };
+    const el = ensureCard();
+    el.style.borderColor = cfg.color;
+    el.style.display = "block";
+    renderQuestion();
+  }
+
+  function renderWelcome(outpostId) {
+    const cfg = OUTPOSTS[outpostId];
+    if (!cfg) return;
+    const status = EB.getStatus(cfg.bankId);
+    const bag = getOutpostBag();
+    const doneCount = Number(bag[cfg.id] && bag[cfg.id].completed) || 0;
+    resetKeys();
+    const el = ensureCard();
+    el.style.borderColor = cfg.color;
+    el.style.display = "block";
+    el.innerHTML =
+      `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">` +
+        `<div style="font-weight:800;font-size:19px">${cfg.emoji} ${esc(cfg.name)}</div>` +
+        `<button type="button" id="eo-close" style="border:none;background:transparent;font-size:20px;cursor:pointer" aria-label="Close">\u2715</button>` +
+      `</div>` +
+      `<p style="margin:8px 0 10px">${esc(cfg.blurb)}</p>` +
+      `<div style="background:#eef5fc;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:13px">` +
+        `<b>Deck rotation:</b> ${status.seenCount} of ${status.totalCount} ${esc(cfg.subject)} questions seen · Visits: ${status.visits}` +
+        (doneCount > 0 ? `<br><b>Play again to earn more coins!</b> Completed ${doneCount}× · Repeat set bonus: +${BONUS_REPEAT_SET} coins.` : `<br>First-time set bonus: <b>+${BONUS_FIRST_SET} coins</b> (+${PAY_FIRST_TRY} per 1st-try answer).`) +
+      `</div>` +
+      `<div style="display:flex;flex-wrap:wrap;gap:8px">` +
+        `<button type="button" id="eo-start" style="flex:1;min-width:160px;padding:10px 14px;border:none;border-radius:12px;background:${cfg.color};color:#fff;font-weight:800;cursor:pointer">${doneCount > 0 ? "Play again (+coins)" : "Start " + esc(cfg.subject) + " set"}</button>` +
+        `<button type="button" id="eo-mixed" style="flex:1;min-width:160px;padding:10px 14px;border:2px solid ${cfg.color};border-radius:12px;background:#fff;color:#1d2b3a;font-weight:800;cursor:pointer">Mixed Bonus (Geo + Hist)</button>` +
+      `</div>`;
+    document.getElementById("eo-close").onclick = closeCard;
+    document.getElementById("eo-start").onclick = () => startRound(outpostId, "single");
+    document.getElementById("eo-mixed").onclick = () => startRound(outpostId, "mixed");
+  }
+
+  function renderQuestion() {
+    if (!session) return;
+    const cfg = OUTPOSTS[session.outpostId];
+    const q = session.questions[session.idx];
+    const shuffled = EB.shuffleChoices(q);
+    session.perm = shuffled;
+    session.tries = 0;
+    session.answered = false;
+    const headerNote = session.mode === "mixed"
+      ? `Mixed Round · ${q.bank === "geography" ? "Geography" : "History"}`
+      : `${cfg.subject} · Visit #${session.draw.visit}${session.draw.recycled ? " (Deck refreshed!)" : ""}`;
+    let html =
+      `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">` +
+        `<div style="font-weight:800;font-size:17px">${cfg.emoji} ${esc(cfg.name)}</div>` +
+        `<button type="button" id="eo-close" style="border:none;background:transparent;font-size:20px;cursor:pointer" aria-label="Close">\u2715</button>` +
+      `</div>` +
+      `<div style="font-size:12px;color:#4a607a;margin:4px 0 8px">${esc(headerNote)} · Question ${session.idx + 1} of ${session.questions.length} · ${esc(q.category)}</div>` +
+      `<div style="font-size:16px;font-weight:700;margin-bottom:10px">${esc(q.prompt)}</div>` +
+      `<div id="eo-choices" style="display:grid;gap:8px">`;
+    for (let i = 0; i < shuffled.choices.length; i++) {
+      html += `<button type="button" class="eo-choice" data-i="${i}" style="text-align:left;padding:10px 12px;border-radius:10px;border:2px solid #cbd5e1;background:#fff;cursor:pointer;font:600 14px system-ui,sans-serif"><b>${"ABCD"[i]}</b> ${esc(shuffled.choices[i])}</button>`;
+    }
+    html += `</div><div id="eo-fb" style="margin-top:10px;font-size:14px"></div>`;
+    card.innerHTML = html;
+    document.getElementById("eo-close").onclick = closeCard;
+    const btns = card.querySelectorAll(".eo-choice");
+    btns.forEach((btn) => {
+      btn.onclick = () => handleChoice(Number(btn.dataset.i));
+    });
+  }
+
+  function handleChoice(choiceIdx) {
+    if (!session || session.answered) return;
+    const q = session.questions[session.idx];
+    const correctIdx = session.perm.answer_index;
+    const btns = card.querySelectorAll(".eo-choice");
+    const fb = document.getElementById("eo-fb");
+    const picked = btns[choiceIdx];
+    if (!picked || picked.disabled) return;
+
+    if (choiceIdx === correctIdx) {
+      session.answered = true;
+      picked.style.borderColor = "#2e7d32";
+      picked.style.background = "#e8f5e9";
+      btns.forEach((b) => { b.disabled = true; });
+      const gain = session.tries === 0 ? PAY_FIRST_TRY : PAY_SECOND_TRY;
+      if (session.tries === 0) session.correctFirst += 1;
+      session.questionCoins += gain;
+      addCoins(gain);
+      fb.innerHTML = `<div style="color:#1b5e20;font-weight:800">Correct! +${gain} coins</div><div style="margin-top:4px">${esc(q.explanation)}</div><button type="button" id="eo-next" style="margin-top:10px;padding:8px 14px;border:none;border-radius:10px;background:#2e7d32;color:#fff;font-weight:800;cursor:pointer">${session.idx + 1 < session.questions.length ? "Next question \u279C" : "See rewards"}</button>`;
+      document.getElementById("eo-next").onclick = advance;
+      return;
+    }
+
+    session.tries += 1;
+    picked.disabled = true;
+    picked.style.borderColor = "#c62828";
+    picked.style.background = "#ffebee";
+    if (session.tries >= 2) {
+      session.answered = true;
+      btns.forEach((b) => { b.disabled = true; });
+      if (btns[correctIdx]) {
+        btns[correctIdx].style.borderColor = "#2e7d32";
+        btns[correctIdx].style.background = "#e8f5e9";
+      }
+      fb.innerHTML = `<div style="color:#b71c1c;font-weight:800">Good try! Answer: ${"ABCD"[correctIdx]} (${esc(session.perm.choices[correctIdx])})</div><div style="margin-top:4px">${esc(q.explanation)}</div><button type="button" id="eo-next" style="margin-top:10px;padding:8px 14px;border:none;border-radius:10px;background:#1e88e5;color:#fff;font-weight:800;cursor:pointer">${session.idx + 1 < session.questions.length ? "Next question \u279C" : "See rewards"}</button>`;
+      document.getElementById("eo-next").onclick = advance;
+    } else {
+      fb.innerHTML = `<div style="color:#b45309;font-weight:700">Not quite — try one more time for +${PAY_SECOND_TRY} coins!</div>`;
+    }
+  }
+
+  function advance() {
+    if (!session) return;
+    if (session.idx + 1 < session.questions.length) {
+      session.idx += 1;
+      renderQuestion();
+    } else {
+      finishRound();
+    }
+  }
+
+  function finishRound() {
+    const cfg = OUTPOSTS[session.outpostId];
+    const bag = getOutpostBag();
+    const prev = bag[cfg.id] && typeof bag[cfg.id] === "object" ? bag[cfg.id] : { completed: 0, coins: 0 };
+    const firstRound = prev.completed === 0;
+    const payout = calcRoundPayout({ firstRound, questionCoins: session.questionCoins });
+    addCoins(payout.bonus);
+    bag[cfg.id] = {
+      completed: prev.completed + 1,
+      coins: (Number(prev.coins) || 0) + payout.total,
+      lastAt: Date.now(),
+    };
+    if (typeof CA.save === "function") CA.save();
+    if (session.mode === "mixed") {
+      EB.recordCompletion("geography", Math.ceil(payout.total / 2));
+      EB.recordCompletion("history", Math.floor(payout.total / 2));
+    } else {
+      EB.recordCompletion(cfg.bankId, payout.total);
+    }
+    const status = EB.getStatus(cfg.bankId);
+    const totalQ = session.questions.length;
+    const firstTryCount = session.correctFirst;
+    card.innerHTML =
+      `<div style="font-weight:800;font-size:19px">${cfg.emoji} ${esc(cfg.name)} — Round complete!</div>` +
+      `<p style="margin:8px 0">${firstTryCount} of ${totalQ} right on the first try · <b>+${payout.total} coins earned</b> (${payout.questionCoins} from answers + ${payout.bonus} ${payout.firstRound ? "first-time" : "repeat"} bonus).</p>` +
+      `<div style="background:#eef5fc;border-radius:12px;padding:9px 12px;font-size:13px;margin-bottom:12px">` +
+        `Fresh questions remaining before deck recycle: <b>${status.remainingUnseen}</b> of ${status.totalCount}. Play again anytime to earn more coins!` +
+      `</div>` +
+      `<div style="display:flex;flex-wrap:wrap;gap:8px">` +
+        `<button type="button" id="eo-again" style="flex:1;padding:10px 14px;border:none;border-radius:12px;background:${cfg.color};color:#fff;font-weight:800;cursor:pointer">Play again (+coins)</button>` +
+        `<button type="button" id="eo-done" style="flex:1;padding:10px 14px;border:2px solid #cbd5e1;border-radius:12px;background:#fff;color:#1d2b3a;font-weight:800;cursor:pointer">Back to island</button>` +
+      `</div>`;
+    document.getElementById("eo-again").onclick = () => startRound(cfg.id, session.mode);
+    document.getElementById("eo-done").onclick = closeCard;
+    if (typeof CA.confetti === "function") CA.confetti(120);
+  }
+
+  function near(pos) {
+    if (!pos) return null;
+    let best = null;
+    const list = [OUTPOSTS.cartographer, OUTPOSTS.chronicle];
+    for (let i = 0; i < list.length; i++) {
+      const cfg = list[i];
+      const d = Math.hypot(pos.x - cfg.spot.x, pos.z - cfg.spot.z);
+      if (d < SPOT_DIST && (!best || d < best.d)) {
+        best = { id: cfg.actId, d };
+      }
+    }
+    return best;
+  }
+
+  function act(id) {
+    if (id === OUTPOSTS.cartographer.actId) renderWelcome("cartographer");
+    else if (id === OUTPOSTS.chronicle.actId) renderWelcome("chronicle");
+  }
+
+  function prompt(id) {
+    const cfg = id === OUTPOSTS.cartographer.actId ? OUTPOSTS.cartographer : OUTPOSTS.chronicle;
+    const bag = getOutpostBag();
+    const done = Number(bag[cfg.id] && bag[cfg.id].completed) || 0;
+    return `${cfg.emoji} <b>${esc(cfg.name)}</b><br>${done > 0 ? "Play again to earn more coins! " : ""}Press <kbd>E</kbd> or tap (${esc(cfg.subject)})`;
+  }
+
+  function actLabel(id) {
+    return id === OUTPOSTS.cartographer.actId ? "\u{1F9ED} Geography!" : "\u{1F4DC} History!";
+  }
+
+  function color(id) {
+    return id === OUTPOSTS.cartographer.actId ? OUTPOSTS.cartographer.color : OUTPOSTS.chronicle.color;
+  }
+
+  let clockT = 0;
+  function frame(dt) {
+    clockT += Math.min(0.05, Number(dt) || 0);
+    if (animated.globe) animated.globe.rotation.y = clockT * 0.48;
+    if (animated.pennant) animated.pennant.rotation.y = Math.sin(clockT * 3.1) * 0.22;
+    if (animated.lanternGlow) {
+      const pulse = 0.92 + Math.sin(clockT * 2.4) * 0.08;
+      animated.lanternGlow.scale.set(pulse, pulse, pulse);
+    }
+    const s = 1 + Math.sin(clockT * 3) * 0.06;
+    Object.values(animated.rings).forEach((ring) => {
+      ring.scale.set(s, s, 1);
+    });
+  }
+
+  buildCartographerLookout();
+  buildChroniclePost();
+
+  const api = Object.assign({}, pureApi, {
+    near,
+    act,
+    prompt,
+    actLabel,
+    color,
+    frame,
+    open: renderWelcome,
+    close: closeCard,
+    onKey,
+    isOpen,
+  });
+
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("keydown", (e) => { onKey(e); });
+  }
+
+  window.ExplorerOutposts = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})();

@@ -263,9 +263,12 @@
         gain = perfect ? PAY_PERFECT : PAY_RETRY;
         s.monuments[cfg.monumentId] = { coins: gain, perfect, at: Date.now() };
         award(gain);
+      } else {
+        gain = perfect ? Math.max(1, Math.floor(PAY_PERFECT / 2)) : Math.max(1, Math.floor(PAY_RETRY / 2));
+        award(gain);
       }
       if (cfg.onFinish) cfg.onFinish();
-      const paid = firstRound ? ` +${gain} coins. Your passport has a stamp.` : " You already finished this lesson, so this round did not pay again.";
+      const paid = firstRound ? ` +${gain} coins. Your passport has a stamp.` : ` +${gain} bonus coins! Play again to earn more coins.`;
       const body = perfect ? "Three out of three on the first try." : "You worked through the lesson.";
       const stamp = firstRound ? `<div class="ca-passport-stamp" role="img" aria-label="Passport stamped">PASSPORT STAMPED</div>` : "";
       card.innerHTML = `<div style="font-weight:800">${esc(cfg.title)}</div>${stamp}<p>${body}${paid}</p><button type="button" class="rm-next" id="${cfg.id}-done">Done</button>`;

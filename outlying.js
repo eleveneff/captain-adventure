@@ -915,14 +915,16 @@
     const set = SETS[id];
     const perfect = session.first.length === set.questions.length && session.first.every(Boolean);
     const firstRound = !bag().cleared[id];
-    const gain = firstRound ? (perfect ? SET_PERFECT : SET_RETRY) : 0;
+    const gain = firstRound
+      ? (perfect ? SET_PERFECT : SET_RETRY)
+      : (perfect ? Math.max(1, Math.floor(SET_PERFECT / 2)) : Math.max(1, Math.floor(SET_RETRY / 2)));
     if (gain) addCoins(gain);
     if (firstRound) bag().cleared[id] = 1;
     bag().tries[id] = (bag().tries[id] || 0) + 1;
     persist();
     const paid = firstRound
       ? " +" + gain + " coins."
-      : " You already finished this lesson, so this round did not pay again.";
+      : " +" + gain + " bonus coins! Play again to earn more coins.";
     ensureCard();
     card.style.display = "block";
     card.innerHTML = `<div style="font-weight:800">${set.name}</div><p>${perfect ? "A perfect first try." : "Round complete."}${paid}</p><button type="button" id="outlying-done" style="padding:8px 12px;border-radius:10px;border:2px solid #1e88e5;background:#fff">Back to the island</button>`;

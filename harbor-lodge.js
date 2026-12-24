@@ -1642,6 +1642,9 @@
       const gGlow = createBatch(K);
       addLantern(b, LODGE_X + 4.32, DECK_Y + 2.45, LODGE_Z + 1.65, gGlow);
       const bowMainMesh = b.build();
+      bowMainMesh.name = "lodge-bowdeck-main";
+      bowMainMesh.userData = bowMainMesh.userData || {};
+      bowMainMesh.userData.hlKeepDynamic = 1;
       g.add(bowMainMesh);
       if (bowMainMesh.geometry && bowMainMesh.geometry.attributes && bowMainMesh.geometry.attributes.position) {
         const pAttr = bowMainMesh.geometry.attributes.position;
@@ -2001,7 +2004,213 @@
       return coins() >= def.price;
     }
 
-    function sync() {
+    // 10b. Cross-part static batcher: merges opaque Harbor Lodge/dock/pier/rail/rope/stall meshes
+    //      that share identical material signatures into minimal draw calls without hiding geometry,
+    //      flattening bevels, or altering vertex/shingle colors (big tent stays teal-blue).
+    const mergedBatchGrp = new K.Group();
+    mergedBatchGrp.name = "lodge-static-merged";
+    mergedBatchGrp.userData.packKeep = 1;
+    mergedBatchGrp.userData.keepUnpacked = true;
+    mergedBatchGrp.userData.noMerge = true;
+    mergedBatchGrp.userData.noTrim = true;
+    rootGrp.add(mergedBatchGrp);
+    let hlMergedSources = [];
+
+    function restoreMergedSources() {
+      for (let i = 0; i < hlMergedSources.length; i++) {
+        const m = hlMergedSources[i];
+        if (m) {
+          m.visible = true;
+          if (m.userData) delete m.userData.hlMerged;
+        }
+      }
+      hlMergedSources = [];
+      while (mergedBatchGrp.children.length) {
+        const ch = mergedBatchGrp.children.pop();
+        if (ch && ch.geometry && ch.geometry.dispose) ch.geometry.dispose();
+      }
+    }
+
+    function hlMatKey(mat) {
+      if (!mat || Array.isArray(mat)) return null;
+      if (mat.isShaderMaterial || mat.isSpriteMaterial || mat.transparent) return null;
+      if (mat === sunsetGlowMat) return "hl-sunset-glow";
+      const mapId = mat.map && mat.map.uuid ? mat.map.uuid : "";
+      const em = mat.emissive && mat.emissive.getHex ? mat.emissive.getHex() : 0;
+      const ei = typeof mat.emissiveIntensity === "number" ? mat.emissiveIntensity.toFixed(3) : "0";
+      const rgh = typeof mat.roughness === "number" ? mat.roughness.toFixed(3) : "";
+      const met = typeof mat.metalness === "number" ? mat.metalness.toFixed(3) : "";
+      return [
+        mat.type || "",
+        mapId,
+        rgh,
+        met,
+        mat.side || 0,
+        mat.flatShading ? 1 : 0,
+        mat.vertexColors ? 1 : 0,
+        em,
+        ei
+      ].join("|");
+    }
+
+    function mergeStaticMeshes(list, invRoot) {
+      const first = list[0];
+      const mat = first.material;
+      const hasUv = !!(mat.map) && list.some((m) => m.geometry && m.geometry.attributes && m.geometry.attributes.uv);
+      const hasCol = !!(mat.vertexColors) || list.some((m) => m.geometry && m.geometry.attributes && m.geometry.attributes.color);
+      const positions = [];
+      const normals = [];
+      const uvs = [];
+      const colors = [];
+      const indices = [];
+      let vcount = 0;
+      let anyReceive = false;
+      const m4 = new invRoot.constructor();
+      for (let i = 0; i < list.length; i++) {
+        const mesh = list[i];
+        const g = mesh.geometry;
+        if (!g || !g.attributes || !g.attributes.position) continue;
+        m4.multiplyMatrices(invRoot, mesh.matrixWorld);
+        const e = m4.elements;
+        const det = e[0] * (e[5] * e[10] - e[6] * e[9]) - e[1] * (e[4] * e[10] - e[6] * e[8]) + e[2] * (e[4] * e[9] - e[5] * e[8]);
+        const flip = det < 0;
+        // Inverse-transpose of upper-left 3x3 for normals
+        const a00 = e[0], a01 = e[4], a02 = e[8];
+        const a10 = e[1], a11 = e[5], a12 = e[9];
+        const a20 = e[2], a21 = e[6], a22 = e[10];
+        const c00 = a11 * a22 - a12 * a21, c01 = a12 * a20 - a10 * a22, c02 = a10 * a21 - a11 * a20;
+        const c10 = a02 * a21 - a01 * a22, c11 = a00 * a22 - a02 * a20, c12 = a01 * a20 - a00 * a21;
+        const c20 = a01 * a12 - a02 * a11, c21 = a02 * a10 - a00 * a12, c22 = a00 * a11 - a01 * a10;
+        const pos = g.attributes.position;
+        const nrm = g.attributes.normal;
+        const uv = g.attributes.uv;
+        const col = g.attributes.color;
+        const idx = g.index;
+        const base = vcount;
+        const mc = mesh.material && mesh.material.color ? mesh.material.color : null;
+        for (let v = 0; v < pos.count; v++) {
+          const px = pos.getX(v), py = pos.getY(v), pz = pos.getZ(v);
+          positions.push(
+            a00 * px + a01 * py + a02 * pz + e[12],
+            a10 * px + a11 * py + a12 * pz + e[13],
+            a20 * px + a21 * py + a22 * pz + e[14]
+          );
+          const nx = nrm ? nrm.getX(v) : 0;
+          const ny = nrm ? nrm.getY(v) : 1;
+          const nz = nrm ? nrm.getZ(v) : 0;
+          const rx = c00 * nx + c01 * ny + c02 * nz;
+          const ry = c10 * nx + c11 * ny + c12 * nz;
+          const rz = c20 * nx + c21 * ny + c22 * nz;
+          const rl = Math.hypot(rx, ry, rz) || 1;
+          normals.push(rx / rl, ry / rl, rz / rl);
+          if (hasUv) uvs.push(uv ? uv.getX(v) : 0, uv ? uv.getY(v) : 0);
+          if (hasCol) {
+            if (col) {
+              colors.push(
+                col.getX(v) * (mc ? mc.r : 1),
+                col.getY(v) * (mc ? mc.g : 1),
+                col.getZ(v) * (mc ? mc.b : 1)
+              );
+            } else if (mc) {
+              colors.push(mc.r, mc.g, mc.b);
+            } else {
+              colors.push(1, 1, 1);
+            }
+          }
+        }
+        if (idx) {
+          for (let j = 0; j < idx.count; j += 3) {
+            const a = idx.getX(j) + base;
+            const b1 = idx.getX(j + 1) + base;
+            const c = idx.getX(j + 2) + base;
+            if (flip) indices.push(a, c, b1);
+            else indices.push(a, b1, c);
+          }
+        } else {
+          for (let j = 0; j < pos.count; j += 3) {
+            if (flip) indices.push(base + j, base + j + 2, base + j + 1);
+            else indices.push(base + j, base + j + 1, base + j + 2);
+          }
+        }
+        vcount += pos.count;
+        if (mesh.receiveShadow) anyReceive = true;
+      }
+      if (!vcount) return null;
+      const geo = new K.Geo();
+      geo.setAttribute("position", new K.Attr(new Float32Array(positions), 3));
+      geo.setAttribute("normal", new K.Attr(new Float32Array(normals), 3));
+      if (hasUv) geo.setAttribute("uv", new K.Attr(new Float32Array(uvs), 2));
+      if (hasCol) geo.setAttribute("color", new K.Attr(new Float32Array(colors), 3));
+      geo.setIndex(indices);
+      geo.computeBoundingSphere();
+      const isSunsetGlow = mat === sunsetGlowMat;
+      const mergedMat = isSunsetGlow ? sunsetGlowMat : mat.clone();
+      if (!isSunsetGlow && hasCol) {
+        mergedMat.vertexColors = true;
+        if (mergedMat.color && mergedMat.color.set) mergedMat.color.set(0xffffff);
+      }
+      const mesh = new K.Mesh(geo, mergedMat);
+      mesh.castShadow = false;
+      mesh.receiveShadow = anyReceive;
+      mesh.frustumCulled = true;
+      mesh.userData.packKeep = 1;
+      mesh.userData.keepUnpacked = true;
+      mesh.userData.noMerge = true;
+      mesh.userData.noTrim = true;
+      return mesh;
+    }
+
+    function rebuildStaticBatches() {
+      restoreMergedSources();
+      if (!rootGrp.matrixWorld || !rootGrp.matrixWorld.clone) return 0;
+      rootGrp.updateMatrixWorld(true);
+      const invRoot = rootGrp.matrixWorld.clone().invert();
+      const buckets = new Map();
+      const roots = [stallGrp, lotGrp];
+      COMPONENTS.forEach((def) => {
+        const pg = partsGroup[def.id];
+        if (pg && pg.visible && !popAnims[def.id]) roots.push(pg);
+      });
+      for (let r = 0; r < roots.length; r++) {
+        const grp = roots[r];
+        if (!grp || !grp.visible) continue;
+        grp.traverse((o) => {
+          if (!o.isMesh || o.isInstancedMesh || !o.visible) return;
+          if (o.userData && o.userData.hlKeepDynamic) return;
+          if (o.name === "lodge-bowdeck-main" || o.name === "lodge-bowdeck-wheel" || o.name === "lodge-stall-sign" || o.name === "lodge-bh-sign" || o.name === "lodge-harbor-isle-sign") return;
+          if (o.name && o.name.indexOf("lodge-inst-") === 0) return;
+          if (!o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+          const k = hlMatKey(o.material);
+          if (!k) return;
+          const list = buckets.get(k) || [];
+          list.push(o);
+          buckets.set(k, list);
+        });
+      }
+      let mergedCount = 0;
+      let bi = 0;
+      buckets.forEach((list) => {
+        if (list.length < 2) return;
+        const built = mergeStaticMeshes(list, invRoot);
+        if (!built) return;
+        built.name = "lodge-merged-" + (bi++);
+        mergedBatchGrp.add(built);
+        for (let i = 0; i < list.length; i++) {
+          list[i].visible = false;
+          list[i].userData = list[i].userData || {};
+          list[i].userData.hlMerged = 1;
+          hlMergedSources.push(list[i]);
+        }
+        mergedCount += list.length;
+      });
+      rootGrp.userData = rootGrp.userData || {};
+      rootGrp.userData.__hlMergedCount = mergedCount;
+      rootGrp.userData.__hlMergedDraws = bi;
+      return mergedCount;
+    }
+
+    function sync(skipBatch) {
+      restoreMergedSources();
       const s = state();
       lotGrp.visible = !own("stilts");
       COMPONENTS.forEach((def) => {
@@ -2025,6 +2234,7 @@
         if (boatMeshes[b.id]) boatMeshes[b.id].visible = hasBH && ownBoat(b.id);
       });
       if (anyOwned && hasBH && boatMeshes.runabout.visible) boatMeshes.skiff.visible = false;
+      if (!skipBatch && Object.keys(popAnims).length === 0) rebuildStaticBatches();
       // Register stepped Quarterdeck walk rects & wheel/mast obstacles (both gated on own("bowdeck"))
       const wantBow = own("bowdeck");
       if (CA.walkRects) {
@@ -2228,8 +2438,8 @@
       CA.save && CA.save();
       CA.renderHUD && CA.renderHUD();
       rootGrp.traverse((o) => { o.userData.packKeep = 1; });
-      sync();
       popAnims[id] = { t: 0 };
+      sync(true);
       if (partsGroup[id]) partsGroup[id].scale.setScalar(0.05);
       const wp = W(LODGE_Z, LODGE_X, DECK_Y + 2.2);
       CA.confetti && CA.confetti(wp, 36);
@@ -2800,6 +3010,7 @@
           setLodCulled(false);
         }
       }
+      let popFinished = false;
       for (const id in popAnims) {
         const a = popAnims[id];
         a.t = Math.min(1, a.t + (dt || 0.016) * 2.4);
@@ -2808,8 +3019,10 @@
         if (a.t >= 1) {
           if (partsGroup[id]) partsGroup[id].scale.setScalar(1);
           delete popAnims[id];
+          popFinished = true;
         }
       }
+      if (popFinished && Object.keys(popAnims).length === 0) rebuildStaticBatches();
       if (lodCulled) return;
       if (activeRig && CA.mode === "walk") {
         restoreMotorboatRig();

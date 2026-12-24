@@ -213,11 +213,259 @@
       trimAround(scene, c.x, c.z, 40000);
     }
   }
+  function hasVisibleAncestorsBelow(o, stopRoot) {
+    let p = o;
+    while (p && p !== stopRoot) {
+      if (!p.visible) return false;
+      p = p.parent;
+    }
+    return true;
+  }
+
+  function batchSubtreeOutlines(root, meshes, label) {
+    if (!meshes || meshes.length < 2) return 0;
+    const first = meshes[0];
+    const mat = first.material;
+    const M4 = first.matrixWorld && first.matrixWorld.constructor;
+    const Attr = first.geometry && first.geometry.attributes && first.geometry.attributes.position && first.geometry.attributes.position.constructor;
+    const GeoCtor = first.geometry && first.geometry.constructor;
+    const MeshCtor = first.constructor;
+    if (!M4 || !Attr || !GeoCtor || !MeshCtor) return 0;
+    const posChunks = [], nrmChunks = [], indices = [];
+    let totalVerts = 0;
+    const m4 = new M4();
+    const inv = new M4();
+    root.updateMatrixWorld(true);
+    inv.copy(root.matrixWorld).invert();
+    for (let i = 0; i < meshes.length; i++) {
+      const mesh = meshes[i];
+      const srcG = mesh.geometry;
+      if (!srcG || !srcG.attributes || !srcG.attributes.position || !srcG.attributes.normal) continue;
+      const posAttr = srcG.attributes.position;
+      const nrmAttr = srcG.attributes.normal;
+      const idxAttr = srcG.index;
+      const count = posAttr.count;
+      const base = totalVerts;
+      m4.multiplyMatrices(inv, mesh.matrixWorld);
+      const e = m4.elements;
+      const det = e[0] * (e[5] * e[10] - e[6] * e[9]) - e[1] * (e[4] * e[10] - e[6] * e[8]) + e[2] * (e[4] * e[9] - e[5] * e[8]);
+      const flip = det < 0;
+      // Normal matrix (inverse-transpose of upper-left 3x3 of m4)
+      const a00 = e[0], a01 = e[4], a02 = e[8];
+      const a10 = e[1], a11 = e[5], a12 = e[9];
+      const a20 = e[2], a21 = e[6], a22 = e[10];
+      const c00 = a11 * a22 - a12 * a21, c01 = a12 * a20 - a10 * a22, c02 = a10 * a21 - a11 * a20;
+      const c10 = a02 * a21 - a01 * a22, c11 = a00 * a22 - a02 * a20, c12 = a01 * a20 - a00 * a21;
+      const c20 = a01 * a12 - a02 * a11, c21 = a02 * a10 - a00 * a12, c22 = a00 * a11 - a01 * a10;
+      const pOut = new Float32Array(count * 3);
+      const nOut = new Float32Array(count * 3);
+      for (let v = 0; v < count; v++) {
+        const px = posAttr.getX(v), py = posAttr.getY(v), pz = posAttr.getZ(v);
+        pOut[v * 3]     = a00 * px + a01 * py + a02 * pz + e[12];
+        pOut[v * 3 + 1] = a10 * px + a11 * py + a12 * pz + e[13];
+        pOut[v * 3 + 2] = a20 * px + a21 * py + a22 * pz + e[14];
+        const nx = nrmAttr.getX(v), ny = nrmAttr.getY(v), nz = nrmAttr.getZ(v);
+        let rx = c00 * nx + c01 * ny + c02 * nz;
+        let ry = c10 * nx + c11 * ny + c12 * nz;
+        let rz = c20 * nx + c21 * ny + c22 * nz;
+        const rl = Math.hypot(rx, ry, rz) || 1;
+        nOut[v * 3]     = rx / rl;
+        nOut[v * 3 + 1] = ry / rl;
+        nOut[v * 3 + 2] = rz / rl;
+      }
+      if (idxAttr) {
+        for (let t = 0; t + 2 < idxAttr.count; t += 3) {
+          const a = idxAttr.getX(t) + base;
+          const b = idxAttr.getX(t + 1) + base;
+          const c = idxAttr.getX(t + 2) + base;
+          if (flip) indices.push(a, c, b);
+          else indices.push(a, b, c);
+        }
+      } else {
+        for (let t = 0; t + 2 < count; t += 3) {
+          if (flip) indices.push(base + t, base + t + 2, base + t + 1);
+          else indices.push(base + t, base + t + 1, base + t + 2);
+        }
+      }
+      posChunks.push(pOut);
+      nrmChunks.push(nOut);
+      totalVerts += count;
+    }
+    if (totalVerts === 0 || indices.length === 0) return 0;
+    const mergedPos = new Float32Array(totalVerts * 3);
+    const mergedNrm = new Float32Array(totalVerts * 3);
+    let off = 0;
+    for (let i = 0; i < posChunks.length; i++) {
+      mergedPos.set(posChunks[i], off);
+      mergedNrm.set(nrmChunks[i], off);
+      off += posChunks[i].length;
+    }
+    const geo = new GeoCtor();
+    geo.setAttribute("position", new Attr(mergedPos, 3));
+    geo.setAttribute("normal", new Attr(mergedNrm, 3));
+    geo.setIndex(indices);
+    geo.computeBoundingSphere();
+    const outMesh = new MeshCtor(geo, mat);
+    outMesh.name = label;
+    outMesh.castShadow = false;
+    outMesh.receiveShadow = false;
+    outMesh.renderOrder = -1;
+    outMesh.raycast = () => {};
+    outMesh.userData.keepUnpacked = true;
+    outMesh.userData.noTrim = true;
+    outMesh.userData.noMerge = true;
+    outMesh.userData.joh96Outline = 1;
+    root.add(outMesh);
+    for (let i = 0; i < meshes.length; i++) {
+      const mesh = meshes[i];
+      mesh.userData.v83packed = 1;
+      Object.defineProperty(mesh, "visible", { configurable: true, get() { return false; }, set() {} });
+    }
+    return meshes.length;
+  }
+
+  function batchRigidGroup(root, skipRoots, labelPrefix, excludeFxPart) {
+    const bodyBuckets = new Map();
+    const outlineBuckets = new Map();
+    const isUnder = (o, target) => {
+      let q = o;
+      while (q) { if (q === target) return true; q = q.parent; }
+      return false;
+    };
+    const isSkipped = (o) => {
+      for (let i = 0; i < skipRoots.length; i++) {
+        if (skipRoots[i] && isUnder(o, skipRoots[i])) return true;
+      }
+      return false;
+    };
+    root.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || !o.visible || !o.geometry || !o.material) return;
+      if (!hasVisibleAncestorsBelow(o, root)) return;
+      if (o.userData && (o.userData.v83packed || o.userData.packKeep || o.userData.keepUnpacked)) return;
+      if (isSkipped(o)) return;
+      if (excludeFxPart && o.userData && o.userData.fxPart) return;
+      if (Array.isArray(o.material)) return;
+      const mat = o.material;
+      if (mat.isShaderMaterial || mat.isSpriteMaterial || mat.transparent || mat.map) return;
+      if (!o.geometry.attributes || !o.geometry.attributes.position) return;
+      if (o.geometry.morphAttributes && o.geometry.morphAttributes.position) return;
+      const nm = (o.name || "").toLowerCase();
+      if (/prop|wheel|flag|rotor|light|glow|wake|spray|hl-active-rig/.test(nm)) return;
+      let up = o.parent;
+      while (up && up !== root) {
+        if ((up.name || "").toLowerCase().indexOf("hl-active-rig") >= 0) return;
+        up = up.parent;
+      }
+      if (mat.type === "MeshBasicMaterial" && mat.side === 1) {
+        const ok = mat.uuid;
+        const list = outlineBuckets.get(ok) || [];
+        list.push(o);
+        outlineBuckets.set(ok, list);
+        return;
+      }
+      const em = mat.emissive && mat.emissive.getHex ? mat.emissive.getHex() : 0;
+      const ei = typeof mat.emissiveIntensity === "number" ? mat.emissiveIntensity.toFixed(3) : "0";
+      const sp = mat.specular && mat.specular.getHex ? mat.specular.getHex() : 0;
+      const sh = typeof mat.shininess === "number" ? mat.shininess.toFixed(1) : "";
+      const ev = mat.envMap && mat.envMap.uuid ? mat.envMap.uuid : "";
+      const rf = typeof mat.reflectivity === "number" ? mat.reflectivity.toFixed(2) : "";
+      const cm = mat.combine != null ? mat.combine : "";
+      const rgh = typeof mat.roughness === "number" ? mat.roughness.toFixed(3) : "";
+      const met = typeof mat.metalness === "number" ? mat.metalness.toFixed(3) : "";
+      const bk = [mat.type, mat.side || 0, mat.flatShading ? 1 : 0, em, ei, sp, sh, ev, rf, cm, rgh, met].join("|");
+      const list = bodyBuckets.get(bk) || [];
+      list.push(o);
+      bodyBuckets.set(bk, list);
+    });
+    let batched = 0;
+    outlineBuckets.forEach((list) => {
+      batched += batchSubtreeOutlines(root, list, labelPrefix + "-ink");
+    });
+    bodyBuckets.forEach((list) => {
+      if (list.length < 2) return;
+      const origPos = root.position.clone();
+      const origRot = root.rotation.clone();
+      const origQuat = root.quaternion.clone();
+      const origScale = root.scale.clone();
+      // Temporarily compute local-space transforms relative to root via build()
+      const M4 = root.matrixWorld.constructor;
+      const inv = new M4().copy(root.matrixWorld).invert();
+      const built = build(list);
+      if (!built) return;
+      built.geometry.applyMatrix4(inv);
+      built.geometry.computeBoundingSphere();
+      built.name = labelPrefix + "-batch";
+      built.userData.keepUnpacked = true;
+      built.userData.noTrim = true;
+      built.userData.noMerge = true;
+      built.castShadow = false;
+      built.receiveShadow = false;
+      root.add(built);
+      if (pack.chunks) {
+        const idx = pack.chunks.indexOf(built);
+        if (idx >= 0) pack.chunks.splice(idx, 1);
+      }
+      list.forEach((mesh) => {
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        mesh.userData.v83packed = 1;
+        Object.defineProperty(mesh, "visible", { configurable: true, get() { return false; }, set() {} });
+      });
+      batched += list.length;
+      void origPos; void origRot; void origQuat; void origScale;
+    });
+    return batched;
+  }
+
+  function batchMotorboatHullAndDriver(CA) {
+    const mb = CA && CA.VEH && CA.VEH.motorboat && CA.VEH.motorboat.obj;
+    if (!mb || (mb.userData && mb.userData.__joh96Batched)) return;
+    const drv = mb.userData && mb.userData.driver;
+    const origPos = mb.position.clone();
+    const origRot = mb.rotation.clone();
+    const origQuat = mb.quaternion.clone();
+    const origScale = mb.scale.clone();
+    mb.position.set(0, 0, 0);
+    mb.rotation.set(0, 0, 0);
+    mb.scale.set(1, 1, 1);
+    mb.updateMatrixWorld(true);
+    let batchedCount = batchRigidGroup(mb, drv ? [drv] : [], "joh96-mb-hull", true);
+    if (drv && drv.userData) {
+      const du = drv.userData;
+      const animatedSubs = [];
+      if (Array.isArray(du.legs)) du.legs.forEach((g) => g && animatedSubs.push(g));
+      if (Array.isArray(du.arms)) du.arms.forEach((g) => g && animatedSubs.push(g));
+      if (du.head) animatedSubs.push(du.head);
+      if (du.hat) animatedSubs.push(du.hat);
+      if (du.acc) animatedSubs.push(du.acc);
+      // Batch driver torso/body excluding independently animated subtrees
+      batchedCount += batchRigidGroup(drv, animatedSubs, "joh96-mb-drv-body", true);
+      // Batch each visible limb/head/hat subtree independently so animations stay intact and hidden legs never merge
+      if (Array.isArray(du.legs)) du.legs.forEach((g, i) => {
+        if (g && g.visible) batchedCount += batchRigidGroup(g, [], "joh96-mb-drv-leg" + i, true);
+      });
+      if (Array.isArray(du.arms)) du.arms.forEach((g, i) => {
+        if (g && g.visible) batchedCount += batchRigidGroup(g, [], "joh96-mb-drv-arm" + i, true);
+      });
+      if (du.head && du.head.visible) batchedCount += batchRigidGroup(du.head, [], "joh96-mb-drv-head", true);
+      if (du.hat && du.hat.visible) batchedCount += batchRigidGroup(du.hat, [], "joh96-mb-drv-hat", true);
+    }
+    mb.position.copy(origPos);
+    mb.rotation.copy(origRot);
+    mb.quaternion.copy(origQuat);
+    mb.scale.copy(origScale);
+    mb.updateMatrixWorld(true);
+    if (!mb.userData) mb.userData = {};
+    mb.userData.__joh96Batched = 1;
+    mb.userData.__joh96BatchedCount = batchedCount;
+  }
+
   function packNow(CA) {
     const scene = CA.scene;
     scene.updateMatrixWorld(true);
     void coarsenMesh;
     if (!pack.trimmed) { trimHome(scene); pack.trimmed = true; }
+    batchMotorboatHullAndDriver(CA);
     const moving = new Set();
     const veh = CA.VEH || {};
     Object.keys(veh).forEach((id) => {
@@ -269,7 +517,7 @@
       for (let i = 0; i < list.length; i++) {
         const m = list[i];
         const vc = m.geometry.attributes.position.count;
-        if (cur.length && curVerts + vc > 5900) {
+        if (cur.length && curVerts + vc > 16000) {
           if (cur.length >= 2) subs.push(cur);
           else if (subs.length) subs[subs.length - 1].push(cur[0]);
           cur = [m];
@@ -297,6 +545,7 @@
     });
     scene.traverse((o) => {
       if (!o.isMesh || !o.userData || !o.userData.fxPart) return;
+      if (o.userData.joh96Outline || o.userData.keepUnpacked) return;
       if (heroMesh(o)) return;
       Object.defineProperty(o, "visible", { configurable: true, get() { return false; }, set() {} });
     });
@@ -330,7 +579,26 @@
           if (!c || !cam) continue;
           const dx = cam.position.x - c.x;
           const dz = cam.position.z - c.z;
-          mesh.visible = dx * dx + dz * dz < limit * limit;
+          const distSq = dx * dx + dz * dz;
+          mesh.visible = distSq < limit * limit;
+          if (mesh.visible && mesh.userData.lodMid && mesh.userData.lodFar) {
+            const cur = mesh.userData.lodLevel || 0;
+            let next = cur;
+            if (cur === 0) {
+              if (distSq > 255 * 255) next = 2;
+              else if (distSq > 155 * 155) next = 1;
+            } else if (cur === 1) {
+              if (distSq > 255 * 255) next = 2;
+              else if (distSq < 138 * 138) next = 0;
+            } else {
+              if (distSq < 138 * 138) next = 0;
+              else if (distSq < 235 * 235) next = 1;
+            }
+            if (next !== cur) {
+              mesh.userData.lodLevel = next;
+              mesh.geometry = next === 2 ? mesh.userData.lodFar : (next === 1 ? mesh.userData.lodMid : mesh.userData.lodHigh);
+            }
+          }
         }
         const bits = pack.farBits || [];
         const bitLimit = 150;
@@ -474,7 +742,155 @@
     pack.done = true;
     pack.eligibleCount = eligibleCount(CA);
     pack.totalMerged = (pack.totalMerged || 0) + merged;
-    window.__packDraws = { merged: pack.totalMerged, groups: groups.size, biggest: biggest, shaved: shaved };
+    window.__packDraws = {
+      merged: pack.totalMerged,
+      groups: groups.size,
+      biggest: biggest,
+      shaved: shaved,
+      lodChunks: pack.lodChunks || 0,
+      lodFullTris: Math.round(pack.lodFullTris || 0),
+      lodMidTris: Math.round(pack.lodMidTris || 0),
+      lodFarTris: Math.round(pack.lodFarTris || 0)
+    };
+  }
+
+  function clusterGeoAt(srcGeo, cellSize) {
+    const pos = srcGeo.attributes.position;
+    const nrm = srcGeo.attributes.normal;
+    const uv = srcGeo.attributes.uv;
+    const col = srcGeo.attributes.color;
+    const idx = srcGeo.index;
+    const vCount = pos.count;
+    const invCell = 1 / cellSize;
+    const bb = srcGeo.boundingBox;
+    const minX = bb ? bb.min.x : 0;
+    const minY = bb ? bb.min.y : 0;
+    const minZ = bb ? bb.min.z : 0;
+    const cellMap = new Map();
+    const remap = new Int32Array(vCount);
+    const sums = [];
+    for (let i = 0; i < vCount; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const gx = Math.floor((x - minX) * invCell);
+      const gy = Math.floor((y - minY) * invCell);
+      const gz = Math.floor((z - minZ) * invCell);
+      const key = gx + "," + gy + "," + gz;
+      let id = cellMap.get(key);
+      if (id === undefined) {
+        id = sums.length;
+        cellMap.set(key, id);
+        sums.push({
+          n: 1, px: x, py: y, pz: z,
+          nx: nrm ? nrm.getX(i) : 0, ny: nrm ? nrm.getY(i) : 1, nz: nrm ? nrm.getZ(i) : 0,
+          u: uv ? uv.getX(i) : 0, v: uv ? uv.getY(i) : 0,
+          r: col ? col.getX(i) : 1, g: col ? col.getY(i) : 1, b: col ? col.getZ(i) : 1
+        });
+      } else {
+        const s = sums[id];
+        s.n++;
+        s.px += x; s.py += y; s.pz += z;
+        if (nrm) { s.nx += nrm.getX(i); s.ny += nrm.getY(i); s.nz += nrm.getZ(i); }
+        if (uv) { s.u += uv.getX(i); s.v += uv.getY(i); }
+        if (col) { s.r += col.getX(i); s.g += col.getY(i); s.b += col.getZ(i); }
+      }
+      remap[i] = id;
+    }
+    const outIdx = [];
+    const triTotal = idx ? idx.count : vCount;
+    for (let t = 0; t + 2 < triTotal; t += 3) {
+      const a = remap[idx ? idx.getX(t) : t];
+      const b = remap[idx ? idx.getX(t + 1) : t + 1];
+      const c = remap[idx ? idx.getX(t + 2) : t + 2];
+      if (a === b || b === c || c === a) continue;
+      outIdx.push(a, b, c);
+    }
+    return { sums, outIdx, tris: outIdx.length / 3 };
+  }
+
+  function buildClusteredGeo(srcGeo, cluster) {
+    const sums = cluster.sums;
+    const nv = sums.length;
+    const pos = srcGeo.attributes.position;
+    const Attr = pos.constructor;
+    const hasNrm = !!srcGeo.attributes.normal;
+    const hasUv = !!srcGeo.attributes.uv;
+    const hasCol = !!srcGeo.attributes.color;
+    const pArr = new Float32Array(nv * 3);
+    const nArr = hasNrm ? new Float32Array(nv * 3) : null;
+    const uArr = hasUv ? new Float32Array(nv * 2) : null;
+    const cArr = hasCol ? new Float32Array(nv * 3) : null;
+    for (let i = 0; i < nv; i++) {
+      const s = sums[i];
+      const invN = 1 / s.n;
+      pArr[i * 3] = s.px * invN;
+      pArr[i * 3 + 1] = s.py * invN;
+      pArr[i * 3 + 2] = s.pz * invN;
+      if (nArr) {
+        const len = Math.hypot(s.nx, s.ny, s.nz) || 1;
+        nArr[i * 3] = s.nx / len;
+        nArr[i * 3 + 1] = s.ny / len;
+        nArr[i * 3 + 2] = s.nz / len;
+      }
+      if (uArr) { uArr[i * 2] = s.u * invN; uArr[i * 2 + 1] = s.v * invN; }
+      if (cArr) { cArr[i * 3] = s.r * invN; cArr[i * 3 + 1] = s.g * invN; cArr[i * 3 + 2] = s.b * invN; }
+    }
+    const g = new srcGeo.constructor();
+    g.setAttribute("position", new Attr(pArr, 3));
+    if (nArr) g.setAttribute("normal", new Attr(nArr, 3));
+    if (uArr) g.setAttribute("uv", new Attr(uArr, 2));
+    if (cArr) g.setAttribute("color", new Attr(cArr, 3));
+    g.setIndex(cluster.outIdx);
+    g.computeBoundingSphere();
+    return g;
+  }
+
+  function simplifyPackGeo(srcGeo, targetRatio) {
+    if (!srcGeo || !srcGeo.attributes || !srcGeo.attributes.position) return null;
+    const srcTris = srcGeo.index ? srcGeo.index.count / 3 : srcGeo.attributes.position.count / 3;
+    if (srcTris < 400) return null;
+    if (!srcGeo.boundingBox) srcGeo.computeBoundingBox();
+    const bb = srcGeo.boundingBox;
+    if (!bb) return null;
+    const sx = bb.max.x - bb.min.x;
+    const sy = bb.max.y - bb.min.y;
+    const sz = bb.max.z - bb.min.z;
+    const maxDim = Math.max(sx, sy, sz, 1);
+    const targetTris = srcTris * targetRatio;
+    const minKeep = Math.min(24, srcTris * 0.15);
+    // Log-space binary search over [maxDim/300, maxDim/3] for accurate target ratio hit
+    let lo = maxDim / 300;
+    let hi = maxDim / 3;
+    let best = null;
+    let bestDiff = Infinity;
+    for (let iter = 0; iter < 8; iter++) {
+      const mid = Math.sqrt(lo * hi);
+      const cl = clusterGeoAt(srcGeo, mid);
+      const diff = Math.abs(cl.tris - targetTris);
+      if (cl.tris >= minKeep && cl.tris <= srcTris * 0.90 && diff < bestDiff) {
+        best = cl;
+        bestDiff = diff;
+      }
+      if (cl.tris > targetTris) lo = mid;
+      else hi = mid;
+    }
+    if (!best) return null;
+    return buildClusteredGeo(srcGeo, best);
+  }
+
+  function attachChunkLod(mesh, geo) {
+    const srcTris = geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3;
+    mesh.userData.packHighTris = srcTris;
+    if (mesh.userData.isGroundChunk || srcTris < 400) return false;
+    const mid = simplifyPackGeo(geo, 0.52);
+    const far = simplifyPackGeo(geo, 0.30);
+    if (!mid && !far) return false;
+    mesh.userData.lodLevel = 0;
+    mesh.userData.lodHigh = geo;
+    mesh.userData.lodMid = mid || geo;
+    mesh.userData.lodFar = far || mid || geo;
+    mesh.userData.lodMidTris = (mesh.userData.lodMid.index ? mesh.userData.lodMid.index.count : mesh.userData.lodMid.attributes.position.count) / 3;
+    mesh.userData.lodFarTris = (mesh.userData.lodFar.index ? mesh.userData.lodFar.index.count : mesh.userData.lodFar.attributes.position.count) / 3;
+    return true;
   }
 
   function build(list) {
@@ -569,6 +985,12 @@
     mesh.userData.packKeep = 1;
     if (list.some((m) => isGroundSlab(m) || /^isle-terrain-/.test(m.name || ""))) mesh.userData.isGroundChunk = 1;
     if (sphere) mesh.userData.packCenter = { x: sphere.center.x, z: sphere.center.z };
+    if (attachChunkLod(mesh, geo)) {
+      pack.lodChunks = (pack.lodChunks || 0) + 1;
+      pack.lodFullTris = (pack.lodFullTris || 0) + mesh.userData.packHighTris;
+      pack.lodMidTris = (pack.lodMidTris || 0) + mesh.userData.lodMidTris;
+      pack.lodFarTris = (pack.lodFarTris || 0) + mesh.userData.lodFarTris;
+    }
     pack.chunks = pack.chunks || [];
     pack.chunks.push(mesh);
     return mesh;

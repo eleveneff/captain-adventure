@@ -7,6 +7,13 @@
     hit: "assets/sfx/hit.ogg",
     door: "assets/sfx/door.ogg"
   };
+  const _warnTs = {};
+  function _warnOnce(tag, err) {
+    const now = Date.now();
+    if (_warnTs[tag] && now - _warnTs[tag] < 10000) return;
+    _warnTs[tag] = now;
+    if (typeof console !== "undefined" && console.warn) console.warn(tag, err);
+  }
   const clips = {};
   function muted() {
     const btn = document.getElementById("sound");
@@ -15,7 +22,7 @@
       const C = window.CaptainAdventure;
       const state = C && C.state && C.state();
       if (state && state.sound === false) return true;
-    } catch (err) { /* the save is not ready yet */ }
+    } catch (err) { _warnOnce("sfx:muted", err); }
     return false;
   }
   let lastName = "";
@@ -26,7 +33,7 @@
     try {
       if (!window.__caAudio) window.__caAudio = new Ctx();
       if (window.__caAudio.state === "suspended") window.__caAudio.resume();
-    } catch (err) { /* Safari may refuse until a gesture */ }
+    } catch (err) { _warnOnce("sfx:unlock", err); }
   }
   document.addEventListener("pointerdown", unlock);
   document.addEventListener("touchstart", unlock);
@@ -45,7 +52,7 @@
       }
       clip.currentTime = 0;
       const pending = clip.play();
-      if (pending && pending.catch) pending.catch(function () {});
+      if (pending && pending.catch) pending.catch(function (err) { _warnOnce("sfx:play", err); });
       return true;
     } catch (err) {
       return false;

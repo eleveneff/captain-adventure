@@ -9,6 +9,13 @@ import { buildRushmore } from "./v82-rushmore.js";
 import { buildGatewayArch } from "./v82-arch.js";
 import { installToboggan } from "./v82-toboggan.js";
 
+const _warnTs = {};
+function _warnOnce(tag, err) {
+  const now = Date.now();
+  if (_warnTs[tag] && now - _warnTs[tag] < 10000) return;
+  _warnTs[tag] = now;
+  if (typeof console !== "undefined" && console.warn) console.warn(tag, err);
+}
 const CA = window.CaptainAdventure;
 const THREE = window.THREE;
 window.CA = CA;
@@ -447,7 +454,7 @@ function boot(CA) {
     if (!r || r.__v82) return;
     const prev = r.render.bind(r);
     r.render = function (scene, camera) {
-      try { beforeRender(CA, camera || CA.camera); } catch (err) { /* keep drawing */ }
+      try { beforeRender(CA, camera || CA.camera); } catch (err) { _warnOnce("v82:beforeRender", err); }
       return prev(scene, camera);
     };
     r.__v82 = 1;

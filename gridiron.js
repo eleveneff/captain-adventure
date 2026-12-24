@@ -1,5 +1,12 @@
 /* Gridiron Blitz — original arcade football. Side view, about 22 yards wide. */
 (function (root) {
+  var _warnTs = {};
+  function _warnOnce(tag, err) {
+    var now = Date.now();
+    if (_warnTs[tag] && now - _warnTs[tag] < 10000) return;
+    _warnTs[tag] = now;
+    if (typeof console !== "undefined" && console.warn) console.warn(tag, err);
+  }
   var S = root.CASports;
   var PAGES = {
     run: [
@@ -596,7 +603,7 @@
       firstAt: st.firstAt, offense: st.offense, team: st.playerClub.id, visitor: st.cpuClub.id
     };
     st.resumeBlob = blob;
-    try { S.ensureArcade(root.CaptainAdventure.state()).resume = blob; } catch (e) {}
+    try { S.ensureArcade(root.CaptainAdventure.state()).resume = blob; } catch (e) { _warnOnce("gridiron:1", e); }
     return blob;
   }
   function beginKick(st, kind) {
@@ -840,7 +847,7 @@
           var a = S.ensureArcade(root.CaptainAdventure.state());
           a.team = st.playerClub.id;
           a.opp.visitor = st.cpuClub.id;
-        } catch (e) {}
+        } catch (e) { _warnOnce("gridiron:2", e); }
         st.phase = "pick";
         roster(st);
         st.msg = st.playerClub.short + " VS " + st.cpuClub.short;
@@ -955,7 +962,7 @@
         st.halfPaid = true;
         st.gatePaid = true;
         st.paidCoins = 20;
-        try { root.CaptainAdventure.setScore((root.CaptainAdventure.state().score || 0) + 20); } catch (e) {}
+        try { root.CaptainAdventure.setScore((root.CaptainAdventure.state().score || 0) + 20); } catch (e) { _warnOnce("gridiron:3", e); }
       } else st.paidCoins = 0;
       st.quarter = 3;
       st.qclock = 90;
@@ -1010,7 +1017,7 @@
         st.clockOn = true;
         st.phase = "pick";
         if (st.offense === "cpu") beginCall(st);
-        try { var arc = S.ensureArcade(root.CaptainAdventure.state()); arc.resume = null; } catch (e) {}
+        try { var arc = S.ensureArcade(root.CaptainAdventure.state()); arc.resume = null; } catch (e) { _warnOnce("gridiron:4", e); }
       }
       if (st.phase === "final") st.over = true;
       return;
@@ -2597,7 +2604,7 @@
     endTitle: function (n) { return n >= 21 ? "Gridiron legend!" : n >= 7 ? "Touchdown, Captain!" : "Great hustle, Captain!"; },
     init: function (n) {
       var save = null;
-      try { save = root.CaptainAdventure && root.CaptainAdventure.state(); } catch (e) {}
+      try { save = root.CaptainAdventure && root.CaptainAdventure.state(); } catch (e) { _warnOnce("gridiron:5", e); }
       var arc = save ? S.ensureArcade(save) : { diff: {}, open: {}, opp: {} };
       var diff = (arc.diff && arc.diff.tecmo) || "easy";
       var open = (arc.open && arc.open.tecmo) || { normal: false, hard: false };
@@ -2660,7 +2667,7 @@
           var a = S.ensureArcade(s);
           a.diff.tecmo = st.diffName;
           a.opp.tecmo = st.opp;
-        } catch (e) {}
+        } catch (e) { _warnOnce("gridiron:6", e); }
       }
       if (st.why === "td" && !st._noted) {
         st._noted = true;

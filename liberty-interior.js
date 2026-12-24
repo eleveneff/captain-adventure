@@ -1135,7 +1135,7 @@
     const amber = new K.Standard({
       color: 0xc47a32, roughness: 0.25, metalness: 0.15,
       emissive: 0xff9a2e, emissiveIntensity: 0.55,
-      transparent: true, opacity: 0.82, side: 2
+      transparent: true, opacity: 0.82, depthWrite: false, side: 2
     });
     const panes = instances(new K.Box(0.045, 0.07, 0.012), amber, 24, torch, "lib-pane");
     let paneN = 0;

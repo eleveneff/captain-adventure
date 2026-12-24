@@ -676,7 +676,7 @@
               for (let i = 0; i < idx.count; i++) idxArr[i] = idx.getX(i);
               kg.setIndex(new K.Attr(idxArr, 1));
             }
-            const kmMat = new K.Lambert({ color: 0xffffff, vertexColors: true, side: 2, transparent: true, opacity: 0 });
+            const kmMat = new K.Lambert({ color: 0xffffff, vertexColors: true, side: 2, transparent: true, opacity: 0, depthWrite: false });
             maqMats.push(kmMat);
             const km = new K.Mesh(kg, kmMat);
             km.scale.setScalar(sc);

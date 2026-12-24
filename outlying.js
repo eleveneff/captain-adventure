@@ -999,7 +999,7 @@
       if (!ringHl && CA.scene) {
         const hlGeo = new K.Torus(0.94, 0.065, 8, 22);
         hlGeo.rotateX(Math.PI / 2);
-        ringHl = new K.Mesh(hlGeo, new K.Lambert({ color: 0xffe066, emissive: 0xffaa00, emissiveIntensity: 0.9, transparent: true, opacity: 0.85 }));
+        ringHl = new K.Mesh(hlGeo, new K.Lambert({ color: 0xffe066, emissive: 0xffaa00, emissiveIntensity: 0.9, transparent: true, opacity: 0.85, depthWrite: false }));
         ringHl.name = "outlying-ring-hl";
         ringHl.userData.packKeep = 1;
         ringHl.castShadow = false;

@@ -1,6 +1,13 @@
 /* Optional "Watch a video" at a monument. No coins, and it never gates a visit.
    The Gateway Arch button waits until an Arch interior exists. */
 (function () {
+  const _warnTs = {};
+  function _warnOnce(tag, err) {
+    const now = Date.now();
+    if (_warnTs[tag] && now - _warnTs[tag] < 10000) return;
+    _warnTs[tag] = now;
+    if (typeof console !== "undefined" && console.warn) console.warn(tag, err);
+  }
   const VIDEOS = {
     washington: { title: "Washington Monument", id: "69V4yS_2J0g" },
     liberty: { title: "Statue of Liberty", id: "H5tncvdWyeU" },
@@ -95,7 +102,7 @@
       const game = window.CaptainAdventure;
       const save = game && game.state && game.state();
       if (save && save.reduceMotion) return 1;
-    } catch (err) { /* the save is not ready yet */ }
+    } catch (err) { _warnOnce("monument-video:1", err); }
     return SPEED;
   }
 
@@ -111,7 +118,7 @@
     const rate = rates.indexOf(want) >= 0 ? want : 1;
     try {
       if (target && typeof target.setPlaybackRate === "function") target.setPlaybackRate(rate);
-    } catch (err) { /* the player can reject a rate before the clip is ready */ }
+    } catch (err) { _warnOnce("monument-video:2", err); }
     return rate;
   }
 
@@ -149,7 +156,7 @@
     const currentPlayer = player;
     player = null;
     if (currentPlayer && typeof currentPlayer.destroy === "function") {
-      try { currentPlayer.destroy(); } catch (err) { /* the iframe may already be gone */ }
+      try { currentPlayer.destroy(); } catch (err) { _warnOnce("monument-video:3", err); }
     }
   }
 
@@ -246,7 +253,7 @@
       if (!openId || !document.getElementById("vid-embed") || !window.YT || !YT.Player) return;
       try {
         player = new YT.Player("vid-embed", { events: { onReady: onReady, onStateChange: onState } });
-      } catch (err) { /* the embed still plays if the API cannot attach */ }
+      } catch (err) { _warnOnce("monument-video:4", err); }
     });
   }
 

@@ -1,6 +1,13 @@
 /* Captain Adventure 5.1 — Liberty Isle.
    Five stations on the engine island "liberty". Saves live on state.v51 and do not touch coins. */
 (function () {
+  const _warnTs = {};
+  function _warnOnce(tag, err) {
+    const now = Date.now();
+    if (_warnTs[tag] && now - _warnTs[tag] < 10000) return;
+    _warnTs[tag] = now;
+    if (typeof console !== "undefined" && console.warn) console.warn(tag, err);
+  }
   const CA = window.CaptainAdventure;
   const BANK = window.LIBERTY_BANK;
   if (!CA || !BANK) return;
@@ -2729,7 +2736,7 @@ body.v51-racing #v51-race{display:block}
     roof.position.set(0, 2.85, -1.15);
     roof.castShadow = true;
     cave.add(roof);
-    const curtain = new K.Mesh(new K.Box(2.7, 2.2, 0.12), new K.Lambert({ color: 0x14110e, transparent: true, opacity: 0.92, side: 2 }));
+    const curtain = new K.Mesh(new K.Box(2.7, 2.2, 0.12), new K.Lambert({ color: 0x14110e, transparent: true, opacity: 0.92, depthWrite: false, side: 2 }));
     curtain.position.set(0, 1.15, 0.02);
     curtain.name = "v51-cave-dark";
     curtain.userData.nofade = 1;
@@ -3297,7 +3304,7 @@ body.v51-racing #v51-race{display:block}
       gain.connect(raceAudioCtx.destination);
       osc.start(now);
       osc.stop(now + cfg[3] + 0.02);
-    } catch (e) {}
+    } catch (e) { _warnOnce("v51:1", e); }
   }
   function paintMinimap(canvas) {
     if (!canvas || !race || !race.course || !race.mapBounds) return;
@@ -3546,13 +3553,13 @@ body.v51-racing #v51-race{display:block}
     }
   }
   function saveGarage(g) {
-    try { localStorage.setItem("ca_v82_garage_v1", JSON.stringify(g)); } catch (e) {}
+    try { localStorage.setItem("ca_v82_garage_v1", JSON.stringify(g)); } catch (e) { _warnOnce("v51:2", e); }
   }
   function loadWeather() {
     try { return localStorage.getItem("ca_v82_weather_v1") === "1"; } catch (e) { return false; }
   }
   function saveWeather(on) {
-    try { localStorage.setItem("ca_v82_weather_v1", on ? "1" : "0"); } catch (e) {}
+    try { localStorage.setItem("ca_v82_weather_v1", on ? "1" : "0"); } catch (e) { _warnOnce("v51:3", e); }
   }
   function loadGhost(cid) {
     try {
@@ -3566,7 +3573,7 @@ body.v51-racing #v51-race{display:block}
       if (prev && prev.time <= finishSec) return;
       const trimmed = pts.slice(0, 400);
       localStorage.setItem("ca_v82_ghost_" + cid, JSON.stringify({ time: +finishSec.toFixed(2), pts: trimmed }));
-    } catch (e) {}
+    } catch (e) { _warnOnce("v51:4", e); }
   }
   let garageState = loadGarage();
   let weatherOn = loadWeather();
@@ -3712,7 +3719,7 @@ body.v51-racing #v51-race{display:block}
       race.group = null;
     }
     if (window.__v82StandaloneRally) {
-      try { window.__v82StandaloneRally.dispose(); } catch (e) {}
+      try { window.__v82StandaloneRally.dispose(); } catch (e) { _warnOnce("v51:5", e); }
       window.__v82StandaloneRally = null;
     }
     const root = CA.scene && CA.scene.getObjectByName("v51-root");
@@ -3744,7 +3751,7 @@ body.v51-racing #v51-race{display:block}
     if (!K) return { ok: false, reason: "closed" };
     hideCourseSelect();
     if (window.__v82StandaloneRally) {
-      try { window.__v82StandaloneRally.dispose(); } catch (e) {}
+      try { window.__v82StandaloneRally.dispose(); } catch (e) { _warnOnce("v51:6", e); }
       window.__v82StandaloneRally = null;
     }
     const cid = courseId || selectedCourseId || "coast";
@@ -4744,13 +4751,13 @@ body.v51-racing #v51-race{display:block}
         const y = turtle.ground(x, z);
         if (Number.isFinite(y)) return y;
       }
-    } catch (err) { /* fall through */ }
+    } catch (err) { _warnOnce("v51:7", err); }
     try {
       if (CA.isl && CA.isl.groundAt) {
         const y = CA.isl.groundAt(x, z);
         if (Number.isFinite(y)) return y;
       }
-    } catch (err) { /* fall through */ }
+    } catch (err) { _warnOnce("v51:8", err); }
     return null;
   }
   function bridgeAnchors() {
@@ -6741,7 +6748,7 @@ body.v51-racing #v51-race{display:block}
     if (!renderer || renderer.__v51) return;
     const prev = renderer.render.bind(renderer);
     renderer.render = function (scene, camera) {
-      try { prepView(); } catch (err) { /* keep drawing */ }
+      try { prepView(); } catch (err) { _warnOnce("v51:9", err); }
       return prev(scene, camera || CA.camera);
     };
     renderer.__v51 = 1;
@@ -6877,11 +6884,11 @@ body.v51-racing #v51-race{display:block}
     });
     const learn = document.getElementById("learn-card");
     if (learn) new MutationObserver(() => watchCard()).observe(learn, { childList: true });
-    requestAnimationFrame(function loop() { try { frame(); } catch (err) { /* keep drawing */ } requestAnimationFrame(loop); });
+    requestAnimationFrame(function loop() { try { frame(); } catch (err) { _warnOnce("v51:10", err); } requestAnimationFrame(loop); });
   }
   function loadPack() {
     const start = () => {
-      const go = () => { try { boot(); } catch (err) { /* the island can still be walked */ } readyResolve(!!PACK); };
+      const go = () => { try { boot(); } catch (err) { _warnOnce("v51:11", err); } readyResolve(!!PACK); };
       let pending = 3;
       const done = () => { if (--pending <= 0) go(); };
       const img = new Image();

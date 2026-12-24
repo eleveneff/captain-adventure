@@ -2,6 +2,13 @@
    Direct lair.commit() is unchanged, so older saves and tests keep their prices.
    The Yes button opens a short skill gate first, unless debug includes nogate. */
 (function () {
+  const _warnTs = {};
+  function _warnOnce(tag, err) {
+    const now = Date.now();
+    if (_warnTs[tag] && now - _warnTs[tag] < 10000) return;
+    _warnTs[tag] = now;
+    if (typeof console !== "undefined" && console.warn) console.warn(tag, err);
+  }
   const CA = window.CaptainAdventure;
   if (!CA || !CA.lair || !CA.state) return;
   const VER = "Captain Adventure 5.0: Learn & Build";
@@ -857,7 +864,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
         osc.start(ctx.currentTime + i * 0.08);
         osc.stop(ctx.currentTime + 0.2 + i * 0.08);
       });
-    } catch (err) { /* no audio */ }
+    } catch (err) { _warnOnce("v50:1", err); }
     return { ok: true, quiet: false };
   }
   function drawBits() {
@@ -2665,7 +2672,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
           syncMG();
           return result;
         };
-      } catch (err) { /* the observer still hides the world before the next paint */ }
+      } catch (err) { _warnOnce("v50:2", err); }
     });
     new MutationObserver(() => syncMG()).observe(mg, { attributes: true, attributeFilter: ["class"] });
     syncMG();
@@ -2748,8 +2755,8 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
       dueJobs.forEach((job) => job.fn());
     }
     drawBits();
-    try { watchMG(); hookRender(); syncMG(); } catch (err) { /* leave the world as it is */ }
-    try { moveWakes(); fallSnow(step); animateWorld(step); } catch (err) { /* a missing boat is skipped */ }
+    try { watchMG(); hookRender(); syncMG(); } catch (err) { _warnOnce("v50:3", err); }
+    try { moveWakes(); fallSnow(step); animateWorld(step); } catch (err) { _warnOnce("v50:4", err); }
     const cam = CA.camera;
     const cap = CA.captain;
     if (cam && cap && CA.mode === "walk" && !mode) {
@@ -2766,7 +2773,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
   function loop(now) {
     const dt = lastNow ? (now - lastNow) / 1000 : 0;
     lastNow = now;
-    try { tick(dt); } catch (err) { /* keep the frame going */ }
+    try { tick(dt); } catch (err) { _warnOnce("v50:5", err); }
     requestAnimationFrame(loop);
   }
 
@@ -2774,14 +2781,14 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
   ui();
   bag();
   try { if (!/(?:\?|&)plain=1(?:&|$)/.test(location.search)) dress(); } catch (err) { gfx = gfx || { error: String(err && err.message || err) }; }
-  try { drawWinter(); } catch (err) { /* winter can wait for a date override */ }
+  try { drawWinter(); } catch (err) { _warnOnce("v50:6", err); }
   requestAnimationFrame(loop);
 
   const api = {
     VER, BUILD_SKILL, SKILL_NAME, BANK,
     needsGate: (id) => !!(BUILD_SKILL[id] && !bag().passed[id] && !bag().ready[id]),
     openGate, startDaily, answer, hold, progress,
-    setDate: (iso) => { clockDate = iso; try { drawWinter(); } catch (err) { /* ignore */ } },
+    setDate: (iso) => { clockDate = iso; try { drawWinter(); } catch (err) { _warnOnce("v50:7", err); } },
     play: openPlay,
     today, addPlay: (ms) => { bag().playMs += ms; persist(); },
     record: (skill, ok) => { record(mapSkill(skill), !!ok); persist(); },

@@ -4,6 +4,13 @@
  */
 (function (root) {
   "use strict";
+  const _warnTs = {};
+  function _warnOnce(tag, err) {
+    const now = Date.now();
+    if (_warnTs[tag] && now - _warnTs[tag] < 10000) return;
+    _warnTs[tag] = now;
+    if (typeof console !== "undefined" && console.warn) console.warn(tag, err);
+  }
 
   const COMPONENTS = [
     { id: "stilts",    name: "Stilts & Timber Deck",        price: 120, need: [],                       desc: "Braced timber pilings over the turquoise lagoon, boardwalk, and main deck." },
@@ -1001,6 +1008,7 @@
         metalness: 0.14,
         transparent: true,
         opacity: 0.92,
+        depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -1
       });
@@ -2283,14 +2291,14 @@
           _harborWelcomedMem = true;
           return true;
         }
-      } catch (_e) {}
+      } catch (_e) { _warnOnce("harbor-lodge:1", _e); }
       return false;
     }
     function markHarborWelcomed() {
       _harborWelcomedMem = true;
       try {
         if (typeof localStorage !== "undefined") localStorage.setItem(WELCOMED_KEY, "1");
-      } catch (_e) {}
+      } catch (_e) { _warnOnce("harbor-lodge:2", _e); }
     }
 
     function boatE(boatObj) {
@@ -2364,7 +2372,7 @@
         if (!AC) return;
         const ctx = ringShipBell._ctx || (ringShipBell._ctx = new AC());
         if (ctx.state === "suspended" && typeof ctx.resume === "function") {
-          try { ctx.resume(); } catch (_r) {}
+          try { ctx.resume(); } catch (_r) { _warnOnce("harbor-lodge:3", _r); }
         }
         const now = Number(ctx.currentTime) || 0;
         [
@@ -2393,7 +2401,7 @@
           osc.start(now + n.delay);
           osc.stop(now + n.delay + n.dur + 0.04);
         });
-      } catch (_e) {}
+      } catch (_e) { _warnOnce("harbor-lodge:4", _e); }
     }
     let wheelTurnCount = 0;
     let wheelGlintTimer = 0;
@@ -2415,7 +2423,7 @@
               if (il && il.id !== "harbor" && il.name && names.length < 3) names.push(il.name);
             });
           }
-        } catch (_e) {}
+        } catch (_e) { _warnOnce("harbor-lodge:5", _e); }
         const horizon = names.length ? names.join(", ") : "Lighthouse Isle, Beacon Reef & Coral Cove";
         const toastTurn = wheelTurnCount;
         setTimeout(() => {

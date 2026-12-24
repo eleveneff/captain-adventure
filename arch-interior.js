@@ -2831,21 +2831,25 @@
   function aimCanoe(dt) {
     if (!canoe) return;
     const reduce = reduceMotion();
-    const want = canoe.u - CAM_BACK;
+    const uNow = Number.isFinite(canoe.u) ? canoe.u : 0;
+    const sideNow = Number.isFinite(canoe.side) ? canoe.side : 0;
+    const want = uNow - CAM_BACK;
     const step = Math.min(0.05, Math.max(0, Number.isFinite(dt) ? dt : 0.016));
+    if (!Number.isFinite(canoe.camU)) canoe.camU = want;
     canoe.camU = reduce ? want : canoe.camU + (want - canoe.camU) * dampFactor(11.9, step);
     const back = riverFrame(canoe.camU);
-    const look = riverFrame(canoe.u + CAM_AHEAD);
+    const look = riverFrame(uNow + CAM_AHEAD);
     const cam = canoe.cam;
+    if (!cam) return;
     const lean = reduce ? 0 : Math.max(-0.16, Math.min(0.16, (canoe.yaw || 0) * 0.7));
     const shake = canoe.feel && canoe.feel.offset ? canoe.feel.offset() : null;
-    const wantX = back.x + back.rx * canoe.side * 0.3 + (shake ? shake.x : 0);
+    const wantX = back.x + back.rx * sideNow * 0.3 + (shake ? shake.x : 0);
     const wantY = CAM_UP + (shake ? shake.y : 0);
-    const wantZ = back.z + back.rz * canoe.side * 0.3;
+    const wantZ = back.z + back.rz * sideNow * 0.3;
     let camX = wantX, camY = wantY, camZ = wantZ;
     if (canoeRay && canoe.clearTargets && canoe.clearTargets.length && canoe.boat) {
-      const bf = riverFrame(canoe.u);
-      canoeCamOrigin.set(bf.x + bf.rx * canoe.side, 1.35, bf.z + bf.rz * canoe.side);
+      const bf = riverFrame(uNow);
+      canoeCamOrigin.set(bf.x + bf.rx * sideNow, 1.35, bf.z + bf.rz * sideNow);
       canoeCamWant.set(wantX, wantY, wantZ);
       canoeCamDir.subVectors(canoeCamWant, canoeCamOrigin);
       const dist = canoeCamDir.length();
@@ -2855,8 +2859,18 @@
         canoeRay.near = 0.1;
         canoeRay.far = dist;
         const hits = canoeRay.intersectObjects(canoe.clearTargets, false);
+        let targetClear = dist;
         if (hits && hits.length && hits[0].distance < dist) {
-          const safe = Math.max(1.8, hits[0].distance - 0.45);
+          targetClear = Math.max(1.8, hits[0].distance - 0.45);
+        }
+        if (!Number.isFinite(canoe.camClear) || reduce || step === 0) {
+          canoe.camClear = targetClear;
+        } else {
+          const rate = targetClear < canoe.camClear ? 14 : 8;
+          canoe.camClear += (targetClear - canoe.camClear) * dampFactor(rate, step);
+        }
+        const safe = Math.min(dist, Math.max(1.8, canoe.camClear));
+        if (safe < dist - 0.01) {
           camX = canoeCamOrigin.x + canoeCamDir.x * safe;
           camY = Math.max(1.6, canoeCamOrigin.y + canoeCamDir.y * safe);
           camZ = canoeCamOrigin.z + canoeCamDir.z * safe;

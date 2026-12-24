@@ -408,7 +408,8 @@
     ctx.fillText("FIELD GOAL KICKER", 16, 30);
     ctx.font = "700 18px Trebuchet MS, sans-serif";
     ctx.fillStyle = "#fff";
-    ctx.fillText(st.lastSecond ? "LAST SECOND — LOCK AIM, THEN POWER" : "LOCK AIM, THEN POWER", 16, 56);
+    const fgHint = st.phase === "power" ? "Lock POWER!" : "Lock AIM!";
+    ctx.fillText(st.lastSecond ? "LAST SECOND — " + fgHint : fgHint, 16, 56);
     ctx.textAlign = "right";
     ctx.fillStyle = "#ffd23f";
     ctx.fillText(st.dist + " YARDS", 944, 30);

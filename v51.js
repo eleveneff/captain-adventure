@@ -6619,6 +6619,7 @@ body.v51-racing #v51-race{display:block}
         o.userData.v51seen = 1;
       }
       if (block) {
+        if (!o.userData.v51block) o.userData.v51dw = o.material.depthWrite !== false;
         o.material.transparent = true;
         o.material.opacity = 0.12;
         o.material.depthWrite = false;
@@ -6626,6 +6627,9 @@ body.v51-racing #v51-race{display:block}
         o.material.opacity = o.userData.v51base;
         o.material.transparent = o.userData.v51trans;
         o.material.depthWrite = o.userData.v51dw;
+      } else {
+        const curDw = o.material.depthWrite !== false;
+        if (o.userData.v51dw !== curDw) o.userData.v51dw = curDw;
       }
       o.userData.v51block = block ? 1 : 0;
     });

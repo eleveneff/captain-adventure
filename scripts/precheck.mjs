@@ -90,6 +90,7 @@ function num(src, re, gi = 1) { const m = src.match(re); return m ? Number(m[gi]
 function captainSpots() {
   const spots = [];
   const notes = [];
+  const fails = [];
   const idx = exists("index.html") ? read("index.html") : "";
   const ot = num(idx, /\bOt\s*=\s*([\d.]+)/);
   const g = idx.match(/\bnl\s*=\s*new\s+\w+\(\s*(-?[\d.]+)\s*\*\s*Ot\s*,\s*0\s*,\s*(-?[\d.]+)\s*\*\s*Ot\s*\+\s*(-?[\d.]+)\s*\)/);
@@ -102,7 +103,7 @@ function captainSpots() {
       /\.z\s*-\s*nl\.z\)\s*;\s*(\w+)\s*<\s*[\d.]+\s*&&\s*\1\s*<\s*\w+\s*&&\s*\([^)]*\b\w+\s*=\s*"garage"/.test(idx) ||
       /\.z\s*-\s*nl\.z\)\s*<\s*[\d.]+\s*&&[^;]{0,80}\b\w+\s*<\s*h\b/.test(idx);
     spots.push({ id: "garage", name: "Captain's Garage", x: Number(g[1]) * ot, z: Number(g[2]) * ot + Number(g[3]), r: gr, group: "engine", override: !guarded, file: "index.html" });
-  } else notes.push("garage spot formula not found (skipped)");
+  } else fails.push("garage spot formula not found in index.html");
   if (exists("explorer-outposts.js") && /explorer-outposts\.js/.test(idx)) {
     const eo = read("explorer-outposts.js");
     const dist = num(eo, /SPOT_DIST\s*=\s*([\d.]+)/) ?? 3.1;
@@ -110,19 +111,20 @@ function captainSpots() {
       spots.push({ id: "outpost:" + m[1], name: "outpost " + m[1], x: Number(m[2]), z: Number(m[3]), r: dist, group: "nearest", file: "explorer-outposts.js" });
     }
   }
-  return { spots, notes };
+  return { spots, notes, fails };
 }
 
 function princessSpots() {
   const spots = [];
   const notes = [];
+  const fails = [];
   const sun = exists("sunridge.js") ? read("sunridge.js") : "";
   const gate = sun.match(/GATE\s*=\s*\{\s*x\s*:\s*(-?[\d.]+)\s*,\s*z\s*:\s*(-?[\d.]+)\s*\}/);
   const gateR = num(sun, /GATE_R\s*=\s*([\d.]+)/) ?? num(sun, /GATE\.z\s*\)\s*[<>]\s*([\d.]+)/);
   if (gate && gateR) {
     const guarded = /stableHasPriority\s*\(/.test(sun) && /!\s*stableHasPriority\s*\(/.test(sun);
     spots.push({ id: "sunridge-gate", name: "Sunridge East Gate", x: Number(gate[1]), z: Number(gate[2]), r: gateR, group: "sunridge", guard: guarded ? "stable" : null, file: "sunridge.js" });
-  } else notes.push("Sunridge gate not found (skipped)");
+  } else fails.push("Sunridge gate formula not found in sunridge.js");
   const v54 = exists("v54.js") ? read("v54.js") : "";
   const careSrc = exists("index.html") ? read("index.html") : "";
   const careR = num(careSrc, /let\s+best\s*=\s*null\s*,\s*dist\s*=\s*([\d.]+)\s*;/);
@@ -137,15 +139,15 @@ function princessSpots() {
       const a = Math.atan2(cz, cx), R = Math.hypot(cx, cz) + front;
       spots.push({ id: "care:" + id, name: "care " + id, x: Math.cos(a) * R + Math.sin(a) * side, z: Math.sin(a) * R - Math.cos(a) * side, r: careR, group: "care", file: "v54.js" });
     }
-  } else notes.push("care spread/radius not found (skipped)");
-  return { spots, notes };
+  } else fails.push("care spread/radius formula not found in v54.js/index.html");
+  return { spots, notes, fails };
 }
 
 function promptCheck() {
   const s = performance.now();
   const isCaptain = exists("harbor-lodge.js") || exists("layout.js");
-  const { spots, notes } = isCaptain ? captainSpots() : princessSpots();
-  const fails = [];
+  const { spots, notes, fails: spotFails } = isCaptain ? captainSpots() : princessSpots();
+  const fails = [...(spotFails || [])];
   let pairs = 0;
   for (let i = 0; i < spots.length; i++) for (let j = i + 1; j < spots.length; j++) {
     const a = spots[i], b = spots[j];
@@ -261,7 +263,7 @@ function windingCheck() {
 
 // ---------- 4. pure-Node tests ----------
 const NODE_TESTS = {
-  captain: ["tests/prop-kit.test.mjs", "tests/monument-data.test.mjs", "tests/driving-steering.test.mjs", "tests/import-exists.mjs", "tests/script-tags-exist.mjs", "tests/version-guard.mjs", "tests/joh90-audit-fixes.test.mjs", "tests/rally-nitro-tier1.test.mjs", "tests/explorer-features.test.mjs", "tests/joh85-cleanups-polish.test.mjs", "tests/arcade.mjs"],
+  captain: ["tests/prop-kit.test.mjs", "tests/monument-data.test.mjs", "tests/driving-steering.test.mjs", "tests/import-exists.mjs", "tests/script-tags-exist.mjs", "tests/version-guard.mjs", "tests/joh90-audit-fixes.test.mjs", "tests/rally-nitro-tier1.test.mjs", "tests/explorer-features.test.mjs", "tests/joh85-cleanups-polish.test.mjs", "tests/joh85-r3.test.mjs", "tests/arcade.mjs"],
   princess: ["tests/prop-kit.mjs", "tests/joh-53-propkit-slice.mjs", "tests/joh-65-cam-bob.mjs", "tests/joh-83-stable-sunridge-prompt.mjs", "tests/joh-adaptive-questions.mjs", "tests/joh-builder-stars.mjs", "tests/joh-care-ui-frostmere-cost.mjs", "tests/joh-exit-fountain-cam.mjs", "tests/joh-sir-biscuit-stuck.mjs"],
 };
 const BROWSER_RE = /(?:from|require\(|import\()\s*["'][^"']*(?:puppeteer|playwright|chromium)|process\.env\.CHROME_PATH/i;
@@ -290,9 +292,41 @@ async function nodeTests() {
   record("4 node tests", failed.length === 0, (failed.length ? failed.map((r) => r.p + " exit " + r.code).join(", ") + " || " : "") + res.length + " pure-Node tests run" + (skippedBrowser.length ? ", skipped browser tests: " + skippedBrowser.join(", ") : ""), performance.now() - s);
 }
 
+// ---------- 5. silent catch{} blocks ----------
+function silentCatchCheck() {
+  const s = performance.now();
+  if (!exists("index.html")) {
+    record("5 silent catches", true, "no index.html present", performance.now() - s);
+    return;
+  }
+  const html = read("index.html");
+  const re = /catch\s*(?:\(\s*[^)]*\s*\))?\s*\{\s*\}/g;
+  const hits = [];
+  let bundledSkipped = 0;
+  let m;
+  while ((m = re.exec(html))) {
+    const ctx = html.slice(Math.max(0, m.index - 80), Math.min(html.length, m.index + m[0].length + 80));
+    // Bundled Three.js OffscreenCanvas 2D capability probe (not game code)
+    if (ctx.includes("OffscreenCanvas(1,1).getContext(\"2d\")!==null}catch{}")) {
+      bundledSkipped++;
+      continue;
+    }
+    const line = html.slice(0, m.index).split("\n").length;
+    hits.push("index.html:" + line);
+  }
+  record(
+    "5 silent catches",
+    hits.length === 0,
+    (hits.length ? "found " + hits.length + " silent catch{} block(s): " + hits.join(", ") : "0 silent catch{} blocks in index.html game code") +
+      (bundledSkipped ? " (" + bundledSkipped + " bundled Three.js exempt)" : ""),
+    performance.now() - s
+  );
+}
+
 await syntaxCheck();
 promptCheck();
 windingCheck();
+silentCatchCheck();
 await nodeTests();
 const failed = results.filter((r) => !r.ok);
 console.log((failed.length ? "PRECHECK FAIL" : "PRECHECK PASS") + ": " + (results.length - failed.length) + "/" + results.length + " checks passed in " + (performance.now() - t0).toFixed(0) + " ms");

@@ -59,7 +59,7 @@ check('zero silent catch blocks remain in all 8 JOH-90 JS files', () => {
 // 3. index.html localStorage HA() catch logs warning
 check('index.html HA() save-load catch logs via console.warn', () => {
   const html = read('index.html');
-  assert.ok(html.includes('catch(e){console.warn&&console.warn("index:save-load",e)}'), "index:save-load warn present");
+  assert.ok(html.includes('window.__caSaveLoadWarnT=_t;console.warn&&console.warn("index:save-load",e)'), "throttled index:save-load warn present");
 });
 
 // 4. _warnOnce throttles repeated errors to once per 10s per tag

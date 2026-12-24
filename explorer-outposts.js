@@ -53,6 +53,52 @@
     return { questionCoins, bonus, total: questionCoins + bonus, firstRound };
   }
 
+  function outpostRouteMapSvg(outpostId, compact) {
+    const cfg = OUTPOSTS[outpostId] || OUTPOSTS.cartographer;
+    const isGeo = cfg.id === "cartographer";
+    const h = compact ? 58 : 88;
+    const vb = compact ? "0 0 320 58" : "0 0 320 88";
+    const sx = isGeo ? 156 : 164;
+    const sy = compact ? 42 : 64;
+    const tx = isGeo ? 268 : 54;
+    const ty = compact ? 18 : 26;
+    const cx1 = isGeo ? 198 : 122;
+    const cy1 = compact ? 46 : 70;
+    const cx2 = isGeo ? 228 : 92;
+    const cy2 = compact ? 14 : 20;
+    const d = `M ${sx} ${sy} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${tx} ${ty}`;
+    const routeLen = isGeo ? 150 : 150;
+    const bg = isGeo ? "#e3f2fd" : "#fef3c7";
+    const grid = isGeo ? "#bbdefb" : "#fde68a";
+    const labelStart = "Harbor Dock";
+    const labelEnd = isGeo ? "Lookout" : "Chronicle";
+    return (
+      `<svg class="eo-route-map" viewBox="${vb}" width="100%" height="${h}" role="img" aria-label="Animated route map from ${labelStart} to ${esc(cfg.name)}" style="display:block;border-radius:10px;background:${bg};margin:${compact ? "0 0 8px" : "0 0 10px"}">` +
+        `<path d="M0 ${compact ? 29 : 44} H320 M80 0 V${h} M160 0 V${h} M240 0 V${h}" stroke="${grid}" stroke-width="1" stroke-dasharray="3 4" fill="none"/>` +
+        `<path class="eo-route-base" d="${d}" fill="none" stroke="${grid}" stroke-width="3.5" stroke-linecap="round"/>` +
+        `<path class="eo-route-line" d="${d}" fill="none" stroke="${cfg.color}" stroke-width="3.2" stroke-linecap="round" style="--eo-len:${routeLen};stroke-dasharray:${routeLen};stroke-dashoffset:${routeLen}"/>` +
+        `<circle cx="${sx}" cy="${sy}" r="4.5" fill="#1d2b3a"/>` +
+        `<text x="${sx}" y="${sy + (compact ? 12 : 14)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#334155">${labelStart}</text>` +
+        `<circle class="eo-beacon" cx="${tx}" cy="${ty}" r="7" fill="none" stroke="${cfg.color}" stroke-width="2" opacity="0.65"/>` +
+        `<circle cx="${tx}" cy="${ty}" r="4.5" fill="${cfg.color}"/>` +
+        `<text x="${tx}" y="${ty + (compact ? 15 : 16)}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#1d2b3a">${labelEnd}</text>` +
+      `</svg>`
+    );
+  }
+
+  function ensureMapStyle() {
+    if (typeof document === "undefined" || !document.head || (document.getElementById && document.getElementById("eo-route-map-style"))) return;
+    const st = document.createElement("style");
+    st.id = "eo-route-map-style";
+    st.textContent =
+      ".eo-route-line{animation:eoDrawRoute 1.15s ease-out forwards}" +
+      ".eo-beacon{transform-box:fill-box;transform-origin:center;animation:eoBeaconPulse 1.8s ease-out infinite}" +
+      "@keyframes eoDrawRoute{to{stroke-dashoffset:0}}" +
+      "@keyframes eoBeaconPulse{0%{transform:scale(.8);opacity:.75}100%{transform:scale(2.1);opacity:0}}" +
+      "@media (prefers-reduced-motion: reduce){.eo-route-line{animation:none;stroke-dashoffset:0}.eo-beacon{animation:none;opacity:.4}}";
+    document.head.appendChild(st);
+  }
+
   function esc(s) {
     return String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
   }
@@ -72,6 +118,7 @@
     MIXED_SIZE,
     SPOT_DIST,
     calcRoundPayout,
+    outpostRouteMapSvg,
   };
 
   if (!CA || !CA.scene || !CA.gfxKit || !EB) {
@@ -375,6 +422,7 @@
       "font:600 15px/1.45 system-ui,-apple-system,sans-serif",
       "display:none",
     ].join(";");
+    ensureMapStyle();
     document.body.appendChild(card);
     return card;
   }
@@ -463,7 +511,8 @@
         `<div style="font-weight:800;font-size:19px">${cfg.emoji} ${esc(cfg.name)}</div>` +
         `<button type="button" id="eo-close" style="border:none;background:transparent;font-size:20px;cursor:pointer" aria-label="Close">\u2715</button>` +
       `</div>` +
-      `<p style="margin:8px 0 10px">${esc(cfg.blurb)}</p>` +
+      `<p style="margin:8px 0 8px">${esc(cfg.blurb)}</p>` +
+      outpostRouteMapSvg(cfg.id, false) +
       `<div style="background:#eef5fc;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:13px">` +
         `<b>Deck rotation:</b> ${status.seenCount} of ${status.totalCount} ${esc(cfg.subject)} questions seen · Visits: ${status.visits}` +
         (doneCount > 0 ? `<br><b>Play again to earn more coins!</b> Completed ${doneCount}× · Repeat set bonus: +${BONUS_REPEAT_SET} coins.` : `<br>First-time set bonus: <b>+${BONUS_FIRST_SET} coins</b> (+${PAY_FIRST_TRY} per 1st-try answer).`) +
@@ -494,6 +543,7 @@
         `<button type="button" id="eo-close" style="border:none;background:transparent;font-size:20px;cursor:pointer" aria-label="Close">\u2715</button>` +
       `</div>` +
       `<div style="font-size:12px;color:#4a607a;margin:4px 0 8px">${esc(headerNote)} · Question ${session.idx + 1} of ${session.questions.length} · ${esc(q.category)}</div>` +
+      outpostRouteMapSvg(cfg.id, true) +
       `<div style="font-size:16px;font-weight:700;margin-bottom:10px">${esc(q.prompt)}</div>` +
       `<div id="eo-choices" style="display:grid;gap:8px">`;
     for (let i = 0; i < shuffled.choices.length; i++) {

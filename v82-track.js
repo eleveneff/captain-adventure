@@ -773,7 +773,7 @@ export function upgradeRallyScenery(THREE, rallyGroup, rallyPad) {
   extra.add(gantry);
 
   // 5) Glowing Cyan Turbo Boost Pads flush on straights (3 pads)
-  const boostMat = new THREE.MeshBasicMaterial({ map: makeBoostPadTex(THREE), transparent: true, opacity: 0.92, side: THREE.DoubleSide });
+  const boostMat = new THREE.MeshBasicMaterial({ map: makeBoostPadTex(THREE), transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
   [0.20, 0.52, 0.82].forEach((uPad) => {
     const bi = Math.floor(uPad * N) % N;
     const bp = basisAt(bi);
@@ -1723,7 +1723,7 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
   trackGroup.add(gantry);
 
   // Turbo Boost Pads
-  const boostMat = new THREE.MeshBasicMaterial({ map: makeBoostPadTex(THREE), transparent: true, opacity: 0.94, side: THREE.DoubleSide });
+  const boostMat = new THREE.MeshBasicMaterial({ map: makeBoostPadTex(THREE), transparent: true, opacity: 0.94, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
   const boostGeo = new THREE.PlaneGeometry(2.6, 5.2);
   cfg.boosts.forEach((uPad) => {
     const bp = basisAt(Math.floor(uPad * N) % N);

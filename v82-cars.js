@@ -394,13 +394,15 @@ export function buildRallyCar(THREE, color = 0xc62828, cabinColor = 0xffe082, ki
     const innerGeo = new THREE.ConeGeometry(0.06, 0.46, 6);
     innerGeo.rotateX(-Math.PI / 2);
     innerGeo.translate(0, 0, -0.22);
-    const outerMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.9 });
-    const innerMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const outerMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.88, depthWrite: false, blending: THREE.AdditiveBlending });
+    const innerMat = new THREE.MeshBasicMaterial({ color: 0xffffff, depthWrite: false });
     [-0.26, 0.26].forEach((ex) => {
       const o = new THREE.Mesh(outerGeo, outerMat);
       o.position.x = ex;
+      o.renderOrder = 4;
       const inn = new THREE.Mesh(innerGeo, innerMat);
       inn.position.x = ex;
+      inn.renderOrder = 5;
       flameGroup.add(o);
       flameGroup.add(inn);
     });
@@ -424,6 +426,7 @@ export function buildRallyCar(THREE, color = 0xc62828, cabinColor = 0xffe082, ki
     const bMat = new THREE.MeshBasicMaterial({ map: bTex, color: 0xff2d2d, transparent: true, opacity: 0.0, depthWrite: false });
     brakePool = new THREE.Mesh(bGeo, bMat);
     brakePool.position.set(0, 0.06, -1.9);
+    brakePool.renderOrder = 2;
     root.add(brakePool);
   }
 
@@ -439,6 +442,7 @@ export function buildRallyCar(THREE, color = 0xc62828, cabinColor = 0xffe082, ki
     [-0.72, 0.72].forEach((sx) => {
       const s = new THREE.Mesh(spGeo, spMat);
       s.position.x = sx;
+      s.renderOrder = 3;
       driftSparks.add(s);
     });
     driftSparks.userData.mat = spMat;
@@ -458,7 +462,7 @@ export function buildRallyCar(THREE, color = 0xc62828, cabinColor = 0xffe082, ki
  * Animates wheel spin, front wheel steering, body roll/pitch, brake-light glow,
  * and exhaust afterburner flames for both BlueFlame and Cruis'n Liberty rally cars.
  */
-export function updateCarVisuals(carGroup, { speed = 0, maxSpeed = 60, steer = 0, boosting = false, braking = false, driftTier = 0, dt = 0.016, skipBodyTilt = false } = {}) {
+export function updateCarVisuals(carGroup, { speed = 0, maxSpeed = 60, steer = 0, boosting = false, boostBlend = null, braking = false, driftTier = 0, dt = 0.016, skipBodyTilt = false } = {}) {
   const data = carGroup?.userData?.v82Car;
   if (!data) return;
 
@@ -481,15 +485,31 @@ export function updateCarVisuals(carGroup, { speed = 0, maxSpeed = 60, steer = 0
     w.spin.rotation.x += spinDelta;
   }
 
-  // Brake light intensity + ground reflection pool
-  if (data.tailMat) {
-    data.tailMat.color.setHex(braking ? 0xff9e80 : boosting ? 0x00e5ff : 0xff2d2d);
+  // Brake light intensity + ground reflection pool (smooth, dt-independent)
+  const bBlend = boostBlend == null ? (boosting ? 1 : 0) : Math.max(0, Math.min(1, boostBlend));
+  const easeK = 1 - Math.exp(-12 * dt);
+  if (data.tailMat && data.tailMat.color) {
+    const th = braking ? 0xff9e80 : boosting ? 0x00e5ff : 0xff2d2d;
+    const tc = data.tailMat.color;
+    const tr = ((th >> 16) & 255) / 255, tg = ((th >> 8) & 255) / 255, tb = (th & 255) / 255;
+    tc.r += (tr - tc.r) * easeK;
+    tc.g += (tg - tc.g) * easeK;
+    tc.b += (tb - tc.b) * easeK;
   }
   if (data.brakePool && data.brakePool.material) {
-    const targetOp = braking ? 0.65 : boosting ? 0.48 : 0.0;
-    data.brakePool.material.opacity += (targetOp - data.brakePool.material.opacity) * (1 - Math.exp(-12 * dt));
-    if (braking) { data.brakePool.material.color.setHex(0xff3d2e); data.brakePool.scale.set(1.0, 1.0, 1.0); }
-    else if (boosting) { data.brakePool.material.color.setHex(0x00e5ff); data.brakePool.scale.set(1.22, 1.0, 1.75); }
+    const targetOp = braking ? 0.65 : boosting ? 0.48 * Math.max(0.25, bBlend) : 0.0;
+    data.brakePool.material.opacity += (targetOp - data.brakePool.material.opacity) * easeK;
+    let sx = 1.0, sz = 1.0;
+    if (braking) { data.brakePool.material.color.setHex(0xff3d2e); }
+    else if (boosting) { data.brakePool.material.color.setHex(0x00e5ff); sx = 1.0 + 0.22 * bBlend; sz = 1.0 + 0.75 * bBlend; }
+    data.brakePool.scale.set(
+      data.brakePool.scale.x + (sx - data.brakePool.scale.x) * easeK,
+      1.0,
+      data.brakePool.scale.z + (sz - data.brakePool.scale.z) * easeK
+    );
+    if (!braking && !boosting && data.brakePool.material.opacity < 0.01) {
+      data.brakePool.scale.set(1.0, 1.0, 1.0);
+    }
   }
 
   // Afterburner flame scale & flicker
@@ -503,12 +523,13 @@ export function updateCarVisuals(carGroup, { speed = 0, maxSpeed = 60, steer = 0
     }
   }
   if (data.flameGroup) {
-    const active = boosting || Math.abs(normV) > 0.72;
+    const active = boosting || bBlend > 0.04 || Math.abs(normV) > 0.72;
     data.flameGroup.visible = active;
     if (active) {
       const flicker = 0.85 + Math.sin(performance.now() * 0.05) * 0.18;
-      const len = (boosting ? 1.85 : 0.45 + 0.4 * Math.abs(normV)) * flicker;
-      const rad = boosting ? 1.2 : 0.72;
+      const baseLen = 0.45 + 0.4 * Math.abs(normV);
+      const len = (baseLen + (1.85 - baseLen) * bBlend) * flicker;
+      const rad = 0.72 + (1.2 - 0.72) * bBlend;
       data.flameGroup.scale.set(rad, rad, len);
     }
   }

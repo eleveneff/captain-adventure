@@ -3239,6 +3239,8 @@ body.v51-racing #v51-race{display:block}
       btn.addEventListener("pointerdown", (e) => { e.preventDefault(); hold(true); });
       btn.addEventListener("pointerup", () => hold(false));
       btn.addEventListener("pointerleave", () => hold(false));
+      btn.addEventListener("pointercancel", () => hold(false));
+      btn.addEventListener("lostpointercapture", () => hold(false));
     });
     return ui.race;
   }
@@ -3411,27 +3413,52 @@ body.v51-racing #v51-race{display:block}
     const ahead = race.cars.filter((car, i) => i > 0 && progress(car, car.lap) > playerP).length;
     const place = Math.min(4, ahead + 1);
     const ordinals = ["1ST", "2ND", "3RD", "4TH"];
-    const posNode = hud.querySelector("#v51-pos");
-    if (posNode) posNode.textContent = ordinals[place - 1];
-    const timeNode = hud.querySelector("#v51-time");
-    if (timeNode) {
-      timeNode.textContent = Math.max(0, race.time).toFixed(1) + "s";
-      timeNode.classList.toggle("low", race.time < 10);
+    const hc = race._hudCache || (race._hudCache = {});
+    const posStr = ordinals[place - 1];
+    if (hc.pos !== posStr) {
+      hc.pos = posStr;
+      const posNode = hud.querySelector("#v51-pos");
+      if (posNode) posNode.textContent = posStr;
+    }
+    const timeStr = Math.max(0, race.time).toFixed(1) + "s";
+    const timeLow = race.time < 10;
+    if (hc.time !== timeStr || hc.timeLow !== timeLow) {
+      hc.time = timeStr; hc.timeLow = timeLow;
+      const timeNode = hud.querySelector("#v51-time");
+      if (timeNode) {
+        timeNode.textContent = timeStr;
+        timeNode.classList.toggle("low", timeLow);
+      }
     }
     const mph = Math.round(race.speed * 120);
-    const speedNode = hud.querySelector("#v51-speed");
-    if (speedNode) { speedNode.textContent = String(mph); speedNode.style.color = mph >= 135 ? "#ffd54a" : "#ffffff"; speedNode.style.textShadow = mph >= 135 ? "0 0 12px rgba(255,213,74,0.85)" : "none"; }
-    const arcNode = hud.querySelector("#v51-tach-arc");
-    if (arcNode) {
-      const ratio = Math.max(0, Math.min(1, race.speed / 1.85));
-      arcNode.setAttribute("stroke-dashoffset", String(Math.round(101 * (1 - ratio))));
-      arcNode.setAttribute("stroke", ratio > 0.78 ? "#ffd54f" : "#00e5ff");
+    if (hc.mph !== mph) {
+      hc.mph = mph;
+      const speedNode = hud.querySelector("#v51-speed");
+      if (speedNode) {
+        speedNode.textContent = String(mph);
+        speedNode.style.color = mph >= 135 ? "#ffd54a" : "#ffffff";
+        speedNode.style.textShadow = mph >= 135 ? "0 0 12px rgba(255,213,74,0.85)" : "none";
+      }
+    }
+    const ratio = Math.max(0, Math.min(1, race.speed / 1.85));
+    const dashOff = Math.round(101 * (1 - ratio));
+    const arcCol = ratio > 0.78 ? "#ffd54f" : "#00e5ff";
+    if (hc.dashOff !== dashOff || hc.arcCol !== arcCol) {
+      hc.dashOff = dashOff; hc.arcCol = arcCol;
+      const arcNode = hud.querySelector("#v51-tach-arc");
+      if (arcNode) {
+        arcNode.setAttribute("stroke-dashoffset", String(dashOff));
+        arcNode.setAttribute("stroke", arcCol);
+      }
     }
     const nitroPct = Math.max(0, Math.min(100, Math.round((race.nitro / 1.2) * 100)));
-    const nitroFill = hud.querySelector("#v51-nitro-fill");
-    const nitroLbl = hud.querySelector("#v51-nitro-pct");
-    if (nitroFill) nitroFill.style.width = nitroPct + "%";
-    if (nitroLbl) nitroLbl.textContent = nitroPct + "%";
+    if (hc.nitroPct !== nitroPct) {
+      hc.nitroPct = nitroPct;
+      const nitroFill = hud.querySelector("#v51-nitro-fill");
+      const nitroLbl = hud.querySelector("#v51-nitro-pct");
+      if (nitroFill) nitroFill.style.width = nitroPct + "%";
+      if (nitroLbl) nitroLbl.textContent = nitroPct + "%";
+    }
     const dPip = hud.querySelector("#v51-drift-pip");
     if (dPip) {
       dPip.classList.toggle("t1", race.driftTier === 1);
@@ -3488,8 +3515,9 @@ body.v51-racing #v51-race{display:block}
   function restoreRaceFov(cam) {
     const c = cam || CA.camera;
     if (!c) return;
-    if (rallyFovActive || Math.abs((c.fov || 55) - 55) > 0.01) {
-      c.fov = 55;
+    const baseFov = (c.userData && c.userData.baseFov != null) ? c.userData.baseFov : 55;
+    if (rallyFovActive || Math.abs((c.fov || baseFov) - baseFov) > 0.01) {
+      c.fov = baseFov;
       if (c.updateProjectionMatrix) c.updateProjectionMatrix();
     }
     if (c.rotation) c.rotation.z = 0;
@@ -3854,6 +3882,8 @@ body.v51-racing #v51-race{display:block}
       elapsed: 0,
       shake: 0,
       boostCool: 0,
+      boostBlend: 0,
+      _hudCache: {},
       touch: {},
       lap: 0,
       lastU: 0.02,
@@ -3918,7 +3948,7 @@ body.v51-racing #v51-race{display:block}
     const back = !!(raceKeys.ArrowDown || raceKeys.KeyZ || raceKeys.z || raceKeys.Z || touch.back);
     const left = !!(raceKeys.ArrowLeft || raceKeys.KeyA || raceKeys.a || raceKeys.A || touch.left);
     const right = !!(raceKeys.ArrowRight || raceKeys.KeyS || raceKeys.s || raceKeys.S || raceKeys.KeyD || raceKeys.d || raceKeys.D || touch.right);
-    const boost = !!(raceKeys.ShiftLeft || raceKeys.ShiftRight || touch.boost);
+    const boost = !!(raceKeys.Space || raceKeys.ShiftLeft || raceKeys.ShiftRight || touch.boost);
     const player = race.cars[0];
     const br = race.baseRate || 0.034; let rate = gas && !back ? br : back && !gas ? -br * 0.65 : 0;
     race.elapsed = (race.elapsed || 0) + dt;
@@ -3972,8 +4002,12 @@ body.v51-racing #v51-race{display:block}
       race.driftTier = 0;
     }
     const isBoosting = !!(rate > 0 && ((boost && race.nitro > 0) || onPad || race.driftBoost > 0));
+    const targetBoost = isBoosting ? 1 : 0;
+    const boostK = isBoosting ? 10 : 6;
+    race.boostBlend = (race.boostBlend || 0) + (targetBoost - (race.boostBlend || 0)) * (1 - Math.exp(-boostK * dt));
+    if (race.boostBlend < 0.002 && !isBoosting) race.boostBlend = 0;
+    rate *= 1 + 0.85 * race.boostBlend;
     if (isBoosting) {
-      rate *= 1.85;
       if (!onPad) race.nitro = Math.max(0, race.nitro - dt);
       race.lines = Math.min(1, race.lines + dt * 3.4);
     } else {
@@ -4106,7 +4140,7 @@ body.v51-racing #v51-race{display:block}
     parkCar(player.mesh, race.pose, race.airPitch || 0);
     if (window.CAV82Cars && window.CAV82Cars.updateCarVisuals) {
       const steerDir = (left ? 1 : 0) - (right ? 1 : 0);
-      window.CAV82Cars.updateCarVisuals(player.mesh, { speed: race.speed * 55, maxSpeed: 102, steer: steerDir, boosting: isBoosting, braking: back && !gas, driftTier: race.driftTier || 0, dt: dt });
+      window.CAV82Cars.updateCarVisuals(player.mesh, { speed: race.speed * 55, maxSpeed: 102, steer: steerDir, boosting: isBoosting, boostBlend: race.boostBlend || 0, braking: back && !gas, driftTier: race.driftTier || 0, dt: dt });
       race.cars.slice(1).forEach((c) => window.CAV82Cars.updateCarVisuals(c.mesh, { speed: 48, maxSpeed: 102, steer: 0, boosting: false, braking: false, dt: dt }));
       race.traffic.forEach((c) => window.CAV82Cars.updateCarVisuals(c.mesh, { speed: 24, maxSpeed: 102, steer: 0, boosting: false, braking: false, dt: dt }));
     }
@@ -6373,10 +6407,11 @@ body.v51-racing #v51-race{display:block}
         cam.position.set(p.x - hx * 8.6, Math.max(cam.position.y + 1.25, p.y + 4.35), p.z - hz * 8.6);
       }
       cam.lookAt(p.x + hx * 6.5, p.y + 0.85, p.z + hz * 6.5);
-      const boostFrac = Math.max(0, Math.min(1, ((race.speed || 1) - 1) / 0.85));
-      const targetFov = 55 + boostFrac * 8;
+      const baseFov = (cam.userData && cam.userData.baseFov != null) ? cam.userData.baseFov : 55;
+      const boostFrac = Math.max(0, Math.min(1, race.boostBlend != null ? race.boostBlend : ((race.speed || 1) - 1) / 0.85));
+      const targetFov = baseFov + boostFrac * 8;
       rallyFovActive = true;
-      if (Math.abs((cam.fov || 55) - targetFov) > 0.05) {
+      if (Math.abs((cam.fov || baseFov) - targetFov) > 0.05) {
         cam.fov = targetFov;
         cam.updateProjectionMatrix();
       }
@@ -6865,7 +6900,7 @@ body.v51-racing #v51-race{display:block}
     document.addEventListener("keydown", (e) => {
       raceKeys[e.code] = true;
       raceKeys[e.key] = true;
-      if (race && !race.over && /Arrow|KeyW|KeyA|KeyS|KeyD|KeyZ|Shift/.test(e.code)) {
+      if (race && !race.over && /Arrow|KeyW|KeyA|KeyS|KeyD|KeyZ|Shift|Space/.test(e.code)) {
         e.preventDefault();
         e.stopImmediatePropagation();
       }

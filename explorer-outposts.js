@@ -58,30 +58,71 @@
     return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
   }
 
-  function outpostRouteMapSvg(outpostId, compact, progress) {
+  function routeCoords(outpostId, compact) {
     const cfg = OUTPOSTS[outpostId] || OUTPOSTS.cartographer;
     const isGeo = cfg.id === "cartographer";
-    const h = compact ? 58 : 88;
+    return {
+      cfg,
+      isGeo,
+      h: compact ? 58 : 88,
+      sx: isGeo ? 156 : 164,
+      sy: compact ? 42 : 64,
+      tx: isGeo ? 268 : 54,
+      ty: compact ? 18 : 26,
+      cx1: isGeo ? 198 : 122,
+      cy1: compact ? 46 : 70,
+      cx2: isGeo ? 228 : 92,
+      cy2: compact ? 14 : 20,
+      labelStart: "Harbor Dock",
+      labelEnd: isGeo ? "Lookout" : "Chronicle",
+    };
+  }
+
+  function routeAriaLabel(cfg, labelStart, progress, cur, total) {
+    const isWelcome = !progress || progress.context === "welcome" || !Number.isFinite(Number(progress.current));
+    if (isWelcome) {
+      const doneRounds = progress && Number.isFinite(Number(progress.completedRounds)) ? Math.max(0, Math.floor(Number(progress.completedRounds))) : 0;
+      if (doneRounds > 0) {
+        return `Animated route map from ${labelStart} to ${esc(cfg.name)} (${doneRounds} ${doneRounds === 1 ? "round" : "rounds"} completed)`;
+      }
+      return `Animated route map from ${labelStart} to ${esc(cfg.name)}`;
+    }
+    if (cur >= total) {
+      const coins = progress && Number.isFinite(Number(progress.coinsEarned)) ? Math.max(0, Math.floor(Number(progress.coinsEarned))) : 0;
+      return `Animated route map from ${labelStart} to ${esc(cfg.name)} (${cur} of ${total} complete — Arrived!${coins > 0 ? " +" + coins + " coins" : ""})`;
+    }
+    return `Animated route map from ${labelStart} to ${esc(cfg.name)} (${cur} of ${total} complete)`;
+  }
+
+  function dotSubjectColor(cfg, subjects, idx) {
+    if (Array.isArray(subjects) && subjects[idx]) {
+      if (subjects[idx] === "geography") return OUTPOSTS.cartographer.color;
+      if (subjects[idx] === "history") return OUTPOSTS.chronicle.color;
+    }
+    return cfg.color;
+  }
+
+  function outpostRouteMapSvg(outpostId, compact, progress) {
+    const rc = routeCoords(outpostId, compact);
+    const { cfg, isGeo, h, sx, sy, tx, ty, cx1, cy1, cx2, cy2, labelStart, labelEnd } = rc;
     const vb = compact ? "0 0 320 58" : "0 0 320 88";
-    const sx = isGeo ? 156 : 164;
-    const sy = compact ? 42 : 64;
-    const tx = isGeo ? 268 : 54;
-    const ty = compact ? 18 : 26;
-    const cx1 = isGeo ? 198 : 122;
-    const cy1 = compact ? 46 : 70;
-    const cx2 = isGeo ? 228 : 92;
-    const cy2 = compact ? 14 : 20;
     const d = `M ${sx} ${sy} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${tx} ${ty}`;
     const routeLen = 150;
     const bg = isGeo ? "#e3f2fd" : "#fef3c7";
     const grid = isGeo ? "#bbdefb" : "#fde68a";
-    const labelStart = "Harbor Dock";
-    const labelEnd = isGeo ? "Lookout" : "Chronicle";
     const total = Math.max(1, Math.min(8, Math.floor((progress && Number.isFinite(Number(progress.total))) ? Number(progress.total) : ROUND_SIZE)));
     const cur = Math.max(0, Math.min(total, Math.floor((progress && Number.isFinite(Number(progress.current))) ? Number(progress.current) : 0)));
-    const markerT = total > 0 ? Math.min(1, cur / total) : 0;
-    const mx = cubicPt(sx, cx1, cx2, tx, markerT).toFixed(1);
-    const my = cubicPt(sy, cy1, cy2, ty, markerT).toFixed(1);
+    const hasPrev = progress && Number.isFinite(Number(progress.prevCurrent));
+    const prevCur = hasPrev ? Math.max(0, Math.min(total, Math.floor(Number(progress.prevCurrent)))) : cur;
+    const subjects = progress && Array.isArray(progress.subjects) ? progress.subjects : null;
+    const targetT = total > 0 ? Math.min(1, cur / total) : 0;
+    const mx = cubicPt(sx, cx1, cx2, tx, targetT).toFixed(1);
+    const my = cubicPt(sy, cy1, cy2, ty, targetT).toFixed(1);
+    const prevT = total > 0 ? Math.min(1, prevCur / total) : 0;
+    const pmx = cubicPt(sx, cx1, cx2, tx, prevT).toFixed(1);
+    const pmy = cubicPt(sy, cy1, cy2, ty, prevT).toFixed(1);
+    const targetTransform = `translate(${mx},${my})`;
+    const initialTransform = prevCur !== cur ? `translate(${pmx},${pmy})` : targetTransform;
     let dots = "";
     for (let i = 0; i < total; i++) {
       const t = total === 1 ? 0.5 : (i + 1) / (total + 1);
@@ -89,15 +130,28 @@
       const dy = cubicPt(sy, cy1, cy2, ty, t).toFixed(1);
       const done = i < cur;
       const active = i === cur && cur < total;
-      const fill = done ? cfg.color : (active ? "#fff" : "#e2e8f0");
-      const stroke = done || active ? cfg.color : "#94a3b8";
-      dots += `<circle class="eo-step-dot${done ? " is-done" : (active ? " is-active" : "")}" cx="${dx}" cy="${dy}" r="${active ? 3.8 : 2.9}" fill="${fill}" stroke="${stroke}" stroke-width="${active ? 2 : 1.2}"/>`;
+      const subjCol = dotSubjectColor(cfg, subjects, i);
+      const fill = done ? subjCol : (active ? "#fff" : "#e2e8f0");
+      const stroke = done || active ? subjCol : "#94a3b8";
+      const subjAttr = subjects && subjects[i] ? ` data-subject="${esc(subjects[i])}"` : "";
+      dots += `<circle class="eo-step-dot${done ? " is-done" : (active ? " is-active" : "")}"${subjAttr} cx="${dx}" cy="${dy}" r="${active ? 3.8 : 2.9}" fill="${fill}" stroke="${stroke}" stroke-width="${active ? 2 : 1.2}"/>`;
     }
     const markerGlyph = isGeo
-      ? `<polygon points="-5,2 5,2 3,5 -3,5" fill="#1d2b3a"/><polygon points="0,-5 4.5,1.5 -1,1.5" fill="${cfg.color}" stroke="#fff" stroke-width="0.6"/>`
-      : `<circle r="5.2" fill="#fff" stroke="${cfg.color}" stroke-width="1.8"/><polygon points="0,-3.6 2.1,0 0,3.6 -2.1,0" fill="${cfg.color}"/>`;
+      ? `<g class="eo-marker-glyph"><polygon points="-5,2 5,2 3,5 -3,5" fill="#1d2b3a"/><polygon points="0,-5 4.5,1.5 -1,1.5" fill="${cfg.color}" stroke="#fff" stroke-width="0.6"/></g>`
+      : `<g class="eo-marker-glyph"><circle r="5.2" fill="#fff" stroke="${cfg.color}" stroke-width="1.8"/><polygon points="0,-3.6 2.1,0 0,3.6 -2.1,0" fill="${cfg.color}"/></g>`;
+    const arrived = !!(progress && (progress.arrived || (Number.isFinite(Number(progress.current)) && cur >= total)));
+    const coins = progress && Number.isFinite(Number(progress.coinsEarned)) ? Math.max(0, Math.floor(Number(progress.coinsEarned))) : 0;
+    const badgeX = isGeo ? 78 : 242;
+    const badgeY = compact ? 18 : 24;
+    const arrivalBadge = arrived
+      ? `<g class="eo-arrived-badge" transform="translate(${badgeX},${badgeY})">` +
+          `<rect x="-46" y="-11" width="92" height="22" rx="11" fill="#1b5e20"/>` +
+          `<text x="0" y="3.5" text-anchor="middle" font-size="9.5" font-weight="800" fill="#fff">Arrived!${coins > 0 ? " +" + coins : ""}</text>` +
+        `</g>`
+      : "";
+    const aria = routeAriaLabel(cfg, labelStart, progress, cur, total);
     return (
-      `<svg class="eo-route-map" viewBox="${vb}" width="100%" height="${h}" role="img" aria-label="Animated route map from ${labelStart} to ${esc(cfg.name)} (${cur} of ${total} complete)" style="display:block;border-radius:10px;background:${bg};margin:${compact ? "0 0 8px" : "0 0 10px"}">` +
+      `<svg class="eo-route-map" viewBox="${vb}" width="100%" height="${h}" role="img" aria-label="${aria}" style="display:block;border-radius:10px;background:${bg};margin:${compact ? "0 0 8px" : "0 0 10px"}">` +
         `<path d="M0 ${compact ? 29 : 44} H320 M80 0 V${h} M160 0 V${h} M240 0 V${h}" stroke="${grid}" stroke-width="1" stroke-dasharray="3 4" fill="none"/>` +
         `<path class="eo-route-base" d="${d}" pathLength="${routeLen}" fill="none" stroke="${grid}" stroke-width="3.5" stroke-linecap="round"/>` +
         `<path class="eo-route-line" d="${d}" pathLength="${routeLen}" fill="none" stroke="${cfg.color}" stroke-width="3.2" stroke-linecap="round" style="--eo-len:${routeLen};stroke-dasharray:${routeLen};stroke-dashoffset:${routeLen}"/>` +
@@ -107,9 +161,64 @@
         `<circle class="eo-beacon" cx="${tx}" cy="${ty}" r="7" fill="none" stroke="${cfg.color}" stroke-width="2" opacity="0.65"/>` +
         `<circle cx="${tx}" cy="${ty}" r="4.5" fill="${cfg.color}"/>` +
         `<text x="${tx}" y="${ty + (compact ? 15 : 16)}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#1d2b3a">${labelEnd}</text>` +
-        `<g class="eo-marker" data-step="${cur}" data-total="${total}" transform="translate(${mx},${my})">${markerGlyph}</g>` +
+        arrivalBadge +
+        `<g class="eo-marker" data-step="${cur}" data-prev-step="${prevCur}" data-total="${total}" data-target-transform="${targetTransform}" transform="${initialTransform}">${markerGlyph}</g>` +
       `</svg>`
     );
+  }
+
+  function updateRouteMapSvg(container, outpostId, compact, progress) {
+    if (!container || typeof container.querySelector !== "function") return false;
+    const svg = container.querySelector(".eo-route-map");
+    if (!svg) return false;
+    const rc = routeCoords(outpostId, compact);
+    const { cfg, sx, sy, tx, ty, cx1, cy1, cx2, cy2, labelStart } = rc;
+    const total = Math.max(1, Math.min(8, Math.floor((progress && Number.isFinite(Number(progress.total))) ? Number(progress.total) : ROUND_SIZE)));
+    const cur = Math.max(0, Math.min(total, Math.floor((progress && Number.isFinite(Number(progress.current))) ? Number(progress.current) : 0)));
+    const subjects = progress && Array.isArray(progress.subjects) ? progress.subjects : null;
+    const marker = svg.querySelector(".eo-marker");
+    const markerT = total > 0 ? Math.min(1, cur / total) : 0;
+    const mx = cubicPt(sx, cx1, cx2, tx, markerT).toFixed(1);
+    const my = cubicPt(sy, cy1, cy2, ty, markerT).toFixed(1);
+    const targetTransform = `translate(${mx},${my})`;
+    if (marker) {
+      const prevStep = marker.getAttribute ? marker.getAttribute("data-step") : String(cur);
+      marker.setAttribute("data-prev-step", prevStep != null ? prevStep : String(cur));
+      marker.setAttribute("data-step", String(cur));
+      marker.setAttribute("data-total", String(total));
+      marker.setAttribute("data-target-transform", targetTransform);
+      marker.setAttribute("transform", targetTransform);
+    }
+    if (typeof svg.querySelectorAll === "function") {
+      const dots = svg.querySelectorAll(".eo-step-dot");
+      for (let i = 0; i < dots.length; i++) {
+        const dot = dots[i];
+        const done = i < cur;
+        const active = i === cur && cur < total;
+        const subjCol = dotSubjectColor(cfg, subjects, i);
+        dot.setAttribute("class", `eo-step-dot${done ? " is-done" : (active ? " is-active" : "")}`);
+        dot.setAttribute("r", active ? "3.8" : "2.9");
+        dot.setAttribute("fill", done ? subjCol : (active ? "#fff" : "#e2e8f0"));
+        dot.setAttribute("stroke", done || active ? subjCol : "#94a3b8");
+        dot.setAttribute("stroke-width", active ? "2" : "1.2");
+      }
+    }
+    if (typeof svg.setAttribute === "function") {
+      svg.setAttribute("aria-label", routeAriaLabel(cfg, labelStart, progress, cur, total));
+    }
+    return true;
+  }
+
+  function glideRouteMarker(container) {
+    if (!container || typeof container.querySelector !== "function") return;
+    const marker = container.querySelector(".eo-marker");
+    if (!marker || typeof marker.getAttribute !== "function") return;
+    const target = marker.getAttribute("data-target-transform");
+    const current = marker.getAttribute("transform");
+    if (!target || target === current) return;
+    const apply = () => { marker.setAttribute("transform", target); };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(apply);
+    else apply();
   }
 
   function ensureMapStyle() {
@@ -120,9 +229,11 @@
       ".eo-route-line{animation:eoDrawRoute 1.15s ease-out forwards}" +
       ".eo-beacon{transform-box:fill-box;transform-origin:center;animation:eoBeaconPulse 1.8s ease-out infinite}" +
       ".eo-marker{transition:transform .45s cubic-bezier(.22,1,.36,1)}" +
+      ".eo-marker-glyph{transform-box:fill-box;transform-origin:center;animation:eoMarkerBob 2.2s ease-in-out infinite}" +
       "@keyframes eoDrawRoute{to{stroke-dashoffset:0}}" +
       "@keyframes eoBeaconPulse{0%{transform:scale(.8);opacity:.75}100%{transform:scale(2.1);opacity:0}}" +
-      "@media (prefers-reduced-motion: reduce){.eo-route-line{animation:none;stroke-dashoffset:0}.eo-beacon{animation:none;opacity:.4}.eo-marker{transition:none}}";
+      "@keyframes eoMarkerBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.8px)}}" +
+      "@media (prefers-reduced-motion: reduce){.eo-route-line{animation:none;stroke-dashoffset:0}.eo-beacon{animation:none;opacity:.4}.eo-marker{transition:none}.eo-marker-glyph{animation:none}}";
     document.head.appendChild(st);
   }
 
@@ -146,6 +257,7 @@
     SPOT_DIST,
     calcRoundPayout,
     outpostRouteMapSvg,
+    updateRouteMapSvg,
   };
 
   if (!CA || !CA.scene || !CA.gfxKit || !EB) {
@@ -515,6 +627,7 @@
       questionCoins: 0,
       correctFirst: 0,
       answered: false,
+      markerStep: 0,
       perm: null,
     };
     const el = ensureCard();
@@ -539,7 +652,7 @@
         `<button type="button" id="eo-close" style="border:none;background:transparent;font-size:20px;cursor:pointer" aria-label="Close">\u2715</button>` +
       `</div>` +
       `<p style="margin:8px 0 8px">${esc(cfg.blurb)}</p>` +
-      outpostRouteMapSvg(cfg.id, false) +
+      outpostRouteMapSvg(cfg.id, false, { context: "welcome", completedRounds: doneCount }) +
       `<div style="background:#eef5fc;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:13px">` +
         `<b>Deck rotation:</b> ${status.seenCount} of ${status.totalCount} ${esc(cfg.subject)} questions seen · Visits: ${status.visits}` +
         (doneCount > 0 ? `<br><b>Play again to earn more coins!</b> Completed ${doneCount}× · Repeat set bonus: +${BONUS_REPEAT_SET} coins.` : `<br>First-time set bonus: <b>+${BONUS_FIRST_SET} coins</b> (+${PAY_FIRST_TRY} per 1st-try answer).`) +
@@ -570,7 +683,7 @@
         `<button type="button" id="eo-close" style="border:none;background:transparent;font-size:20px;cursor:pointer" aria-label="Close">\u2715</button>` +
       `</div>` +
       `<div style="font-size:12px;color:#4a607a;margin:4px 0 8px">${esc(headerNote)} · Question ${session.idx + 1} of ${session.questions.length} · ${esc(q.category)}</div>` +
-      outpostRouteMapSvg(cfg.id, true, { current: session.idx, total: session.questions.length }) +
+      outpostRouteMapSvg(cfg.id, true, { current: session.answered ? session.idx + 1 : session.idx, total: session.questions.length, prevCurrent: Number.isFinite(session.markerStep) ? session.markerStep : session.idx, subjects: session.mode === "mixed" ? session.questions.map((item) => item && item.bank) : null }) +
       `<div style="font-size:16px;font-weight:700;margin-bottom:10px">${esc(q.prompt)}</div>` +
       `<div id="eo-choices" style="display:grid;gap:8px">`;
     for (let i = 0; i < shuffled.choices.length; i++) {
@@ -578,6 +691,7 @@
     }
     html += `</div><div id="eo-fb" style="margin-top:10px;font-size:14px"></div>`;
     card.innerHTML = html;
+    glideRouteMarker(card);
     document.getElementById("eo-close").onclick = closeCard;
     const btns = card.querySelectorAll(".eo-choice");
     btns.forEach((btn) => {
@@ -596,6 +710,8 @@
 
     if (choiceIdx === correctIdx) {
       session.answered = true;
+      session.markerStep = session.idx + 1;
+      updateRouteMapSvg(card, session.outpostId, true, { current: session.markerStep, total: session.questions.length, subjects: session.mode === "mixed" ? session.questions.map((item) => item && item.bank) : null });
       picked.style.borderColor = "#2e7d32";
       picked.style.background = "#e8f5e9";
       btns.forEach((b) => { b.disabled = true; });
@@ -614,6 +730,8 @@
     picked.style.background = "#ffebee";
     if (session.tries >= 2) {
       session.answered = true;
+      session.markerStep = session.idx + 1;
+      updateRouteMapSvg(card, session.outpostId, true, { current: session.markerStep, total: session.questions.length, subjects: session.mode === "mixed" ? session.questions.map((item) => item && item.bank) : null });
       btns.forEach((b) => { b.disabled = true; });
       if (btns[correctIdx]) {
         btns[correctIdx].style.borderColor = "#2e7d32";
@@ -658,8 +776,11 @@
     const status = EB.getStatus(cfg.bankId);
     const totalQ = session.questions.length;
     const firstTryCount = session.correctFirst;
+    const prevFinishStep = Number.isFinite(session.markerStep) ? session.markerStep : Math.max(0, totalQ - 1);
+    session.markerStep = totalQ;
     card.innerHTML =
       `<div style="font-weight:800;font-size:19px">${cfg.emoji} ${esc(cfg.name)} — Round complete!</div>` +
+      outpostRouteMapSvg(cfg.id, false, { current: totalQ, total: totalQ, prevCurrent: prevFinishStep, arrived: true, coinsEarned: payout.total, subjects: session.mode === "mixed" ? session.questions.map((item) => item && item.bank) : null }) +
       `<p style="margin:8px 0">${firstTryCount} of ${totalQ} right on the first try · <b>+${payout.total} coins earned</b> (${payout.questionCoins} from answers + ${payout.bonus} ${payout.firstRound ? "first-time" : "repeat"} bonus).</p>` +
       `<div style="background:#eef5fc;border-radius:12px;padding:9px 12px;font-size:13px;margin-bottom:12px">` +
         `Fresh questions remaining before deck recycle: <b>${status.remainingUnseen}</b> of ${status.totalCount}. Play again anytime to earn more coins!` +
@@ -668,6 +789,7 @@
         `<button type="button" id="eo-again" style="flex:1;padding:10px 14px;border:none;border-radius:12px;background:${cfg.color};color:#fff;font-weight:800;cursor:pointer">Play again (+coins)</button>` +
         `<button type="button" id="eo-done" style="flex:1;padding:10px 14px;border:2px solid #cbd5e1;border-radius:12px;background:#fff;color:#1d2b3a;font-weight:800;cursor:pointer">Back to island</button>` +
       `</div>`;
+    glideRouteMarker(card);
     document.getElementById("eo-again").onclick = () => startRound(cfg.id, session.mode);
     document.getElementById("eo-done").onclick = closeCard;
     if (typeof CA.confetti === "function") CA.confetti(120);

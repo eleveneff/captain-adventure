@@ -382,7 +382,8 @@ check("JOH-63 burst geometry vs .mg-card, animationend cleanup, centered stamp, 
     goalPosts: noop,
     drawBall: noop,
     alongNow: () => 0,
-    window: { matchMedia: () => ({ matches: false }) },
+    REDUCED_MOTION_MQ: { matches: false },
+    window: { matchMedia() { throw new Error("matchMedia must not be called per frame inside draw()"); } },
   });
   vm.runInContext(fgStepSrc + "\n" + fgDrawSrc, fgCtx);
 
@@ -414,6 +415,8 @@ check("JOH-63 burst geometry vs .mg-card, animationend cleanup, centered stamp, 
   fgCtx.step(st, 0.016, { hit: {} }, 5);
   fgCtx.draw(st, canvasCtx);
   assert.ok(texts.some((t) => t.text === "LAST SECOND — Lock POWER!"), "last-second prefix preserved on POWER hint");
+  assert.match(fgSrc, /var REDUCED_MOTION_MQ\s*=/, "fieldgoal.js caches matchMedia once at module load");
+  assert.doesNotMatch(fgDrawSrc, /matchMedia\(/, "fieldgoal.js draw() never calls matchMedia per frame");
 });
 
 // 4. v51dw refresh guard & index:save-load throttle
@@ -458,4 +461,69 @@ check("explorer-outposts.js animated SVG route maps (pathLength, marker, progres
   assert.notEqual(m0[1], m2[1], "marker advances horizontally along route as questions are answered");
 });
 
-console.log("JOH-85 R3/R4 tests passed: " + passed + "/5");
+// 6. JOH-85 R5: marker carry-over glide, in-place SVG update, 5/5 arrival, welcome aria-label, mixed subject dots
+check("JOH-85 R5 route map marker carry-over, in-place update, 5/5 arrival, welcome aria-label & mixed dots", () => {
+  const src = read("explorer-outposts.js");
+  assert.match(src, /eo-marker-glyph/, "marker glyph wrapped for non-colliding bob animation");
+  assert.match(src, /@keyframes eoMarkerBob/, "marker bob keyframes present");
+  assert.match(src, /prefers-reduced-motion:\s*reduce[\s\S]*?eo-marker-glyph\{animation:none\}/, "marker bob disabled under reduced motion");
+  assert.match(src, /function glideRouteMarker/, "glideRouteMarker helper present");
+
+  const mod = { exports: {} };
+  vm.runInNewContext(src, { module: mod, exports: mod.exports, Math, Number, Object, String, Array, Date });
+  const eo = mod.exports;
+  assert.equal(typeof eo.updateRouteMapSvg, "function", "updateRouteMapSvg exported in pureApi");
+
+  // Welcome card aria-label: never "(0 of 5 complete)" for new or returning players
+  const wNew = eo.outpostRouteMapSvg("cartographer", false, { context: "welcome", completedRounds: 0 });
+  const wRet = eo.outpostRouteMapSvg("chronicle", false, { context: "welcome", completedRounds: 3 });
+  assert.ok(!wNew.includes("0 of 5 complete"), "new welcome card omits '(0 of 5 complete)'");
+  assert.ok(!wRet.includes("0 of 5 complete"), "returning welcome card omits '(0 of 5 complete)'");
+  assert.ok(wRet.includes("3 rounds completed"), "returning welcome card reports completed rounds");
+
+  // Render question card twice: previous marker position carries over so CSS transition glides
+  const q1 = eo.outpostRouteMapSvg("cartographer", true, { current: 0, total: 5, prevCurrent: 0 });
+  const q2 = eo.outpostRouteMapSvg("cartographer", true, { current: 1, total: 5, prevCurrent: 0 });
+  const m1 = q1.match(/transform="([^"]+)"/);
+  const m2Init = q2.match(/data-prev-step="0"[^>]*data-target-transform="([^"]+)"[^>]*transform="([^"]+)"/);
+  assert.ok(m1 && m2Init, "question card emits prev-step, target transform, and seeded transform");
+  assert.equal(m2Init[2], m1[1], "rebuilt Q2 marker seeds at Q1 position so glide transition plays");
+  assert.notEqual(m2Init[1], m2Init[2], "Q2 target transform advances beyond Q1 position");
+
+  // In-place SVG update helper mutates marker & dots on existing node
+  const markerAttrs = { "data-step": "0" };
+  const markerMock = { setAttribute(k, v) { markerAttrs[k] = v; }, getAttribute(k) { return markerAttrs[k]; } };
+  const dotMocks = Array.from({ length: 5 }, () => {
+    const a = {};
+    return { attrs: a, setAttribute(k, v) { a[k] = v; } };
+  });
+  const svgAttrs = {};
+  const svgMock = {
+    querySelector(sel) { return sel === ".eo-marker" ? markerMock : null; },
+    querySelectorAll(sel) { return sel === ".eo-step-dot" ? dotMocks : []; },
+    setAttribute(k, v) { svgAttrs[k] = v; },
+  };
+  const containerMock = { querySelector(sel) { return sel === ".eo-route-map" ? svgMock : null; } };
+  const ok = eo.updateRouteMapSvg(containerMock, "cartographer", true, { current: 5, total: 5, coinsEarned: 70 });
+  assert.equal(ok, true, "updateRouteMapSvg updates live SVG in place");
+  assert.equal(markerAttrs["data-prev-step"], "0", "in-place update records previous step");
+  assert.equal(markerAttrs["data-step"], "5", "in-place update reaches 5/5");
+  assert.equal(dotMocks.filter((d) => String(d.attrs.class).includes("is-done")).length, 5, "all 5 dots marked done at 5/5");
+  assert.ok(String(svgAttrs["aria-label"]).includes("Arrived!"), "in-place 5/5 aria-label announces Arrived!");
+
+  // Round-complete arrival map shows Arrived! badge + coin total
+  const doneMap = eo.outpostRouteMapSvg("cartographer", false, { current: 5, total: 5, prevCurrent: 4, arrived: true, coinsEarned: 70 });
+  assert.ok(doneMap.includes("Arrived! +70"), "round-complete map shows Arrived! + coin total");
+  assert.equal((doneMap.match(/is-done/g) || []).length, 5, "all 5 dots done on arrival map");
+
+  // Mixed round subject-tinted dots (geo blue #1e88e5, history amber #d97706)
+  const mixed = eo.outpostRouteMapSvg("cartographer", true, {
+    current: 2,
+    total: 6,
+    subjects: ["geography", "history", "geography", "history", "geography", "history"],
+  });
+  assert.ok(mixed.includes('data-subject="geography"') && mixed.includes('fill="#1e88e5"'), "geo dot tinted blue on mixed round");
+  assert.ok(mixed.includes('data-subject="history"') && mixed.includes('fill="#d97706"'), "history dot tinted amber on mixed round");
+});
+
+console.log("JOH-85 R3/R4/R5 tests passed: " + passed + "/6");

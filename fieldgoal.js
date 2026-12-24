@@ -1,6 +1,11 @@
 /* Field Goal Kicker — aim, power, wind, difficulty, and a last-second kick. */
 (function (root) {
   var S = root.CASports;
+  var REDUCED_MOTION_MQ = (typeof root !== "undefined" && typeof root.matchMedia === "function")
+    ? root.matchMedia("(prefers-reduced-motion: reduce)")
+    : ((typeof window !== "undefined" && typeof window.matchMedia === "function")
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null);
   var DIFF = {
     easy: { aim: 1.7, power: 1.05, window: 0.48, wind: 0.22 },
     normal: { aim: 2.6, power: 1.45, window: 0.36, wind: 0.35 },
@@ -409,7 +414,7 @@
     ctx.fillText("FIELD GOAL KICKER", 16, 30);
     const fgHint = st.phase === "power" ? "Lock POWER!" : "Lock AIM!";
     const fgHintText = st.lastSecond ? "LAST SECOND — " + fgHint : fgHint;
-    const fgReduced = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const fgReduced = !!(REDUCED_MOTION_MQ && REDUCED_MOTION_MQ.matches);
     const fgPulse = !fgReduced && st.hintPulse > 0 ? Math.sin((st.hintPulse / 0.55) * Math.PI) : 0;
     ctx.save();
     ctx.font = "700 18px Trebuchet MS, sans-serif";

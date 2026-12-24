@@ -53,7 +53,12 @@
     return { questionCoins, bonus, total: questionCoins + bonus, firstRound };
   }
 
-  function outpostRouteMapSvg(outpostId, compact) {
+  function cubicPt(p0, p1, p2, p3, t) {
+    const u = 1 - t;
+    return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+  }
+
+  function outpostRouteMapSvg(outpostId, compact, progress) {
     const cfg = OUTPOSTS[outpostId] || OUTPOSTS.cartographer;
     const isGeo = cfg.id === "cartographer";
     const h = compact ? 58 : 88;
@@ -67,21 +72,42 @@
     const cx2 = isGeo ? 228 : 92;
     const cy2 = compact ? 14 : 20;
     const d = `M ${sx} ${sy} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${tx} ${ty}`;
-    const routeLen = isGeo ? 150 : 150;
+    const routeLen = 150;
     const bg = isGeo ? "#e3f2fd" : "#fef3c7";
     const grid = isGeo ? "#bbdefb" : "#fde68a";
     const labelStart = "Harbor Dock";
     const labelEnd = isGeo ? "Lookout" : "Chronicle";
+    const total = Math.max(1, Math.min(8, Math.floor((progress && Number.isFinite(Number(progress.total))) ? Number(progress.total) : ROUND_SIZE)));
+    const cur = Math.max(0, Math.min(total, Math.floor((progress && Number.isFinite(Number(progress.current))) ? Number(progress.current) : 0)));
+    const markerT = total > 0 ? Math.min(1, cur / total) : 0;
+    const mx = cubicPt(sx, cx1, cx2, tx, markerT).toFixed(1);
+    const my = cubicPt(sy, cy1, cy2, ty, markerT).toFixed(1);
+    let dots = "";
+    for (let i = 0; i < total; i++) {
+      const t = total === 1 ? 0.5 : (i + 1) / (total + 1);
+      const dx = cubicPt(sx, cx1, cx2, tx, t).toFixed(1);
+      const dy = cubicPt(sy, cy1, cy2, ty, t).toFixed(1);
+      const done = i < cur;
+      const active = i === cur && cur < total;
+      const fill = done ? cfg.color : (active ? "#fff" : "#e2e8f0");
+      const stroke = done || active ? cfg.color : "#94a3b8";
+      dots += `<circle class="eo-step-dot${done ? " is-done" : (active ? " is-active" : "")}" cx="${dx}" cy="${dy}" r="${active ? 3.8 : 2.9}" fill="${fill}" stroke="${stroke}" stroke-width="${active ? 2 : 1.2}"/>`;
+    }
+    const markerGlyph = isGeo
+      ? `<polygon points="-5,2 5,2 3,5 -3,5" fill="#1d2b3a"/><polygon points="0,-5 4.5,1.5 -1,1.5" fill="${cfg.color}" stroke="#fff" stroke-width="0.6"/>`
+      : `<circle r="5.2" fill="#fff" stroke="${cfg.color}" stroke-width="1.8"/><polygon points="0,-3.6 2.1,0 0,3.6 -2.1,0" fill="${cfg.color}"/>`;
     return (
-      `<svg class="eo-route-map" viewBox="${vb}" width="100%" height="${h}" role="img" aria-label="Animated route map from ${labelStart} to ${esc(cfg.name)}" style="display:block;border-radius:10px;background:${bg};margin:${compact ? "0 0 8px" : "0 0 10px"}">` +
+      `<svg class="eo-route-map" viewBox="${vb}" width="100%" height="${h}" role="img" aria-label="Animated route map from ${labelStart} to ${esc(cfg.name)} (${cur} of ${total} complete)" style="display:block;border-radius:10px;background:${bg};margin:${compact ? "0 0 8px" : "0 0 10px"}">` +
         `<path d="M0 ${compact ? 29 : 44} H320 M80 0 V${h} M160 0 V${h} M240 0 V${h}" stroke="${grid}" stroke-width="1" stroke-dasharray="3 4" fill="none"/>` +
-        `<path class="eo-route-base" d="${d}" fill="none" stroke="${grid}" stroke-width="3.5" stroke-linecap="round"/>` +
-        `<path class="eo-route-line" d="${d}" fill="none" stroke="${cfg.color}" stroke-width="3.2" stroke-linecap="round" style="--eo-len:${routeLen};stroke-dasharray:${routeLen};stroke-dashoffset:${routeLen}"/>` +
+        `<path class="eo-route-base" d="${d}" pathLength="${routeLen}" fill="none" stroke="${grid}" stroke-width="3.5" stroke-linecap="round"/>` +
+        `<path class="eo-route-line" d="${d}" pathLength="${routeLen}" fill="none" stroke="${cfg.color}" stroke-width="3.2" stroke-linecap="round" style="--eo-len:${routeLen};stroke-dasharray:${routeLen};stroke-dashoffset:${routeLen}"/>` +
+        dots +
         `<circle cx="${sx}" cy="${sy}" r="4.5" fill="#1d2b3a"/>` +
         `<text x="${sx}" y="${sy + (compact ? 12 : 14)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#334155">${labelStart}</text>` +
         `<circle class="eo-beacon" cx="${tx}" cy="${ty}" r="7" fill="none" stroke="${cfg.color}" stroke-width="2" opacity="0.65"/>` +
         `<circle cx="${tx}" cy="${ty}" r="4.5" fill="${cfg.color}"/>` +
         `<text x="${tx}" y="${ty + (compact ? 15 : 16)}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#1d2b3a">${labelEnd}</text>` +
+        `<g class="eo-marker" data-step="${cur}" data-total="${total}" transform="translate(${mx},${my})">${markerGlyph}</g>` +
       `</svg>`
     );
   }
@@ -93,9 +119,10 @@
     st.textContent =
       ".eo-route-line{animation:eoDrawRoute 1.15s ease-out forwards}" +
       ".eo-beacon{transform-box:fill-box;transform-origin:center;animation:eoBeaconPulse 1.8s ease-out infinite}" +
+      ".eo-marker{transition:transform .45s cubic-bezier(.22,1,.36,1)}" +
       "@keyframes eoDrawRoute{to{stroke-dashoffset:0}}" +
       "@keyframes eoBeaconPulse{0%{transform:scale(.8);opacity:.75}100%{transform:scale(2.1);opacity:0}}" +
-      "@media (prefers-reduced-motion: reduce){.eo-route-line{animation:none;stroke-dashoffset:0}.eo-beacon{animation:none;opacity:.4}}";
+      "@media (prefers-reduced-motion: reduce){.eo-route-line{animation:none;stroke-dashoffset:0}.eo-beacon{animation:none;opacity:.4}.eo-marker{transition:none}}";
     document.head.appendChild(st);
   }
 
@@ -543,7 +570,7 @@
         `<button type="button" id="eo-close" style="border:none;background:transparent;font-size:20px;cursor:pointer" aria-label="Close">\u2715</button>` +
       `</div>` +
       `<div style="font-size:12px;color:#4a607a;margin:4px 0 8px">${esc(headerNote)} · Question ${session.idx + 1} of ${session.questions.length} · ${esc(q.category)}</div>` +
-      outpostRouteMapSvg(cfg.id, true) +
+      outpostRouteMapSvg(cfg.id, true, { current: session.idx, total: session.questions.length }) +
       `<div style="font-size:16px;font-weight:700;margin-bottom:10px">${esc(q.prompt)}</div>` +
       `<div id="eo-choices" style="display:grid;gap:8px">`;
     for (let i = 0; i < shuffled.choices.length; i++) {

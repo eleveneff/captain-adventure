@@ -110,6 +110,7 @@
     S.press(st.buf, { hit: hit }, ["action"]);
     S.decay(st.buf, dt);
     st.msgT = Math.max(0, st.msgT - dt);
+    st.hintPulse = Math.max(0, (st.hintPulse || 0) - dt);
     if (st.cheer > 0) st.cheer = Math.max(0, st.cheer - dt * 0.7);
     if (st.groan > 0) st.groan = Math.max(0, st.groan - dt * 0.8);
     if (st.arcT > 0 && st.phase !== "flight" && st.phase !== "replay") st.arcT = Math.max(0, st.arcT - dt);
@@ -130,7 +131,7 @@
     if (st.phase === "aim") {
       st.t += dt;
       st.aim = Math.sin(st.t * st.diff.aim) * 0.95;
-      if (S.take(st.buf, "action")) { st.phase = "power"; st.t = 0; st.msg = "LOCK THE POWER"; S.audio.blip(700, 0.05, "square"); }
+      if (S.take(st.buf, "action")) { st.phase = "power"; st.t = 0; st.hintPulse = 0.55; st.msg = "LOCK THE POWER"; S.audio.blip(700, 0.05, "square"); }
       return;
     }
     if (st.phase === "power") {
@@ -406,10 +407,17 @@
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd23f";
     ctx.fillText("FIELD GOAL KICKER", 16, 30);
-    ctx.font = "700 18px Trebuchet MS, sans-serif";
-    ctx.fillStyle = "#fff";
     const fgHint = st.phase === "power" ? "Lock POWER!" : "Lock AIM!";
-    ctx.fillText(st.lastSecond ? "LAST SECOND — " + fgHint : fgHint, 16, 56);
+    const fgHintText = st.lastSecond ? "LAST SECOND — " + fgHint : fgHint;
+    const fgReduced = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const fgPulse = !fgReduced && st.hintPulse > 0 ? Math.sin((st.hintPulse / 0.55) * Math.PI) : 0;
+    ctx.save();
+    ctx.font = "700 18px Trebuchet MS, sans-serif";
+    ctx.fillStyle = fgPulse > 0.1 ? "#ffd23f" : "#fff";
+    ctx.translate(16, 56);
+    if (fgPulse > 0) ctx.scale(1 + fgPulse * 0.16, 1 + fgPulse * 0.16);
+    ctx.fillText(fgHintText, 0, 0);
+    ctx.restore();
     ctx.textAlign = "right";
     ctx.fillStyle = "#ffd23f";
     ctx.fillText(st.dist + " YARDS", 944, 30);

@@ -900,6 +900,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
     return found;
   }
   function applySky() {
+    if (CA.state && CA.state().sunset) return;
     const mat = skyMaterial();
     if (!mat || !mat.uniforms.uTop) return;
     if (!skyBase) {
@@ -907,21 +908,42 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
         top: mat.uniforms.uTop.value.clone(),
         mid: mat.uniforms.uMid.value.clone(),
         hor: mat.uniforms.uHor.value.clone(),
-        fog: CA.scene.fog && CA.scene.fog.color ? CA.scene.fog.color.clone() : null
+        fog: CA.scene.fog && CA.scene.fog.color ? CA.scene.fog.color.clone() : null,
+        bg: CA.scene.background && CA.scene.background.isColor ? CA.scene.background.clone() : null,
+        oceanHor: CA.oceanHorizon && CA.oceanHorizon.value && CA.oceanHorizon.value.clone ? CA.oceanHorizon.value.clone() : null
       };
     }
     const win = winterOn();
+    const horHex = "#cfe4f5";
     mat.uniforms.uTop.value.copy(skyBase.top);
     mat.uniforms.uMid.value.copy(skyBase.mid);
     mat.uniforms.uHor.value.copy(skyBase.hor);
     if (win) {
-      mat.uniforms.uTop.value.set("#6d8294");
-      mat.uniforms.uMid.value.set("#aebcc8");
-      mat.uniforms.uHor.value.set("#d5dee6");
+      mat.uniforms.uTop.value.set("#2b6eb8");
+      mat.uniforms.uMid.value.set("#7dbce8");
+      mat.uniforms.uHor.value.set(horHex);
     }
     if (CA.scene.fog && CA.scene.fog.color) {
-      if (win) CA.scene.fog.color.set("#c5d0d8");
+      if (win) CA.scene.fog.color.set(horHex);
       else if (skyBase.fog) CA.scene.fog.color.copy(skyBase.fog);
+    }
+    if (CA.scene.background && CA.scene.background.isColor) {
+      if (win) CA.scene.background.set(horHex);
+      else if (skyBase.bg) CA.scene.background.copy(skyBase.bg);
+    }
+    if (CA.oceanHorizon && CA.oceanHorizon.value && CA.oceanHorizon.value.set) {
+      if (win) CA.oceanHorizon.value.set(horHex);
+      else if (skyBase.oceanHor) CA.oceanHorizon.value.copy(skyBase.oceanHor);
+    }
+    if (CA.scene) {
+      CA.scene.traverse((o) => {
+        if (!o.isMesh || !o.material || !o.material.userData || !o.material.userData.v50hor) return;
+        const u = o.material.userData.v50hor;
+        if (u.value && u.value.set) {
+          if (win) u.value.set(horHex);
+          else if (skyBase.oceanHor) u.value.copy(skyBase.oceanHor);
+        }
+      });
     }
   }
   function flakeTexture() {
@@ -1507,6 +1529,10 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
       };
       mat.onBeforeCompile = function (shader, renderer) {
         if (prev) prev.call(this, shader, renderer);
+        if (shader && shader.uniforms && shader.uniforms.uHorizon) {
+          mat.userData.v50hor = shader.uniforms.uHorizon;
+          applySky();
+        }
         if (shader.vertexShader.indexOf("return h * calmK") !== -1) {
           shader.vertexShader = shader.vertexShader.replace(
             "return h * calmK(x, z);",
@@ -2822,6 +2848,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
     winter: {
       on: winterOn,
       draw: drawWinter,
+      applySky,
       stats: () => {
         let points = false, cones = 0, onCaptain = 0, flakes = 0, frost = 0, roofs = 0, wreaths = 0, count = 0;
         if (CA.scene) CA.scene.traverse((o) => {

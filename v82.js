@@ -102,8 +102,8 @@ function flatWater(CA) {
     );
     if (shader.vertexShader.indexOf("uniform vec2 uTrack") < 0) shader.vertexShader = "uniform vec2 uTrack;\n" + shader.vertexShader;
     shader.fragmentShader = shader.fragmentShader.replace(
-      "diffuseColor.rgb = mix(diffuseColor.rgb, shoulder, smoothstep(0.42, 1.0, u));",
-      "diffuseColor.rgb = mix(diffuseColor.rgb, shoulder, smoothstep(0.42, 1.0, u));\n    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.001, 0.03, 0.09), vDeep * 0.75);"
+      "diffuseColor.rgb = mix(diffuseColor.rgb, shoulder, smoothstep(0.45, 1.0, u));",
+      "diffuseColor.rgb = mix(diffuseColor.rgb, shoulder, smoothstep(0.45, 1.0, u));\n    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.001, 0.03, 0.09), vDeep * 0.75);"
     );
   };
   mat.needsUpdate = true;
@@ -115,7 +115,7 @@ function flatWater(CA) {
     let ySpan = 0;
     for (let i = 0; i < Math.min(pos.count, 24); i++) ySpan = Math.max(ySpan, Math.abs(pos.getY(i)));
     const next = new THREE.PlaneGeometry(p.width, p.height, 72, 72);
-    if (ySpan > 1) next.rotateX(-Math.PI / 2);
+    if (ySpan < 1) next.rotateX(-Math.PI / 2);
     g.dispose();
     water.geometry = next;
   }
@@ -153,10 +153,10 @@ function fogBits(CA) {
   });
   const fog = CA.scene.fog;
   if (fog) {
-    fog.near = 220;
+    fog.near = 280;
     fog.far = 680;
     if (fog.color && fog.color.r > 0.92 && fog.color.g > 0.92) fog.color.set(0x9ec4ea);
-  } else CA.scene.fog = new THREE.Fog(0x9ec4ea, 220, 680);
+  } else CA.scene.fog = new THREE.Fog(0x9ec4ea, 280, 680);
 }
 
 function turtleFloor(CA) {
@@ -322,8 +322,8 @@ function ladder(CA, dt) {
     r.shadowMap.enabled = next < 2;
     const fog = CA.scene.fog;
     if (fog) {
-      const k = next >= 3 ? 0.7 : 1;
-      fog.near = 220 * k;
+      const k = next >= 3 ? 0.85 : 1;
+      fog.near = 280 * k;
       fog.far = 680 * k;
     }
     window.__v82cull = next >= 3 ? 0.7 : 1;
@@ -409,7 +409,9 @@ function boot(CA) {
   Track.fixV8Posts(THREE, CA);
   const posts = CA.scene.getObjectByName("v82-posts");
   if (posts) jitterInst(posts, 0.05);
-  Track.syncSkyAndFog(THREE, CA, { horizon: "#7eafd8", fogNear: 220, fogFar: 680, envIntensity: 0.30 });
+  const _hor = (CA.state && CA.state().sunset) ? "#f0a07a" : (CA.learn && CA.learn.winter && CA.learn.winter.on && CA.learn.winter.on()) ? "#cfe4f5" : (CA.scene && CA.scene.fog && CA.scene.fog.color ? "#" + CA.scene.fog.color.getHexString() : "#cfeaff");
+  Track.syncSkyAndFog(THREE, CA, { horizon: _hor, fogNear: 280, fogFar: 680, envIntensity: 0.30 });
+  if (CA.scene && CA.scene.background && CA.scene.background.isColor && CA.scene.fog && CA.scene.fog.color) CA.scene.background.copy(CA.scene.fog.color);
   const scenery = Track.buildBlueFlameTrackScenery(THREE, CA);
   if (scenery) scenery.setRaceActive(CA.mode === "blueflame");
   window.__v82scenery = scenery;

@@ -1024,13 +1024,17 @@
       const foamMat = new K.Basic({
         color: 0xebffff,
         transparent: true,
-        opacity: 0.55,
-        depthWrite: false
+        opacity: 0.42,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2
       });
       const foamRing = new K.Mesh(new K.Torus(24.6, 0.36, 6, 24), foamMat);
       foamRing.name = "lodge-foam-ring";
       foamRing.rotation.x = Math.PI / 2;
-      foamRing.position.set(LODGE_X + 2.5, CA.waterY + 0.09, LODGE_Z + 3.5);
+      foamRing.scale.set(1, 1, 0.08);
+      foamRing.position.set(LODGE_X + 2.5, CA.waterY + 0.06, LODGE_Z + 3.5);
+      foamRing.renderOrder = 1;
       foamRing.userData.packKeep = 1;
       foamRing.userData.keepUnpacked = true;
       foamRing.userData.noMerge = true;
@@ -2501,14 +2505,14 @@
           _harborWelcomedMem = true;
           return true;
         }
-      } catch (_e) { _warnOnce("harbor-lodge:1", _e); }
+      } catch (_e) { _warnOnce("harbor-lodge:state-read", _e); }
       return false;
     }
     function markHarborWelcomed() {
       _harborWelcomedMem = true;
       try {
         if (typeof localStorage !== "undefined") localStorage.setItem(WELCOMED_KEY, "1");
-      } catch (_e) { _warnOnce("harbor-lodge:2", _e); }
+      } catch (_e) { _warnOnce("harbor-lodge:welcome-save", _e); }
     }
 
     function boatE(boatObj) {
@@ -2582,7 +2586,7 @@
         if (!AC) return;
         const ctx = ringShipBell._ctx || (ringShipBell._ctx = new AC());
         if (ctx.state === "suspended" && typeof ctx.resume === "function") {
-          try { ctx.resume(); } catch (_r) { _warnOnce("harbor-lodge:3", _r); }
+          try { ctx.resume(); } catch (_r) { _warnOnce("harbor-lodge:audio-resume", _r); }
         }
         const now = Number(ctx.currentTime) || 0;
         [
@@ -2611,7 +2615,7 @@
           osc.start(now + n.delay);
           osc.stop(now + n.delay + n.dur + 0.04);
         });
-      } catch (_e) { _warnOnce("harbor-lodge:4", _e); }
+      } catch (_e) { _warnOnce("harbor-lodge:audio-play", _e); }
     }
     let wheelTurnCount = 0;
     let wheelGlintTimer = 0;
@@ -2633,7 +2637,7 @@
               if (il && il.id !== "harbor" && il.name && names.length < 3) names.push(il.name);
             });
           }
-        } catch (_e) { _warnOnce("harbor-lodge:5", _e); }
+        } catch (_e) { _warnOnce("harbor-lodge:island-names", _e); }
         const horizon = names.length ? names.join(", ") : "Lighthouse Isle, Beacon Reef & Coral Cove";
         const toastTurn = wheelTurnCount;
         setTimeout(() => {

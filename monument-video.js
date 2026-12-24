@@ -102,7 +102,7 @@
       const game = window.CaptainAdventure;
       const save = game && game.state && game.state();
       if (save && save.reduceMotion) return 1;
-    } catch (err) { _warnOnce("monument-video:1", err); }
+    } catch (err) { _warnOnce("monument-video:yt-api-callback", err); }
     return SPEED;
   }
 
@@ -118,7 +118,7 @@
     const rate = rates.indexOf(want) >= 0 ? want : 1;
     try {
       if (target && typeof target.setPlaybackRate === "function") target.setPlaybackRate(rate);
-    } catch (err) { _warnOnce("monument-video:2", err); }
+    } catch (err) { _warnOnce("monument-video:yt-api-load", err); }
     return rate;
   }
 
@@ -156,7 +156,7 @@
     const currentPlayer = player;
     player = null;
     if (currentPlayer && typeof currentPlayer.destroy === "function") {
-      try { currentPlayer.destroy(); } catch (err) { _warnOnce("monument-video:3", err); }
+      try { currentPlayer.destroy(); } catch (err) { _warnOnce("monument-video:player-destroy", err); }
     }
   }
 
@@ -253,7 +253,7 @@
       if (!openId || !document.getElementById("vid-embed") || !window.YT || !YT.Player) return;
       try {
         player = new YT.Player("vid-embed", { events: { onReady: onReady, onStateChange: onState } });
-      } catch (err) { _warnOnce("monument-video:4", err); }
+      } catch (err) { _warnOnce("monument-video:player-mount", err); }
     });
   }
 

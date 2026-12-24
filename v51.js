@@ -1181,7 +1181,7 @@ body.v51-racing #v51-race{display:block}
     session.phase = "done";
     const clean = Math.max(0, session.qs.length - Math.min(session.misses || 0, session.qs.length));
     session.raceBonus = clean * 6;
-    showCard(`<h2>Ready to roll</h2><p>Your answers add <b>${session.raceBonus} seconds</b> to the clock. The race costs ${RACE_TICKET} coins.</p><p>W or Up is gas. Z or Down backs up. A or Left turns left. S or Right turns right. Tap Boost for a short burst.</p><button id="liberty-race">Start the race</button><button class="ghost" id="liberty-exit">Close</button>`);
+    showCard(`<h2>Ready to roll</h2><p>Your answers add <b>${session.raceBonus} seconds</b> to the clock. The race costs ${RACE_TICKET} coins.</p><p>W or Up is gas. Z or Down backs up. A or Left turns left. S or Right turns right. Hold Space, Shift, or Boost for nitro.</p><button id="liberty-race">Start the race</button><button class="ghost" id="liberty-exit">Close</button>`);
     return { ok: true, done: true, score: coins(), stars: session.stars, id: session.id, race: true, bonus: session.raceBonus };
   }
 
@@ -3306,7 +3306,7 @@ body.v51-racing #v51-race{display:block}
       gain.connect(raceAudioCtx.destination);
       osc.start(now);
       osc.stop(now + cfg[3] + 0.02);
-    } catch (e) { _warnOnce("v51:1", e); }
+    } catch (e) { _warnOnce("v51:race-sfx", e); }
   }
   function paintMinimap(canvas) {
     if (!canvas || !race || !race.course || !race.mapBounds) return;
@@ -3581,13 +3581,13 @@ body.v51-racing #v51-race{display:block}
     }
   }
   function saveGarage(g) {
-    try { localStorage.setItem("ca_v82_garage_v1", JSON.stringify(g)); } catch (e) { _warnOnce("v51:2", e); }
+    try { localStorage.setItem("ca_v82_garage_v1", JSON.stringify(g)); } catch (e) { _warnOnce("v51:garage-save", e); }
   }
   function loadWeather() {
     try { return localStorage.getItem("ca_v82_weather_v1") === "1"; } catch (e) { return false; }
   }
   function saveWeather(on) {
-    try { localStorage.setItem("ca_v82_weather_v1", on ? "1" : "0"); } catch (e) { _warnOnce("v51:3", e); }
+    try { localStorage.setItem("ca_v82_weather_v1", on ? "1" : "0"); } catch (e) { _warnOnce("v51:weather-save", e); }
   }
   function loadGhost(cid) {
     try {
@@ -3601,7 +3601,7 @@ body.v51-racing #v51-race{display:block}
       if (prev && prev.time <= finishSec) return;
       const trimmed = pts.slice(0, 400);
       localStorage.setItem("ca_v82_ghost_" + cid, JSON.stringify({ time: +finishSec.toFixed(2), pts: trimmed }));
-    } catch (e) { _warnOnce("v51:4", e); }
+    } catch (e) { _warnOnce("v51:ghost-save", e); }
   }
   let garageState = loadGarage();
   let weatherOn = loadWeather();
@@ -3747,7 +3747,7 @@ body.v51-racing #v51-race{display:block}
       race.group = null;
     }
     if (window.__v82StandaloneRally) {
-      try { window.__v82StandaloneRally.dispose(); } catch (e) { _warnOnce("v51:5", e); }
+      try { window.__v82StandaloneRally.dispose(); } catch (e) { _warnOnce("v51:rally-dispose-exit", e); }
       window.__v82StandaloneRally = null;
     }
     const root = CA.scene && CA.scene.getObjectByName("v51-root");
@@ -3779,7 +3779,7 @@ body.v51-racing #v51-race{display:block}
     if (!K) return { ok: false, reason: "closed" };
     hideCourseSelect();
     if (window.__v82StandaloneRally) {
-      try { window.__v82StandaloneRally.dispose(); } catch (e) { _warnOnce("v51:6", e); }
+      try { window.__v82StandaloneRally.dispose(); } catch (e) { _warnOnce("v51:rally-dispose-start", e); }
       window.__v82StandaloneRally = null;
     }
     const cid = courseId || selectedCourseId || "coast";
@@ -4001,7 +4001,18 @@ body.v51-racing #v51-race{display:block}
       race.driftTime = 0;
       race.driftTier = 0;
     }
-    const isBoosting = !!(rate > 0 && ((boost && race.nitro > 0) || onPad || race.driftBoost > 0));
+    if (onPad || race.driftBoost > 0 || race.nitro >= 0.20 || (!boost && race.nitro >= 0.08)) {
+      race.nitroLocked = false;
+    }
+    const isBoosting = !!(rate > 0 && ((boost && race.nitro > 0 && !race.nitroLocked) || onPad || race.driftBoost > 0));
+    const wasBoosting = !!race.isBoosting;
+    race.isBoosting = isBoosting;
+    const boostPressed = !!boost && !race.boostWasHeld;
+    race.boostWasHeld = !!boost;
+    if (isBoosting && !wasBoosting && boostPressed && !onPad && !(race.driftBoost > 0)) {
+      race.shake = Math.max(race.shake || 0, 0.16);
+      raceSfx("boost");
+    }
     const targetBoost = isBoosting ? 1 : 0;
     const boostK = isBoosting ? 10 : 6;
     race.boostBlend = (race.boostBlend || 0) + (targetBoost - (race.boostBlend || 0)) * (1 - Math.exp(-boostK * dt));
@@ -4009,6 +4020,7 @@ body.v51-racing #v51-race{display:block}
     rate *= 1 + 0.85 * race.boostBlend;
     if (isBoosting) {
       if (!onPad) race.nitro = Math.max(0, race.nitro - dt);
+      if (race.nitro <= 0 && !onPad && !(race.driftBoost > 0)) race.nitroLocked = true;
       race.lines = Math.min(1, race.lines + dt * 3.4);
     } else {
       race.nitro = Math.min(1.2, race.nitro + dt * 0.28);
@@ -4785,13 +4797,13 @@ body.v51-racing #v51-race{display:block}
         const y = turtle.ground(x, z);
         if (Number.isFinite(y)) return y;
       }
-    } catch (err) { _warnOnce("v51:7", err); }
+    } catch (err) { _warnOnce("v51:plaque-draw", err); }
     try {
       if (CA.isl && CA.isl.groundAt) {
         const y = CA.isl.groundAt(x, z);
         if (Number.isFinite(y)) return y;
       }
-    } catch (err) { _warnOnce("v51:8", err); }
+    } catch (err) { _warnOnce("v51:flag-draw", err); }
     return null;
   }
   function bridgeAnchors() {
@@ -6603,6 +6615,7 @@ body.v51-racing #v51-race{display:block}
         o.material = o.material.clone();
         o.userData.v51base = o.material.opacity == null ? 1 : o.material.opacity;
         o.userData.v51trans = !!o.material.transparent;
+        o.userData.v51dw = o.material.depthWrite !== false;
         o.userData.v51seen = 1;
       }
       if (block) {
@@ -6612,7 +6625,7 @@ body.v51-racing #v51-race{display:block}
       } else if (o.userData.v51block) {
         o.material.opacity = o.userData.v51base;
         o.material.transparent = o.userData.v51trans;
-        o.material.depthWrite = !o.userData.v51trans;
+        o.material.depthWrite = o.userData.v51dw;
       }
       o.userData.v51block = block ? 1 : 0;
     });
@@ -6774,7 +6787,7 @@ body.v51-racing #v51-race{display:block}
       const through = inside && q.z < -0.2;
       dark.material.transparent = true;
       dark.material.opacity = through ? 0.05 : 0.92;
-      dark.material.depthWrite = !through;
+      dark.material.depthWrite = false;
     }
     fadeBetween(cam);
   }
@@ -6783,7 +6796,7 @@ body.v51-racing #v51-race{display:block}
     if (!renderer || renderer.__v51) return;
     const prev = renderer.render.bind(renderer);
     renderer.render = function (scene, camera) {
-      try { prepView(); } catch (err) { _warnOnce("v51:9", err); }
+      try { prepView(); } catch (err) { _warnOnce("v51:prep-view", err); }
       return prev(scene, camera || CA.camera);
     };
     renderer.__v51 = 1;
@@ -6919,11 +6932,11 @@ body.v51-racing #v51-race{display:block}
     });
     const learn = document.getElementById("learn-card");
     if (learn) new MutationObserver(() => watchCard()).observe(learn, { childList: true });
-    requestAnimationFrame(function loop() { try { frame(); } catch (err) { _warnOnce("v51:10", err); } requestAnimationFrame(loop); });
+    requestAnimationFrame(function loop() { try { frame(); } catch (err) { _warnOnce("v51:frame-loop", err); } requestAnimationFrame(loop); });
   }
   function loadPack() {
     const start = () => {
-      const go = () => { try { boot(); } catch (err) { _warnOnce("v51:11", err); } readyResolve(!!PACK); };
+      const go = () => { try { boot(); } catch (err) { _warnOnce("v51:boot", err); } readyResolve(!!PACK); };
       let pending = 3;
       const done = () => { if (--pending <= 0) go(); };
       const img = new Image();

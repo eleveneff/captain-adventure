@@ -864,7 +864,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
         osc.start(ctx.currentTime + i * 0.08);
         osc.stop(ctx.currentTime + 0.2 + i * 0.08);
       });
-    } catch (err) { _warnOnce("v50:1", err); }
+    } catch (err) { _warnOnce("v50:audio-play", err); }
     return { ok: true, quiet: false };
   }
   function drawBits() {
@@ -2698,7 +2698,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
           syncMG();
           return result;
         };
-      } catch (err) { _warnOnce("v50:2", err); }
+      } catch (err) { _warnOnce("v50:water-sync", err); }
     });
     new MutationObserver(() => syncMG()).observe(mg, { attributes: true, attributeFilter: ["class"] });
     syncMG();
@@ -2781,8 +2781,8 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
       dueJobs.forEach((job) => job.fn());
     }
     drawBits();
-    try { watchMG(); hookRender(); syncMG(); } catch (err) { _warnOnce("v50:3", err); }
-    try { moveWakes(); fallSnow(step); animateWorld(step); } catch (err) { _warnOnce("v50:4", err); }
+    try { watchMG(); hookRender(); syncMG(); } catch (err) { _warnOnce("v50:mg-sync", err); }
+    try { moveWakes(); fallSnow(step); animateWorld(step); } catch (err) { _warnOnce("v50:world-animate", err); }
     const cam = CA.camera;
     const cap = CA.captain;
     if (cam && cap && CA.mode === "walk" && !mode) {
@@ -2799,7 +2799,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
   function loop(now) {
     const dt = lastNow ? (now - lastNow) / 1000 : 0;
     lastNow = now;
-    try { tick(dt); } catch (err) { _warnOnce("v50:5", err); }
+    try { tick(dt); } catch (err) { _warnOnce("v50:tick", err); }
     requestAnimationFrame(loop);
   }
 
@@ -2807,14 +2807,14 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
   ui();
   bag();
   try { if (!/(?:\?|&)plain=1(?:&|$)/.test(location.search)) dress(); } catch (err) { gfx = gfx || { error: String(err && err.message || err) }; }
-  try { drawWinter(); } catch (err) { _warnOnce("v50:6", err); }
+  try { drawWinter(); } catch (err) { _warnOnce("v50:winter-init", err); }
   requestAnimationFrame(loop);
 
   const api = {
     VER, BUILD_SKILL, SKILL_NAME, BANK,
     needsGate: (id) => !!(BUILD_SKILL[id] && !bag().passed[id] && !bag().ready[id]),
     openGate, startDaily, answer, hold, progress,
-    setDate: (iso) => { clockDate = iso; try { drawWinter(); } catch (err) { _warnOnce("v50:7", err); } },
+    setDate: (iso) => { clockDate = iso; try { drawWinter(); } catch (err) { _warnOnce("v50:winter-setDate", err); } },
     play: openPlay,
     today, addPlay: (ms) => { bag().playMs += ms; persist(); },
     record: (skill, ok) => { record(mapSkill(skill), !!ok); persist(); },

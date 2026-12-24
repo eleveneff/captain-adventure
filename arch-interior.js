@@ -1341,14 +1341,26 @@
       disposeTree(canoe.scene, gSet, mSet, tSet);
       if (canoe.scene.parent) canoe.scene.parent.remove(canoe.scene);
     }
+    if (canoe.flow && canoe.flow.dispose && !tSet.has(canoe.flow)) {
+      tSet.add(canoe.flow);
+      canoe.flow.dispose();
+    }
     if (canoe.waterMat && canoe.waterMat.dispose && !mSet.has(canoe.waterMat)) {
       mSet.add(canoe.waterMat);
       canoe.waterMat.dispose();
     }
     canoe.alive = false;
+    canoe.flow = null;
     canoe.waterMat = null;
     canoe.rippleTime = null;
+    canoe.rapidsUniform = null;
+    canoe.speedUniform = null;
+    canoe.arrow2 = null;
+    canoe.splashRing = null;
     canoe.clearTargets = null;
+    canoe.runner = null;
+    canoe.feel = null;
+    canoe.sfx = null;
     canoe = null;
   }
 
@@ -1610,10 +1622,12 @@
         btn.addEventListener("pointerdown", (e) => { e.preventDefault(); canoeAction(); });
         return;
       }
-      const down = (e) => { e.preventDefault(); held[k] = 1; };
+      const down = (e) => { e.preventDefault(); held[k] = 1; if (btn.setPointerCapture && e.pointerId != null) { try { btn.setPointerCapture(e.pointerId); } catch (_) {} } };
       const up = (e) => { e.preventDefault(); held[k] = 0; };
       btn.addEventListener("pointerdown", down);
       btn.addEventListener("pointerup", up);
+      btn.addEventListener("pointercancel", up);
+      btn.addEventListener("lostpointercapture", up);
       btn.addEventListener("pointerleave", up);
     });
     const leave = document.createElement("button");
@@ -1987,19 +2001,23 @@
     waterGeo.setIndex(waterIdx);
     waterGeo.computeVertexNormals();
     const rippleTime = { value: 0 };
+    const rapidsUniform = { value: 0 };
+    const speedUniform = { value: 0 };
     const waterMat = new K.Basic({ map: flow, vertexColors: true, side: 2 });
     if (waterMat && typeof waterMat.onBeforeCompile === "function") {
-      waterMat.customProgramCacheKey = () => "arch-canoe-water-ripple-v1";
+      waterMat.customProgramCacheKey = () => "arch-canoe-water-ripple-v3";
       waterMat.onBeforeCompile = (shader) => {
         shader.uniforms.uRippleTime = rippleTime;
+        shader.uniforms.uRapids = rapidsUniform;
+        shader.uniforms.uBoatSpeed = speedUniform;
         shader.vertexShader = shader.vertexShader
           .replace("#include <common>", "#include <common>\nvarying vec2 vArchWaterUv;")
           .replace("#include <uv_vertex>", "#include <uv_vertex>\nvArchWaterUv = uv;");
         shader.fragmentShader = shader.fragmentShader
-          .replace("#include <common>", "#include <common>\nuniform float uRippleTime;\nvarying vec2 vArchWaterUv;")
+          .replace("#include <common>", "#include <common>\nuniform float uRippleTime;\nuniform float uRapids;\nuniform float uBoatSpeed;\nvarying vec2 vArchWaterUv;")
           .replace(
             "#include <map_fragment>",
-            "#include <map_fragment>\nfloat shore = smoothstep(0.18, 0.0, vArchWaterUv.x) + smoothstep(0.37, 0.55, vArchWaterUv.x);\nfloat rip = 0.5 + 0.5 * sin(vArchWaterUv.y * 28.0 - uRippleTime * 2.2 + sin(vArchWaterUv.x * 18.0) * 1.4);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.97, 1.0), clamp(shore, 0.0, 1.0) * rip * 0.14);"
+            "#include <map_fragment>\nfloat nx = clamp(vArchWaterUv.x / 0.55, 0.0, 1.0);\nfloat shore = smoothstep(0.24, 0.0, nx) + smoothstep(0.76, 1.0, nx);\nfloat flowSpd = 1.9 + uBoatSpeed * 0.07 + uRapids * 2.0;\nfloat ripA = 0.5 + 0.5 * sin(vArchWaterUv.y * 14.0 - uRippleTime * flowSpd + sin(nx * 9.0) * 1.2);\nfloat ripB = 0.5 + 0.5 * sin(nx * 11.0 + vArchWaterUv.y * 10.5 - uRippleTime * (flowSpd * 0.72));\nfloat rip = mix(ripA, ripB, 0.45);\nfloat foamBand = smoothstep(0.58, 0.92, rip) * (0.08 + 0.15 * uRapids);\nfloat crest = uRapids * smoothstep(0.62, 0.95, 0.5 + 0.5 * sin(vArchWaterUv.y * 12.0 - uRippleTime * 4.2 + sin(nx * 7.0 + vArchWaterUv.y * 5.0) * 1.4)) * 0.30;\nfloat centerGlint = max(0.0, 1.0 - abs(nx - 0.5) * 1.8) * smoothstep(0.72, 0.98, 0.5 + 0.5 * sin(vArchWaterUv.y * 16.0 - uRippleTime * 2.8 + nx * 6.5)) * 0.14;\nfloat foamMix = clamp(shore * rip * 0.22 + foamBand + crest + centerGlint, 0.0, 0.56);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.98, 1.0), foamMix);"
           );
       };
     }
@@ -2493,13 +2511,27 @@
       geo.computeVertexNormals();
       return geo;
     }
-    const arrow = new K.Mesh(arrowGeo(), new K.Basic({ vertexColors: true, side: 2 }));
+    const sharedArrowG = arrowGeo();
+    const sharedArrowMat = new K.Basic({ vertexColors: true, side: 2 });
+    const arrow = new K.Mesh(sharedArrowG, sharedArrowMat);
     arrow.name = "arch-arrow";
     arrow.scale.setScalar(3.4);
     arrow.visible = false;
     arrow.frustumCulled = false;
     scene.add(arrow);
-    const trail = new K.Instanced(new K.Sphere(0.08, 5, 4), new K.Basic({ color: 0xf4efe4, transparent: true, opacity: 0.7, depthWrite: false }), 5);
+    const arrow2 = new K.Mesh(sharedArrowG, sharedArrowMat);
+    arrow2.name = "arch-arrow-2";
+    arrow2.scale.setScalar(3.4);
+    arrow2.visible = false;
+    arrow2.frustumCulled = false;
+    scene.add(arrow2);
+    const splashRing = new K.Mesh(new K.Ring(0.55, 0.95, 20), new K.Basic({ color: 0xeaf8ff, transparent: true, opacity: 0, depthWrite: false, side: 2 }));
+    splashRing.name = "arch-arrow-splash-ring";
+    splashRing.rotation.x = -Math.PI / 2;
+    splashRing.visible = false;
+    splashRing.frustumCulled = false;
+    scene.add(splashRing);
+    const trail = new K.Instanced(new K.Sphere(0.09, 5, 4), new K.Basic({ color: 0xffb36b, transparent: true, opacity: 0.85, depthWrite: false }), 10);
     trail.name = "arch-trail";
     trail.frustumCulled = false;
     scene.add(trail);
@@ -2611,6 +2643,9 @@
       mounds: mounds,
       rings: rings,
       arrow: arrow,
+      arrow2: arrow2,
+      splashRing: splashRing,
+      missRing: null,
       trail: trail,
       eddies: eddies,
       bundles: bundles,
@@ -2624,6 +2659,8 @@
       bankBase: bankBase,
       waterMat: waterMat,
       rippleTime: rippleTime,
+      rapidsUniform: rapidsUniform,
+      speedUniform: speedUniform,
       clearTargets: [bank, bluffs].filter(Boolean),
       time: 0,
       tier: "apprentice",
@@ -2699,35 +2736,75 @@
       canoe.eddies.instanceMatrix.needsUpdate = true;
     }
     if (canoe.arrow) {
-      const fly = canoe.vol && canoe.vol.ph === "fly";
-      canoe.arrow.visible = !!fly;
-      const t = fly ? Math.max(0, Math.min(1, canoe.vol.t / 0.7)) : 0;
+      const vol = canoe.vol;
+      const drawPh = vol && vol.ph === "draw";
+      const fly = vol && vol.ph === "fly";
+      const t = fly ? Math.max(0, Math.min(1, vol.t / 0.7)) : 0;
+      const drawK = drawPh ? Math.max(0, Math.min(1, vol.t / Math.max(0.1, vol.draw || 1))) : 0;
       const af = riverFrame(canoe.u + 5.5);
-      const sx = af.x + af.rx * 8.2;
-      const sz = af.z + af.rz * 8.2;
       const rf = riverFrame(canoe.u);
-      const side = canoe.vol ? canoe.vol.ring[0] : canoe.side;
-      const ex = rf.x + rf.rx * side;
-      const ez = rf.z + rf.rz * side;
-      const pointAt = (k) => {
-        const arc = Math.sin(Math.max(0, Math.min(1, k)) * Math.PI) * 2.8;
-        return {
-          x: sx + (ex - sx) * k,
-          y: 1.85 + (0.55 - 1.85) * k + arc,
-          z: sz + (ez - sz) * k
-        };
+      const pointAtIdx = (idx, k) => {
+        const bankSide = idx === 0 ? 8.2 : -8.2;
+        const sx = af.x + af.rx * bankSide;
+        const sz = af.z + af.rz * bankSide;
+        const ringSide = vol ? vol.ring[idx] : canoe.side;
+        const ex = rf.x + rf.rx * ringSide;
+        const ez = rf.z + rf.rz * ringSide;
+        const arc = Math.sin(Math.max(0, Math.min(1, k)) * Math.PI) * (idx === 0 ? 2.8 : 3.2);
+        return { x: sx + (ex - sx) * k, y: 1.95 + (0.55 - 1.95) * k + arc, z: sz + (ez - sz) * k };
       };
-      const p = pointAt(t);
-      const n = pointAt(Math.min(1, t + 0.08));
-      canoe.arrow.position.set(p.x, p.y, p.z);
-      if (canoe.arrow.lookAt) canoe.arrow.lookAt(n.x, n.y, n.z);
+      const showA1 = !!fly;
+      const showA2 = !!(fly && vol.n > 1);
+      canoe.arrow.visible = showA1;
+      if (showA1) {
+        const p = pointAtIdx(0, t), n = pointAtIdx(0, Math.min(1, t + 0.08));
+        canoe.arrow.position.set(p.x, p.y, p.z);
+        if (canoe.arrow.lookAt) canoe.arrow.lookAt(n.x, n.y, n.z);
+      }
+      if (canoe.arrow2) {
+        canoe.arrow2.visible = showA2;
+        if (showA2) {
+          const t2 = Math.max(0, Math.min(1, (vol.t - 0.06) / 0.64));
+          const p2 = pointAtIdx(1, t2), n2 = pointAtIdx(1, Math.min(1, t2 + 0.08));
+          canoe.arrow2.position.set(p2.x, p2.y, p2.z);
+          if (canoe.arrow2.lookAt) canoe.arrow2.lookAt(n2.x, n2.y, n2.z);
+        }
+      }
       if (canoe.trail) {
-        for (let i = 0; i < 5; i++) {
-          const q = pointAt(t - (i + 1) * 0.07);
-          const sc = fly && t - (i + 1) * 0.07 > 0 ? 1.1 - i * 0.16 : 0.001;
+        for (let i = 0; i < 10; i++) {
+          let sc = 0.001, q = { x: 0, y: -30, z: 0 };
+          if (drawPh) {
+            const idx = i < 5 ? 0 : (vol.n > 1 ? 1 : -1);
+            if (idx >= 0) {
+              const slot = (i % 5 + 1) / 6;
+              if (slot <= Math.max(0, (drawK - 0.25) / 0.65)) {
+                q = pointAtIdx(idx, slot);
+                sc = 1.05;
+              }
+            }
+          } else if (fly) {
+            const idx = i < 5 ? 0 : (vol.n > 1 ? 1 : -1);
+            if (idx >= 0) {
+              const local = i % 5;
+              const tk = (idx === 0 ? t : Math.max(0, (vol.t - 0.06) / 0.64)) - (local + 1) * 0.07;
+              if (tk > 0) { q = pointAtIdx(idx, tk); sc = 1.15 - local * 0.17; }
+            }
+          }
           placeInstance(canoe.trail, i, q.x, q.y, q.z, sc, sc, sc, 0);
         }
         canoe.trail.instanceMatrix.needsUpdate = true;
+      }
+      if (canoe.splashRing) {
+        const mr = canoe.missRing;
+        if (mr && mr.t > 0) {
+          canoe.splashRing.visible = true;
+          const k = 1 - mr.t / 0.55;
+          canoe.splashRing.position.set(mr.x, 0.13, mr.z);
+          canoe.splashRing.scale.setScalar(0.6 + k * 2.2);
+          canoe.splashRing.material.opacity = Math.max(0, (1 - k) * 0.85);
+        } else {
+          canoe.splashRing.visible = false;
+        }
       }
     }
     if (canoe.bundles) {
@@ -2846,7 +2923,12 @@
     canoe.vWait = tierSpec().gap;
   }
   function landVolley(x) {
-    if (Math.abs(canoe.side - x) >= 1.15 || canoe.portT > 0) return;
+    if (Math.abs(canoe.side - x) >= 1.15 || canoe.portT > 0) {
+      const rf = riverFrame(canoe.u);
+      canoe.missRing = { x: rf.x + rf.rx * x, z: rf.z + rf.rz * x, t: 0.55 };
+      if (canoe.sfx) canoe.sfx.play("splash");
+      return;
+    }
     canoe.stuck += 1;
     if (canoe.duckT > 0) {
       if (canoe.sfx) canoe.sfx.play("thunk");
@@ -2992,8 +3074,8 @@
     const steer = (held.s || held.right ? 1 : 0) - (held.a || held.left ? 1 : 0);
     const tier = tierSpec();
     let target = fwd * CRUISE * tier.speed;
-    if (fwd > 0 && inRapids(canoe.u)) target *= 1.18;
-    if (canoe.boost > 0) target *= 1.32;
+    if (fwd > 0 && inRapids(canoe.u)) target *= 1.28;
+    if (canoe.boost > 0) target *= 1.38;
     if (canoe.duckT > 0) target *= 0.7;
     if (canoe.portT > 0) target *= 0.55;
     if (canoe.drag > 0) target *= 0.65;
@@ -3057,7 +3139,7 @@
           canoe.misses.rock = 1;
           if (!reduceMotion()) splashCount += 1;
           if (canoe.sfx) canoe.sfx.play("splash");
-          if (canoe.feel) canoe.feel.startShake(0.1, 0.05);
+          if (canoe.feel) { canoe.feel.startHitStop(0.04); canoe.feel.startShake(0.12, 0.07); }
         }
       });
     }
@@ -3072,8 +3154,21 @@
       canoe.flow.offset.y = (canoe.flow.offset.y - stepDt * 0.35) % 1;
       canoe.flow.offset.x = Math.sin((canoe.u || 0) * 0.05) * 0.04;
     }
+    if (canoe.missRing && canoe.missRing.t > 0) canoe.missRing.t = Math.max(0, canoe.missRing.t - stepDt);
+    if (canoe.rapidsUniform) {
+      const rWant = inRapids(canoe.u) ? 1 : 0;
+      canoe.rapidsUniform.value += (rWant - canoe.rapidsUniform.value) * dampFactor(3.5, stepDt);
+    }
+    if (canoe.speedUniform) canoe.speedUniform.value = Math.max(0, canoe.speed);
     if (canoe.rippleTime && !window.__videoPause && !reduceMotion()) {
       canoe.rippleTime.value += stepDt;
+    }
+    if (canoe.cam && !reduceMotion()) {
+      const fovTarget = 55 + (inRapids(canoe.u) ? 4 : 0) + (canoe.boost > 0 ? 5 : 0);
+      if (Math.abs(canoe.cam.fov - fovTarget) > 0.05) {
+        canoe.cam.fov += (fovTarget - canoe.cam.fov) * dampFactor(5.0, stepDt);
+        if (canoe.cam.updateProjectionMatrix) canoe.cam.updateProjectionMatrix();
+      }
     }
     if (canoe.paddle) {
       const swing = Math.sin(canoe.u * 0.42);
@@ -3113,25 +3208,7 @@
       }
       canoe.splash.instanceMatrix.needsUpdate = true;
     }
-    if (canoe.bank && canoe.bank.geometry && canoe.bank.geometry.attributes.color) {
-      const attr = canoe.bank.geometry.attributes.color;
-      const base = canoe.bankBase;
-      const cols = 5;
-      const span = 57 * cols;
-      const shimmer = 0.06 * Math.sin((canoe.u || 0) * 0.18);
-      if (base) {
-        for (let side = 0; side < 2; side++) {
-          for (let i = 0; i < 57; i++) {
-            for (let k = 3; k < 5; k++) {
-              const v = side * span + i * cols + k;
-              const lift = 1 + shimmer * Math.sin(i * 0.35);
-              attr.setXYZ(v, base[v * 3] * lift, base[v * 3 + 1] * lift, Math.min(1, base[v * 3 + 2] * lift + shimmer * 0.15));
-            }
-          }
-        }
-        attr.needsUpdate = true;
-      }
-    }
+    // Removed per-frame CPU bank vertex-color loop to save iPad frame budget.
     if (canoe.spray) {
       const wet = inRapids(canoe.u);
       for (let i = 0; i < 5; i++) {

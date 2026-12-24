@@ -1,0 +1,23 @@
+# Fast zero-browser pre-check: JS syntax, prompt-radius overlaps, mesh winding, pure-Node unit tests.
+# Plain Node built-ins only (no npm install, no Chrome). Does not deploy and does not change Pages.
+name: precheck
+on:
+  push:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: precheck-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  precheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Fast Node pre-check
+        run: node scripts/precheck.mjs

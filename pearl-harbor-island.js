@@ -30,10 +30,10 @@
     homeX: 0,
     homeZ: 0,
     homeDistanceM: Number(Math.hypot(420, 210).toFixed(1)),
-    libertyX: 230.4,
-    libertyZ: 160.7,
-    libertyRadius: 26.5,
-    libertyClearanceM: 147.4,
+    libertyX: 245,
+    libertyZ: 170,
+    libertyRadius: 41.9,
+    libertyClearanceM: 115.6,
     minNeighborClearanceM: 110,
     spotRadius: 3.1
   });
@@ -103,6 +103,219 @@
       detail: "People from around the world visit to honor those who served and reflect on peace."
     })
   ]);
+
+  // 4-pedestal chronological timeline mini-quest (visit all 4 in order to earn a star)
+  const QUEST_PEDESTALS = Object.freeze([
+    Object.freeze({ id: "ped-1887", order: 0, year: "1887", title: "Harbor Treaty", x: -6.2, y: 1.72, z: 3.1, detail: TIMELINE[0].detail }),
+    Object.freeze({ id: "ped-1941a", order: 1, year: "Dec 7, 1941", title: "Surprise Attack", x: -2.0, y: 1.72, z: 3.1, detail: TIMELINE[1].detail }),
+    Object.freeze({ id: "ped-1941b", order: 2, year: "Dec 8, 1941", title: "Entering WWII", x: 2.2, y: 1.72, z: 3.1, detail: TIMELINE[2].detail }),
+    Object.freeze({ id: "ped-1962", order: 3, year: "1962", title: "Memorial Dedicated", x: 6.4, y: 1.72, z: 3.1, detail: TIMELINE[3].detail })
+  ]);
+
+  // Harbor pier spatial audio origin (world coords of dock tip)
+  const PIER_AUDIO_ORIGIN = Object.freeze({
+    x: ANCHOR.x - 8.6,
+    z: ANCHOR.z + 17.7,
+    refDist: 14,
+    maxDist: 95
+  });
+
+  function computeSpatialGain(listenerX, listenerZ, opts) {
+    const ref = (opts && Number.isFinite(opts.refDist)) ? opts.refDist : PIER_AUDIO_ORIGIN.refDist;
+    const max = (opts && Number.isFinite(opts.maxDist)) ? opts.maxDist : PIER_AUDIO_ORIGIN.maxDist;
+    const lx = Number.isFinite(listenerX) ? listenerX : PIER_AUDIO_ORIGIN.x;
+    const lz = Number.isFinite(listenerZ) ? listenerZ : PIER_AUDIO_ORIGIN.z;
+    const dist = Math.hypot(lx - PIER_AUDIO_ORIGIN.x, lz - PIER_AUDIO_ORIGIN.z);
+    if (dist >= max) return 0;
+    if (dist <= ref) return 1;
+    const gain = 1 - (dist - ref) / (max - ref);
+    return Number(Math.max(0, Math.min(1, gain)).toFixed(3));
+  }
+
+  function createQuestState() {
+    let stepIndex = 0;
+    let mistakes = 0;
+    let starEarned = false;
+    const visited = [];
+
+    function progressText() {
+      if (starEarned) return "★ Star earned! 4/4";
+      const next = QUEST_PEDESTALS[stepIndex];
+      return next ? ("Timeline " + stepIndex + "/4 · Next: " + next.year) : ("Timeline " + stepIndex + "/4");
+    }
+
+    function snapshot() {
+      return {
+        stepIndex,
+        total: QUEST_PEDESTALS.length,
+        visited: visited.slice(),
+        mistakes,
+        starEarned,
+        completed: starEarned,
+        nextExpected: starEarned ? null : QUEST_PEDESTALS[stepIndex],
+        progressText: progressText()
+      };
+    }
+
+    function visit(idOrIndex) {
+      if (starEarned) {
+        return Object.assign({ ok: true, alreadyComplete: true, wrongOrder: false }, snapshot());
+      }
+      const target = typeof idOrIndex === "number"
+        ? QUEST_PEDESTALS[idOrIndex]
+        : QUEST_PEDESTALS.find(function (p) { return p.id === idOrIndex || p.year === idOrIndex; });
+      if (!target) {
+        return Object.assign({ ok: false, notFound: true, wrongOrder: false }, snapshot());
+      }
+      if (target.order === stepIndex) {
+        visited.push(target.id);
+        stepIndex += 1;
+        if (stepIndex >= QUEST_PEDESTALS.length) {
+          starEarned = true;
+        }
+        return Object.assign({
+          ok: true,
+          wrongOrder: false,
+          pedestal: target,
+          justEarnedStar: starEarned
+        }, snapshot());
+      }
+      mistakes += 1;
+      return Object.assign({
+        ok: false,
+        wrongOrder: true,
+        pedestal: target,
+        expected: QUEST_PEDESTALS[stepIndex]
+      }, snapshot());
+    }
+
+    function reset() {
+      stepIndex = 0;
+      mistakes = 0;
+      starEarned = false;
+      visited.length = 0;
+      return snapshot();
+    }
+
+    return { visit, snapshot, reset, progressText };
+  }
+
+  function createAudioEngine() {
+    let ctx = null;
+    const activeNodes = new Set();
+    let lastCue = null;
+    let cueCount = 0;
+    let closed = false;
+
+    function ensureContext() {
+      if (closed || !root) return null;
+      if (ctx) return ctx;
+      const AC = root.AudioContext || root.webkitAudioContext;
+      if (!AC) return null;
+      try {
+        ctx = new AC();
+        return ctx;
+      } catch (err) {
+        _warnOnce("pearl-harbor:audio-ctx", err);
+        return null;
+      }
+    }
+
+    function triggerTone(kind, freqList, durationSec, baseGain, listener) {
+      if (closed || isMuted()) return { played: false, reason: isMuted() ? "muted" : "closed", kind };
+      const gainScale = listener ? computeSpatialGain(listener.x, listener.z) : 1;
+      if (gainScale <= 0) return { played: false, reason: "out-of-range", kind, gain: 0 };
+
+      const ac = ensureContext();
+      if (!ac) return { played: false, reason: "no-audio-context", kind, gain: gainScale };
+
+      const now = ac.currentTime || 0;
+      const master = typeof ac.createGain === "function" ? ac.createGain() : null;
+      if (master && master.gain) {
+        const gVal = baseGain * gainScale;
+        if (typeof master.gain.setValueAtTime === "function") {
+          master.gain.setValueAtTime(0.0001, now);
+          if (typeof master.gain.linearRampToValueAtTime === "function") {
+            master.gain.linearRampToValueAtTime(gVal, now + (kind === "foghorn" ? 0.18 : 0.015));
+          }
+          if (typeof master.gain.exponentialRampToValueAtTime === "function") {
+            master.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+          }
+        } else {
+          master.gain.value = gVal;
+        }
+        if (ac.destination && typeof master.connect === "function") master.connect(ac.destination);
+      }
+
+      const oscs = [];
+      for (let i = 0; i < freqList.length; i++) {
+        if (typeof ac.createOscillator !== "function") break;
+        const osc = ac.createOscillator();
+        osc.type = kind === "foghorn" ? (i === 0 ? "sawtooth" : "triangle") : "sine";
+        if (osc.frequency && typeof osc.frequency.setValueAtTime === "function") {
+          osc.frequency.setValueAtTime(freqList[i], now);
+        } else if (osc.frequency) {
+          osc.frequency.value = freqList[i];
+        }
+        if (master && typeof osc.connect === "function") osc.connect(master);
+        else if (ac.destination && typeof osc.connect === "function") osc.connect(ac.destination);
+        if (typeof osc.start === "function") osc.start(now);
+        if (typeof osc.stop === "function") osc.stop(now + durationSec + 0.02);
+        activeNodes.add(osc);
+        oscs.push(osc);
+        osc.onended = function () {
+          activeNodes.delete(osc);
+          try { if (typeof osc.disconnect === "function") osc.disconnect(); } catch (err) { _warnOnce("pearl-harbor:osc-disc", err); }
+        };
+      }
+      if (master) activeNodes.add(master);
+      cueCount += 1;
+      lastCue = { kind, gain: gainScale, time: now, durationSec };
+      return { played: true, kind, gain: gainScale, oscillators: oscs.length };
+    }
+
+    function playFoghorn(listener) {
+      return triggerTone("foghorn", [98, 146.8], 1.35, 0.14, listener);
+    }
+
+    function playHarborBell(listener) {
+      return triggerTone("bell", [523.25, 783.99, 1046.5], 0.95, 0.11, listener);
+    }
+
+    function stop() {
+      activeNodes.forEach(function (node) {
+        if (!node) return;
+        try {
+          if (typeof node.stop === "function") node.stop();
+        } catch (err) {
+          _warnOnce("pearl-harbor:audio-stop", err);
+        } finally {
+          try {
+            if (typeof node.disconnect === "function") node.disconnect();
+          } catch (err) {
+            _warnOnce("pearl-harbor:audio-disconnect", err);
+          }
+        }
+      });
+      activeNodes.clear();
+    }
+
+    function dispose() {
+      if (closed) return;
+      closed = true;
+      stop();
+      if (ctx && typeof ctx.close === "function") {
+        try { ctx.close(); } catch (err) { _warnOnce("pearl-harbor:audio-close", err); }
+      }
+      ctx = null;
+    }
+
+    function getState() {
+      return { closed, hasContext: !!ctx, activeNodes: activeNodes.size, cueCount, lastCue };
+    }
+
+    return { playFoghorn, playHarborBell, stop, dispose, getState };
+  }
 
   const FACTS = Object.freeze([
     Object.freeze({
@@ -676,10 +889,72 @@
     if (typeof shrubs.computeBoundingSphere === "function") shrubs.computeBoundingSphere();
     group.add(shrubs);
 
+    // 10. Four chronological timeline mini-quest pedestals (3 InstancedMesh calls -> 18 total draws)
+    const quest = createQuestState();
+    const audio = createAudioEngine();
+
+    const pedShaftGeo = trackGeo(new THREE.BoxGeometry(0.68, 1.35, 0.68));
+    const pedShafts = new THREE.InstancedMesh(pedShaftGeo, stoneMat, QUEST_PEDESTALS.length);
+    pedShafts.name = "ph-timeline-pedestals";
+
+    const pedCapGeo = trackGeo(new THREE.BoxGeometry(0.86, 0.2, 0.86));
+    const pedCaps = new THREE.InstancedMesh(pedCapGeo, bronzeMat, QUEST_PEDESTALS.length);
+    pedCaps.name = "ph-timeline-caps";
+
+    const pedBeaconMat = makeMat(0xffd23f, 0.35, 0.2, { emissive: 0x3b2a00 });
+    const pedBeaconGeo = trackGeo(new THREE.OctahedronGeometry(0.24, 0));
+    const pedBeacons = new THREE.InstancedMesh(pedBeaconGeo, pedBeaconMat, QUEST_PEDESTALS.length);
+    pedBeacons.name = "ph-timeline-beacons";
+
+    const cDone = THREE.Color ? new THREE.Color(0x2fb14a) : null;
+    const cNext = THREE.Color ? new THREE.Color(0xffd23f) : null;
+    const cWait = THREE.Color ? new THREE.Color(0x8899ad) : null;
+
+    function syncPedestalBeacons() {
+      const qs = quest.snapshot();
+      for (let i = 0; i < QUEST_PEDESTALS.length; i++) {
+        const p = QUEST_PEDESTALS[i];
+        dummy.position.set(p.x, p.y + 1.85, p.z);
+        const s = qs.visited.includes(p.id) ? 1.15 : (i === qs.stepIndex ? 1.05 : 0.78);
+        dummy.scale.set(s, s, s);
+        dummy.rotation.set(0, i * 0.6, 0);
+        dummy.updateMatrix();
+        pedBeacons.setMatrixAt(i, dummy.matrix);
+        if (typeof pedBeacons.setColorAt === "function" && cDone && cNext && cWait) {
+          pedBeacons.setColorAt(i, qs.visited.includes(p.id) ? cDone : (i === qs.stepIndex ? cNext : cWait));
+        }
+      }
+      pedBeacons.instanceMatrix.needsUpdate = true;
+      if (pedBeacons.instanceColor) pedBeacons.instanceColor.needsUpdate = true;
+      if (typeof pedBeacons.computeBoundingSphere === "function") pedBeacons.computeBoundingSphere();
+    }
+
+    for (let i = 0; i < QUEST_PEDESTALS.length; i++) {
+      const p = QUEST_PEDESTALS[i];
+      dummy.position.set(p.x, p.y + 0.68, p.z);
+      dummy.scale.set(1, 1, 1);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      pedShafts.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(p.x, p.y + 1.42, p.z);
+      dummy.updateMatrix();
+      pedCaps.setMatrixAt(i, dummy.matrix);
+    }
+    pedShafts.instanceMatrix.needsUpdate = true;
+    pedCaps.instanceMatrix.needsUpdate = true;
+    if (typeof pedShafts.computeBoundingSphere === "function") pedShafts.computeBoundingSphere();
+    if (typeof pedCaps.computeBoundingSphere === "function") pedCaps.computeBoundingSphere();
+    syncPedestalBeacons();
+    group.add(pedShafts);
+    group.add(pedCaps);
+    group.add(pedBeacons);
+
     // Visibility listener (paired with removeEventListener in dispose)
     const onVisibility = function () {
       if (typeof document !== "undefined" && document.hidden) {
         stopSpeech();
+        audio.stop();
       }
     };
     if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
@@ -767,6 +1042,7 @@
       if (disposed) return;
       disposed = true;
       stopSpeech();
+      audio.dispose();
       if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
         document.removeEventListener("visibilitychange", onVisibility);
       }
@@ -813,6 +1089,26 @@
       speakPassage: function () { return speakText(PASSAGE); },
       stopSpeech,
       isMotionPaused,
+      questPedestals: QUEST_PEDESTALS,
+      visitPedestal: function (idOrIndex, listener) {
+        const res = quest.visit(idOrIndex);
+        syncPedestalBeacons();
+        if (res.ok && !res.alreadyComplete) {
+          audio.playHarborBell(listener);
+          if (res.justEarnedStar) audio.playFoghorn(listener);
+        }
+        return res;
+      },
+      getQuestState: function () { return quest.snapshot(); },
+      resetQuest: function () {
+        const res = quest.reset();
+        syncPedestalBeacons();
+        return res;
+      },
+      playFoghorn: function (listener) { return audio.playFoghorn(listener); },
+      playHarborBell: function (listener) { return audio.playHarborBell(listener); },
+      stopAudio: function () { audio.stop(); },
+      getAudioState: function () { return audio.getState(); },
       dispose
     };
   }
@@ -827,6 +1123,11 @@
     BUDGET,
     PASSAGE,
     TIMELINE,
+    QUEST_PEDESTALS,
+    PIER_AUDIO_ORIGIN,
+    computeSpatialGain,
+    createQuestState,
+    createAudioEngine,
     FACTS,
     QUESTIONS,
     QUIZ_CONFIG,

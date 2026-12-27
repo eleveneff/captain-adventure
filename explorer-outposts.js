@@ -144,7 +144,7 @@
     const badgeX = isGeo ? 78 : 242;
     const badgeY = compact ? 18 : 24;
     const arrivalBadge = arrived
-      ? `<g class="eo-arrived-badge${(typeof window !== "undefined" && window.__videoPause) ? " is-paused" : " is-pop"}" data-popped="1" transform="translate(${badgeX},${badgeY})">` +
+      ? `<g class="eo-arrived-badge${(typeof window !== "undefined" && (window.__videoPause || window.CAReduceMotion || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches))) ? " is-paused" : " is-pop"}" data-popped="1" transform="translate(${badgeX},${badgeY})">` +
           `<rect x="-46" y="-11" width="92" height="22" rx="11" fill="#1b5e20"/>` +
           `<text x="0" y="3.5" text-anchor="middle" font-size="9.5" font-weight="800" fill="#fff">Arrived!${coins > 0 ? " +" + coins : ""}</text>` +
         `</g>`
@@ -218,7 +218,7 @@
         const badgeX = isGeo ? 78 : 242;
         const badgeY = useCompact ? 18 : 24;
         badge = document.createElementNS(NS, "g");
-        const eoPaused = typeof window !== "undefined" && !!window.__videoPause;
+        const eoPaused = typeof window !== "undefined" && !!(window.__videoPause || window.CAReduceMotion || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches));
         badge.setAttribute("class", eoPaused ? "eo-arrived-badge is-paused" : "eo-arrived-badge is-pop");
         badge.setAttribute("data-popped", "1");
         badge.setAttribute("transform", `translate(${badgeX},${badgeY})`);
@@ -260,7 +260,7 @@
     const current = marker.getAttribute("transform");
     if (!target || target === current) return;
     const paused = typeof window !== "undefined" && !!window.__videoPause;
-    const reduced = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = typeof window !== "undefined" && (!!window.CAReduceMotion || !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches));
     const apply = () => {
       marker.setAttribute("transform", target);
       const badge = container.querySelector(".eo-arrived-badge");

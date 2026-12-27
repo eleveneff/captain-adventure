@@ -424,7 +424,7 @@
       if (!inside || !doorWorld) return false;
       const back = doorWorld;
       inside = false;
-      if (window.InteriorRoom) window.InteriorRoom.rest();
+      if (window.InteriorRoom) { window.InteriorRoom.rest(); if (window.InteriorRoom.stopHoldTimer) window.InteriorRoom.stopHoldTimer(); }
       dropDisk();
       showWorld();
       closeCard();

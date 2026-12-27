@@ -2666,8 +2666,8 @@
         if (ch.visible) ch.visible = false;
       });
     }
-    if (window.LibertyInterior && window.LibertyInterior.ownsPrompt && window.LibertyInterior.ownsPrompt()) return;
-    if (window.ArchInterior && window.ArchInterior.ownsPrompt && window.ArchInterior.ownsPrompt()) return;
+    if (window.LibertyInterior && window.LibertyInterior.ownsPrompt && window.LibertyInterior.ownsPrompt()) { showPrompt(""); return; }
+    if (window.ArchInterior && window.ArchInterior.ownsPrompt && window.ArchInterior.ownsPrompt()) { showPrompt(""); return; }
     if (session) { showPrompt(""); return; }
     if (nearDoor()) { showPrompt("E · Enter the Washington Monument"); return; }
     const hit = nearestSpot();

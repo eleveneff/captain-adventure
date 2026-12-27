@@ -82,7 +82,8 @@
   let rushmoreTint = { r: 179 / 255, g: 174 / 255, b: 179 / 255 };
   const GROW = 1.275;
   const SHORE = 1.112;
-  const LIBERTY_F = 16;
+  let LIBERTY_F = 16;
+  const LIBERTY_APPROVED = { x: 245, z: 170 };
   let LIBERTY_S = 50;
   const LIBERTY_R = 7.2;
   const BRIDGE_A = [12, 30];
@@ -2082,9 +2083,13 @@ body.v51-racing #v51-race{display:block}
     (function placeLibertyClear() {
       const isles = (CA.isl && CA.isl.L) || [];
       const pad = LIBERTY_R * GROW + 22;
-      let s = LIBERTY_S;
+      const targetLocal = toFS(LIBERTY_APPROVED.x - host.x, LIBERTY_APPROVED.z - host.z);
+      const prevF = LIBERTY_F;
+      const prevS = LIBERTY_S;
+      let f = targetLocal.f;
+      let s = targetLocal.s;
       for (let n = 0; n < 14; n++) {
-        const c = worldFS(LIBERTY_F, s);
+        const c = worldFS(f, s);
         const x = host.x + c.x;
         const z = host.z + c.z;
         const clear = isles.every((j) => Math.hypot(x - j.cx, z - j.cz) > j.R + pad);
@@ -2092,9 +2097,17 @@ body.v51-racing #v51-race{display:block}
         if (clear && offShore) break;
         s += 8;
       }
-      const shift = s - LIBERTY_S;
+      LIBERTY_F = f;
+      LIBERTY_S = s;
+      const shiftF = f - prevF;
+      const shift = s - prevS;
+      if (shiftF) {
+        BRIDGE_A[0] += shiftF;
+        BRIDGE_B[0] += shiftF;
+        PIER_A[0] += shiftF;
+        PIER_B[0] += shiftF;
+      }
       if (shift) {
-        LIBERTY_S = s;
         BRIDGE_A[1] += shift;
         BRIDGE_B[1] += shift;
         PIER_A[1] += shift;

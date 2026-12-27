@@ -61,6 +61,24 @@ const winMock = {
     speak: (u) => spoken.push(u),
     cancel: () => { canceledCount += 1; }
   },
+  AudioContext: class {
+    constructor() { this.currentTime = 0; this.destination = {}; this.closed = false; this.oscCount = 0; }
+    createGain() {
+      return {
+        gain: { value: 1, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} },
+        connect() {}, disconnect() {}
+      };
+    }
+    createOscillator() {
+      this.oscCount += 1;
+      return {
+        type: "sine",
+        frequency: { value: 440, setValueAtTime() {} },
+        connect() {}, disconnect() {}, start() {}, stop() {}, onended: null
+      };
+    }
+    close() { this.closed = true; }
+  },
   SpeechSynthesisUtterance: class {
     constructor(text) { this.text = text; this.rate = 1; this.pitch = 1; this.lang = ""; }
   }
@@ -90,8 +108,8 @@ assert.equal(PH.ANCHOR.z, 210, "Anchor Z must match JOH-59 (210)");
 assert.ok(PH.ANCHOR.homeDistanceM > 460 && PH.ANCHOR.homeDistanceM < 475, "Home distance should be ~469.6 m");
 assert.ok(PH.ANCHOR.homeDistanceM > 80, "Must sit well clear of Home Harbor racetrack (<80 m)");
 
-const libertyClear = PH.computeClearance(230.4, 160.7, 26.5);
-assert.equal(libertyClear.clearWater, 147.4, "Must keep 147.4 m clear water from Liberty");
+const libertyClear = PH.computeClearance(245, 170, 41.9);
+assert.equal(libertyClear.clearWater, 115.6, "Must keep 115.6 m clear water from approved Liberty (245, 170)");
 assert.equal(libertyClear.passesMinChannel, true, "Liberty channel must be >= 110 m");
 
 const neighbors = [
@@ -309,7 +327,7 @@ assert.equal(flagObj.position.z, -4.2, "flag z must align with flagpole at -4.2"
 
 const stats0 = instance.getStats();
 assert.equal(stats0.withinBudget, true, `Must stay within budget (draws=${stats0.drawCalls}, tris=${stats0.triangles})`);
-assert.ok(stats0.drawCalls <= 16, `Expected <= 16 draw calls, got ${stats0.drawCalls}`);
+assert.ok(stats0.drawCalls <= PH.BUDGET.maxDrawCalls, `Expected <= ${PH.BUDGET.maxDrawCalls} draw calls, got ${stats0.drawCalls}`);
 assert.ok(stats0.instancedGroups >= 4, "Should batch bays, pilings, bollards, and shrubs via InstancedMesh");
 assert.equal(docMock._listeners.get("visibilitychange")?.size, 1, "Must register visibility listener");
 
@@ -415,3 +433,48 @@ console.log(
   `tests/pearl-harbor-island.test.mjs: ALL CHECKS PASSED ` +
   `(anchor=(420,210), libertyClear=${libertyClear.clearWater}m, draws=${stats0.drawCalls}, tris=${stats0.triangles}, Q=${PH.QUESTIONS.length})`
 );
+
+// ---------- Wave 5: 4-Pedestal Chronological Quest & Spatial Pier Audio ----------
+const qMount = PH.mount({ THREE: MockTHREE, scene: { add() {}, remove() {} } });
+assert.equal(qMount.questPedestals.length, 4, "Must expose 4 chronological timeline pedestals");
+assert.equal(qMount.getQuestState().progressText, "Timeline 0/4 · Next: 1887");
+
+// Out-of-order tap rejected without losing progress
+const wrong = qMount.visitPedestal("ped-1962");
+assert.equal(wrong.ok, false, "Out-of-order pedestal must fail");
+assert.equal(wrong.wrongOrder, true, "Must flag wrongOrder");
+assert.equal(wrong.stepIndex, 0, "Progress must stay at 0");
+assert.equal(wrong.mistakes, 1, "Mistake count should increment");
+
+// Muted audio check
+mockMuted = true;
+assert.equal(qMount.playFoghorn({ x: PH.PIER_AUDIO_ORIGIN.x, z: PH.PIER_AUDIO_ORIGIN.z }).played, false, "Foghorn must respect CASfx.muted()");
+assert.equal(qMount.playHarborBell({ x: PH.PIER_AUDIO_ORIGIN.x, z: PH.PIER_AUDIO_ORIGIN.z }).played, false, "Bell must respect CASfx.muted()");
+
+// Unmuted spatial attenuation check
+mockMuted = false;
+const nearBell = qMount.playHarborBell({ x: PH.PIER_AUDIO_ORIGIN.x, z: PH.PIER_AUDIO_ORIGIN.z });
+assert.equal(nearBell.played, true, "Bell should play at pier when unmuted");
+assert.equal(nearBell.gain, 1, "Full gain at pier origin");
+const farHorn = qMount.playFoghorn({ x: PH.PIER_AUDIO_ORIGIN.x + 200, z: PH.PIER_AUDIO_ORIGIN.z });
+assert.equal(farHorn.played, false, "Foghorn beyond maxDist must not play");
+assert.equal(farHorn.reason, "out-of-range");
+
+// Complete all 4 pedestals in chronological order -> earn a star
+assert.equal(qMount.visitPedestal(0, { x: PH.PIER_AUDIO_ORIGIN.x, z: PH.PIER_AUDIO_ORIGIN.z }).stepIndex, 1);
+assert.equal(qMount.visitPedestal("ped-1941a", { x: PH.PIER_AUDIO_ORIGIN.x, z: PH.PIER_AUDIO_ORIGIN.z }).stepIndex, 2);
+assert.equal(qMount.visitPedestal("Dec 8, 1941", { x: PH.PIER_AUDIO_ORIGIN.x, z: PH.PIER_AUDIO_ORIGIN.z }).stepIndex, 3);
+const done = qMount.visitPedestal("ped-1962", { x: PH.PIER_AUDIO_ORIGIN.x, z: PH.PIER_AUDIO_ORIGIN.z });
+assert.equal(done.ok, true);
+assert.equal(done.completed, true);
+assert.equal(done.starEarned, true);
+assert.equal(done.progressText, "★ Star earned! 4/4");
+
+// Reset & dispose cleanup
+const reset = qMount.resetQuest();
+assert.equal(reset.stepIndex, 0);
+assert.equal(reset.starEarned, false);
+qMount.dispose();
+assert.equal(qMount.getAudioState().closed, true, "Audio engine must close cleanly on dispose()");
+assert.equal(qMount.getAudioState().activeNodes, 0, "No active audio nodes should remain after dispose()");
+console.log("WAVE 5 QUEST & SPATIAL AUDIO CHECKS PASSED");

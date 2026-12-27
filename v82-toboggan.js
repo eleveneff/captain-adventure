@@ -259,46 +259,46 @@ function makeBoostTexture(THREE) {
 
 function labelTex(THREE, text, subtitle) {
   const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 192;
+  c.width = 640;
+  c.height = 256;
   const g = c.getContext("2d");
-  const r = 28;
-  g.clearRect(0, 0, 512, 192);
-  // Rounded dark-navy signboard badge
+  const r = 34;
+  g.clearRect(0, 0, 640, 256);
+  // High-contrast rounded dark-navy signboard badge (readable from ~40 m)
   g.beginPath();
-  g.moveTo(r + 8, 10);
-  g.lineTo(504 - r, 10);
-  g.quadraticCurveTo(504, 10, 504, 10 + r);
-  g.lineTo(504, 182 - r);
-  g.quadraticCurveTo(504, 182, 504 - r, 182);
-  g.lineTo(r + 8, 182);
-  g.quadraticCurveTo(8, 182, 8, 182 - r);
-  g.lineTo(8, 10 + r);
-  g.quadraticCurveTo(8, 10, r + 8, 10);
+  g.moveTo(r + 10, 12);
+  g.lineTo(630 - r, 12);
+  g.quadraticCurveTo(630, 12, 630, 12 + r);
+  g.lineTo(630, 244 - r);
+  g.quadraticCurveTo(630, 244, 630 - r, 244);
+  g.lineTo(r + 10, 244);
+  g.quadraticCurveTo(10, 244, 10, 244 - r);
+  g.lineTo(10, 12 + r);
+  g.quadraticCurveTo(10, 12, r + 10, 12);
   g.closePath();
-  const bg = g.createLinearGradient(0, 10, 0, 182);
-  bg.addColorStop(0, "#194085");
-  bg.addColorStop(1, "#0e2550");
+  const bg = g.createLinearGradient(0, 12, 0, 244);
+  bg.addColorStop(0, "#153675");
+  bg.addColorStop(1, "#091b3b");
   g.fillStyle = bg;
   g.fill();
-  g.strokeStyle = "#ffcb42";
-  g.lineWidth = 14;
+  g.strokeStyle = "#ffd04d";
+  g.lineWidth = 18;
   g.stroke();
-  g.fillStyle = "#fffaf0";
-  const fontSize = text.length > 11 ? 48 : 56;
+  g.fillStyle = "#fffdf5";
+  const fontSize = text.length > 11 ? 62 : 76;
   g.font = `900 ${fontSize}px Trebuchet MS, system-ui, sans-serif`;
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.shadowColor = "rgba(0,0,0,0.45)";
-  g.shadowBlur = 8;
-  g.shadowOffsetY = 3;
-  g.fillText(text, 256, subtitle ? 86 : 98, 468);
+  g.shadowColor = "rgba(0,0,0,0.6)";
+  g.shadowBlur = 10;
+  g.shadowOffsetY = 4;
+  g.fillText(text, 320, subtitle ? 112 : 128, 580);
   if (subtitle) {
     g.shadowBlur = 0;
     g.shadowOffsetY = 0;
-    g.fillStyle = "#ffd666";
-    g.font = "800 24px Trebuchet MS, system-ui, sans-serif";
-    g.fillText(subtitle, 256, 146);
+    g.fillStyle = "#ffe074";
+    g.font = "900 32px Trebuchet MS, system-ui, sans-serif";
+    g.fillText(subtitle, 320, 194);
   }
   const tex = new THREE.CanvasTexture(c);
   if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
@@ -579,10 +579,10 @@ function buildValleyTerrain(THREE) {
   const offsets = [BERM_HALF - 0.6, 20, 34, 52, 82, 128, 195];
   const sides = [-1, 1];
   const parts = [];
-  const cTop = new THREE.Color("#f6efe6");
-  const cMid = new THREE.Color("#d6e4f2");
-  const cLow = new THREE.Color("#b8cee6");
-  const cRock = new THREE.Color("#8899ad");
+  const cTop = new THREE.Color("#fbf7f0");
+  const cMid = new THREE.Color("#c3d7ee");
+  const cLow = new THREE.Color("#93b1d4");
+  const cRock = new THREE.Color("#5d738f");
   const tmp = new THREE.Color();
 
   for (const s of sides) {
@@ -642,12 +642,12 @@ function buildDistantPeaks(THREE) {
     const dist = 360 + rnd() * 140;
     const px = Math.cos(a) * dist + centerX(LEN * 0.65);
     const pz = LEN * 0.45 + Math.sin(a) * 520 + 280;
-    specs.push({ x: px, z: pz, r: 95 + rnd() * 75, h: 150 + rnd() * 130, col: "#7d94b8" });
+    specs.push({ x: px, z: pz, r: 95 + rnd() * 75, h: 150 + rnd() * 130, col: "#546e94" });
   }
   for (let i = 0; i < 10; i++) {
     const px = centerX(LEN) + (i - 4.5) * 95;
     const pz = LEN + 170 + (i % 2) * 55;
-    specs.push({ x: px, z: pz, r: 78 + rnd() * 52, h: 95 + rnd() * 80, col: "#8da4c4" });
+    specs.push({ x: px, z: pz, r: 78 + rnd() * 52, h: 95 + rnd() * 80, col: "#6480a6" });
   }
   specs.forEach((p) => {
     const baseY = trackY(Math.min(LEN, Math.max(0, p.z))) - 65;
@@ -868,14 +868,14 @@ function buildOverheadGate(THREE, choices, order, trackTexFn) {
     const tex = trackTexFn(THREE, choice, laneLabels[lane]);
     const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide });
     // Front plane rotated PI so it faces -Z toward the approaching player (never mirrored!)
-    const signFront = new THREE.Mesh(new THREE.PlaneGeometry(3.9, 1.5), mat);
+    const signFront = new THREE.Mesh(new THREE.PlaneGeometry(3.95, 2.0), mat);
     signFront.name = `v82-gate-sign-${lane}`;
-    signFront.position.set((lane - 1) * LANE, 6.2, -0.52);
+    signFront.position.set((lane - 1) * LANE, 6.55, -0.52);
     signFront.rotation.y = Math.PI;
     grp.add(signFront);
 
-    const signBack = new THREE.Mesh(new THREE.PlaneGeometry(3.9, 1.5), mat);
-    signBack.position.set((lane - 1) * LANE, 6.2, 0.52);
+    const signBack = new THREE.Mesh(new THREE.PlaneGeometry(3.95, 2.0), mat);
+    signBack.position.set((lane - 1) * LANE, 6.55, 0.52);
     grp.add(signBack);
 
     // Timber hanging straps
@@ -1385,7 +1385,7 @@ export function installToboggan(THREE, CA, hooks) {
     if (scene) return;
     scene = new THREE.Scene();
     scene.background = new THREE.Color("#b8d7f0");
-    scene.fog = new THREE.Fog("#e8dfd2", 185, 620);
+    scene.fog = new THREE.Fog("#e2d9cd", 220, 680);
 
     // Bright stylized golden-hour lighting + cool alpine sky fill
     scene.add(trackMeshTree(buildSkyDome(THREE)));
@@ -1416,7 +1416,7 @@ export function installToboggan(THREE, CA, hooks) {
     archRef = arch;
     const archPlaza = arch.getObjectByName("gateway-arch-plaza");
     if (archPlaza) archPlaza.visible = false;
-    arch.position.set(centerX(44), trackY(44) - 0.8, 44);
+    arch.position.set(centerX(46), trackY(46) - 0.8, 46);
     arch.rotation.y = trailYaw(44);
     scene.add(arch);
 
@@ -1684,10 +1684,11 @@ export function installToboggan(THREE, CA, hooks) {
     const k = Math.max(0, Math.min(1, speed / BOOST));
     const quiet = isReducedMotion() || !!window.__videoPause;
     if (running) stepArcade(dt, quiet);
+    const startFrame = z < 44 ? (1 - Math.max(0, z) / 44) : 0;
     const pose = Feel.chasePose({
       x: 0, y: p.y + 0.4 + airY * 0.5, speed: speed, top: BOOST,
-      behind: 7.8 + 1.8 * k, height: 3.35 + 0.65 * k,
-      look: 14, lookY: 1.4, fov0: 58, fovKick: quiet ? 0 : 9, minY: p.y + 2.2
+      behind: 7.8 + 1.8 * k + startFrame * 4.2, height: 3.35 + 0.65 * k + startFrame * 1.45,
+      look: 14 + startFrame * 6, lookY: 1.4 + startFrame * 2.2, fov0: 58 + startFrame * 6, fovKick: quiet ? 0 : 9, minY: p.y + 2.2
     });
     const fx = Math.sin(p.yaw);
     const fz = Math.cos(p.yaw);
@@ -1906,7 +1907,7 @@ export function installToboggan(THREE, CA, hooks) {
     window.__MG_OPEN = 1;
     document.body.classList.add("v82-riding");
     if (hudEl) hudEl.classList.add("on");
-    cam.position.set(centerX(12), trackY(12) + 4.2, 3);
+    cam.position.set(centerX(8), trackY(8) + 5.8, -5.5);
     aim(0.016, false);
     hud("A left · S / D right · W gas · Space boost");
     scheduleFrame();

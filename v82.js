@@ -483,7 +483,11 @@ function boot(CA) {
     r.__v82 = 1;
   }
   hook();
-  setInterval(hook, 400);
+  const _v82HookTimer = setInterval(hook, 400);
+  window.addEventListener("pagehide", () => {
+    clearInterval(_v82HookTimer);
+    if (window.CAV82 && window.CAV82.disposeToboggan) window.CAV82.disposeToboggan();
+  });
   const liberty = window.CaptainLiberty;
   if (liberty && liberty.ready && liberty.ready.then) {
     liberty.ready.then(() => {

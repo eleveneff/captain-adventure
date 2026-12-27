@@ -327,4 +327,7 @@
     onState: onState,
     stopTimer: function () { if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; } }
   };
+  if (typeof window !== "undefined" && window.addEventListener) {
+    window.addEventListener("pagehide", function () { if (window.MonumentVideo && window.MonumentVideo.stopTimer) window.MonumentVideo.stopTimer(); });
+  }
 })();

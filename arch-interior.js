@@ -1656,7 +1656,7 @@
     if (attempt && !attempt.paid && !clearedFlag()) attempt = null;
     fadeThrough(() => {
       inside = false;
-      if (window.InteriorRoom) window.InteriorRoom.rest();
+      if (window.InteriorRoom) { window.InteriorRoom.rest(); if (window.InteriorRoom.stopHoldTimer) window.InteriorRoom.stopHoldTimer(); }
       dropDisk();
       showWorld();
       closeCard();

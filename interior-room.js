@@ -51,6 +51,7 @@
   }
 
   function hold(spec) {
+    ensureHoldTimer();
     const CA = root.CaptainAdventure;
     if (!CA || !CA.captain || !spec) return null;
     hookRender();
@@ -132,10 +133,14 @@
     lastGroup = null;
   }
 
-  let holdTimer = setInterval(function () {
-    if (typeof document !== "undefined" && document.hidden) return;
-    if (watched) hold(watched);
-  }, 50);
+  let holdTimer = null;
+  function ensureHoldTimer() {
+    if (holdTimer) return;
+    holdTimer = setInterval(function () {
+      if (typeof document !== "undefined" && document.hidden) return;
+      if (watched) hold(watched);
+    }, 50);
+  }
   function stopHoldTimer() {
     if (holdTimer) { clearInterval(holdTimer); holdTimer = null; }
   }

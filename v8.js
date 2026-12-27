@@ -348,6 +348,7 @@
     rideFx(CA);
     auditPass(CA);
     root.__v8 = { posts: posts, hemi: !!hemi, wind: true, mat: typeof CA.mat === "function", stop: function () { if (root.__v8Timer) { root.clearInterval(root.__v8Timer); root.__v8Timer = 0; } } };
+    if (root.addEventListener && !root.__v8PageHide) { root.__v8PageHide = 1; root.addEventListener("pagehide", function () { if (root.__v8 && root.__v8.stop) root.__v8.stop(); }); }
   }
 
   function rideFx(CA) {

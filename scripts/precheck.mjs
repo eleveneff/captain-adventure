@@ -306,19 +306,27 @@ function silentCatchCheck() {
     return;
   }
   // Pre-existing legacy empty catches frozen as baseline (do not expand; fix in owning waves).
-  const LEGACY_BASELINE = new Set([
-    "ballgame.js:426",
-    "fieldgoal.js:58",
-    "fieldgoal.js:515",
-    "fieldgoal.js:545",
-    "homerun.js:1810",
-    "homerun.js:1882",
-    "homerun.js:1904",
-    "pirate-lair.js:3",
-    "sports-feel.js:73",
-    "v8.js:595",
-    "v8.js:602",
-  ]);
+  // Matched by file + normalized surrounding source text, not line number, so unrelated
+  // insertions above a legacy catch do not turn it into a false "new" hit. Each signature
+  // may be consumed at most once, so a duplicated legacy catch still counts as new.
+  const LEGACY_BASELINE = [
+    ["ballgame.js", "try { var arc = S.ensureArcade(root.CaptainAdventure.state()); arc.ballclub = st.clubId; arc.ballopp = st.oppId; } catch (e) {}"],
+    ["fieldgoal.js", "state(); if (!save) return; var a = S.ensureArcade(save); if (typeof a.longKick !== \"number\" || yards > a.longKick) a.longKick = yards; } catch (e) {}"],
+    ["fieldgoal.js", "r!\" : \"Nice kicking, Captain!\"; }, init: function (n) { var save = null; try { save = root.CaptainAdventure && root.CaptainAdventure.state(); } catch (e) {}"],
+    ["fieldgoal.js", "e >= 3, st.score >= 25); } } if (prev !== st.diffName) { try { S.ensureArcade(root.CaptainAdventure.state()).diff.football = st.diffName; } catch (e) {}"],
+    ["homerun.js", "g!\" : \"Great swings, Captain!\"; }, init: function (n) { var save = null; try { save = root.CaptainAdventure && root.CaptainAdventure.state(); } catch (e) {}"],
+    ["homerun.js", "var arcSave = S.ensureArcade(root.CaptainAdventure.state()); arcSave.ballclub = st.team; arcSave.ballopp = st.visitor; } catch (e) {}"],
+    ["homerun.js", "r >= 3, st.score >= 10); } } if (prev !== st.diffName) { try { S.ensureArcade(root.CaptainAdventure.state()).diff.baseball = st.diffName; } catch (e) {}"],
+    ["pirate-lair.js", "ctx.Ne.v45.owned[id]=1;ctx.Cn();ctx.Vi();try{ctx.Vf(\"-\"+d.price)}catch(e){}"],
+    ["sports-feel.js", "function state() { try { if (root.CaptainAdventure && root.CaptainAdventure.state) return root.CaptainAdventure.state(); } catch (e) {}"],
+    ["v8.js", "root.setTimeout(function () { el.style.opacity = \"0\"; }, 200); try { if (CA.renderer && CA.renderer.compile) CA.renderer.compile(CA.scene, CA.camera); } catch (err) {}"],
+    ["v8.js", "var out = fn.apply(this, arguments); firstOpen(CA); try { if (CA.renderer && CA.renderer.compile) CA.renderer.compile(CA.scene, CA.camera); } catch (err) {}"],
+  ];
+  const legacyLeft = new Map();
+  for (const [file, sig] of LEGACY_BASELINE) {
+    const key = file + "\n" + sig;
+    legacyLeft.set(key, (legacyLeft.get(key) || 0) + 1);
+  }
   const re = /catch\s*(?:\(\s*[^)]*\s*\))?\s*\{\s*\}/g;
   const hits = [];
   let bundledSkipped = 0;
@@ -341,7 +349,18 @@ function silentCatchCheck() {
       }
       const line = src.slice(0, m.index).split("\n").length;
       const loc = file + ":" + line;
-      if (LEGACY_BASELINE.has(loc)) {
+      const sig = src.slice(Math.max(0, m.index - 320), m.index + m[0].length).replace(/\s+/g, " ").trim();
+      let legacyHit = false;
+      for (const [baseFile, baseSig] of LEGACY_BASELINE) {
+        if (baseFile !== file || !sig.endsWith(baseSig)) continue;
+        const key = baseFile + "\n" + baseSig;
+        if ((legacyLeft.get(key) || 0) > 0) {
+          legacyLeft.set(key, legacyLeft.get(key) - 1);
+          legacyHit = true;
+        }
+        break;
+      }
+      if (legacyHit) {
         legacySkipped++;
         continue;
       }

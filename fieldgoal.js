@@ -55,7 +55,17 @@
   var CONFETTI_COLORS = ["#ffd23f", "#ffffff", "#47c46b", "#ff6b6b", "#5ad1ff"];
 
   function motionPaused() {
-    var reduced = !!(REDUCED_MOTION_MQ && REDUCED_MOTION_MQ.matches);
+    // In-game "Reduce motion" toggle (comfort.js sets state.reduceMotion and window.CAReduceMotion).
+    var inGame = !!(typeof window !== "undefined" && window.CAReduceMotion);
+    if (!inGame) {
+      try {
+        var rmSave = root.CaptainAdventure && root.CaptainAdventure.state && root.CaptainAdventure.state();
+        inGame = !!(rmSave && rmSave.reduceMotion);
+      } catch (e) {
+        if (typeof console !== "undefined" && console.warn) console.warn("fieldgoal:reduce-motion", e);
+      }
+    }
+    var reduced = !!(REDUCED_MOTION_MQ && REDUCED_MOTION_MQ.matches) || inGame;
     var paused = !!(root && root.__videoPause) ||
       !!(typeof window !== "undefined" && window.__videoPause);
     return reduced || paused;
@@ -66,7 +76,9 @@
       if (root.CASfx && typeof root.CASfx.muted === "function" && root.CASfx.muted()) return true;
       var save = root.CaptainAdventure && root.CaptainAdventure.state && root.CaptainAdventure.state();
       if (save && save.sound === false) return true;
-    } catch (e) {}
+    } catch (e) {
+      if (typeof console !== "undefined" && console.warn) console.warn("fieldgoal:mute-check", e);
+    }
     return false;
   }
 
@@ -82,7 +94,9 @@
       }
       if (audio.state === "suspended" && typeof audio.resume === "function") {
         var resumed = audio.resume();
-        if (resumed && typeof resumed.catch === "function") resumed.catch(function () {});
+        if (resumed && typeof resumed.catch === "function") resumed.catch(function (err) {
+          if (typeof console !== "undefined" && console.warn) console.warn("fieldgoal:audio-resume", err);
+        });
       }
       var t0 = audio.currentTime;
       var notes = [523.25, 659.25, 783.99];
@@ -100,7 +114,9 @@
         gain.gain.exponentialRampToValueAtTime(0.0001, e);
         osc.onended = (function (o, g) {
           return function () {
-            try { o.disconnect(); g.disconnect(); } catch (err) {}
+            try { o.disconnect(); g.disconnect(); } catch (err) {
+              if (typeof console !== "undefined" && console.warn) console.warn("fieldgoal:chime-disconnect", err);
+            }
           };
         })(osc, gain);
         osc.start(s);
@@ -123,17 +139,17 @@
     var oy = view.base - 105 * view.scale;
     var parts = [];
     for (var i = 0; i < 24; i++) {
-      var ang = -Math.PI + (st.rand() * Math.PI);
-      var spd = 120 + st.rand() * 240;
+      var ang = -Math.PI + (Math.random() * Math.PI);
+      var spd = 120 + Math.random() * 240;
       parts.push({
-        x: ox + (st.rand() - 0.5) * 80,
-        y: oy + (st.rand() - 0.5) * 24,
+        x: ox + (Math.random() - 0.5) * 80,
+        y: oy + (Math.random() - 0.5) * 24,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd - 40,
-        w: 6 + st.rand() * 5,
-        h: 4 + st.rand() * 4,
-        rot: st.rand() * Math.PI * 2,
-        vr: (st.rand() - 0.5) * 14,
+        w: 6 + Math.random() * 5,
+        h: 4 + Math.random() * 4,
+        rot: Math.random() * Math.PI * 2,
+        vr: (Math.random() - 0.5) * 14,
         color: CONFETTI_COLORS[i % CONFETTI_COLORS.length]
       });
     }
@@ -525,7 +541,8 @@
     ctx.fillText("FIELD GOAL KICKER", 16, 30);
     const fgHint = st.phase === "power" ? "Lock POWER!" : "Lock AIM!";
     const fgHintText = st.lastSecond ? "LAST SECOND — " + fgHint : fgHint;
-    const fgReduced = !!(REDUCED_MOTION_MQ && REDUCED_MOTION_MQ.matches);
+    const fgSavedMotion = (typeof window !== "undefined" && window.CaptainAdventure && typeof window.CaptainAdventure.state === "function" && window.CaptainAdventure.state()) || null;
+    const fgReduced = !!(REDUCED_MOTION_MQ && REDUCED_MOTION_MQ.matches) || !!(typeof window !== "undefined" && window.CAReduceMotion) || !!(fgSavedMotion && fgSavedMotion.reduceMotion);
     const fgPulse = !fgReduced && st.hintPulse > 0 ? Math.sin((st.hintPulse / 0.55) * Math.PI) : 0;
     ctx.save();
     ctx.font = "700 18px Trebuchet MS, sans-serif";

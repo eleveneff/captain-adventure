@@ -85,7 +85,7 @@
   function playGoalChime() {
     if (isMuted()) return false;
     var AC = root.AudioContext || root.webkitAudioContext;
-    if (!AC) return !!(S && S.audio && S.audio.blip(980, 0.08, "triangle"));
+    if (!AC) return false;
     try {
       var audio = root.__caAudio || (typeof window !== "undefined" ? window.__caAudio : null);
       if (!audio) {
@@ -124,7 +124,7 @@
       }
       return true;
     } catch (e) {
-      return !!(S && S.audio && S.audio.blip(980, 0.08, "triangle"));
+      return false;
     }
   }
 
@@ -278,7 +278,7 @@
         st.didClear = true;
         st.cheerPop = true;
         st.cheer = 1;
-        playGoalChime();
+        st.chimePlayed = !!playGoalChime();
         spawnConfetti(st);
       }
       if (st.flight > 1.15) {
@@ -295,7 +295,7 @@
           st.score += pts;
           st.msg = st.lastSecond ? "LAST SECOND! +" + pts : "GOOD! +" + pts;
           st.dist = Math.min(55, st.dist + 5);
-          S.audio.blip(840, 0.1, "triangle");
+          if (!st.chimePlayed && !isMuted() && S && S.audio && S.audio.blip) S.audio.blip(840, 0.1, "triangle");
         } else {
           st.msg = "NO GOOD";
           st.groan = 1;
@@ -330,6 +330,7 @@
     st.flight = 0;
     st.fx = fx;
     st.didClear = false;
+    st.chimePlayed = false;
     st.arcT = 0;
     S.audio.blip(420, 0.08, "square");
   }

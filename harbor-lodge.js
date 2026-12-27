@@ -3005,6 +3005,30 @@
       s += Math.sin(wx * 0.16 + wz * 0.11 + t * 0.8) * 0.34 + Math.cos(-wx * 0.09 + wz * 0.14 + t * 0.62) * 0.22;
       return s;
     }
+    let _oceanMat = null;
+    function _findOceanMat() {
+      if (_oceanMat && _oceanMat.normalMap && _oceanMat.normalMap.offset) return _oceanMat;
+      if (!CA.scene || !CA.scene.children) return null;
+      for (let i = 0; i < CA.scene.children.length; i++) {
+        const ch = CA.scene.children[i];
+        const mat = ch && ch.material;
+        if (mat && typeof mat.customProgramCacheKey === "function" && mat.normalMap && mat.normalMap.offset) {
+          if (String(mat.customProgramCacheKey()).indexOf("gpuwater") === 0) {
+            _oceanMat = mat;
+            return _oceanMat;
+          }
+        }
+      }
+      return null;
+    }
+    function _getWaterTime(fallbackT) {
+      const mat = _findOceanMat();
+      if (mat && mat.normalMap && mat.normalMap.offset) {
+        const u = mat.normalMap.offset.x / 0.012;
+        if (Number.isFinite(u)) return u;
+      }
+      return fallbackT;
+    }
     let elapsed = 0;
     let lodCulled = false;
     const LOD_HIDE_DIST = 300;
@@ -3112,6 +3136,7 @@
       const _paused = !!(typeof window !== "undefined" && window.__videoPause);
       const _reduceMotion = _isReducedMotion();
       if (!_paused) {
+        const waveT = _getWaterTime(elapsed);
         const _eps = 1.2;
         const _boatWorld = _boatTmpVec;
         let bi = 0;
@@ -3127,9 +3152,9 @@
             } else {
               const wx = bm.getWorldPosition ? bm.getWorldPosition(_boatWorld).x : bm.position.x;
               const wz = bm.getWorldPosition ? _boatWorld.z : bm.position.z;
-              const hC = _sampleWaveH(wx, wz, elapsed);
-              const dhdx = (_sampleWaveH(wx + _eps, wz, elapsed) - hC) / _eps;
-              const dhdz = (_sampleWaveH(wx, wz + _eps, elapsed) - hC) / _eps;
+              const hC = _sampleWaveH(wx, wz, waveT);
+              const dhdx = (_sampleWaveH(wx + _eps, wz, waveT) - hC) / _eps;
+              const dhdz = (_sampleWaveH(wx, wz + _eps, waveT) - hC) / _eps;
               const yaw = bm.rotation.y || 0;
               const sinY = Math.sin(yaw);
               const cosY = Math.cos(yaw);
@@ -3141,7 +3166,7 @@
               bm.rotation.x = pitch;
               bm.rotation.z = roll;
               if (bm.userData && bm.userData.pennant) {
-                bm.userData.pennant.rotation.y = Math.sin(elapsed * 2.8 + bi) * 0.22 * _bobFade;
+                bm.userData.pennant.rotation.y = Math.sin(waveT * 2.8 + bi) * 0.22 * _bobFade;
               }
             }
           }
@@ -3157,7 +3182,7 @@
             const rid = wakeRingIds[i];
             const bm = boatMeshes[rid];
             if (bm && bm.visible) {
-              const pulse = _reduceMotion ? 1.0 : (1.0 + Math.sin(elapsed * 1.8 + i * 1.5) * 0.08);
+              const pulse = _reduceMotion ? 1.0 : (1.0 + Math.sin(waveT * 1.8 + i * 1.5) * 0.08);
               const [sx, sz] = wakeRingScales[rid];
               wakeDummy.position.set(bm.position.x, bm.position.y - 0.065, bm.position.z);
               wakeDummy.rotation.set(-Math.PI / 2, 0, bm.rotation.y);

@@ -736,17 +736,25 @@
       liveSvg.getAttribute("data-total") === String(session.questions.length));
     const titleEl = card.querySelector ? card.querySelector("#eo-title") : null;
     const subEl = card.querySelector ? card.querySelector("#eo-sub") : null;
+    const bodyEl = card.querySelector ? card.querySelector("#eo-body") : null;
     const promptEl = card.querySelector ? card.querySelector("#eo-prompt") : null;
     const choicesEl = card.querySelector ? card.querySelector("#eo-choices") : null;
     const fbEl = card.querySelector ? card.querySelector("#eo-fb") : null;
-    if (sameSvg && subEl && promptEl && choicesEl && fbEl) {
+    if (sameSvg && subEl && ((promptEl && choicesEl && fbEl) || bodyEl)) {
       if (titleEl) titleEl.textContent = `${cfg.emoji} ${cfg.name}`;
       if (titleEl) titleEl.style.fontSize = "17px";
       subEl.style.display = "";
       subEl.textContent = subText;
-      promptEl.textContent = q.prompt;
-      choicesEl.innerHTML = choicesHtml;
-      fbEl.innerHTML = "";
+      if (promptEl && choicesEl && fbEl) {
+        promptEl.textContent = q.prompt;
+        choicesEl.innerHTML = choicesHtml;
+        fbEl.innerHTML = "";
+      } else {
+        bodyEl.innerHTML =
+          `<div id="eo-prompt" style="font-size:16px;font-weight:700;margin-bottom:10px">${esc(q.prompt)}</div>` +
+          `<div id="eo-choices" style="display:grid;gap:8px">${choicesHtml}</div>` +
+          `<div id="eo-fb" style="margin-top:10px;font-size:14px"></div>`;
+      }
       updateRouteMapSvg(mapSlot, cfg.id, true, qProgress);
     } else {
       card.innerHTML =
@@ -882,9 +890,15 @@
       bodyEl.innerHTML = finishBodyHtml;
     } else {
       card.innerHTML =
-        `<div style="font-weight:800;font-size:19px">${cfg.emoji} ${esc(cfg.name)} — Round complete!</div>` +
-        `<div id="eo-map-slot">${outpostRouteMapSvg(cfg.id, false, finishProgress)}</div>` +
+        `<div id="eo-header" style="display:flex;justify-content:space-between;align-items:center;gap:8px">` +
+          `<div id="eo-title" style="font-weight:800;font-size:19px">${cfg.emoji} ${esc(cfg.name)} — Round complete!</div>` +
+          `<button type="button" id="eo-close" style="border:none;background:transparent;font-size:20px;cursor:pointer" aria-label="Close">✕</button>` +
+        `</div>` +
+        `<div id="eo-sub" style="display:none;font-size:12px;color:#4a607a;margin:4px 0 8px"></div>` +
+        `<div id="eo-map-slot">${outpostRouteMapSvg(cfg.id, true, finishProgress)}</div>` +
         `<div id="eo-body">${finishBodyHtml}</div>`;
+      const closeBtn = document.getElementById("eo-close");
+      if (closeBtn) closeBtn.onclick = closeCard;
       glideRouteMarker(card);
     }
     document.getElementById("eo-again").onclick = () => startRound(cfg.id, session.mode);

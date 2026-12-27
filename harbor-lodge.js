@@ -3008,18 +3008,22 @@
     let _oceanMat = null;
     function _findOceanMat() {
       if (_oceanMat && _oceanMat.normalMap && _oceanMat.normalMap.offset) return _oceanMat;
-      if (!CA.scene || !CA.scene.children) return null;
-      for (let i = 0; i < CA.scene.children.length; i++) {
-        const ch = CA.scene.children[i];
+      if (!CA.scene) return null;
+      const checkObj = (ch) => {
+        if (_oceanMat) return;
         const mat = ch && ch.material;
         if (mat && typeof mat.customProgramCacheKey === "function" && mat.normalMap && mat.normalMap.offset) {
           if (String(mat.customProgramCacheKey()).indexOf("gpuwater") === 0) {
             _oceanMat = mat;
-            return _oceanMat;
           }
         }
+      };
+      if (typeof CA.scene.traverse === "function") {
+        CA.scene.traverse(checkObj);
+      } else if (CA.scene.children) {
+        for (let i = 0; i < CA.scene.children.length; i++) checkObj(CA.scene.children[i]);
       }
-      return null;
+      return _oceanMat;
     }
     function _getWaterTime(fallbackT) {
       const mat = _findOceanMat();
@@ -3174,7 +3178,7 @@
         }
         // Sway active launched sailboat pennant as well
         if (activeRig && activeRig.userData && activeRig.userData.pennant) {
-          activeRig.userData.pennant.rotation.y = _reduceMotion ? 0 : Math.sin(elapsed * 3.6) * 0.28;
+          activeRig.userData.pennant.rotation.y = _reduceMotion ? 0 : Math.sin(waveT * 3.6) * 0.28;
         }
         // Pulse subtle mooring/wake foam rings around visible moored boats
         if (wakeInst && wakeDummy) {

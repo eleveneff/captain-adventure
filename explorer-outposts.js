@@ -884,15 +884,21 @@
     const bodyEl = card.querySelector ? card.querySelector("#eo-body") : null;
     if (sameSvg && titleEl && bodyEl) {
       titleEl.textContent = `${cfg.emoji} ${cfg.name} — Round complete!`;
-      titleEl.style.fontSize = "19px";
+      titleEl.style.fontSize = "clamp(13px,3.6vw,16px)";
+      titleEl.style.lineHeight = "1.25";
+      titleEl.style.letterSpacing = "-0.01em";
+      titleEl.style.minWidth = "0";
+      titleEl.style.overflowWrap = "break-word";
+      const closeReuse = card.querySelector ? card.querySelector("#eo-close") : null;
+      if (closeReuse) closeReuse.style.flex = "0 0 auto";
       if (subEl) subEl.style.display = "none";
       updateRouteMapSvg(mapSlot, cfg.id, true, finishProgress);
       bodyEl.innerHTML = finishBodyHtml;
     } else {
       card.innerHTML =
         `<div id="eo-header" style="display:flex;justify-content:space-between;align-items:center;gap:8px">` +
-          `<div id="eo-title" style="font-weight:800;font-size:19px">${cfg.emoji} ${esc(cfg.name)} — Round complete!</div>` +
-          `<button type="button" id="eo-close" style="border:none;background:transparent;font-size:20px;cursor:pointer" aria-label="Close">✕</button>` +
+          `<div id="eo-title" style="font-weight:800;font-size:clamp(13px,3.6vw,16px);line-height:1.25;letter-spacing:-0.01em;min-width:0;overflow-wrap:break-word">${cfg.emoji} ${esc(cfg.name)} — Round complete!</div>` +
+          `<button type="button" id="eo-close" style="flex:0 0 auto;border:none;background:transparent;font-size:20px;cursor:pointer" aria-label="Close">✕</button>` +
         `</div>` +
         `<div id="eo-sub" style="display:none;font-size:12px;color:#4a607a;margin:4px 0 8px"></div>` +
         `<div id="eo-map-slot">${outpostRouteMapSvg(cfg.id, true, finishProgress)}</div>` +

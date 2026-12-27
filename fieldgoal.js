@@ -617,6 +617,7 @@
       st.phase = "flight";
       st.flight = 1.1;
       st.didClear = true;
+      st.chimePlayed = true;
       st.cheer = 0.85;
       st.cheerPop = true;
       st.msg = "GOOD! +3";

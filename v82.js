@@ -345,7 +345,29 @@ function countView(CA, name) {
   window.__v82stats = stats;
 }
 
+let _lastSkyKey = "";
+function resolveHorizonHex(CA) {
+  if (CA.state && CA.state().sunset) return "#f0a07a";
+  if (CA.learn && CA.learn.winter && CA.learn.winter.on && CA.learn.winter.on()) return "#cfe4f5";
+  return "#cfeaff";
+}
+function syncDynamicSky(CA, force) {
+  if (!CA || !CA.scene) return;
+  const isSunset = !!(CA.state && CA.state().sunset);
+  const isWinter = !!(CA.learn && CA.learn.winter && CA.learn.winter.on && CA.learn.winter.on());
+  const k = tier >= 3 ? 0.85 : 1;
+  const key = (isSunset ? "S" : "D") + (isWinter ? "W" : "N") + ":" + k;
+  if (!force && key === _lastSkyKey) return;
+  _lastSkyKey = key;
+  const hor = resolveHorizonHex(CA);
+  Track.syncSkyAndFog(THREE, CA, { horizon: hor, fogNear: 280 * k, fogFar: 680 * k, envIntensity: 0.30 });
+  if (CA.scene.background && CA.scene.background.isColor && CA.scene.fog && CA.scene.fog.color) {
+    CA.scene.background.copy(CA.scene.fog.color);
+  }
+}
+
 function beforeRender(CA, cam) {
+  syncDynamicSky(CA, false);
   if (document.body.classList.contains("v51-racing") && !window.__v82StandaloneRally) {
     const road = CA.scene.getObjectByName("v51-rally-road");
     if (road) road.visible = true;
@@ -409,9 +431,7 @@ function boot(CA) {
   Track.fixV8Posts(THREE, CA);
   const posts = CA.scene.getObjectByName("v82-posts");
   if (posts) jitterInst(posts, 0.05);
-  const _hor = (CA.state && CA.state().sunset) ? "#f0a07a" : (CA.learn && CA.learn.winter && CA.learn.winter.on && CA.learn.winter.on()) ? "#cfe4f5" : (CA.scene && CA.scene.fog && CA.scene.fog.color ? "#" + CA.scene.fog.color.getHexString() : "#cfeaff");
-  Track.syncSkyAndFog(THREE, CA, { horizon: _hor, fogNear: 280, fogFar: 680, envIntensity: 0.30 });
-  if (CA.scene && CA.scene.background && CA.scene.background.isColor && CA.scene.fog && CA.scene.fog.color) CA.scene.background.copy(CA.scene.fog.color);
+  syncDynamicSky(CA, true);
   const scenery = Track.buildBlueFlameTrackScenery(THREE, CA);
   if (scenery) scenery.setRaceActive(CA.mode === "blueflame");
   window.__v82scenery = scenery;
@@ -504,7 +524,7 @@ function boot(CA) {
     if (!info || !CA.camera) return;
     const home = Math.hypot(CA.camera.position.x, CA.camera.position.z) < 80;
     if (home && CA.mode === "walk") stats.home = { draws: info.calls, tris: info.triangles };
-    if (stats.home && stats.home.tris > 350000) console.warn("v82 triangle budget", stats.home.tris);
+    if (stats.home && stats.home.tris > 315000) console.warn("v82 triangle budget", stats.home.tris);
   }, 500);
 }
 

@@ -2980,6 +2980,31 @@
     lodWrap.add(lodSigns);
     lodParent.add(lodWrap);
 
+    const _rmMQ = typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
+    const _boatTmpVec = K.Vector3 ? new K.Vector3() : { x: 0, y: 0, z: 0 };
+    function _isReducedMotion() {
+      return !!(_rmMQ && _rmMQ.matches) || !!(CA.state && CA.state().reduceMotion);
+    }
+    function _smoothstep(edge0, edge1, x) {
+      const k = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+      return k * k * (3 - 2 * k);
+    }
+    function _sampleWaveH(wx, wz, t) {
+      if (typeof CA.waveH === "function") return CA.waveH(wx, wz, t);
+      const r = Math.hypot(wx, wz);
+      const hk = 1 - 0.85 * _smoothstep(82.6, 89.6, r) * (1 - _smoothstep(106.25, 126.25, r));
+      const sea = _smoothstep(50, 210, r);
+      let s = (Math.sin(wx * 0.05 + t * 0.5) * 0.18 + Math.cos(wz * 0.044 + t * 0.4) * 0.12) * hk;
+      s += sea * (
+        Math.sin(wx * 0.018 + wz * 0.006 + t * 0.26) * 2.2 +
+        Math.sin(-wx * 0.016 + wz * 0.07 + t * 0.4) * 0.9 +
+        Math.sin(wx * 0.09 - wz * 0.04 + t * 0.55) * 0.45
+      );
+      s += Math.sin(wx * 0.16 + wz * 0.11 + t * 0.8) * 0.34 + Math.cos(-wx * 0.09 + wz * 0.14 + t * 0.62) * 0.22;
+      return s;
+    }
     let elapsed = 0;
     let lodCulled = false;
     const LOD_HIDE_DIST = 300;
@@ -2992,7 +3017,9 @@
       lodSigns.visible = false;
     }
     function frame(dt) {
-      elapsed += Math.min(0.05, dt || 0.016);
+      if (!(typeof window !== "undefined" && window.__videoPause) && !_isReducedMotion()) {
+        elapsed += Math.min(0.05, dt || 0.016);
+      }
       const insideLodge = !!(root.HarborLodgeInterior && root.HarborLodgeInterior.active && root.HarborLodgeInterior.active());
       if (insideLodge) {
         // Interior hides outdoor world itself; keep silhouette hidden
@@ -3082,41 +3109,68 @@
 
       const _camD = CA.camera ? Math.hypot(CA.camera.position.x - island.cx, CA.camera.position.z - island.cz) : 0;
       const _bobFade = _camD <= 140 ? 1 : (_camD >= 220 ? 0 : (220 - _camD) / 80);
-      let bi = 0;
-      for (const id in boatMeshes) {
-        const bm = boatMeshes[id];
-        if (bm.visible) {
-          bm.position.y = CA.waterY + 0.14 + Math.sin(elapsed * 2.1 + bi * 1.7) * 0.05 * _bobFade;
-          bm.rotation.z = Math.sin(elapsed * 1.6 + bi) * 0.025 * _bobFade;
-          if (bm.userData && bm.userData.pennant) {
-            bm.userData.pennant.rotation.y = Math.sin(elapsed * 2.8 + bi) * 0.22 * _bobFade;
+      const _paused = !!(typeof window !== "undefined" && window.__videoPause);
+      const _reduceMotion = _isReducedMotion();
+      if (!_paused) {
+        const _eps = 1.2;
+        const _boatWorld = _boatTmpVec;
+        let bi = 0;
+        for (const id in boatMeshes) {
+          const bm = boatMeshes[id];
+          if (bm.visible) {
+            if (bm.rotation.order !== "YXZ") bm.rotation.order = "YXZ";
+            if (_reduceMotion || _bobFade <= 0.001) {
+              bm.position.y = CA.waterY + 0.14;
+              bm.rotation.x = 0;
+              bm.rotation.z = 0;
+              if (bm.userData && bm.userData.pennant) bm.userData.pennant.rotation.y = 0;
+            } else {
+              const wx = bm.getWorldPosition ? bm.getWorldPosition(_boatWorld).x : bm.position.x;
+              const wz = bm.getWorldPosition ? _boatWorld.z : bm.position.z;
+              const hC = _sampleWaveH(wx, wz, elapsed);
+              const dhdx = (_sampleWaveH(wx + _eps, wz, elapsed) - hC) / _eps;
+              const dhdz = (_sampleWaveH(wx, wz + _eps, elapsed) - hC) / _eps;
+              const yaw = bm.rotation.y || 0;
+              const sinY = Math.sin(yaw);
+              const cosY = Math.cos(yaw);
+              const slopeFwd = dhdx * sinY + dhdz * cosY;
+              const slopeRgt = dhdx * cosY - dhdz * sinY;
+              const pitch = Math.max(-0.18, Math.min(0.18, -Math.atan(slopeFwd) * 0.85 * _bobFade));
+              const roll = Math.max(-0.18, Math.min(0.18, Math.atan(slopeRgt) * 0.85 * _bobFade));
+              bm.position.y = CA.waterY + 0.14 + hC * _bobFade;
+              bm.rotation.x = pitch;
+              bm.rotation.z = roll;
+              if (bm.userData && bm.userData.pennant) {
+                bm.userData.pennant.rotation.y = Math.sin(elapsed * 2.8 + bi) * 0.22 * _bobFade;
+              }
+            }
           }
+          bi++;
         }
-        bi++;
-      }
-      // Sway active launched sailboat pennant as well
-      if (activeRig && activeRig.userData && activeRig.userData.pennant) {
-        activeRig.userData.pennant.rotation.y = Math.sin(elapsed * 3.6) * 0.28;
-      }
-      // Pulse subtle mooring/wake foam rings around visible moored boats
-      if (wakeInst && wakeDummy) {
-        for (let i = 0; i < wakeRingIds.length; i++) {
-          const rid = wakeRingIds[i];
-          const bm = boatMeshes[rid];
-          if (bm && bm.visible) {
-            const pulse = 1.0 + Math.sin(elapsed * 1.8 + i * 1.5) * 0.08;
-            const [sx, sz] = wakeRingScales[rid];
-            wakeDummy.position.set(bm.position.x, CA.waterY + 0.075, bm.position.z);
-            wakeDummy.rotation.set(-Math.PI / 2, 0, bm.rotation.y);
-            wakeDummy.scale.set(sx * pulse, sz * pulse, 1);
-          } else {
-            wakeDummy.position.set(0, -50, 0);
-            wakeDummy.scale.set(0.001, 0.001, 0.001);
+        // Sway active launched sailboat pennant as well
+        if (activeRig && activeRig.userData && activeRig.userData.pennant) {
+          activeRig.userData.pennant.rotation.y = _reduceMotion ? 0 : Math.sin(elapsed * 3.6) * 0.28;
+        }
+        // Pulse subtle mooring/wake foam rings around visible moored boats
+        if (wakeInst && wakeDummy) {
+          for (let i = 0; i < wakeRingIds.length; i++) {
+            const rid = wakeRingIds[i];
+            const bm = boatMeshes[rid];
+            if (bm && bm.visible) {
+              const pulse = _reduceMotion ? 1.0 : (1.0 + Math.sin(elapsed * 1.8 + i * 1.5) * 0.08);
+              const [sx, sz] = wakeRingScales[rid];
+              wakeDummy.position.set(bm.position.x, bm.position.y - 0.065, bm.position.z);
+              wakeDummy.rotation.set(-Math.PI / 2, 0, bm.rotation.y);
+              wakeDummy.scale.set(sx * pulse, sz * pulse, 1);
+            } else {
+              wakeDummy.position.set(0, -50, 0);
+              wakeDummy.scale.set(0.001, 0.001, 0.001);
+            }
+            wakeDummy.updateMatrix();
+            wakeInst.setMatrixAt(i, wakeDummy.matrix);
           }
-          wakeDummy.updateMatrix();
-          wakeInst.setMatrixAt(i, wakeDummy.matrix);
+          wakeInst.instanceMatrix.needsUpdate = true;
         }
-        wakeInst.instanceMatrix.needsUpdate = true;
       }
 
       if (CA.captain && own("stilts") && !(root.HarborLodgeInterior && root.HarborLodgeInterior.active && root.HarborLodgeInterior.active())) {

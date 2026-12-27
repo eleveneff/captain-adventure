@@ -899,25 +899,50 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
     });
     return found;
   }
+  const DAY_SKY_FALLBACK = {
+    top: "#1d6fd1",
+    mid: "#7ec8fb",
+    hor: "#cfeaff"
+  };
+  function ensureSkyBase(mat, isSunset) {
+    if (skyBase) return skyBase;
+    const ColorCtor = (kit() && kit().Color) || (mat && mat.uniforms && mat.uniforms.uTop && mat.uniforms.uTop.value && mat.uniforms.uTop.value.constructor);
+    const cloneOrSet = (val, hex) => {
+      if (!isSunset && val && typeof val.clone === "function") return val.clone();
+      if (ColorCtor) return new ColorCtor(hex);
+      return null;
+    };
+    skyBase = {
+      top: cloneOrSet(mat && mat.uniforms && mat.uniforms.uTop && mat.uniforms.uTop.value, DAY_SKY_FALLBACK.top),
+      mid: cloneOrSet(mat && mat.uniforms && mat.uniforms.uMid && mat.uniforms.uMid.value, DAY_SKY_FALLBACK.mid),
+      hor: cloneOrSet(mat && mat.uniforms && mat.uniforms.uHor && mat.uniforms.uHor.value, DAY_SKY_FALLBACK.hor),
+      fog: cloneOrSet(CA.scene && CA.scene.fog && CA.scene.fog.color, DAY_SKY_FALLBACK.hor),
+      bg: cloneOrSet(CA.scene && CA.scene.background && CA.scene.background.isColor ? CA.scene.background : null, DAY_SKY_FALLBACK.hor),
+      oceanHor: cloneOrSet(CA.oceanHorizon && CA.oceanHorizon.value, DAY_SKY_FALLBACK.hor)
+    };
+    return skyBase;
+  }
   function applySky() {
-    if (CA.state && CA.state().sunset) return;
+    const isSunset = !!(CA.state && CA.state().sunset);
     const mat = skyMaterial();
     if (!mat || !mat.uniforms.uTop) return;
-    if (!skyBase) {
-      skyBase = {
-        top: mat.uniforms.uTop.value.clone(),
-        mid: mat.uniforms.uMid.value.clone(),
-        hor: mat.uniforms.uHor.value.clone(),
-        fog: CA.scene.fog && CA.scene.fog.color ? CA.scene.fog.color.clone() : null,
-        bg: CA.scene.background && CA.scene.background.isColor ? CA.scene.background.clone() : null,
-        oceanHor: CA.oceanHorizon && CA.oceanHorizon.value && CA.oceanHorizon.value.clone ? CA.oceanHorizon.value.clone() : null
-      };
+    ensureSkyBase(mat, isSunset);
+    if (isSunset) {
+      if (CA.scene) {
+        const sunHor = "#f0a07a";
+        CA.scene.traverse((o) => {
+          if (!o.isMesh || !o.material || !o.material.userData || !o.material.userData.v50hor) return;
+          const u = o.material.userData.v50hor;
+          if (u.value && u.value.set) u.value.set(sunHor);
+        });
+      }
+      return;
     }
     const win = winterOn();
     const horHex = "#cfe4f5";
-    mat.uniforms.uTop.value.copy(skyBase.top);
-    mat.uniforms.uMid.value.copy(skyBase.mid);
-    mat.uniforms.uHor.value.copy(skyBase.hor);
+    if (skyBase.top) mat.uniforms.uTop.value.copy(skyBase.top);
+    if (skyBase.mid) mat.uniforms.uMid.value.copy(skyBase.mid);
+    if (skyBase.hor) mat.uniforms.uHor.value.copy(skyBase.hor);
     if (win) {
       mat.uniforms.uTop.value.set("#2b6eb8");
       mat.uniforms.uMid.value.set("#7dbce8");

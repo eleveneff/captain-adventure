@@ -45,8 +45,100 @@
       replayDist: 0,
       kickDist: 0,
       didClear: false,
+      confettiT: 0,
+      confetti: [],
       hold: false
     };
+  }
+
+  var CONFETTI_DUR = 0.3;
+  var CONFETTI_COLORS = ["#ffd23f", "#ffffff", "#47c46b", "#ff6b6b", "#5ad1ff"];
+
+  function motionPaused() {
+    var reduced = !!(REDUCED_MOTION_MQ && REDUCED_MOTION_MQ.matches);
+    var paused = !!(root && root.__videoPause) ||
+      !!(typeof window !== "undefined" && window.__videoPause);
+    return reduced || paused;
+  }
+
+  function isMuted() {
+    try {
+      if (root.CASfx && typeof root.CASfx.muted === "function" && root.CASfx.muted()) return true;
+      var save = root.CaptainAdventure && root.CaptainAdventure.state && root.CaptainAdventure.state();
+      if (save && save.sound === false) return true;
+    } catch (e) {}
+    return false;
+  }
+
+  function playGoalChime() {
+    if (isMuted()) return false;
+    var AC = root.AudioContext || root.webkitAudioContext;
+    if (!AC) return !!(S && S.audio && S.audio.blip(980, 0.08, "triangle"));
+    try {
+      var audio = root.__caAudio || (typeof window !== "undefined" ? window.__caAudio : null);
+      if (!audio) {
+        audio = new AC();
+        root.__caAudio = audio;
+      }
+      if (audio.state === "suspended" && typeof audio.resume === "function") {
+        var resumed = audio.resume();
+        if (resumed && typeof resumed.catch === "function") resumed.catch(function () {});
+      }
+      var t0 = audio.currentTime;
+      var notes = [523.25, 659.25, 783.99];
+      for (var i = 0; i < notes.length; i++) {
+        var osc = audio.createOscillator();
+        var gain = audio.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(notes[i], t0 + i * 0.06);
+        osc.connect(gain);
+        gain.connect(audio.destination);
+        var s = t0 + i * 0.06;
+        var e = s + (i === notes.length - 1 ? 0.24 : 0.14);
+        gain.gain.setValueAtTime(0.0001, s);
+        gain.gain.exponentialRampToValueAtTime(0.065, s + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, e);
+        osc.onended = (function (o, g) {
+          return function () {
+            try { o.disconnect(); g.disconnect(); } catch (err) {}
+          };
+        })(osc, gain);
+        osc.start(s);
+        osc.stop(e + 0.02);
+      }
+      return true;
+    } catch (e) {
+      return !!(S && S.audio && S.audio.blip(980, 0.08, "triangle"));
+    }
+  }
+
+  function spawnConfetti(st) {
+    if (motionPaused()) {
+      st.confettiT = 0;
+      st.confetti = [];
+      return;
+    }
+    var view = rig(st);
+    var ox = 480;
+    var oy = view.base - 105 * view.scale;
+    var parts = [];
+    for (var i = 0; i < 24; i++) {
+      var ang = -Math.PI + (st.rand() * Math.PI);
+      var spd = 120 + st.rand() * 240;
+      parts.push({
+        x: ox + (st.rand() - 0.5) * 80,
+        y: oy + (st.rand() - 0.5) * 24,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 40,
+        w: 6 + st.rand() * 5,
+        h: 4 + st.rand() * 4,
+        rot: st.rand() * Math.PI * 2,
+        vr: (st.rand() - 0.5) * 14,
+        color: CONFETTI_COLORS[i % CONFETTI_COLORS.length]
+      });
+    }
+    st.confettiT = CONFETTI_DUR;
+    st.confetti = parts;
   }
 
   function rememberLong(yards) {
@@ -119,6 +211,24 @@
     if (st.cheer > 0) st.cheer = Math.max(0, st.cheer - dt * 0.7);
     if (st.groan > 0) st.groan = Math.max(0, st.groan - dt * 0.8);
     if (st.arcT > 0 && st.phase !== "flight" && st.phase !== "replay") st.arcT = Math.max(0, st.arcT - dt);
+    if (st.confettiT > 0) {
+      if (motionPaused()) {
+        st.confettiT = 0;
+        st.confetti = [];
+      } else {
+        st.confettiT = Math.max(0, st.confettiT - dt);
+        if (st.confetti && st.confetti.length) {
+          for (var ci = 0; ci < st.confetti.length; ci++) {
+            var p = st.confetti[ci];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vy += 420 * dt;
+            p.rot += p.vr * dt;
+          }
+          if (st.confettiT <= 0) st.confetti = [];
+        }
+      }
+    }
     if (hit.n5) {
       var order = ["easy"];
       if (st.openNormal) order.push("normal");
@@ -152,7 +262,8 @@
         st.didClear = true;
         st.cheerPop = true;
         st.cheer = 1;
-        S.audio.blip(980, 0.06, "triangle");
+        playGoalChime();
+        spawnConfetti(st);
       }
       if (st.flight > 1.15) {
         st.kickDist = st.dist;
@@ -435,6 +546,20 @@
       ctx.fillStyle = "#fff";
       ctx.fillText("REPLAY  ·  KICK SKIPS", 480, 96);
     }
+    var fgPaused = !!(typeof window !== "undefined" && window.__videoPause) || !!(typeof root !== "undefined" && root.__videoPause);
+    if (!fgReduced && !fgPaused && st.confettiT > 0 && st.confetti && st.confetti.length) {
+      var alpha = Math.max(0, Math.min(1, st.confettiT / 0.3));
+      for (var cf = 0; cf < st.confetti.length; cf++) {
+        var cp = st.confetti[cf];
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(cp.x, cp.y);
+        ctx.rotate(cp.rot);
+        ctx.fillStyle = cp.color;
+        ctx.fillRect(-cp.w * 0.5, -cp.h * 0.5, cp.w, cp.h);
+        ctx.restore();
+      }
+    }
     if (st.msg && st.msgT > 0 && st.phase !== "replay") {
       ctx.font = "800 32px Trebuchet MS, sans-serif";
       ctx.textAlign = "left";
@@ -446,6 +571,8 @@
   function pose(g, kind) {
     var st = g.sim;
     st.hold = true;
+    st.confettiT = 0;
+    st.confetti = [];
     st.pow = 0.8;
     st.good = true;
     st.aim = 0.08;
@@ -535,7 +662,7 @@
       if (st.score !== before) n.add(st.score - before, 760, 160, st.msg, "#ffd23f");
       if (st.cheerPop && n.burst) {
         st.cheerPop = false;
-        n.burst(180, 150, ["#ffd23f", "#fff"], 12);
+        if (!motionPaused()) n.burst(180, 150, ["#ffd23f", "#fff"], 12);
       }
       if (st.over) {
         n.over = true;

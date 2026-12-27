@@ -456,6 +456,7 @@ function boot(CA) {
       return Math.sin(car.u * Math.PI * 4 + idx) * 0.42;
     },
     startToboggan: () => sled.start(),
+    disposeToboggan: () => sled && sled.dispose && sled.dispose(),
     toboggan: sled,
     sky: sky,
     rushmore: () => rushmoreBuilt,

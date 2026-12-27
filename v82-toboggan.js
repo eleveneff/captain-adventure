@@ -10,6 +10,11 @@ const CRUISE = 18;
 const BOOST = 28;
 const LANE = 4.2;
 
+const REDUCED_MOTION_MQ =
+  typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-reduced-motion: reduce)")
+    : null;
+
 const ENTRY = [
   { q: "Lewis and Clark left St. Louis country from which town?", choices: ["St. Charles", "Santa Fe", "Plymouth", "New Orleans"], a: 0, fact: "In May 1804 the Corps of Discovery left St. Charles, the last town on the Missouri.", why: "St. Charles is the start of this run." },
   { q: "Which river was their road west?", choices: ["The Missouri", "The Colorado", "The Hudson", "The Rio Grande"], a: 0, fact: "They followed the Missouri toward the mountains.", why: "The Missouri was already a road for many nations." },
@@ -136,6 +141,13 @@ export function installToboggan(THREE, CA, hooks) {
   let speed = CRUISE;
   let slowUntil = 0;
   let last = 0;
+  let stopTimer = null;
+  let rafId = null;
+  let archRef = null;
+  let disposed = false;
+  const ownedGeos = [];
+  const ownedMats = [];
+  const ownedTextures = [];
   let gates = [];
   let pending = null;
   let taught = false;
@@ -145,6 +157,42 @@ export function installToboggan(THREE, CA, hooks) {
   let phase = "idle";
   const keys = {};
   const scratch = { x: 0, y: 0, z: 0 };
+
+  function isReducedMotion() {
+    if (REDUCED_MOTION_MQ && REDUCED_MOTION_MQ.matches) return true;
+    if (typeof window !== "undefined" && window.CAReduceMotion) return true;
+    const s = CA && CA.state ? CA.state() : null;
+    return !!(s && s.reduceMotion);
+  }
+  function trackMeshTree(obj) {
+    if (!obj || typeof obj.traverse !== "function") return obj;
+    obj.traverse((o) => {
+      if (o.geometry) ownedGeos.push(o.geometry);
+      const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      mats.forEach((m) => {
+        if (!m) return;
+        ownedMats.push(m);
+        if (m.map && m.map.isCanvasTexture) ownedTextures.push(m.map);
+      });
+    });
+    return obj;
+  }
+  function clearStopTimer() {
+    if (stopTimer != null) {
+      clearTimeout(stopTimer);
+      stopTimer = null;
+    }
+  }
+  function cancelFrame() {
+    if (rafId != null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+  function scheduleFrame() {
+    if (disposed || !running || rafId != null) return;
+    rafId = requestAnimationFrame(frame);
+  }
 
   function rndBag() {
     const b = bag(CA);
@@ -169,7 +217,7 @@ export function installToboggan(THREE, CA, hooks) {
     if (document.getElementById("v82-sled-style")) return;
     const s = document.createElement("style");
     s.id = "v82-sled-style";
-    s.textContent = "#v82-sled{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:28;background:#10234dd0;color:#fff;border:3px solid #ffc83d;border-radius:14px;padding:8px 14px;font:800 18px Trebuchet MS,sans-serif;pointer-events:none;max-width:92vw;text-align:center}#v82-gate{position:fixed;inset:0;z-index:40;background:rgba(8,16,32,.45);display:flex;align-items:flex-end;justify-content:center;padding:12px}#v82-gate .card{width:min(640px,100%);background:#fff;border:4px solid #12306a;border-radius:18px;padding:14px 16px 12px;font:700 18px/1.35 Trebuchet MS,sans-serif;color:#10243f}#v82-gate h2{margin:0 0 8px;font-size:26px;color:#12306a}#v82-gate button{display:block;width:100%;min-height:72px;margin:8px 0;padding:10px 14px;border-radius:14px;border:3px solid #12306a;background:#fff;color:#10243f;font:800 20px/1.25 Trebuchet MS,sans-serif;text-align:left}#v82-gate button.go{background:#12306a;color:#fff;text-align:center}#v82-lanes{display:flex;gap:8px;margin:8px 0}#v82-lanes i{flex:1;height:36px;border-radius:8px;background:#d9e4f5;display:flex;align-items:center;justify-content:center;font-size:14px}#v82-lanes i.on{background:#ffc83d}";
+    s.textContent = "#v82-sled{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:28;background:#10234dd0;color:#fff;border:3px solid #ffc83d;border-radius:14px;padding:8px 14px;font:800 18px Trebuchet MS,sans-serif;pointer-events:none;max-width:92vw;text-align:center}#v82-gate{position:fixed;inset:0;z-index:40;background:rgba(8,16,32,.45);display:flex;align-items:flex-end;justify-content:center;padding:12px}#v82-gate .card{width:min(640px,100%);background:#fff;border:4px solid #12306a;border-radius:18px;padding:14px 16px 12px;font:700 18px/1.35 Trebuchet MS,sans-serif;color:#10243f}#v82-gate h2{margin:0 0 8px;font-size:26px;color:#12306a}#v82-gate button{display:block;width:100%;min-height:72px;margin:8px 0;padding:10px 14px;border-radius:14px;border:3px solid #12306a;background:#fff;color:#10243f;font:800 20px/1.25 Trebuchet MS,sans-serif;text-align:left}#v82-gate button.go{background:#12306a;color:#fff;text-align:center}.v82-lanes{display:flex;gap:8px;margin:8px 0}.v82-lanes i{flex:1;height:36px;border-radius:8px;background:#d9e4f5;display:flex;align-items:center;justify-content:center;font-size:14px}.v82-lanes i.on{background:#ffc83d}";
     document.head.appendChild(s);
   }
   function hud(text) {
@@ -210,28 +258,31 @@ export function installToboggan(THREE, CA, hooks) {
     sun.position.set(30, 50, 20);
     scene.add(sun);
     scene.add(new THREE.HemisphereLight(0xd7ecff, 0xc4b79a, 0.7));
-    const snow = ribbon(THREE, -20, LEN + 40);
+    const snow = trackMeshTree(ribbon(THREE, -20, LEN + 40));
     snow.name = "v82-sled-snow";
     scene.add(snow);
     const arch = buildGatewayArch(THREE, null, { span: 26, height: 26 });
+    archRef = arch;
     arch.position.set(centerX(36), 0, 36);
     scene.add(arch);
-    scene.add(prop(THREE, "boat", centerX(180) + 8, 180));
+    scene.add(trackMeshTree(prop(THREE, "boat", centerX(180) + 8, 180)));
     const herd = new THREE.Group();
     [-6, -2, 2].forEach((x, i) => {
       const b = prop(THREE, "buffalo", 0, 0);
       b.position.set(centerX(430) + x, 0.12, 420 + i * 6);
       herd.add(b);
     });
-    scene.add(herd);
-    [-8, 8].forEach((x, i) => scene.add(prop(THREE, "lodge", centerX(460) + x, 455 + i * 4)));
-    const falls = new THREE.Mesh(new THREE.BoxGeometry(10, 3.2, 1.2), new THREE.MeshLambertMaterial({ color: 0x7eb6d6 }));
+    scene.add(trackMeshTree(herd));
+    [-8, 8].forEach((x, i) => scene.add(trackMeshTree(prop(THREE, "lodge", centerX(460) + x, 455 + i * 4))));
+    const falls = trackMeshTree(new THREE.Mesh(new THREE.BoxGeometry(10, 3.2, 1.2), new THREE.MeshLambertMaterial({ color: 0x7eb6d6 })));
     falls.position.set(centerX(740), 1.6, 740);
     scene.add(falls);
-    const fort = prop(THREE, "fort", centerX(1120), 1120);
+    const fort = trackMeshTree(prop(THREE, "fort", centerX(1120), 1120));
     scene.add(fort);
     const tuft = Clutter.tuftGeo("#d5e2ea", "#f7fbff", 0.5);
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    ownedGeos.push(tuft);
+    ownedMats.push(mat);
     let seed = 99;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     Clutter.scatter(scene, mat, {
@@ -245,20 +296,23 @@ export function installToboggan(THREE, CA, hooks) {
       grp.position.set(centerX(g.z), 0, g.z);
       for (let lane = 0; lane < 3; lane++) {
         const choice = g.choices[g.order[lane]];
-        const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.15), new THREE.MeshBasicMaterial({ map: labelTex(THREE, choice), side: THREE.DoubleSide }));
+        const tex = labelTex(THREE, choice);
+        ownedTextures.push(tex);
+        const sign = trackMeshTree(new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.15), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })));
         sign.position.set((lane - 1) * LANE, 2.3, 0);
         grp.add(sign);
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 0.12), new THREE.MeshLambertMaterial({ color: 0x6d4c41 }));
+        const post = trackMeshTree(new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 0.12), new THREE.MeshLambertMaterial({ color: 0x6d4c41 })));
         post.position.set((lane - 1) * LANE, 1.1, 0);
         grp.add(post);
       }
       scene.add(grp);
     });
-    sled = makeToboggan(THREE);
+    sled = trackMeshTree(makeToboggan(THREE));
     sled.position.set(centerX(12), 0.15, 12);
     scene.add(sled);
     const kit = { basic: (o) => new THREE.MeshBasicMaterial(o), puff() {} };
     lines = Ride.makeSpeedLines(kit, sled, { n: 18, spread: 3.2, reach: 8 });
+    if (lines && lines.mesh) trackMeshTree(lines.mesh);
     cam = new THREE.PerspectiveCamera(56, 1194 / 834, 0.1, 800);
   }
 
@@ -272,10 +326,11 @@ export function installToboggan(THREE, CA, hooks) {
   function aim(dt, boosting) {
     const p = poseAt(z, lat);
     const k = Math.max(0, Math.min(1, speed / BOOST));
+    const quiet = isReducedMotion() || !!window.__videoPause;
     const pose = Feel.chasePose({
       x: 0, y: 0.4, speed: speed, top: BOOST,
       behind: 7.5 + 1.5 * k, height: 3.2 + 0.6 * k,
-      look: 8, lookY: 1.2, fov0: 56, fovKick: 9, minY: 2.2
+      look: 8, lookY: 1.2, fov0: 56, fovKick: quiet ? 0 : 9, minY: 2.2
     });
     const fx = Math.sin(p.yaw);
     const fz = Math.cos(p.yaw);
@@ -291,11 +346,17 @@ export function installToboggan(THREE, CA, hooks) {
     cam.fov += (pose.fov - cam.fov) * a;
     cam.lookAt(p.x + fx * pose.lz, 1.2, p.z + fz * pose.lz);
     cam.updateProjectionMatrix();
-    const lean = roll.step(dt, Feel.turnRoll((keys.KeyA || keys.ArrowLeft ? -1 : 0) + (keys.KeyS || keys.KeyD || keys.ArrowRight ? 1 : 0), k));
+    let lean = 0;
+    if (quiet) {
+      roll.x = 0;
+      roll.v = 0;
+    } else {
+      lean = roll.step(dt, Feel.turnRoll((keys.KeyA || keys.ArrowLeft ? -1 : 0) + (keys.KeyS || keys.KeyD || keys.ArrowRight ? 1 : 0), k));
+    }
     cam.rotateZ(lean);
     sled.position.set(p.x, 0.15, p.z);
     sled.rotation.set(0, p.yaw, lean);
-    if (lines) lines.update(0, 0.6, 0, Math.max(0, Math.min(1, speed / 22)), z);
+    if (lines) lines.update(0, 0.6, 0, quiet ? 0 : Math.max(0, Math.min(1, speed / 22)), z);
   }
 
   function laneNow() {
@@ -333,7 +394,15 @@ export function installToboggan(THREE, CA, hooks) {
     if (pending && !taught && next && z > pending.z + 40 && Math.abs(z - next.z) < 28) {
       taught = true;
       running = false;
-      showTeach(pending, () => { running = true; pending = null; taught = false; });
+      cancelFrame();
+      showTeach(pending, () => {
+        if (disposed) return;
+        running = true;
+        pending = null;
+        taught = false;
+        last = performance.now();
+        scheduleFrame();
+      });
     }
     aim(dt, boost);
     if (!card) hud(pending && performance.now() < slowUntil ? pending.fact : "Lewis & Clark  " + Math.round(speed) + "  ·  " + Math.round(z) + " / " + LEN);
@@ -371,10 +440,15 @@ export function installToboggan(THREE, CA, hooks) {
 
   function finish() {
     running = false;
+    cancelFrame();
     phase = "done";
     const after = () => {
       award();
-      setTimeout(stop, 1600);
+      clearStopTimer();
+      stopTimer = setTimeout(() => {
+        stopTimer = null;
+        stop();
+      }, 1600);
     };
     if (pending) showTeach(pending, after);
     else after();
@@ -419,9 +493,12 @@ export function installToboggan(THREE, CA, hooks) {
     cam.position.set(centerX(12) , 4, 2);
     aim(0.016, false);
     hud("W gas · A left · S / D right · Space boost");
+    scheduleFrame();
   }
 
   function stop() {
+    clearStopTimer();
+    cancelFrame();
     running = false;
     phase = "idle";
     window.__v82Ride = 0;
@@ -442,18 +519,30 @@ export function installToboggan(THREE, CA, hooks) {
   document.addEventListener("keyup", onKey, true);
 
   function frame() {
-    requestAnimationFrame(frame);
-    if (!running || !scene || !cam) return;
+    rafId = null;
+    if (disposed || !running || !scene || !cam) return;
+    if (typeof document !== "undefined" && document.hidden) {
+      last = performance.now();
+      scheduleFrame();
+      return;
+    }
+    if (window.__videoPause) {
+      last = performance.now();
+      scheduleFrame();
+      return;
+    }
     const now = performance.now();
     const dt = Math.max(0.001, Math.min(0.05, (now - last) / 1000));
     last = now;
     step(dt);
     if (running && CA.renderer) CA.renderer.render(scene, cam);
+    if (running) scheduleFrame();
   }
-  frame();
 
   function start() {
+    if (disposed) return { ok: false, reason: "disposed" };
     if (phase === "ride" || phase === "gate") return { ok: false, reason: "open" };
+    clearStopTimer();
     ensureCss();
     buildWorld();
     entryLeft = ENTRY.slice();
@@ -479,8 +568,39 @@ export function installToboggan(THREE, CA, hooks) {
     return true;
   }
 
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    stop();
+    document.removeEventListener("keydown", onKey, true);
+    document.removeEventListener("keyup", onKey, true);
+    const el = document.getElementById("v82-sled");
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+    const seen = new Set();
+    const drop = (r) => {
+      if (!r || seen.has(r) || typeof r.dispose !== "function") return;
+      seen.add(r);
+      r.dispose();
+    };
+    if (archRef && archRef.userData && typeof archRef.userData.dispose === "function") {
+      archRef.userData.dispose();
+    }
+    archRef = null;
+    ownedTextures.forEach(drop);
+    ownedMats.forEach(drop);
+    ownedGeos.forEach(drop);
+    ownedTextures.length = 0;
+    ownedMats.length = 0;
+    ownedGeos.length = 0;
+    gates = [];
+    scene = null;
+    cam = null;
+    sled = null;
+    lines = null;
+  }
+
   return {
-    start, stop, makeToboggan, prepare, render,
+    start, stop, dispose, makeToboggan, prepare, render,
     world: () => scene,
     on: () => running || phase === "gate",
     phase: () => phase,

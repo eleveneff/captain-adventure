@@ -309,7 +309,10 @@
   }
 
   ensure();
-  setInterval(refresh, 250);
+  let refreshTimer = setInterval(function () {
+    if (typeof document !== "undefined" && document.hidden) return;
+    refresh();
+  }, 250);
 
   window.MonumentVideo = {
     VIDEOS: VIDEOS,
@@ -321,6 +324,7 @@
     refresh: refresh,
     applyPlaybackRate: applyPlaybackRate,
     onReady: onReady,
-    onState: onState
+    onState: onState,
+    stopTimer: function () { if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; } }
   };
 })();

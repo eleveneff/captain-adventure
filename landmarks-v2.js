@@ -18,6 +18,23 @@
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   }
+  function cBoxGeo(w, h, d, bevel) {
+    if (window.PropKit && typeof window.PropKit.cBox === "function") {
+      return window.PropKit.cBox(w, h, d, bevel);
+    }
+    return new K.Box(w, h, d);
+  }
+  function isMotionPausedLocal() {
+    if (window.__videoPause) return true;
+    if (window.CAReduceMotion) return true;
+    if (document.body && document.body.classList && document.body.classList.contains("ca-reduce-motion")) return true;
+    try {
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return true;
+    } catch (err) {
+      if (typeof console !== "undefined" && console.warn) console.warn("landmarks-v2:matchMedia", err);
+    }
+    return false;
+  }
   function ell(rx, ry, rz, ws, hs) {
     const g = new K.Sphere(1, ws || 12, hs || 10);
     g.scale(rx, ry, rz);
@@ -161,7 +178,13 @@
     const tex = new K.CanvasTex(c);
     tex.colorSpace = "srgb";
     tex.needsUpdate = true;
-    return new K.Mesh(new K.Plane(w || 1.8, (w || 1.8) * (c.height / c.width)), new K.Lambert({ map: tex }));
+    return new K.Mesh(new K.Plane(w || 1.8, (w || 1.8) * (c.height / c.width)), new K.Lambert({
+      map: tex,
+      emissive: 0xfff3dc,
+      emissiveMap: tex,
+      emissiveIntensity: 0.16,
+      side: 0
+    }));
   }
 
   function makePhotoCanvas(title, subtitle, bgHex, drawScene) {
@@ -188,7 +211,13 @@
     const tex = new K.CanvasTex(c);
     tex.colorSpace = "srgb";
     tex.needsUpdate = true;
-    return new K.Mesh(new K.Plane(2.8, 1.86), new K.Lambert({ map: tex }));
+    return new K.Mesh(new K.Plane(2.8, 1.86), new K.Lambert({
+      map: tex,
+      emissive: 0xfff3dc,
+      emissiveMap: tex,
+      emissiveIntensity: 0.10,
+      side: 0
+    }));
   }
 
   function makeRoomModule(cfg) {
@@ -370,7 +399,15 @@
   }
 
   // 1. Mount Rushmore — Sculptor's Studio & Hall of Records
+  let rushDisposed = false;
+  let rushSparkleRaf = 0;
+  let rushFadeRaf = 0;
   window.RushmoreInterior = makeRoomModule({
+    onDispose() {
+      rushDisposed = true;
+      if (rushSparkleRaf) { cancelAnimationFrame(rushSparkleRaf); rushSparkleRaf = 0; }
+      if (rushFadeRaf) { cancelAnimationFrame(rushFadeRaf); rushFadeRaf = 0; }
+    },
     id: "rush",
     monumentId: "rushmore",
     title: "Mount Rushmore Studio",
@@ -420,6 +457,7 @@
     build({ room, solid, addLight, addSpot }) {
       const granite = new K.Lambert({ color: 0x8b867e });
       const graniteDark = new K.Lambert({ color: 0x5c5852 });
+      const recessDark = new K.Lambert({ color: 0x2c2219 });
       const timber = new K.Lambert({ color: 0x7c5032 });
       const timberDark = new K.Lambert({ color: 0x4e321e });
       const steel = new K.Standard({ color: 0x9aa4ae, roughness: 0.35, metalness: 0.7 });
@@ -430,8 +468,9 @@
       const propGroup = (name, parts) => {
         const g = new K.Group();
         g.name = name;
-        parts.forEach(([mat, w, h, d, x, y, z]) => {
-          const m = new K.Mesh(new K.Box(w, h, d), mat);
+        parts.forEach(([mat, w, h, d, x, y, z, bevel]) => {
+          const b = bevel != null ? bevel : Math.min(0.032, Math.min(w, h, d) * 0.14);
+          const m = new K.Mesh(cBoxGeo(w, h, d, b), mat);
           m.position.set(x, y, z);
           m.name = name;
           g.add(m);
@@ -531,8 +570,9 @@
       };
       // Placed in room-local coords strictly outside maqRoomBox (x:[-4.1,4.1], y:[0.99,6.13], z:[-1.32,3.22])
       const playRevealSparkle = () => {
-        if (maqSparklePlayed || maqSparkleActive) return;
+        if (rushDisposed || maqSparklePlayed || maqSparkleActive) return;
         maqSparklePlayed = true;
+        if (isMotionPausedLocal()) return;
         maqSparkleActive = true;
         const g = new K.Group();
         g.name = "rush-maq-sparkle";
@@ -548,6 +588,14 @@
         const t0 = performance.now();
         const dur = 650;
         const step = () => {
+          rushSparkleRaf = 0;
+          if (rushDisposed || isMotionPausedLocal()) {
+            maqSparkleActive = false;
+            if (g.parent) g.parent.remove(g);
+            if (spGeo.dispose) spGeo.dispose();
+            if (spMat.dispose) spMat.dispose();
+            return;
+          }
           const k = Math.min(1, (performance.now() - t0) / dur);
           spMat.opacity = (1 - k) * 0.98;
           bits.forEach(({ m, by }, i) => {
@@ -557,7 +605,7 @@
             m.scale.set(sc, sc, sc);
           });
           if (k < 1) {
-            requestAnimationFrame(step);
+            rushSparkleRaf = requestAnimationFrame(step);
           } else {
             maqSparkleActive = false;
             if (g.parent) g.parent.remove(g);
@@ -565,27 +613,39 @@
             if (spMat.dispose) spMat.dispose();
           }
         };
-        requestAnimationFrame(step);
+        rushSparkleRaf = requestAnimationFrame(step);
       };
       const fadeInMaquette = (mats) => {
         if (!mats.length) return;
+        const settleMats = () => {
+          mats.forEach((m) => {
+            m.opacity = 1;
+            m.transparent = false;
+            m.needsUpdate = true;
+          });
+        };
+        if (rushDisposed || isMotionPausedLocal()) {
+          settleMats();
+          return;
+        }
         const t0 = performance.now();
         const dur = 300;
         const step = () => {
+          rushFadeRaf = 0;
+          if (rushDisposed || isMotionPausedLocal()) {
+            settleMats();
+            return;
+          }
           const k = Math.min(1, (performance.now() - t0) / dur);
           const ease = k * (2 - k);
           mats.forEach((m) => { m.opacity = ease; });
           if (k < 1) {
-            requestAnimationFrame(step);
+            rushFadeRaf = requestAnimationFrame(step);
           } else {
-            mats.forEach((m) => {
-              m.opacity = 1;
-              m.transparent = false;
-              m.needsUpdate = true;
-            });
+            settleMats();
           }
         };
-        requestAnimationFrame(step);
+        rushFadeRaf = requestAnimationFrame(step);
       };
       window.__checkRushMaq = () => {
         const tris = window.__rushMaqTris || 0;
@@ -606,10 +666,13 @@
             import("./vendor/three/addons/loaders/GLTFLoader.js"),
             import("./vendor/three/addons/libs/meshopt_decoder.module.js")
           ]).catch((e) => { window.__caGltfAddonsPromise = null; throw e; })));
+          if (rushDisposed) return;
           const [{ GLTFLoader }, { MeshoptDecoder }] = await loadAddons();
+          if (rushDisposed) return;
           const loader = new GLTFLoader();
           loader.setMeshoptDecoder(MeshoptDecoder);
           const gltf = await new Promise((res, rej) => loader.load("assets/monuments/rushmore.glb", res, undefined, rej));
+          if (rushDisposed) return;
           const model = gltf.scene;
           let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
           model.traverse((o) => {
@@ -683,6 +746,7 @@
             km.position.set(-cx * sc, (sy * 0.5 - cy) * sc - 0.36, -cz * sc + 0.15);
             maqGroup.add(km);
           });
+          if (rushDisposed) return;
           dropLoadingPlaque();
           fadeInMaquette(maqMats);
           window.__rushMaqTris = maqTris;
@@ -692,6 +756,7 @@
           window.__checkRushMaq();
           if (room.visible) playRevealSparkle();
         } catch (err) {
+          if (rushDisposed) return;
           dropLoadingPlaque();
           window.__rushMaqTris = 0;
           window.__rushMaqLoaded = false;
@@ -846,11 +911,13 @@
       p2.rotation.y = -Math.PI / 2;
       room.add(p2);
 
-      // North Wall: Hall of Records Granite Vault & Titanium Chest
+      // North Wall: Hall of Records Granite Vault, #2c2219 recess liner & Titanium Chest
       solid(graniteDark, 5.6, 5.2, 0.8, 4.2, 2.6, -15.8);
-      solid(brass, 3.4, 3.8, 0.25, 4.2, 2.1, -15.3);
+      solid(recessDark, 3.05, 3.45, 0.16, 4.2, 2.0, -15.34);
+      solid(brass, 3.4, 3.8, 0.25, 4.2, 2.1, -15.48);
       propGroup("rush-vault", [
-        [brass, 1.5, 0.85, 0.9, 4.2, 0.55, -13.6]
+        [brass, 1.5, 0.85, 0.9, 4.2, 0.55, -13.6, 0.032],
+        [graniteDark, 1.54, 0.08, 0.94, 4.2, 0.96, -13.6, 0.018]
       ]);
       const vaultPlaque = makePlaque("Hall of Records Vault\nFounding Documents Archive", 2.4);
       vaultPlaque.position.set(4.2, 4.4, -15.0);
@@ -892,10 +959,10 @@
       }, "vault");
       addSpot("out", 4.8, 12.2, "E · Leave the studio");
 
-      return function animate(now) {
-        guide.position.y = Math.sin(now * 0.0022) * 0.03;
+      return function animate(now, quiet) {
+        guide.position.y = quiet ? 0 : Math.sin(now * 0.0022) * 0.03;
         if (loadingPlaque.parent && loadingPlaque.material) {
-          loadingPlaque.material.opacity = 0.78 + 0.18 * Math.sin(now * 0.004);
+          loadingPlaque.material.opacity = quiet ? 0.92 : (0.78 + 0.18 * Math.sin(now * 0.004));
         }
         const inRoom = !!room.visible;
         if (inRoom && !wasInRushRoom) {
@@ -963,6 +1030,7 @@
     build({ room, solid, addLight, addSpot }) {
       const brick = new K.Lambert({ color: 0x9c4534 });
       const cream = new K.Lambert({ color: 0xf2ead9 });
+      const recessDark = new K.Lambert({ color: 0x2c2219 });
       const oak = new K.Lambert({ color: 0x6e472b });
       const oakDark = new K.Lambert({ color: 0x4a2e1b });
       const baize = new K.Lambert({ color: 0x1f6b43 });
@@ -1018,8 +1086,9 @@
       const propGroup = (name, parts) => {
         const g = new K.Group();
         g.name = name;
-        parts.forEach(([mat, w, h, d, x, y, z]) => {
-          const m = new K.Mesh(new K.Box(w, h, d), mat);
+        parts.forEach(([mat, w, h, d, x, y, z, bevel]) => {
+          const b = bevel != null ? bevel : Math.min(0.032, Math.min(w, h, d) * 0.14);
+          const m = new K.Mesh(cBoxGeo(w, h, d, b), mat);
           m.position.set(x, y, z);
           m.name = name;
           g.add(m);
@@ -1038,22 +1107,22 @@
       room.add(bellGroup);
 
       [-1.65, 1.65].forEach((px) => {
-        const post = new K.Mesh(new K.Box(0.22, 2.75, 0.22), oakDark);
+        const post = new K.Mesh(cBoxGeo(0.22, 2.75, 0.22, 0.024), oakDark);
         post.position.set(px, 1.375, 0);
         bellGroup.add(post);
       });
-      const topBeam = new K.Mesh(new K.Box(3.7, 0.28, 0.36), oakDark);
+      const topBeam = new K.Mesh(cBoxGeo(3.7, 0.28, 0.36, 0.028), oakDark);
       topBeam.position.set(0, 2.75, 0);
       bellGroup.add(topBeam);
 
       const bellSwing = new K.Group();
       bellSwing.position.set(0, 2.58, 0);
       bellGroup.add(bellSwing);
-      const yokeBlock = new K.Mesh(new K.Box(1.18, 0.32, 0.46), oak);
+      const yokeBlock = new K.Mesh(cBoxGeo(1.18, 0.32, 0.46, 0.028), oak);
       yokeBlock.position.set(0, -0.04, 0);
       bellSwing.add(yokeBlock);
       [-0.34, 0.34].forEach((sx) => {
-        const strap = new K.Mesh(new K.Box(0.08, 0.40, 0.50), iron);
+        const strap = new K.Mesh(cBoxGeo(0.08, 0.40, 0.50, 0.012), iron);
         strap.position.set(sx, -0.04, 0);
         bellSwing.add(strap);
       });
@@ -1073,7 +1142,13 @@
       const bandTex = new K.CanvasTex(bandCanvas);
       bandTex.colorSpace = "srgb";
       bandTex.needsUpdate = true;
-      const band = new K.Mesh(new K.Cyl(0.588, 0.618, 0.24, 32, 1, true), new K.Lambert({ map: bandTex }));
+      const band = new K.Mesh(new K.Cyl(0.588, 0.618, 0.24, 32, 1, true), new K.Lambert({
+        map: bandTex,
+        emissive: 0xffe4a8,
+        emissiveMap: bandTex,
+        emissiveIntensity: 0.14,
+        side: 0
+      }));
       band.position.set(0, -0.58, 0);
       band.rotation.y = Math.PI;
       bellSwing.add(band);
@@ -1180,7 +1255,9 @@
 
       // George Washington's Rising-Sun Speaker's Chair on Raised Dais (North Wall)
       propGroup("bell-dais", [
-        [oakDark, 4.2, 0.38, 2.8, 0, 0.19, -12.6]
+        [oakDark, 4.2, 0.38, 2.8, 0, 0.19, -12.6, 0.032],
+        [recessDark, 4.02, 0.06, 2.62, 0, 0.03, -12.6, 0.008],
+        [brass, 4.26, 0.04, 2.86, 0, 0.37, -12.6, 0.01]
       ]);
       solid(oak, 1.5, 0.12, 1.0, 0, 1.12, -11.9);
       solid(baize, 1.3, 0.04, 0.82, 0, 1.20, -11.9);
@@ -1231,10 +1308,12 @@
       }, "risingsun");
       addSpot("out", 4.5, 11.0, "E · Leave Independence Hall");
 
-      return function animate(now) {
-        guide.position.y = Math.sin(now * 0.0022) * 0.03;
-        if (now < ringUntil) {
+      return function animate(now, quiet) {
+        guide.position.y = quiet ? 0 : Math.sin(now * 0.0022) * 0.03;
+        if (!quiet && now < ringUntil) {
           bellSwing.rotation.z = Math.sin(now * 0.012) * 0.16;
+        } else if (quiet) {
+          bellSwing.rotation.z = 0;
         } else {
           bellSwing.rotation.z *= 0.9;
         }

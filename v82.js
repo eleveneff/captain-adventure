@@ -367,6 +367,7 @@ function syncDynamicSky(CA, force) {
 }
 
 function beforeRender(CA, cam) {
+  if (window.__v82Ride) return;
   syncDynamicSky(CA, false);
   if (document.body.classList.contains("v51-racing") && !window.__v82StandaloneRally) {
     const road = CA.scene.getObjectByName("v51-rally-road");
@@ -374,7 +375,6 @@ function beforeRender(CA, cam) {
     const set = CA.scene.getObjectByName("v51-rally-set");
     if (set) set.visible = true;
   }
-  if (window.__v82Ride) return;
   if (window.__libertyCam && window.__libertyCam.x != null) return;
   const mode = CA.mode;
   if (mode === "blueflame") {
@@ -515,6 +515,7 @@ function boot(CA) {
   }, true);
   let mode = CA.mode;
   setInterval(() => {
+    if (document.hidden || window.__v82Ride) return;
     if (!window.__v82scenery) return;
     if (CA.mode !== mode) {
       mode = CA.mode;

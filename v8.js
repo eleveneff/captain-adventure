@@ -343,10 +343,11 @@
         try { CA.renderer.compile(CA.scene, CA.camera); root.__v8compiled = 1; } catch (err) { root.__v8compiled = 0; }
       }, 800);
     }
-    root.setInterval(function () { rescue(CA); tint(CA); }, 400);
+    if (root.__v8Timer) { root.clearInterval(root.__v8Timer); root.__v8Timer = 0; }
+    root.__v8Timer = root.setInterval(function () { if (root.document && root.document.hidden) return; rescue(CA); tint(CA); }, 400);
     rideFx(CA);
     auditPass(CA);
-    root.__v8 = { posts: posts, hemi: !!hemi, wind: true, mat: typeof CA.mat === "function" };
+    root.__v8 = { posts: posts, hemi: !!hemi, wind: true, mat: typeof CA.mat === "function", stop: function () { if (root.__v8Timer) { root.clearInterval(root.__v8Timer); root.__v8Timer = 0; } } };
   }
 
   function rideFx(CA) {

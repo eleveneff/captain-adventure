@@ -109,8 +109,17 @@
   let session = null;
   let attempt = null;
   let card = null;
+  let cardStyle = null;
   let promptEl = null;
   let fadeEl = null;
+  let padEl = null;
+  let leaveEl = null;
+  let rideEl = null;
+  let rafId = 0;
+  let waitRafId = 0;
+  let disposed = false;
+  let actListener = null;
+  let speaking = false;
   let guide = null;
   let benchStops = [];
   let shadows = null;
@@ -133,8 +142,65 @@
     return coins();
   }
   function persist() { if (CA.save) CA.save(); }
-  function reduceMotion() {
+  function isMotionPaused() {
+    if (window.__videoPause) return true;
     if (window.CAReduceMotion) return true;
+    if (document.body && document.body.classList && document.body.classList.contains("ca-reduce-motion")) return true;
+    try {
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return true;
+    } catch (err) {
+      if (typeof console !== "undefined" && console.warn) console.warn("arch:matchMedia", err);
+    }
+    return false;
+  }
+  function isMuted() {
+    try {
+      if (window.CASfx && typeof window.CASfx.muted === "function" && window.CASfx.muted()) return true;
+    } catch (err) {
+      if (typeof console !== "undefined" && console.warn) console.warn("arch:isMuted", err);
+    }
+    return false;
+  }
+  function stopSpeech() {
+    speaking = false;
+    try {
+      if (window.speechSynthesis && typeof window.speechSynthesis.cancel === "function") {
+        window.speechSynthesis.cancel();
+      }
+    } catch (err) {
+      if (typeof console !== "undefined" && console.warn) console.warn("arch:stopSpeech", err);
+    }
+    const btn = document.getElementById("arch-read-aloud");
+    if (btn) btn.textContent = "Read aloud";
+  }
+  function chamferBoxGeo(w, h, d, bevel) {
+    const T = window.THREE;
+    const b = Math.max(0.004, Math.min(bevel || 0.025, w * 0.24, h * 0.24, d * 0.24));
+    if (T && T.Shape && T.ExtrudeGeometry) {
+      const hw = w * 0.5 - b;
+      const hh = h * 0.5 - b;
+      const s = new T.Shape();
+      s.moveTo(-hw, -hh);
+      s.lineTo(hw, -hh);
+      s.lineTo(hw, hh);
+      s.lineTo(-hw, hh);
+      s.closePath();
+      const geo = new T.ExtrudeGeometry(s, {
+        depth: Math.max(0.004, d - b * 2),
+        bevelEnabled: true,
+        bevelSegments: 1,
+        steps: 1,
+        bevelSize: b,
+        bevelThickness: b
+      });
+      geo.translate(0, 0, -(d * 0.5 - b));
+      geo.computeVertexNormals();
+      return geo;
+    }
+    return new K.Box(w, h, d);
+  }
+  function reduceMotion() {
+    if (isMotionPaused()) return true;
     const s = state();
     return !!(s && s.reduceMotion);
   }
@@ -536,7 +602,13 @@
     const tex = new K.CanvasTex(c);
     tex.colorSpace = "srgb";
     tex.needsUpdate = true;
-    const mesh = new K.Mesh(new K.Plane(w || 1.35, (w || 1.35) * (c.height / c.width)), new K.Lambert({ map: tex }));
+    const mesh = new K.Mesh(new K.Plane(w || 1.35, (w || 1.35) * (c.height / c.width)), new K.Lambert({
+      map: tex,
+      emissive: 0xfff3dc,
+      emissiveMap: tex,
+      emissiveIntensity: 0.16,
+      side: 0
+    }));
     mesh.position.set(x, y, z);
     mesh.name = "arch-plaque";
     mesh.userData.packKeep = 1;
@@ -1134,8 +1206,8 @@
     glass.userData.occlude = "skip";
     const wood = new K.Lambert({ color: 0x6d4c32, emissive: 0x3a2816, emissiveIntensity: 0.12 });
     const brass = new K.Lambert({ color: 0xc6a15a, emissive: 0x6a4e22, emissiveIntensity: 0.3 });
-    add(new K.Box(2.35, 0.46, 0.68), wood, 1.25, 0.23, 0.55, interior, "arch-kiosk");
-    add(new K.Box(2.48, 0.08, 0.78), brass, 1.25, 0.50, 0.55, interior, "arch-kiosk");
+    add(chamferBoxGeo(2.35, 0.46, 0.68, 0.028), wood, 1.25, 0.23, 0.55, interior, "arch-kiosk");
+    add(chamferBoxGeo(2.48, 0.08, 0.78, 0.018), brass, 1.25, 0.50, 0.55, interior, "arch-kiosk");
     const screen = add(new K.Plane(0.46, 0.3), new K.Lambert({ color: 0x102030, emissive: 0x1a4068, emissiveIntensity: 0.65 }), 1.25, 0.36, 0.91, interior, "arch-screen");
     screen.rotation.x = -0.35;
     plaque("Watch a video", interior, 1.25, 0.16, 0.92, 0.72, 0);
@@ -1191,16 +1263,16 @@
     compassDisc.position.y = -0.004;
     compassDisc.renderOrder = 1;
     compassGroup.add(compassDisc);
-    const compassN = new K.Mesh(new K.Box(0.14, 0.02, 0.68), new K.Lambert({ color: 0xd6453a }));
-    compassN.position.set(0, 0.01, -0.34);
+    const compassN = new K.Mesh(chamferBoxGeo(0.14, 0.024, 0.68, 0.005), new K.Lambert({ color: 0xd6453a }));
+    compassN.position.set(0, 0.012, -0.34);
     compassN.renderOrder = 3;
     compassGroup.add(compassN);
-    const compassEW = new K.Mesh(new K.Box(1.24, 0.015, 0.09), compassBrass);
-    compassEW.position.set(0, 0.008, 0);
+    const compassEW = new K.Mesh(chamferBoxGeo(1.24, 0.02, 0.09, 0.004), compassBrass);
+    compassEW.position.set(0, 0.01, 0);
     compassEW.renderOrder = 3;
     compassGroup.add(compassEW);
-    const compassS = new K.Mesh(new K.Box(0.11, 0.015, 0.62), compassBrass);
-    compassS.position.set(0, 0.008, 0.31);
+    const compassS = new K.Mesh(chamferBoxGeo(0.11, 0.02, 0.62, 0.004), compassBrass);
+    compassS.position.set(0, 0.01, 0.31);
     compassS.renderOrder = 3;
     compassGroup.add(compassS);
     interior.add(compassGroup);
@@ -1605,14 +1677,15 @@
     card = document.createElement("div");
     card.id = "arch-card";
     card.style.cssText = "display:none;position:fixed;left:50%;top:3vh;transform:translateX(-50%);width:min(640px,92vw);max-height:70vh;overflow:auto;background:#f7f1e6;color:#2b2118;border:4px solid #12306a;border-radius:18px;padding:16px 18px;z-index:40;font:18px/1.35 Trebuchet MS,system-ui,sans-serif;box-shadow:0 12px 0 rgba(18,48,106,.18)";
-    const css = document.createElement("style");
-    css.textContent = "#arch-pass{max-height:26vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#arch-card button{display:block;width:100%;min-height:96px;margin:10px 0;padding:16px 18px;border-radius:18px;border:4px solid #12306a;background:#fff;color:#10243f;text-align:left;font:900 22px/1.25 Trebuchet MS,system-ui,sans-serif;box-shadow:0 6px 0 rgba(18,48,106,.28)}#arch-card .arch-next{width:auto;min-height:88px;background:#12306a;color:#fff;border-color:#0c2248}#arch-prompt{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:rgba(16,36,63,.92);color:#fff;padding:12px 18px;border-radius:18px;border:4px solid #1a1028;z-index:6;font:800 22px/1.2 Trebuchet MS,system-ui,sans-serif;display:none}#arch-pad{position:fixed;left:0;right:0;bottom:0;z-index:32;display:none;pointer-events:none}#arch-pad button{pointer-events:auto;width:148px;height:128px;border-radius:22px;border:4px solid #1a1028;background:rgba(255,255,255,.96);color:#102033;font:900 26px/1.05 Trebuchet MS,system-ui,sans-serif;box-shadow:0 8px 0 rgba(0,0,0,.35)}#arch-pad .arch-left{position:fixed;left:16px;bottom:16px;display:grid;grid-template-columns:148px;grid-template-rows:128px 128px;gap:14px}#arch-pad .arch-right{position:fixed;right:16px;bottom:36px;display:flex;gap:14px}#arch-leave{position:fixed;top:14px;right:14px;z-index:33;display:none;min-width:160px;min-height:88px;border-radius:22px;border:4px solid #1a1028;background:rgba(255,255,255,.96);font:900 22px Trebuchet MS,system-ui,sans-serif;box-shadow:0 8px 0 rgba(0,0,0,.35)}";
-    document.head.appendChild(css);
+    cardStyle = document.createElement("style");
+    cardStyle.textContent = "#arch-pass{max-height:26vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#arch-card button{display:block;width:100%;min-height:96px;margin:10px 0;padding:16px 18px;border-radius:18px;border:4px solid #12306a;background:#fff;color:#10243f;text-align:left;font:900 22px/1.25 Trebuchet MS,system-ui,sans-serif;box-shadow:0 6px 0 rgba(18,48,106,.28)}#arch-card button:disabled{opacity:.5;cursor:not-allowed}#arch-card .arch-next{width:auto;min-height:88px;background:#12306a;color:#fff;border-color:#0c2248}#arch-card .arch-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}#arch-card .arch-read{width:auto;min-height:88px;background:#efe3cb;color:#10243f;border-color:#12306a}#arch-prompt{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:rgba(16,36,63,.92);color:#fff;padding:12px 18px;border-radius:18px;border:4px solid #1a1028;z-index:6;font:800 22px/1.2 Trebuchet MS,system-ui,sans-serif;display:none}#arch-pad{position:fixed;left:0;right:0;bottom:0;z-index:32;display:none;pointer-events:none}#arch-pad button{pointer-events:auto;width:148px;height:128px;border-radius:22px;border:4px solid #1a1028;background:rgba(255,255,255,.96);color:#102033;font:900 26px/1.05 Trebuchet MS,system-ui,sans-serif;box-shadow:0 8px 0 rgba(0,0,0,.35)}#arch-pad .arch-left{position:fixed;left:16px;bottom:16px;display:grid;grid-template-columns:148px;grid-template-rows:128px 128px;gap:14px}#arch-pad .arch-right{position:fixed;right:16px;bottom:36px;display:flex;gap:14px}#arch-leave{position:fixed;top:14px;right:14px;z-index:33;display:none;min-width:160px;min-height:88px;border-radius:22px;border:4px solid #1a1028;background:rgba(255,255,255,.96);font:900 22px Trebuchet MS,system-ui,sans-serif;box-shadow:0 8px 0 rgba(0,0,0,.35)}";
+    document.head.appendChild(cardStyle);
     document.body.appendChild(card);
     promptEl = document.createElement("div");
     promptEl.id = "arch-prompt";
     document.body.appendChild(promptEl);
-    const pad = document.createElement("div");
+    padEl = document.createElement("div");
+    const pad = padEl;
     pad.id = "arch-pad";
     pad.innerHTML = '<div class="arch-left"><button type="button" data-k="w">Forward</button><button type="button" data-k="z">Back</button></div><button type="button" data-k="e" id="arch-duck" style="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:180px;height:128px">Duck</button><div class="arch-right"><button type="button" data-k="a">Left</button><button type="button" data-k="s">Right</button></div>';
     document.body.appendChild(pad);
@@ -1630,7 +1703,8 @@
       btn.addEventListener("lostpointercapture", up);
       btn.addEventListener("pointerleave", up);
     });
-    const leave = document.createElement("button");
+    leaveEl = document.createElement("button");
+    const leave = leaveEl;
     leave.id = "arch-leave";
     leave.type = "button";
     leave.textContent = "Leave";
@@ -1639,7 +1713,8 @@
   }
   function ensureRideHud() {
     if (document.getElementById("arch-ride")) return;
-    const el = document.createElement("div");
+    rideEl = document.createElement("div");
+    const el = rideEl;
     el.id = "arch-ride";
     el.style.cssText = "display:none;position:fixed;left:16px;top:14px;z-index:34;max-width:70vw;background:rgba(16,36,63,.92);color:#fff;padding:10px 14px;border-radius:16px;border:4px solid #1a1028;font:800 20px/1.3 Trebuchet MS,system-ui,sans-serif";
     document.body.appendChild(el);
@@ -1691,6 +1766,7 @@
   }
   function openReading() {
     ensureCard();
+    stopSpeech();
     const a = ensureAttempt();
     if (a.done[0]) {
       card.style.display = "block";
@@ -1699,9 +1775,32 @@
       return;
     }
     session = { phase: "read", i: 0, where: "lobby" };
+    const hasSynth = !!(window.speechSynthesis && window.SpeechSynthesisUtterance);
+    const mutedNow = isMuted();
+    const readDisabled = !hasSynth || mutedNow;
+    const readLabel = mutedNow ? "Read aloud (Muted)" : "Read aloud";
     card.style.display = "block";
-    card.innerHTML = `<div style="font-weight:800">Sacagawea, guide</div><p>A Shoshone woman and an interpreter. Many nations already lived on the river.</p><div id="arch-pass">${esc(PASSAGE)}</div><button type="button" class="arch-next" id="arch-go">Questions</button><button type="button" id="arch-close">Close</button>`;
-    document.getElementById("arch-go").onclick = () => { session.phase = "ask"; renderQ(); };
+    card.innerHTML = `<div style="font-weight:800">Sacagawea, guide</div><p>A Shoshone woman and an interpreter. Many nations already lived on the river.</p><div id="arch-pass">${esc(PASSAGE)}</div><div class="arch-actions"><button type="button" class="arch-next" id="arch-go">Questions</button><button type="button" class="arch-read" id="arch-read-aloud"${readDisabled ? " disabled" : ""}>${readLabel}</button><button type="button" id="arch-close" style="width:auto;min-height:88px">Close</button></div>`;
+    document.getElementById("arch-go").onclick = () => { stopSpeech(); session.phase = "ask"; renderQ(); };
+    const readBtn = document.getElementById("arch-read-aloud");
+    if (readBtn && !readDisabled) {
+      readBtn.onclick = () => {
+        if (speaking) { stopSpeech(); return; }
+        if (isMuted()) { stopSpeech(); readBtn.disabled = true; readBtn.textContent = "Read aloud (Muted)"; return; }
+        try {
+          const u = new window.SpeechSynthesisUtterance(PASSAGE);
+          u.onend = () => { speaking = false; const b = document.getElementById("arch-read-aloud"); if (b) b.textContent = "Read aloud"; };
+          u.onerror = () => { speaking = false; const b = document.getElementById("arch-read-aloud"); if (b) b.textContent = "Read aloud"; };
+          speaking = true;
+          readBtn.textContent = "Stop reading";
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(u);
+        } catch (err) {
+          stopSpeech();
+          if (typeof console !== "undefined" && console.warn) console.warn("arch:readAloud", err);
+        }
+      };
+    }
     document.getElementById("arch-close").onclick = closeCard;
   }
   function openCheckpoint(index) {
@@ -1812,6 +1911,7 @@
     if (canoe) canoe.paused = true;
   }
   function closeCard() {
+    stopSpeech();
     session = null;
     if (card) {
       card.style.display = "none";
@@ -1871,6 +1971,10 @@
       return;
     }
     if (e.type !== "keydown") return;
+    if (e.key === "Escape" && (session || speaking)) {
+      closeCard();
+      return;
+    }
     if (e.code !== "KeyE" && e.key !== "e" && e.key !== "E") return;
     if (!ownsPrompt() || session) return;
     e.preventDefault();
@@ -3169,7 +3273,7 @@
     });
     if (attempt && attempt.done[0] && !attempt.done[1] && before < CP[0] && canoe.u >= CP[0]) openCheckpoint(1);
     else if (attempt && attempt.done[1] && !attempt.done[2] && before < CP[1] && canoe.u >= CP[1]) openCheckpoint(2);
-    if (canoe.flow && !window.__videoPause) {
+    if (canoe.flow && !isMotionPaused()) {
       canoe.flow.offset.y = (canoe.flow.offset.y - stepDt * 0.35) % 1;
       canoe.flow.offset.x = Math.sin((canoe.u || 0) * 0.05) * 0.04;
     }
@@ -3310,7 +3414,7 @@
       return;
     }
     frame.then = performance.now();
-    if (guide && inside) {
+    if (guide && inside && !isMotionPaused()) {
       const cam = window.__archCam;
       const tx = cam ? cam.x : (CA.captain ? CA.captain.position.x : AX + GUIDE.x);
       const tz = cam ? cam.z : (CA.captain ? CA.captain.position.z : AZ + GUIDE.z + 1);
@@ -3551,12 +3655,13 @@
 
   const actBtn = document.getElementById("act");
   if (actBtn) {
-    actBtn.addEventListener("click", (e) => {
+    actListener = (e) => {
       if (!ownsPrompt()) return;
       e.preventDefault();
       e.stopPropagation();
       act();
-    }, true);
+    };
+    actBtn.addEventListener("click", actListener, true);
   }
   document.addEventListener("keydown", onKey, true);
   document.addEventListener("keyup", onKey, true);
@@ -3566,24 +3671,51 @@
   });
 
   function bootLoop() {
+    if (disposed) return;
     try { frame(); } catch (err) { window.__archErr = String(err && err.message || err); }
-    requestAnimationFrame(bootLoop);
+    if (!disposed) rafId = requestAnimationFrame(bootLoop);
   }
 
   const boot = Promise.all([
     texFrom("assets/textures/granite-001a.jpg"),
     fetch("assets/characters/kenney-sacagawea.bin").then((r) => r.arrayBuffer()),
     new Promise((resolve) => {
-      const wait = () => { if (findDoor()) resolve(); else requestAnimationFrame(wait); };
+      const wait = () => {
+        if (disposed) return resolve();
+        if (findDoor()) resolve();
+        else waitRafId = requestAnimationFrame(wait);
+      };
       wait();
     })
   ]).then(([granite, bodyBuf]) => {
+    if (disposed) return;
     mapsReady = granite;
     humanBake = parseProp(bodyBuf);
-    requestAnimationFrame(bootLoop);
+    rafId = requestAnimationFrame(bootLoop);
   }).catch((err) => {
     window.__archErr = String(err && err.message || err);
   });
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    stopSpeech();
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    if (waitRafId) { cancelAnimationFrame(waitRafId); waitRafId = 0; }
+    if (fadeRaf) { cancelAnimationFrame(fadeRaf); fadeRaf = 0; }
+    document.removeEventListener("keydown", onKey, true);
+    document.removeEventListener("keyup", onKey, true);
+    if (actBtn && actListener) {
+      actBtn.removeEventListener("click", actListener, true);
+      actListener = null;
+    }
+    disposeLobby();
+    if (CA.renderer) CA.renderer.render = renderScene;
+    [card, cardStyle, promptEl, fadeEl, padEl, leaveEl, rideEl].forEach((el) => {
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+    });
+    card = null; cardStyle = null; promptEl = null; fadeEl = null; padEl = null; leaveEl = null; rideEl = null;
+  }
 
   window.ArchInterior = {
     ready: boot,
@@ -3618,6 +3750,8 @@
     covered: () => !!(canoeOn || window.__archHold),
     worldRenders: () => worldRenders,
     spots: spots,
+    isMotionPaused: isMotionPaused,
+    dispose: dispose,
     canoe: {
       start: startCanoe,
       stop: () => stopCanoe(true),

@@ -83,7 +83,12 @@
   let seaMesh = null;
   let session = null;
   let card = null;
+  let cardStyle = null;
   let promptEl = null;
+  let rafId = 0;
+  let disposed = false;
+  let actListener = null;
+  let speaking = false;
   let fillLight = null;
   let warmLight = null;
   let crownLight = null;
@@ -109,6 +114,67 @@
     if (!v.cleared || typeof v.cleared !== "object") v.cleared = {};
     if (!v.boat) v.boat = "";
     return v;
+  }
+
+  function isMotionPaused() {
+    if (window.__videoPause) return true;
+    if (window.CAReduceMotion) return true;
+    if (document.body && document.body.classList && document.body.classList.contains("ca-reduce-motion")) return true;
+    try {
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return true;
+    } catch (err) {
+      if (typeof console !== "undefined" && console.warn) console.warn("liberty:matchMedia", err);
+    }
+    return false;
+  }
+
+  function isMuted() {
+    try {
+      if (window.CASfx && typeof window.CASfx.muted === "function" && window.CASfx.muted()) return true;
+    } catch (err) {
+      if (typeof console !== "undefined" && console.warn) console.warn("liberty:isMuted", err);
+    }
+    return false;
+  }
+
+  function stopSpeech() {
+    speaking = false;
+    try {
+      if (window.speechSynthesis && typeof window.speechSynthesis.cancel === "function") {
+        window.speechSynthesis.cancel();
+      }
+    } catch (err) {
+      if (typeof console !== "undefined" && console.warn) console.warn("liberty:stopSpeech", err);
+    }
+    const btn = document.getElementById("lib-read-aloud");
+    if (btn) btn.textContent = "Read aloud";
+  }
+
+  function chamferBoxGeo(w, h, d, bevel) {
+    const T = window.THREE;
+    const b = Math.max(0.004, Math.min(bevel || 0.025, w * 0.24, h * 0.24, d * 0.24));
+    if (T && T.Shape && T.ExtrudeGeometry) {
+      const hw = w * 0.5 - b;
+      const hh = h * 0.5 - b;
+      const s = new T.Shape();
+      s.moveTo(-hw, -hh);
+      s.lineTo(hw, -hh);
+      s.lineTo(hw, hh);
+      s.lineTo(-hw, hh);
+      s.closePath();
+      const geo = new T.ExtrudeGeometry(s, {
+        depth: Math.max(0.004, d - b * 2),
+        bevelEnabled: true,
+        bevelSegments: 1,
+        steps: 1,
+        bevelSize: b,
+        bevelThickness: b
+      });
+      geo.translate(0, 0, -(d * 0.5 - b));
+      geo.computeVertexNormals();
+      return geo;
+    }
+    return new K.Box(w, h, d);
   }
 
   function readyWait() {
@@ -400,7 +466,13 @@
     const tex = new K.CanvasTex(c);
     tex.colorSpace = "srgb";
     tex.needsUpdate = true;
-    const mesh = add(new K.Plane(w || 1.7, (w || 1.7) * (c.height / c.width)), new K.Lambert({ map: tex }), x, y, z, parent, "lib-plaque");
+    const mesh = add(new K.Plane(w || 1.7, (w || 1.7) * (c.height / c.width)), new K.Lambert({
+      map: tex,
+      emissive: 0xfff3dc,
+      emissiveMap: tex,
+      emissiveIntensity: 0.16,
+      side: 0
+    }), x, y, z, parent, "lib-plaque");
     if (rotY) mesh.rotation.y = rotY;
     return mesh;
   }
@@ -1130,7 +1202,8 @@
     torch.position.set(0.35, 0, 6.1);
     torch.name = "lib-torch";
     hall.add(torch);
-    solid(torch, granite, 0.9, 0.1, 0.9, 0, 0.08, 0);
+    solid(torch, granite, 0.9, 0.1, 0.9, 0, 0.29, 0);
+    add(chamferBoxGeo(0.76, 0.032, 0.76, 0.008), brass, 0, 0.356, 0, torch, "lib-torch-collar");
     add(torchCopper(), copperBody, 0, 0, 0, torch, "lib-torch");
     const amber = new K.Standard({
       color: 0xc47a32, roughness: 0.25, metalness: 0.15,
@@ -1205,6 +1278,7 @@
     table.name = "lib-copper";
     hall.add(table);
     solid(table, wood, 3.2, 0.1, 1.15, 0, 0.92, 0);
+    add(chamferBoxGeo(3.06, 0.022, 1.02, 0.007), brass, 0, 0.978, 0, table, "lib-copper-trim");
     solid(table, wood, 0.14, 0.86, 0.14, -1.35, 0.48, -0.4);
     solid(table, wood, 0.14, 0.86, 0.14, 1.35, 0.48, -0.4);
     solid(table, wood, 0.14, 0.86, 0.14, -1.35, 0.48, 0.4);
@@ -2088,9 +2162,9 @@
     card = document.createElement("div");
     card.id = "lib-card";
     card.style.cssText = "display:none;position:fixed;left:50%;top:6vh;transform:translateX(-50%);width:min(560px,94vw);max-height:86vh;overflow:auto;background:#f7f1e6;color:#2b2118;border:4px solid #8d6e63;border-radius:16px;padding:14px 14px 12px;z-index:40;font:16px/1.4 Georgia,serif;box-shadow:0 12px 28px rgba(0,0,0,.28)";
-    const css = document.createElement("style");
-    css.textContent = "#lib-pass{max-height:46vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#lib-card button{display:block;width:100%;margin:6px 0;padding:8px 10px;border-radius:10px;border:2px solid #6d4c2f;background:#fff;text-align:left;font:16px/1.35 Georgia,serif}#lib-card .lib-next{width:auto;background:#6d4c2f;color:#fff}#lib-prompt{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);background:rgba(62,39,35,.9);color:#fff;padding:6px 12px;border-radius:14px;z-index:6;font:600 14px Georgia,serif;display:none}@media (max-aspect-ratio:1/1){#lib-card{top:4vh;max-height:78vh;font-size:15px}#lib-pass{max-height:38vh}}";
-    document.head.appendChild(css);
+    cardStyle = document.createElement("style");
+    cardStyle.textContent = "#lib-pass{max-height:46vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#lib-card button{display:block;width:100%;margin:6px 0;padding:8px 10px;border-radius:10px;border:2px solid #6d4c2f;background:#fff;text-align:left;font:16px/1.35 Georgia,serif}#lib-card button:disabled{opacity:.5;cursor:not-allowed}#lib-card .lib-next{width:auto;background:#6d4c2f;color:#fff}#lib-card .lib-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#lib-card .lib-read{width:auto;background:#efe3cb;color:#3e2723}#lib-prompt{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);background:rgba(62,39,35,.9);color:#fff;padding:6px 12px;border-radius:14px;z-index:6;font:600 14px Georgia,serif;display:none}@media (max-aspect-ratio:1/1){#lib-card{top:4vh;max-height:78vh;font-size:15px}#lib-pass{max-height:38vh}}";
+    document.head.appendChild(cardStyle);
     document.body.appendChild(card);
     promptEl = document.createElement("div");
     promptEl.id = "lib-prompt";
@@ -2119,10 +2193,34 @@
 
   function openReading() {
     ensureCard();
+    stopSpeech();
     session = { phase: "read", i: 0, first: [], second: false };
+    const hasSynth = !!(window.speechSynthesis && window.SpeechSynthesisUtterance);
+    const mutedNow = isMuted();
+    const readDisabled = !hasSynth || mutedNow;
+    const readLabel = mutedNow ? "Read aloud (Muted)" : "Read aloud";
     card.style.display = "block";
-    card.innerHTML = `<div style="font-weight:800">Frédéric Auguste Bartholdi, guide</div><div id="lib-pass">${esc(PASSAGE)}</div><button type="button" class="lib-next" id="lib-go">Questions</button><button type="button" id="lib-close">Close</button>`;
-    document.getElementById("lib-go").onclick = () => { session.phase = "ask"; renderQ(); };
+    card.innerHTML = `<div style="font-weight:800">Frédéric Auguste Bartholdi, guide</div><div id="lib-pass">${esc(PASSAGE)}</div><div class="lib-actions"><button type="button" class="lib-next" id="lib-go">Questions</button><button type="button" class="lib-read" id="lib-read-aloud"${readDisabled ? " disabled" : ""}>${readLabel}</button><button type="button" id="lib-close" style="width:auto">Close</button></div>`;
+    document.getElementById("lib-go").onclick = () => { stopSpeech(); session.phase = "ask"; renderQ(); };
+    const readBtn = document.getElementById("lib-read-aloud");
+    if (readBtn && !readDisabled) {
+      readBtn.onclick = () => {
+        if (speaking) { stopSpeech(); return; }
+        if (isMuted()) { stopSpeech(); readBtn.disabled = true; readBtn.textContent = "Read aloud (Muted)"; return; }
+        try {
+          const u = new window.SpeechSynthesisUtterance(PASSAGE);
+          u.onend = () => { speaking = false; const b = document.getElementById("lib-read-aloud"); if (b) b.textContent = "Read aloud"; };
+          u.onerror = () => { speaking = false; const b = document.getElementById("lib-read-aloud"); if (b) b.textContent = "Read aloud"; };
+          speaking = true;
+          readBtn.textContent = "Stop reading";
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(u);
+        } catch (err) {
+          stopSpeech();
+          if (typeof console !== "undefined" && console.warn) console.warn("liberty:readAloud", err);
+        }
+      };
+    }
     document.getElementById("lib-close").onclick = closeCard;
   }
 
@@ -2202,6 +2300,7 @@
   }
 
   function closeCard() {
+    stopSpeech();
     session = null;
     if (card) card.style.display = "none";
   }
@@ -2242,6 +2341,10 @@
   }
 
   function onKey(e) {
+    if (e.key === "Escape" && (session || speaking)) {
+      closeCard();
+      return;
+    }
     if (e.code !== "KeyE" && e.key !== "e" && e.key !== "E") return;
     if (!ownsPrompt()) return;
     if (session) return;
@@ -2251,7 +2354,8 @@
   }
 
   function frame() {
-    if (guideBake && guideMesh) {
+    const quiet = isMotionPaused();
+    if (guideBake && guideMesh && !quiet) {
       const t = performance.now() * 0.001;
       const nf = guideBake.nf;
       const f = (t / 1.07) * nf;
@@ -2275,7 +2379,7 @@
         guide.rotation.y = Math.atan2(tx - gx, tz - gz);
       } else if (guide) guide.rotation.y = 0.15;
     }
-    if (seaMesh && onCrown && seaMesh.userData.rest) {
+    if (seaMesh && onCrown && seaMesh.userData.rest && !quiet) {
       const t = performance.now() * 0.001;
       const arr = seaMesh.geometry.attributes.position.array;
       const rest = seaMesh.userData.rest;
@@ -2345,12 +2449,13 @@
 
   const actBtn = document.getElementById("act");
   if (actBtn) {
-    actBtn.addEventListener("click", (e) => {
+    actListener = (e) => {
       if (!ownsPrompt()) return;
       e.preventDefault();
       e.stopPropagation();
       act();
-    }, true);
+    };
+    actBtn.addEventListener("click", actListener, true);
   }
   document.addEventListener("keydown", onKey, true);
 
@@ -2414,6 +2519,7 @@
     texFrom("assets/textures/wood-floor-worn-rough.jpg", 2, 2, true),
     Promise.all(["washington", "bench", "chandelier"].map((name) => fetch("assets/monuments/" + name + ".bin").then((r) => r.arrayBuffer()).catch(() => null)))
   ])).then(([granite, plaster, wood, woodRough, files]) => {
+    if (disposed) return;
     const bins = {
       guide: files[0] ? parseRig(files[0]) : null,
       bench: files[1] ? parseProp(files[1]) : null,
@@ -2421,9 +2527,10 @@
     };
     buildInterior({ granite: granite, plaster: plaster, stone: plaster, wood: wood, woodRough: woodRough }, bins);
     findDoor();
-    requestAnimationFrame(function loop() {
+    rafId = requestAnimationFrame(function loop() {
+      if (disposed) return;
       try { frame(); } catch (err) { window.__libErr = String(err && err.message || err); }
-      requestAnimationFrame(loop);
+      if (!disposed) rafId = requestAnimationFrame(loop);
     });
   }).catch((err) => {
     window.__libErr = String(err && err.message || err);
@@ -2603,6 +2710,58 @@
     });
   }
 
+  function disposeMaterial(mat, seenTex) {
+    if (!mat) return;
+    ["map", "alphaMap", "emissiveMap", "bumpMap", "normalMap", "roughnessMap", "metalnessMap", "aoMap"].forEach((slot) => {
+      const tex = mat[slot];
+      if (tex && !seenTex.has(tex) && typeof tex.dispose === "function") {
+        seenTex.add(tex);
+        tex.dispose();
+      }
+    });
+    if (typeof mat.dispose === "function") mat.dispose();
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    stopSpeech();
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    document.removeEventListener("keydown", onKey, true);
+    if (actBtn && actListener) {
+      actBtn.removeEventListener("click", actListener, true);
+      actListener = null;
+    }
+    if (interior) {
+      const seenGeos = new Set();
+      const seenMats = new Set();
+      const seenTex = new Set();
+      interior.traverse((o) => {
+        if (o.geometry && !seenGeos.has(o.geometry) && typeof o.geometry.dispose === "function") {
+          seenGeos.add(o.geometry);
+          o.geometry.dispose();
+        }
+        if (Array.isArray(o.material)) {
+          o.material.forEach((m) => { if (m && !seenMats.has(m)) { seenMats.add(m); disposeMaterial(m, seenTex); } });
+        } else if (o.material && !seenMats.has(o.material)) {
+          seenMats.add(o.material);
+          disposeMaterial(o.material, seenTex);
+        }
+      });
+      if (interior.parent) interior.parent.remove(interior);
+      interior = null;
+    }
+    if (CA.scene) CA.scene.onBeforeRender = prevBefore || null;
+    if (CA.renderer) CA.renderer.render = renderScene;
+    if (card && card.parentNode) card.parentNode.removeChild(card);
+    if (cardStyle && cardStyle.parentNode) cardStyle.parentNode.removeChild(cardStyle);
+    if (promptEl && promptEl.parentNode) promptEl.parentNode.removeChild(promptEl);
+    card = null; cardStyle = null; promptEl = null;
+  }
+
   window.LibertyInterior = {
     ready: boot,
     PASSAGE: PASSAGE,
@@ -2629,6 +2788,8 @@
     spots: spots,
     people: () => PEOPLE.map((p) => ({ id: p.id, x: p.x, z: p.z, yaw: p.yaw })),
     peopleClear: peopleClear,
-    cover: cover
+    cover: cover,
+    isMotionPaused: isMotionPaused,
+    dispose: dispose
   };
 })();

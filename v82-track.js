@@ -111,6 +111,15 @@ function makeChevronTex(THREE) {
   return tex;
 }
 
+function makeTrackBox(THREE, w, h, d, bevel) {
+  const pk = typeof window !== "undefined" && window.PropKit;
+  if (pk && typeof pk.cBox === "function") {
+    const b = bevel !== undefined ? bevel : Math.max(0.015, Math.min(0.09, Math.min(w, h, d) * 0.14));
+    return pk.cBox(w, h, d, b);
+  }
+  return new THREE.BoxGeometry(w, h, d);
+}
+
 function makePostStripeTex(THREE) {
   const c = document.createElement("canvas");
   c.width = 32;
@@ -320,7 +329,7 @@ export function buildBlueFlameTrackScenery(THREE, CA) {
 
   // 5. Instanced Grandstands + Colorful Crowd Dots (2 draw calls)
   const standCount = 6;
-  const standGeo = new THREE.BoxGeometry(10, 2.8, 3.6);
+  const standGeo = makeTrackBox(THREE, 10, 2.8, 3.6, 0.14);
   const standMat = new THREE.MeshLambertMaterial({ color: 0xb0bec5 });
   const standInst = new THREE.InstancedMesh(standGeo, standMat, standCount);
   standInst.name = "v82-bf-stands";
@@ -757,10 +766,10 @@ export function upgradeRallyScenery(THREE, rallyGroup, rallyPad) {
   const towerMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.55 });
   const trimMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
   [-4.45, 4.45].forEach((tx) => {
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(0.58, 5.4, 0.58), towerMat);
+    const tower = new THREE.Mesh(makeTrackBox(THREE, 0.58, 5.4, 0.58, 0.06), towerMat);
     tower.position.set(tx, 2.7, 0);
     gantry.add(tower);
-    const led = new THREE.Mesh(new THREE.BoxGeometry(0.14, 4.8, 0.64), trimMat);
+    const led = new THREE.Mesh(makeTrackBox(THREE, 0.14, 4.8, 0.64, 0.02), trimMat);
     led.position.set(tx > 0 ? tx - 0.25 : tx + 0.25, 2.5, 0);
     gantry.add(led);
   });
@@ -795,10 +804,10 @@ export function upgradeRallyScenery(THREE, rallyGroup, rallyPad) {
     gate.position.set(bc.pt.x, bc.pt.y + yLift, bc.pt.z);
     gate.rotation.y = bc.yaw;
     [-4.15, 4.15].forEach((gx) => {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.38, 4.4, 0.38), pylonMat);
+      const p = new THREE.Mesh(makeTrackBox(THREE, 0.38, 4.4, 0.38, 0.045), pylonMat);
       p.position.set(gx, 2.2, 0);
       gate.add(p);
-      const glow = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.8, 0.44), glowBarMat);
+      const glow = new THREE.Mesh(makeTrackBox(THREE, 0.12, 3.8, 0.44, 0.018), glowBarMat);
       glow.position.set(gx > 0 ? gx - 0.18 : gx + 0.18, 2.1, 0);
       gate.add(glow);
     });
@@ -814,7 +823,7 @@ export function upgradeRallyScenery(THREE, rallyGroup, rallyPad) {
   // 7) Instanced Outer Reflective Guardrail Posts (1 draw call!)
   const postStep = 3;
   const postCount = Math.ceil(N / postStep);
-  const postGeo = new THREE.BoxGeometry(0.18, 0.85, 0.18);
+  const postGeo = makeTrackBox(THREE, 0.18, 0.85, 0.18, 0.025);
   const postMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
   const posts = new THREE.InstancedMesh(postGeo, postMat, postCount);
   const dummy = new THREE.Object3D();
@@ -859,14 +868,14 @@ export function upgradeRallyScenery(THREE, rallyGroup, rallyPad) {
   const roofMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.2 });
   const awningMat = new THREE.MeshBasicMaterial({ color: 0xe53935 });
   for (let t = 0; t < 3; t++) {
-    const tier = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.7, 1.3), tierMat);
+    const tier = new THREE.Mesh(makeTrackBox(THREE, 12.5, 0.7, 1.3, 0.06), tierMat);
     tier.position.set(0, 0.5 + t * 0.65, -t * 1.15);
     stand.add(tier);
   }
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.22, 4.2), roofMat);
+  const roof = new THREE.Mesh(makeTrackBox(THREE, 13.2, 0.22, 4.2, 0.035), roofMat);
   roof.position.set(0, 4.1, -1.4);
   stand.add(roof);
-  const trim = new THREE.Mesh(new THREE.BoxGeometry(13.25, 0.26, 0.18), awningMat);
+  const trim = new THREE.Mesh(makeTrackBox(THREE, 13.25, 0.26, 0.18, 0.025), awningMat);
   trim.position.set(0, 4.05, 0.7);
   stand.add(trim);
   // Stylized instanced spectators (1 draw call)

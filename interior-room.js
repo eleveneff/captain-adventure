@@ -132,9 +132,13 @@
     lastGroup = null;
   }
 
-  setInterval(function () {
+  let holdTimer = setInterval(function () {
+    if (typeof document !== "undefined" && document.hidden) return;
     if (watched) hold(watched);
   }, 50);
+  function stopHoldTimer() {
+    if (holdTimer) { clearInterval(holdTimer); holdTimer = null; }
+  }
 
   function ground(x, z, spec) {
     const box = boxOf(spec);
@@ -265,6 +269,7 @@
     recordClue: recordClue,
     clueCount: clueCount,
     hasClue: hasClue,
-    pulseMarker: pulseMarker
+    pulseMarker: pulseMarker,
+    stopHoldTimer: stopHoldTimer
   };
 })(typeof window !== "undefined" ? window : globalThis);

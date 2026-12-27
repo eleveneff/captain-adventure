@@ -63,9 +63,62 @@
   let doorWorld = null;
   let session = null;
   let card = null;
+  let cardStyle = null;
   let promptEl = null;
+  let toastEl = null;
+  let toastTimer = 0;
+  let rafId = 0;
+  let disposed = false;
+  let actListener = null;
+  let speaking = false;
   let washLight = null;
   const spots = [];
+
+  function isMotionPaused() {
+    if (window.__videoPause) return true;
+    if (window.CAReduceMotion) return true;
+    if (document.body && document.body.classList && document.body.classList.contains("ca-reduce-motion")) return true;
+    try {
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return true;
+    } catch (err) {
+      if (typeof console !== "undefined" && console.warn) console.warn("monuments:matchMedia", err);
+    }
+    return false;
+  }
+
+  function isMuted() {
+    try {
+      if (window.CASfx && typeof window.CASfx.muted === "function" && window.CASfx.muted()) return true;
+    } catch (err) {
+      if (typeof console !== "undefined" && console.warn) console.warn("monuments:isMuted", err);
+    }
+    return false;
+  }
+
+  function stopSpeech() {
+    speaking = false;
+    try {
+      if (window.speechSynthesis && typeof window.speechSynthesis.cancel === "function") {
+        window.speechSynthesis.cancel();
+      }
+    } catch (err) {
+      if (typeof console !== "undefined" && console.warn) console.warn("monuments:stopSpeech", err);
+    }
+    const btn = document.getElementById("mon-read-aloud");
+    if (btn) btn.textContent = "Read aloud";
+  }
+
+  function showToast(msg) {
+    ensureCard();
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.style.display = "block";
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastTimer = 0;
+      if (toastEl) toastEl.style.display = "none";
+    }, 2600);
+  }
 
   function readyWait() {
     const lib = window.CaptainLiberty;
@@ -212,7 +265,13 @@
     const tex = new K.CanvasTex(c);
     tex.colorSpace = "srgb";
     tex.needsUpdate = true;
-    const mesh = add(new K.Plane(w || 1.6, lines.length > 1 ? 0.62 : 0.4), new K.Lambert({ map: tex }), x, y, z, parent, "mon-plaque");
+    const mesh = add(new K.Plane(w || 1.6, lines.length > 1 ? 0.62 : 0.4), new K.Lambert({
+      map: tex,
+      emissive: 0xfff3dc,
+      emissiveMap: tex,
+      emissiveIntensity: 0.16,
+      side: 0
+    }), x, y, z, parent, "mon-plaque");
     return mesh;
   }
 
@@ -1173,6 +1232,13 @@
       metalness: 0.04,
       color: 0xffe7c4
     });
+    const mahogany = std({
+      map: mats.wood,
+      roughnessMap: mats.woodRough,
+      roughness: 0.40,
+      metalness: 0.04,
+      color: 0x9b5a3c
+    });
     const brass = std({
       color: 0xe8b84a,
       roughness: 0.28,
@@ -1211,12 +1277,21 @@
       roughness: 0.94,
       metalness: 0.02
     });
+    const archPassage = std({
+      color: 0xd9c9ad,
+      roughness: 0.72,
+      metalness: 0.02,
+      emissive: 0x9a7f56,
+      emissiveIntensity: 0.24
+    });
     const chamferBuckets = {
       wood: { pos: [], norm: [], uv: [], boxUv: true, uvScale: 0.45 },
+      mahogany: { pos: [], norm: [], uv: [], boxUv: true, uvScale: 0.45 },
       marble: { pos: [], norm: [], uv: [], boxUv: true, uvScale: 0.30 },
       marbleDark: { pos: [], norm: [], uv: [], boxUv: true, uvScale: 0.32 },
       brass: { pos: [], norm: [], uv: [], boxUv: true, uvScale: 0.5 },
-      recess: { pos: [], norm: [], uv: [], boxUv: true, uvScale: 0.5 }
+      recess: { pos: [], norm: [], uv: [], boxUv: true, uvScale: 0.5 },
+      archPassage: { pos: [], norm: [], uv: [], boxUv: true, uvScale: 0.32 }
     };
     const propColliders = [];
     function regCollider(id, cx, cy, cz, w, h, d) {
@@ -1299,7 +1374,8 @@
       }
     }
     archAt(0, 4.15, FAR + 0.7, 2.2, "x");
-    pushMergedPart(chamferBuckets.recess, archBackGeo(2.02, 4.15, 0.14), 0, 0, FAR + 0.34);
+    pushMergedPart(chamferBuckets.archPassage, archBackGeo(2.02, 4.15, 0.14), 0, 0, FAR + 0.34);
+    pushMergedPart(chamferBuckets.marble, chamferBoxGeo(3.60, 0.08, 0.48, 0.018), 0, 0.22, FAR + 0.74);
     pushMergedPart(chamferBuckets.marbleDark, chamferBoxGeo(0.14, 4.10, 0.12, 0.018), -1.36, 2.05, FAR + 0.44);
     pushMergedPart(chamferBuckets.marbleDark, chamferBoxGeo(0.14, 4.10, 0.12, 0.018), 1.36, 2.05, FAR + 0.44);
     pushMergedPart(chamferBuckets.brass, chamferBoxGeo(0.06, 4.08, 0.04, 0.008), -1.26, 2.04, FAR + 0.49);
@@ -1542,11 +1618,26 @@
     const cases = instances(new K.Box(1.35, 0.55, 0.7), glass, 3, interior, "mon-cases");
     [[-3.7, 5.4], [3.8, 5.5], [0.2, 6.3]].forEach((p, i) => placeInstance(cases, i, p[0], 0.85, p[1], 1, 1, 1));
     cases.instanceMatrix.needsUpdate = true;
-    const relics = instances(new K.Box(0.9, 0.08, 0.12), cloth.shoe, 3, interior, "mon-relic");
-    placeInstance(relics, 0, -3.7, 0.68, 5.4, 1.1, 1, 1);
-    placeInstance(relics, 1, 3.8, 0.74, 5.5, 0.55, 2.2, 1.4);
-    placeInstance(relics, 2, 0.2, 0.68, 6.3, 0.7, 1, 1.6);
-    relics.instanceMatrix.needsUpdate = true;
+    const parchmentMat = std({ color: 0xf3e2c0, roughness: 0.78, metalness: 0.0, emissive: 0x6a5838, emissiveIntensity: 0.12 });
+    const waxMat = std({ color: 0x9e2420, roughness: 0.45, metalness: 0.05 });
+    // Case 0 (-3.7, 5.4): folded colonial document with crimson wax seal
+    const relicDoc = add(chamferBoxGeo(0.62, 0.045, 0.40, 0.008), parchmentMat, -3.7, 0.628, 5.4, interior, "mon-relic-doc");
+    relicDoc.rotation.y = 0.16;
+    const relicSeal = add(new K.Cyl(0.055, 0.06, 0.022, 8), waxMat, -3.56, 0.660, 5.48, interior, "mon-relic-seal");
+    relicSeal.rotation.y = 0.16;
+    // Case 1 (3.8, 5.5): brass spyglass / telescope on riser
+    const relicGlass = add(new K.Cyl(0.042, 0.068, 0.62, 8), brass, 3.8, 0.72, 5.5, interior, "mon-relic-spyglass");
+    relicGlass.rotation.z = Math.PI / 2 - 0.14;
+    relicGlass.rotation.y = -0.22;
+    const relicCollar = add(new K.Cyl(0.072, 0.072, 0.09, 8), bronze, 3.58, 0.69, 5.45, interior, "mon-relic-collar");
+    relicCollar.rotation.z = Math.PI / 2 - 0.14;
+    relicCollar.rotation.y = -0.22;
+    // Case 2 (0.2, 6.3): ivory quill pen & brass inkwell
+    const relicInkwell = add(new K.Cyl(0.058, 0.072, 0.11, 8), bronze, 0.05, 0.675, 6.3, interior, "mon-relic-inkwell");
+    const relicQuill = add(new K.Cone(0.032, 0.56, 7), cloth.wig, 0.28, 0.80, 6.26, interior, "mon-relic-quill");
+    relicQuill.rotation.z = -0.82;
+    relicQuill.rotation.y = 0.24;
+    pushMergedPart(chamferBuckets.brass, chamferBoxGeo(0.20, 0.025, 0.20, 0.008), 0.05, 0.618, 6.3);
     [[-3.7, 5.4], [3.8, 5.5], [0.2, 6.3]].forEach((p, idx) => {
       pushMergedPart(chamferBuckets.wood, chamferBoxGeo(1.46, 0.56, 0.80, 0.032), p[0], 0.28, p[1]);
       pushMergedPart(chamferBuckets.brass, chamferBoxGeo(1.48, 0.05, 0.82, 0.014), p[0], 0.57, p[1]);
@@ -1603,12 +1694,12 @@
     solid(wood, 1.5, 0.42, 0.42, 3.5, 0.4, 6.1);
 
     const tableY = 0.78;
-    pushMergedPart(chamferBuckets.wood, chamferBoxGeo(5.2, 0.11, 1.45, 0.032), 0.1, tableY, 3.55);
-    pushMergedPart(chamferBuckets.wood, chamferBoxGeo(4.78, 0.12, 1.12, 0.022), 0.1, tableY - 0.11, 3.55);
+    pushMergedPart(chamferBuckets.mahogany, chamferBoxGeo(5.2, 0.11, 1.45, 0.032), 0.1, tableY, 3.55);
+    pushMergedPart(chamferBuckets.mahogany, chamferBoxGeo(4.78, 0.12, 1.12, 0.022), 0.1, tableY - 0.11, 3.55);
     pushMergedPart(chamferBuckets.brass, chamferBoxGeo(4.84, 0.025, 1.24, 0.008), 0.1, tableY + 0.052, 3.55);
     pushMergedPart(chamferBuckets.brass, chamferBoxGeo(0.92, 0.08, 0.03, 0.008), 0.1, tableY - 0.11, 4.125);
     [[-2.35, 2.95], [2.55, 2.95], [-2.35, 4.15], [2.55, 4.15]].forEach((p) => {
-      pushMergedPart(chamferBuckets.wood, chamferBoxGeo(0.14, 0.64, 0.14, 0.026), p[0], 0.40, p[1]);
+      pushMergedPart(chamferBuckets.mahogany, chamferBoxGeo(0.14, 0.64, 0.14, 0.026), p[0], 0.40, p[1]);
       pushMergedPart(chamferBuckets.brass, chamferBoxGeo(0.15, 0.08, 0.15, 0.016), p[0], 0.04, p[1]);
     });
     regCollider("signing-table", 0.1, 0.4175, 3.55, 5.2, 0.835, 1.45);
@@ -1760,6 +1851,10 @@
     pushMergedPart(chamferBuckets.marbleDark, chamferBoxGeo(0.26, 0.22, 2.04, 0.03), -15.56, 2.66, 12);
     pushMergedPart(chamferBuckets.brass, semiArchGeo(0.32, 0.22, 0.06), -15.42, 2.56, 12, 0, Math.PI / 2);
     pushMergedPart(chamferBuckets.brass, chamferBoxGeo(0.06, 0.24, 0.14, 0.012), -15.42, 1.24, 13.06);
+    pushMergedPart(chamferBuckets.brass, chamferBoxGeo(0.05, 0.72, 1.18, 0.014), -15.44, 1.72, 13.55);
+    const elevSign = plaque("Observation Deck\nFloor 1 · ▲ Up", interior, -15.40, 1.72, 13.55, 1.1);
+    elevSign.name = "mon-elev-sign";
+    elevSign.rotation.y = Math.PI / 2;
     regCollider("elevator-alcove", -15.575, 1.385, 12, 0.37, 2.77, 2.26);
 
     washLight = new K.PointLight(0xffb25a, 0, 22);
@@ -1791,10 +1886,12 @@
     interior.add(deckLight);
 
     finishMergedBucket(chamferBuckets.wood, wood, interior, "mon-chamfer-wood");
+    finishMergedBucket(chamferBuckets.mahogany, mahogany, interior, "mon-chamfer-mahogany");
     finishMergedBucket(chamferBuckets.marble, marble, interior, "mon-chamfer-marble");
     finishMergedBucket(chamferBuckets.marbleDark, marbleDark, interior, "mon-chamfer-marble-dark");
     finishMergedBucket(chamferBuckets.brass, brass, interior, "mon-chamfer-brass");
     finishMergedBucket(chamferBuckets.recess, recessDark, interior, "mon-chamfer-recess");
+    finishMergedBucket(chamferBuckets.archPassage, archPassage, interior, "mon-chamfer-arch-passage");
     interior.userData.propColliders = propColliders;
     flushSolids();
     spots.push({ id: "read", x: IX, z: IZ + 10, y: 0, label: "E · Read the passage" });
@@ -2284,13 +2381,18 @@
     card = document.createElement("div");
     card.id = "mon-card";
     card.style.cssText = "display:none;position:fixed;left:50%;top:6vh;transform:translateX(-50%);width:min(560px,94vw);max-height:86vh;overflow:auto;background:#f7f1e6;color:#2b2118;border:4px solid #8d6e63;border-radius:16px;padding:14px 14px 12px;z-index:40;font:16px/1.4 Georgia,serif;box-shadow:0 12px 28px rgba(0,0,0,.28)";
-    const css = document.createElement("style");
-    css.textContent = "#mon-pass{max-height:46vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#mon-card button{display:block;width:100%;margin:6px 0;padding:8px 10px;border-radius:10px;border:2px solid #6d4c2f;background:#fff;text-align:left;font:16px/1.35 Georgia,serif}#mon-card .mon-next{width:auto;background:#6d4c2f;color:#fff}#mon-prompt{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);background:rgba(62,39,35,.9);color:#fff;padding:6px 12px;border-radius:14px;z-index:6;font:600 14px Georgia,serif;display:none}@media (max-aspect-ratio:1/1){#mon-card{top:4vh;max-height:78vh;font-size:15px}#mon-pass{max-height:38vh}}";
-    document.head.appendChild(css);
+    cardStyle = document.createElement("style");
+    cardStyle.textContent = "#mon-pass{max-height:46vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#mon-card button{display:block;width:100%;margin:6px 0;padding:8px 10px;border-radius:10px;border:2px solid #6d4c2f;background:#fff;text-align:left;font:16px/1.35 Georgia,serif}#mon-card button:disabled{opacity:.5;cursor:not-allowed}#mon-card .mon-next{width:auto;background:#6d4c2f;color:#fff}#mon-card .mon-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#mon-card .mon-read{width:auto;background:#efe3cb;color:#3e2723}#mon-prompt{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);background:rgba(62,39,35,.9);color:#fff;padding:6px 12px;border-radius:14px;z-index:6;font:600 14px Georgia,serif;display:none}#mon-toast{position:fixed;left:50%;top:12px;transform:translateX(-50%);background:rgba(46,93,52,.94);color:#fff;padding:7px 14px;border-radius:14px;z-index:45;font:600 14px Georgia,serif;display:none;pointer-events:none}@media (max-aspect-ratio:1/1){#mon-card{top:4vh;max-height:78vh;font-size:15px}#mon-pass{max-height:38vh}}";
+    document.head.appendChild(cardStyle);
     document.body.appendChild(card);
     promptEl = document.createElement("div");
     promptEl.id = "mon-prompt";
     document.body.appendChild(promptEl);
+    toastEl = document.createElement("div");
+    toastEl.id = "mon-toast";
+    toastEl.setAttribute("role", "status");
+    toastEl.setAttribute("aria-live", "polite");
+    document.body.appendChild(toastEl);
   }
 
   function showPrompt(text) {
@@ -2315,10 +2417,34 @@
 
   function openReading() {
     ensureCard();
+    stopSpeech();
     session = { phase: "read", i: 0, first: [], second: false, practiceByIdx: {} };
+    const hasSynth = !!(window.speechSynthesis && window.SpeechSynthesisUtterance);
+    const mutedNow = isMuted();
+    const readDisabled = !hasSynth || mutedNow;
+    const readLabel = mutedNow ? "Read aloud (Muted)" : "Read aloud";
     card.style.display = "block";
-    card.innerHTML = `<div style="font-weight:800">George Washington, guide</div><div id="mon-pass">${esc(PASSAGE)}</div><button type="button" class="mon-next" id="mon-go">Questions</button><button type="button" id="mon-close">Close</button>`;
-    document.getElementById("mon-go").onclick = () => { session.phase = "ask"; renderQ(); };
+    card.innerHTML = `<div style="font-weight:800">George Washington, guide</div><div id="mon-pass">${esc(PASSAGE)}</div><div class="mon-actions"><button type="button" class="mon-next" id="mon-go">Questions</button><button type="button" class="mon-read" id="mon-read-aloud"${readDisabled ? " disabled" : ""}>${readLabel}</button><button type="button" id="mon-close" style="width:auto">Close</button></div>`;
+    document.getElementById("mon-go").onclick = () => { stopSpeech(); session.phase = "ask"; renderQ(); };
+    const readBtn = document.getElementById("mon-read-aloud");
+    if (readBtn && !readDisabled) {
+      readBtn.onclick = () => {
+        if (speaking) { stopSpeech(); return; }
+        if (isMuted()) { stopSpeech(); readBtn.disabled = true; readBtn.textContent = "Read aloud (Muted)"; return; }
+        try {
+          const u = new window.SpeechSynthesisUtterance(PASSAGE);
+          u.onend = () => { speaking = false; const b = document.getElementById("mon-read-aloud"); if (b) b.textContent = "Read aloud"; };
+          u.onerror = () => { speaking = false; const b = document.getElementById("mon-read-aloud"); if (b) b.textContent = "Read aloud"; };
+          speaking = true;
+          readBtn.textContent = "Stop reading";
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(u);
+        } catch (err) {
+          stopSpeech();
+          if (typeof console !== "undefined" && console.warn) console.warn("monuments:readAloud", err);
+        }
+      };
+    }
     document.getElementById("mon-close").onclick = closeCard;
   }
 
@@ -2363,6 +2489,7 @@
     if (session.phase === "practice") {
       session.phase = "ask";
       session.second = true;
+      showToast("Nice practice! Now try the question.");
       renderQ();
       return;
     }
@@ -2414,6 +2541,7 @@
   }
 
   function closeCard() {
+    stopSpeech();
     session = null;
     if (card) card.style.display = "none";
   }
@@ -2455,6 +2583,10 @@
   }
 
   function onKey(e) {
+    if (e.key === "Escape" && (session || speaking)) {
+      closeCard();
+      return;
+    }
     if (e.code !== "KeyE" && e.key !== "e" && e.key !== "E") return;
     if (session) return;
     if (window.ArchInterior && window.ArchInterior.ownsPrompt && window.ArchInterior.ownsPrompt()) return;
@@ -2465,11 +2597,12 @@
   }
 
   function frame() {
-    if (bellPivot && performance.now() < bellUntil) {
+    const quiet = isMotionPaused();
+    if (bellPivot && !quiet && performance.now() < bellUntil) {
       bellPivot.rotation.z = Math.sin(performance.now() * 0.012) * 0.45;
     } else if (bellPivot) bellPivot.rotation.z = 0;
     if (deckView) deckView.visible = onDeck;
-    if (guideBake && guideMesh) {
+    if (guideBake && guideMesh && !quiet) {
       const t = performance.now() * 0.001;
       const nf = guideBake.nf;
       const f = (t / 1.07) * nf;
@@ -2498,7 +2631,7 @@
         washingtonGuide.rotation.y = Math.atan2(CA.captain.position.x - gx, CA.captain.position.z - gz);
       } else washingtonGuide.rotation.y = 0.5;
     }
-    if (guideSea && onDeck && guideSea.userData.rest) {
+    if (guideSea && onDeck && guideSea.userData.rest && !quiet) {
       const t = performance.now() * 0.001;
       const arr = guideSea.geometry.attributes.position.array;
       const rest = guideSea.userData.rest;
@@ -2543,13 +2676,14 @@
 
   const actBtn = document.getElementById("act");
   if (actBtn) {
-    actBtn.addEventListener("click", (e) => {
+    actListener = (e) => {
       if (window.ArchInterior && window.ArchInterior.ownsPrompt && window.ArchInterior.ownsPrompt()) return;
       if (!nearDoor() && !nearestSpot()) return;
       e.preventDefault();
       e.stopPropagation();
       act();
-    }, true);
+    };
+    actBtn.addEventListener("click", actListener, true);
   }
   document.addEventListener("keydown", onKey, true);
 
@@ -2575,6 +2709,7 @@
       fetch("assets/characters/kenney-washington.bin").then((r) => r.arrayBuffer())
     ]))
   ])).then(([wood, woodRough, stone, metal, metalRough, plaster, bins]) => {
+    if (disposed) return;
     propBakes = {
       washington: parseWashington(bins[0]),
       chair: parseProp(bins[1]),
@@ -2593,9 +2728,10 @@
       plaster: plaster || stone
     });
     findDoor();
-    requestAnimationFrame(function loop() {
+    rafId = requestAnimationFrame(function loop() {
+      if (disposed) return;
       try { frame(); } catch (err) { window.__monErr = String(err && err.message || err); }
-      requestAnimationFrame(loop);
+      if (!disposed) rafId = requestAnimationFrame(loop);
     });
   });
 
@@ -2683,8 +2819,62 @@
     words: () => PASSAGE.split(/\s+/).filter(Boolean).length,
     spots: spots,
     guideProportions: guideProportions,
-    guideFit: guideFit
+    guideFit: guideFit,
+    isMotionPaused: isMotionPaused,
+    dispose: dispose
   };
+
+  function disposeMaterial(mat, seenTex) {
+    if (!mat) return;
+    ["map", "alphaMap", "emissiveMap", "bumpMap", "normalMap", "roughnessMap", "metalnessMap"].forEach((slot) => {
+      const tex = mat[slot];
+      if (tex && !seenTex.has(tex) && typeof tex.dispose === "function") {
+        seenTex.add(tex);
+        tex.dispose();
+      }
+    });
+    if (typeof mat.dispose === "function") mat.dispose();
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    stopSpeech();
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+      toastTimer = 0;
+    }
+    document.removeEventListener("keydown", onKey, true);
+    if (actBtn && actListener) {
+      actBtn.removeEventListener("click", actListener, true);
+      actListener = null;
+    }
+    if (interior) {
+      const seenMats = new Set();
+      const seenTex = new Set();
+      interior.traverse((o) => {
+        if (o.geometry && typeof o.geometry.dispose === "function") o.geometry.dispose();
+        if (Array.isArray(o.material)) {
+          o.material.forEach((m) => { if (m && !seenMats.has(m)) { seenMats.add(m); disposeMaterial(m, seenTex); } });
+        } else if (o.material && !seenMats.has(o.material)) {
+          seenMats.add(o.material);
+          disposeMaterial(o.material, seenTex);
+        }
+      });
+      if (interior.parent) interior.parent.remove(interior);
+      interior = null;
+    }
+    if (CA.scene) CA.scene.onBeforeRender = prevBefore || null;
+    if (card && card.parentNode) card.parentNode.removeChild(card);
+    if (cardStyle && cardStyle.parentNode) cardStyle.parentNode.removeChild(cardStyle);
+    if (promptEl && promptEl.parentNode) promptEl.parentNode.removeChild(promptEl);
+    if (toastEl && toastEl.parentNode) toastEl.parentNode.removeChild(toastEl);
+    card = null; cardStyle = null; promptEl = null; toastEl = null;
+  }
 
   function guideFit() {
     if (!washingtonGuide) return null;

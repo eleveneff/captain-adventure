@@ -578,6 +578,28 @@
         ctx.restore();
       }
     }
+    if (!fgReduced && !fgPaused && st.didClear && st.cheer > 0.05 && st.phase !== "replay") {
+      var gProg = Math.max(0, Math.min(1, 1 - st.cheer / 0.85));
+      var gAlpha = Math.max(0, 1 - gProg);
+      var gR = 36 + gProg * 78;
+      ctx.save();
+      ctx.translate(480, 195);
+      ctx.globalAlpha = gAlpha * 0.85;
+      ctx.strokeStyle = "#ffd23f";
+      ctx.lineWidth = Math.max(1.5, 6 * (1 - gProg));
+      ctx.beginPath();
+      ctx.arc(0, 0, gR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.scale(1 + gProg * 0.18, 1 + gProg * 0.18);
+      ctx.textAlign = "center";
+      ctx.font = "900 44px Trebuchet MS, sans-serif";
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = "#163a6b";
+      ctx.strokeText("GOAL!", 0, 14);
+      ctx.fillStyle = "#ffd23f";
+      ctx.fillText("GOAL!", 0, 14);
+      ctx.restore();
+    }
     if (st.msg && st.msgT > 0 && st.phase !== "replay") {
       ctx.font = "800 32px Trebuchet MS, sans-serif";
       ctx.textAlign = "left";

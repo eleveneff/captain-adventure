@@ -14,13 +14,67 @@
     let inside = false;
     let session = null;
     let card = null;
+    let cardStyle = null;
     let promptEl = null;
+    let toastEl = null;
+    let toastTimer = 0;
+    let rafId = 0;
+    let disposed = false;
+    let actListener = null;
+    let speaking = false;
     let savedFog = null;
     let savedExposure = null;
     let savedLights = [];
     const spots = [];
     const lights = [];
     let animHook = null;
+
+    function isMotionPaused() {
+      if (window.__videoPause) return true;
+      if (window.CAReduceMotion) return true;
+      if (document.body && document.body.classList && document.body.classList.contains("ca-reduce-motion")) return true;
+      try {
+        if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return true;
+      } catch (err) {
+        if (typeof console !== "undefined" && console.warn) console.warn("room-runtime:matchMedia", err);
+      }
+      return false;
+    }
+
+    function isMuted() {
+      try {
+        if (window.CASfx && typeof window.CASfx.muted === "function" && window.CASfx.muted()) return true;
+      } catch (err) {
+        if (typeof console !== "undefined" && console.warn) console.warn("room-runtime:isMuted", err);
+      }
+      return false;
+    }
+
+    function stopSpeech() {
+      speaking = false;
+      try {
+        if (window.speechSynthesis && typeof window.speechSynthesis.cancel === "function") {
+          window.speechSynthesis.cancel();
+        }
+      } catch (err) {
+        if (typeof console !== "undefined" && console.warn) console.warn("room-runtime:stopSpeech", err);
+      }
+      const btn = document.getElementById(cfg.id + "-read-aloud");
+      if (btn) btn.textContent = isMuted() ? "Read aloud (Muted)" : "Read aloud";
+    }
+
+    function showToast(msg) {
+      if (disposed) return;
+      ensureCard();
+      if (!toastEl) return;
+      toastEl.textContent = msg;
+      toastEl.style.display = "block";
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toastTimer = 0;
+        if (toastEl) toastEl.style.display = "none";
+      }, 2600);
+    }
 
     function stand(x, y, z, yaw) {
       if (!CA.captain) return;
@@ -159,13 +213,18 @@
       card = document.createElement("div");
       card.id = cfg.id + "-card";
       card.style.cssText = "display:none;position:fixed;left:50%;top:6vh;transform:translateX(-50%);width:min(560px,94vw);max-height:86vh;overflow:auto;background:#f7f1e6;color:#2b2118;border:4px solid #8d6e63;border-radius:16px;padding:14px 14px 12px;z-index:40;font:16px/1.4 Georgia,serif;box-shadow:0 12px 28px rgba(0,0,0,.28)";
-      const css = document.createElement("style");
-      css.textContent = `#${cfg.id}-pass{max-height:46vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#${cfg.id}-card button{display:block;width:100%;margin:6px 0;padding:8px 10px;border-radius:10px;border:2px solid #6d4c2f;background:#fff;text-align:left;font:16px/1.35 Georgia,serif}#${cfg.id}-card .rm-next{width:auto;background:#6d4c2f;color:#fff}#${cfg.id}-card .rm-hint{width:auto;background:#2f5d34;color:#fff;border-color:#1e4422}#${cfg.id}-prompt{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:rgba(20,51,107,.94);color:#fff;padding:8px 16px;border-radius:16px;border:3px solid #ffc83d;z-index:16;font:700 17px/1.25 Georgia,serif;display:none;max-width:min(460px,56vw);text-align:center;box-shadow:0 4px 12px rgba(0,0,0,.28)}`;
-      document.head.appendChild(css);
+      cardStyle = document.createElement("style");
+      cardStyle.textContent = `#${cfg.id}-pass{max-height:46vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#${cfg.id}-card button{display:block;width:100%;margin:6px 0;padding:8px 10px;border-radius:10px;border:2px solid #6d4c2f;background:#fff;text-align:left;font:16px/1.35 Georgia,serif}#${cfg.id}-card button:disabled{opacity:.5;cursor:not-allowed}#${cfg.id}-card .rm-next{width:auto;background:#6d4c2f;color:#fff}#${cfg.id}-card .rm-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#${cfg.id}-card .rm-read{width:auto;background:#efe3cb;color:#3e2723}#${cfg.id}-card .rm-hint{width:auto;background:#2f5d34;color:#fff;border-color:#1e4422}#${cfg.id}-prompt{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:rgba(20,51,107,.94);color:#fff;padding:8px 16px;border-radius:16px;border:3px solid #ffc83d;z-index:16;font:700 17px/1.25 Georgia,serif;display:none;max-width:min(460px,56vw);text-align:center;box-shadow:0 4px 12px rgba(0,0,0,.28)}#${cfg.id}-toast{position:fixed;left:50%;top:12px;transform:translateX(-50%);background:rgba(46,93,52,.94);color:#fff;padding:7px 14px;border-radius:14px;z-index:45;font:600 14px Georgia,serif;display:none;pointer-events:none}`;
+      document.head.appendChild(cardStyle);
       document.body.appendChild(card);
       promptEl = document.createElement("div");
       promptEl.id = cfg.id + "-prompt";
       document.body.appendChild(promptEl);
+      toastEl = document.createElement("div");
+      toastEl.id = cfg.id + "-toast";
+      toastEl.setAttribute("role", "status");
+      toastEl.setAttribute("aria-live", "polite");
+      document.body.appendChild(toastEl);
     }
 
     function showPrompt(text) {
@@ -189,16 +248,42 @@
     }
 
     function closeCard() {
+      stopSpeech();
       session = null;
       if (card) card.style.display = "none";
     }
 
     function openReading() {
+      if (disposed) return;
       ensureCard();
+      stopSpeech();
       session = { phase: "read", i: 0, first: [], second: false, hintUsed: {} };
+      const hasSynth = !!(window.speechSynthesis && window.SpeechSynthesisUtterance);
+      const mutedNow = isMuted();
+      const readDisabled = !hasSynth || mutedNow;
+      const readLabel = mutedNow ? "Read aloud (Muted)" : "Read aloud";
       card.style.display = "block";
-      card.innerHTML = `<div style="font-weight:800">${esc(cfg.guideName)}</div><div id="${cfg.id}-pass">${esc(cfg.passage)}</div><button type="button" class="rm-next" id="${cfg.id}-go">Questions</button><button type="button" id="${cfg.id}-close">Close</button>`;
-      document.getElementById(cfg.id + "-go").onclick = () => { session.phase = "ask"; renderQ(); };
+      card.innerHTML = `<div style="font-weight:800">${esc(cfg.guideName)}</div><div id="${cfg.id}-pass">${esc(cfg.passage)}</div><div class="rm-actions"><button type="button" class="rm-next" id="${cfg.id}-go">Questions</button><button type="button" class="rm-read" id="${cfg.id}-read-aloud"${readDisabled ? " disabled" : ""}>${readLabel}</button><button type="button" id="${cfg.id}-close" style="width:auto">Close</button></div>`;
+      document.getElementById(cfg.id + "-go").onclick = () => { stopSpeech(); session.phase = "ask"; renderQ(); };
+      const readBtn = document.getElementById(cfg.id + "-read-aloud");
+      if (readBtn && !readDisabled) {
+        readBtn.onclick = () => {
+          if (speaking) { stopSpeech(); return; }
+          if (isMuted()) { stopSpeech(); readBtn.disabled = true; readBtn.textContent = "Read aloud (Muted)"; return; }
+          try {
+            const u = new window.SpeechSynthesisUtterance(cfg.passage);
+            u.onend = () => { speaking = false; const b = document.getElementById(cfg.id + "-read-aloud"); if (b) b.textContent = isMuted() ? "Read aloud (Muted)" : "Read aloud"; };
+            u.onerror = () => { speaking = false; const b = document.getElementById(cfg.id + "-read-aloud"); if (b) b.textContent = isMuted() ? "Read aloud (Muted)" : "Read aloud"; };
+            speaking = true;
+            readBtn.textContent = "Stop reading";
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(u);
+          } catch (err) {
+            stopSpeech();
+            if (typeof console !== "undefined" && console.warn) console.warn("room-runtime:readAloud", err);
+          }
+        };
+      }
       document.getElementById(cfg.id + "-close").onclick = closeCard;
     }
 
@@ -236,7 +321,10 @@
           const picked = Number(b.getAttribute("data-i"));
           if (picked === shown.answer) {
             if (session.phase === "ask") session.first.push(true);
-            else session.second = true;
+            else {
+              session.second = true;
+              showToast("Nice practice! Keep going.");
+            }
             if (session.i + 1 < cfg.questions.length) {
               session.i += 1;
               session.phase = "ask";
@@ -379,6 +467,10 @@
     }
 
     function onKey(e) {
+      if (e.key === "Escape" && (session || speaking)) {
+        closeCard();
+        return;
+      }
       if (e.code !== "KeyE" && e.key !== "e" && e.key !== "E") return;
       if (session || (!nearDoor() && !nearestSpot())) return;
       e.preventDefault();
@@ -387,7 +479,8 @@
     }
 
     function frame() {
-      if (animHook) animHook(performance.now());
+      const quiet = isMotionPaused();
+      if (animHook) animHook(performance.now(), quiet);
       if (inside && CA.captain && room && Array.isArray(room.userData.propColliders)) {
         const cp = CA.captain.position;
         const pad = 0.42;
@@ -416,7 +509,7 @@
           if (ch.visible) ch.visible = false;
         });
       }
-      if (inside && window.InteriorRoom && window.InteriorRoom.pulseMarker) {
+      if (inside && !quiet && window.InteriorRoom && window.InteriorRoom.pulseMarker) {
         const now = performance.now();
         spots.forEach((st) => {
           if (st.clueId && st.marker) {
@@ -474,28 +567,31 @@
       animHook = cfg.build({ room, solid, flush, addLight, addSpot, OX, OZ, W, D, H });
       flush();
       findDoor();
-      requestAnimationFrame(function loop() {
+      if (disposed) return;
+      rafId = requestAnimationFrame(function loop() {
+        if (disposed) return;
         try { frame(); } catch (err) {
           window["__" + cfg.id + "FrameErr"] = String(err && err.stack || err);
           window["__" + cfg.id + "Err"] = String(err && err.message || err);
         }
-        requestAnimationFrame(loop);
+        if (!disposed) rafId = requestAnimationFrame(loop);
       });
     }
 
     const actBtn = document.getElementById("act");
     if (actBtn) {
-      actBtn.addEventListener("click", (e) => {
+      actListener = (e) => {
         if (!nearDoor() && !nearestSpot()) return;
         e.preventDefault();
         e.stopPropagation();
         act();
-      }, true);
+      };
+      actBtn.addEventListener("click", actListener, true);
     }
     document.addEventListener("keydown", onKey, true);
 
     const prevGround = window.__monumentGround;
-    window.__monumentGround = function (x, z) {
+    const ourGround = function (x, z) {
       if (inside && window.InteriorRoom) {
         return window.InteriorRoom.ground(x, z, {
           name: cfg.id, minX: OX - W / 2 + 0.8, maxX: OX + W / 2 - 0.8, minZ: OZ - D / 2 + 0.8, maxZ: OZ + D / 2 - 0.8, floor: 0, ceil: H, margin: 1.0
@@ -503,19 +599,98 @@
       }
       return prevGround ? prevGround(x, z) : null;
     };
+    window.__monumentGround = ourGround;
 
     const prevBefore = CA.scene.onBeforeRender;
-    CA.scene.onBeforeRender = function (renderer, scene, camera, target) {
+    const ourBefore = function (renderer, scene, camera, target) {
       if (inside && scene === CA.scene) sealOutdoor();
       if (typeof prevBefore === "function") prevBefore.call(scene, renderer, scene, camera, target);
     };
+    CA.scene.onBeforeRender = ourBefore;
 
-    const waitReady = setInterval(() => {
+    let waitReady = setInterval(() => {
+      if (disposed) {
+        clearInterval(waitReady);
+        waitReady = 0;
+        return;
+      }
       if (CA.captain && CA.scene && CA.renderer && CA.walkCircles) {
         clearInterval(waitReady);
+        waitReady = 0;
         boot();
       }
     }, 60);
+
+    function disposeMaterial(mat, seenTex) {
+      if (!mat) return;
+      ["map", "alphaMap", "emissiveMap", "bumpMap", "normalMap", "roughnessMap", "metalnessMap"].forEach((slot) => {
+        const tex = mat[slot];
+        if (tex && !seenTex.has(tex) && typeof tex.dispose === "function") {
+          seenTex.add(tex);
+          tex.dispose();
+        }
+      });
+      if (typeof mat.dispose === "function") mat.dispose();
+    }
+
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      stopSpeech();
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (waitReady) {
+        clearInterval(waitReady);
+        waitReady = 0;
+      }
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+        toastTimer = 0;
+      }
+      if (inside) {
+        inside = false;
+        if (window.InteriorRoom) window.InteriorRoom.rest();
+        dropDisk();
+        showWorld();
+      }
+      session = null;
+      document.removeEventListener("keydown", onKey, true);
+      if (actBtn && actListener) {
+        actBtn.removeEventListener("click", actListener, true);
+        actListener = null;
+      }
+      if (typeof cfg.onDispose === "function") {
+        try {
+          cfg.onDispose();
+        } catch (err) {
+          if (typeof console !== "undefined" && console.warn) console.warn("room-runtime:onDispose", err);
+        }
+      }
+      if (room) {
+        const seenMats = new Set();
+        const seenTex = new Set();
+        room.traverse((o) => {
+          if (o.geometry && typeof o.geometry.dispose === "function") o.geometry.dispose();
+          if (Array.isArray(o.material)) {
+            o.material.forEach((m) => { if (m && !seenMats.has(m)) { seenMats.add(m); disposeMaterial(m, seenTex); } });
+          } else if (o.material && !seenMats.has(o.material)) {
+            seenMats.add(o.material);
+            disposeMaterial(o.material, seenTex);
+          }
+        });
+        if (room.parent) room.parent.remove(room);
+        room = null;
+      }
+      if (window.__monumentGround === ourGround) window.__monumentGround = prevGround || null;
+      if (CA.scene && CA.scene.onBeforeRender === ourBefore) CA.scene.onBeforeRender = prevBefore || null;
+      if (card && card.parentNode) card.parentNode.removeChild(card);
+      if (cardStyle && cardStyle.parentNode) cardStyle.parentNode.removeChild(cardStyle);
+      if (promptEl && promptEl.parentNode) promptEl.parentNode.removeChild(promptEl);
+      if (toastEl && toastEl.parentNode) toastEl.parentNode.removeChild(toastEl);
+      card = null; cardStyle = null; promptEl = null; toastEl = null;
+    }
 
     return {
       door: findDoor,
@@ -525,6 +700,8 @@
       ownsPrompt: () => inside || nearDoor(),
       spots,
       openReading,
+      isMotionPaused,
+      dispose,
       goSpot: (id) => {
         const st = spots.find((s) => s.id === id);
         if (!st || !inside) return false;

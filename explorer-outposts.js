@@ -144,7 +144,7 @@
     const badgeX = isGeo ? 78 : 242;
     const badgeY = compact ? 18 : 24;
     const arrivalBadge = arrived
-      ? `<g class="eo-arrived-badge" transform="translate(${badgeX},${badgeY})">` +
+      ? `<g class="eo-arrived-badge${(typeof window !== "undefined" && window.__videoPause) ? " is-paused" : " is-pop"}" data-popped="1" transform="translate(${badgeX},${badgeY})">` +
           `<rect x="-46" y="-11" width="92" height="22" rx="11" fill="#1b5e20"/>` +
           `<text x="0" y="3.5" text-anchor="middle" font-size="9.5" font-weight="800" fill="#fff">Arrived!${coins > 0 ? " +" + coins : ""}</text>` +
         `</g>`
@@ -160,7 +160,7 @@
         `<text x="${sx}" y="${sy + (compact ? 12 : 14)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#334155">${labelStart}</text>` +
         `<circle class="eo-beacon" cx="${tx}" cy="${ty}" r="7" fill="none" stroke="${cfg.color}" stroke-width="2" opacity="0.65"/>` +
         `<circle cx="${tx}" cy="${ty}" r="4.5" fill="${cfg.color}"/>` +
-        `<text x="${tx}" y="${ty + (compact ? 15 : 16)}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#1d2b3a">${labelEnd}</text>` +
+        `<text x="${tx}" y="${ty + (compact ? 16 : 16)}" text-anchor="middle" font-size="${compact ? "11" : "10"}" font-weight="800" fill="#1d2b3a">${labelEnd}</text>` +
         arrivalBadge +
         `<g class="eo-marker" data-step="${cur}" data-prev-step="${prevCur}" data-total="${total}" data-target-transform="${targetTransform}" transform="${initialTransform}">${markerGlyph}</g>` +
       `</svg>`
@@ -218,7 +218,9 @@
         const badgeX = isGeo ? 78 : 242;
         const badgeY = useCompact ? 18 : 24;
         badge = document.createElementNS(NS, "g");
-        badge.setAttribute("class", "eo-arrived-badge");
+        const eoPaused = typeof window !== "undefined" && !!window.__videoPause;
+        badge.setAttribute("class", eoPaused ? "eo-arrived-badge is-paused" : "eo-arrived-badge is-pop");
+        badge.setAttribute("data-popped", "1");
         badge.setAttribute("transform", `translate(${badgeX},${badgeY})`);
         const rect = document.createElementNS(NS, "rect");
         rect.setAttribute("x", "-46");
@@ -257,8 +259,17 @@
     const target = marker.getAttribute("data-target-transform");
     const current = marker.getAttribute("transform");
     if (!target || target === current) return;
-    const apply = () => { marker.setAttribute("transform", target); };
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(apply);
+    const paused = typeof window !== "undefined" && !!window.__videoPause;
+    const reduced = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const apply = () => {
+      marker.setAttribute("transform", target);
+      const badge = container.querySelector(".eo-arrived-badge");
+      if (badge && (!badge.getAttribute || badge.getAttribute("data-popped") !== "1")) {
+        badge.setAttribute("data-popped", "1");
+        if (badge.classList && !paused && !reduced) badge.classList.add("is-pop");
+      }
+    };
+    if (!paused && !reduced && typeof requestAnimationFrame === "function") requestAnimationFrame(apply);
     else apply();
   }
 
@@ -271,10 +282,14 @@
       ".eo-beacon{transform-box:fill-box;transform-origin:center;animation:eoBeaconPulse 1.8s ease-out infinite}" +
       ".eo-marker{transition:transform .45s cubic-bezier(.22,1,.36,1)}" +
       ".eo-marker-glyph{transform-box:fill-box;transform-origin:center;animation:eoMarkerBob 2.2s ease-in-out infinite}" +
+      ".eo-arrived-badge{transform-box:fill-box;transform-origin:center}" +
+      ".eo-arrived-badge.is-pop{animation:eoBadgePop .48s cubic-bezier(.22,1,.36,1) 1 both}" +
+      ".eo-arrived-badge.is-paused{animation:none}" +
       "@keyframes eoDrawRoute{to{stroke-dashoffset:0}}" +
+      "@keyframes eoBadgePop{0%{transform:scale(.65);opacity:.2}60%{transform:scale(1.12);opacity:1}100%{transform:scale(1);opacity:1}}" +
       "@keyframes eoBeaconPulse{0%{transform:scale(.8);opacity:.75}100%{transform:scale(2.1);opacity:0}}" +
       "@keyframes eoMarkerBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.8px)}}" +
-      "@media (prefers-reduced-motion: reduce){.eo-route-line{animation:none;stroke-dashoffset:0}.eo-beacon{animation:none;opacity:.4}.eo-marker{transition:none}.eo-marker-glyph{animation:none}}";
+      "@media (prefers-reduced-motion: reduce){.eo-route-line{animation:none;stroke-dashoffset:0}.eo-beacon{animation:none;opacity:.4}.eo-marker{transition:none}.eo-marker-glyph{animation:none}.eo-arrived-badge.is-pop{animation:none}}";
     document.head.appendChild(st);
   }
 

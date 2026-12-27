@@ -295,30 +295,70 @@ async function nodeTests() {
 // ---------- 5. silent catch{} blocks ----------
 function silentCatchCheck() {
   const s = performance.now();
-  if (!exists("index.html")) {
-    record("5 silent catches", true, "no index.html present", performance.now() - s);
+  const targets = [];
+  if (exists("index.html")) targets.push("index.html");
+  for (const ent of fs.readdirSync(root, { withFileTypes: true })) {
+    if (ent.isFile() && ent.name.endsWith(".js")) targets.push(ent.name);
+  }
+  targets.sort();
+  if (!targets.length) {
+    record("5 silent catches", true, "no index.html or top-level *.js files present", performance.now() - s);
     return;
   }
-  const html = read("index.html");
+  // Pre-existing legacy empty catches frozen as baseline (do not expand; fix in owning waves).
+  const LEGACY_BASELINE = new Set([
+    "ballgame.js:426",
+    "fieldgoal.js:58",
+    "fieldgoal.js:515",
+    "fieldgoal.js:545",
+    "homerun.js:1810",
+    "homerun.js:1882",
+    "homerun.js:1904",
+    "pirate-lair.js:3",
+    "sports-feel.js:73",
+    "v8.js:595",
+    "v8.js:602",
+  ]);
   const re = /catch\s*(?:\(\s*[^)]*\s*\))?\s*\{\s*\}/g;
   const hits = [];
   let bundledSkipped = 0;
-  let m;
-  while ((m = re.exec(html))) {
-    const ctx = html.slice(Math.max(0, m.index - 80), Math.min(html.length, m.index + m[0].length + 80));
-    // Bundled Three.js OffscreenCanvas 2D capability probe (not game code)
-    if (ctx.includes("OffscreenCanvas(1,1).getContext(\"2d\")!==null}catch{}")) {
-      bundledSkipped++;
-      continue;
+  let intentionalSkipped = 0;
+  let legacySkipped = 0;
+  for (const file of targets) {
+    const src = read(file);
+    let m;
+    while ((m = re.exec(src))) {
+      const ctx = src.slice(Math.max(0, m.index - 80), Math.min(src.length, m.index + m[0].length + 80));
+      // Bundled Three.js OffscreenCanvas 2D capability probe (not game code)
+      if (file === "index.html" && ctx.includes('OffscreenCanvas(1,1).getContext("2d")!==null}catch{}')) {
+        bundledSkipped++;
+        continue;
+      }
+      // Intentional defensive catches for browser APIs that throw in private mode / detached pointers
+      if (ctx.includes("localStorage") || ctx.includes("setPointerCapture")) {
+        intentionalSkipped++;
+        continue;
+      }
+      const line = src.slice(0, m.index).split("\n").length;
+      const loc = file + ":" + line;
+      if (LEGACY_BASELINE.has(loc)) {
+        legacySkipped++;
+        continue;
+      }
+      hits.push(loc);
     }
-    const line = html.slice(0, m.index).split("\n").length;
-    hits.push("index.html:" + line);
   }
+  const notes = [];
+  if (bundledSkipped) notes.push(bundledSkipped + " bundled Three.js exempt");
+  if (intentionalSkipped) notes.push(intentionalSkipped + " localStorage/setPointerCapture exempt");
+  if (legacySkipped) notes.push(legacySkipped + " legacy baseline");
   record(
     "5 silent catches",
     hits.length === 0,
-    (hits.length ? "found " + hits.length + " silent catch{} block(s): " + hits.join(", ") : "0 silent catch{} blocks in index.html game code") +
-      (bundledSkipped ? " (" + bundledSkipped + " bundled Three.js exempt)" : ""),
+    (hits.length
+      ? "found " + hits.length + " new silent catch{} block(s): " + hits.join(", ")
+      : "0 new silent catch{} blocks across " + targets.length + " file(s) (index.html + top-level *.js)") +
+      (notes.length ? " (" + notes.join(", ") + ")" : ""),
     performance.now() - s
   );
 }

@@ -151,7 +151,7 @@
       : "";
     const aria = routeAriaLabel(cfg, labelStart, progress, cur, total);
     return (
-      `<svg class="eo-route-map" viewBox="${vb}" width="100%" height="${h}" role="img" aria-label="${aria}" style="display:block;border-radius:10px;background:${bg};margin:${compact ? "0 0 8px" : "0 0 10px"}">` +
+      `<svg class="eo-route-map" data-outpost="${esc(cfg.id)}" data-compact="${compact ? "1" : "0"}" data-total="${total}" viewBox="${vb}" width="100%" height="${h}" role="img" aria-label="${aria}" style="display:block;border-radius:10px;background:${bg};margin:${compact ? "0 0 8px" : "0 0 10px"}">` +
         `<path d="M0 ${compact ? 29 : 44} H320 M80 0 V${h} M160 0 V${h} M240 0 V${h}" stroke="${grid}" stroke-width="1" stroke-dasharray="3 4" fill="none"/>` +
         `<path class="eo-route-base" d="${d}" pathLength="${routeLen}" fill="none" stroke="${grid}" stroke-width="3.5" stroke-linecap="round"/>` +
         `<path class="eo-route-line" d="${d}" pathLength="${routeLen}" fill="none" stroke="${cfg.color}" stroke-width="3.2" stroke-linecap="round" style="--eo-len:${routeLen};stroke-dasharray:${routeLen};stroke-dashoffset:${routeLen}"/>` +
@@ -171,8 +171,10 @@
     if (!container || typeof container.querySelector !== "function") return false;
     const svg = container.querySelector(".eo-route-map");
     if (!svg) return false;
-    const rc = routeCoords(outpostId, compact);
-    const { cfg, sx, sy, tx, ty, cx1, cy1, cx2, cy2, labelStart } = rc;
+    const svgCompactAttr = typeof svg.getAttribute === "function" ? svg.getAttribute("data-compact") : null;
+    const useCompact = svgCompactAttr === "1" ? true : (svgCompactAttr === "0" ? false : !!compact);
+    const rc = routeCoords(outpostId, useCompact);
+    const { cfg, isGeo, sx, sy, tx, ty, cx1, cy1, cx2, cy2, labelStart } = rc;
     const total = Math.max(1, Math.min(8, Math.floor((progress && Number.isFinite(Number(progress.total))) ? Number(progress.total) : ROUND_SIZE)));
     const cur = Math.max(0, Math.min(total, Math.floor((progress && Number.isFinite(Number(progress.current))) ? Number(progress.current) : 0)));
     const subjects = progress && Array.isArray(progress.subjects) ? progress.subjects : null;
@@ -203,7 +205,46 @@
         dot.setAttribute("stroke-width", active ? "2" : "1.2");
       }
     }
+    const arrived = !!(progress && (progress.arrived || (Number.isFinite(Number(progress.current)) && cur >= total)));
+    const coins = progress && Number.isFinite(Number(progress.coinsEarned)) ? Math.max(0, Math.floor(Number(progress.coinsEarned))) : 0;
+    const badgeLabel = "Arrived!" + (coins > 0 ? " +" + coins : "");
+    let badge = typeof svg.querySelector === "function" ? svg.querySelector(".eo-arrived-badge") : null;
+    if (arrived) {
+      if (badge && typeof badge.querySelector === "function") {
+        const txt = badge.querySelector("text");
+        if (txt) txt.textContent = badgeLabel;
+      } else if (!badge && typeof document !== "undefined" && typeof document.createElementNS === "function" && typeof svg.insertBefore === "function") {
+        const NS = "http://www.w3.org/2000/svg";
+        const badgeX = isGeo ? 78 : 242;
+        const badgeY = useCompact ? 18 : 24;
+        badge = document.createElementNS(NS, "g");
+        badge.setAttribute("class", "eo-arrived-badge");
+        badge.setAttribute("transform", `translate(${badgeX},${badgeY})`);
+        const rect = document.createElementNS(NS, "rect");
+        rect.setAttribute("x", "-46");
+        rect.setAttribute("y", "-11");
+        rect.setAttribute("width", "92");
+        rect.setAttribute("height", "22");
+        rect.setAttribute("rx", "11");
+        rect.setAttribute("fill", "#1b5e20");
+        const txt = document.createElementNS(NS, "text");
+        txt.setAttribute("x", "0");
+        txt.setAttribute("y", "3.5");
+        txt.setAttribute("text-anchor", "middle");
+        txt.setAttribute("font-size", "9.5");
+        txt.setAttribute("font-weight", "800");
+        txt.setAttribute("fill", "#fff");
+        txt.textContent = badgeLabel;
+        badge.appendChild(rect);
+        badge.appendChild(txt);
+        svg.insertBefore(badge, marker || null);
+      }
+    } else if (badge && typeof badge.remove === "function") {
+      badge.remove();
+    }
     if (typeof svg.setAttribute === "function") {
+      svg.setAttribute("data-outpost", cfg.id);
+      svg.setAttribute("data-total", String(total));
       svg.setAttribute("aria-label", routeAriaLabel(cfg, labelStart, progress, cur, total));
     }
     return true;
@@ -677,21 +718,51 @@
     const headerNote = session.mode === "mixed"
       ? `Mixed Round · ${q.bank === "geography" ? "Geography" : "History"}`
       : `${cfg.subject} · Visit #${session.draw.visit}${session.draw.recycled ? " (Deck refreshed!)" : ""}`;
-    let html =
-      `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">` +
-        `<div style="font-weight:800;font-size:17px">${cfg.emoji} ${esc(cfg.name)}</div>` +
-        `<button type="button" id="eo-close" style="border:none;background:transparent;font-size:20px;cursor:pointer" aria-label="Close">\u2715</button>` +
-      `</div>` +
-      `<div style="font-size:12px;color:#4a607a;margin:4px 0 8px">${esc(headerNote)} · Question ${session.idx + 1} of ${session.questions.length} · ${esc(q.category)}</div>` +
-      outpostRouteMapSvg(cfg.id, true, { current: session.answered ? session.idx + 1 : session.idx, total: session.questions.length, prevCurrent: Number.isFinite(session.markerStep) ? session.markerStep : session.idx, subjects: session.mode === "mixed" ? session.questions.map((item) => item && item.bank) : null }) +
-      `<div style="font-size:16px;font-weight:700;margin-bottom:10px">${esc(q.prompt)}</div>` +
-      `<div id="eo-choices" style="display:grid;gap:8px">`;
+    const qProgress = {
+      current: session.answered ? session.idx + 1 : session.idx,
+      total: session.questions.length,
+      prevCurrent: Number.isFinite(session.markerStep) ? session.markerStep : session.idx,
+      subjects: session.mode === "mixed" ? session.questions.map((item) => item && item.bank) : null,
+    };
+    const subText = `${headerNote} · Question ${session.idx + 1} of ${session.questions.length} · ${q.category}`;
+    let choicesHtml = "";
     for (let i = 0; i < shuffled.choices.length; i++) {
-      html += `<button type="button" class="eo-choice" data-i="${i}" style="text-align:left;padding:10px 12px;border-radius:10px;border:2px solid #cbd5e1;background:#fff;cursor:pointer;font:600 14px system-ui,sans-serif"><b>${"ABCD"[i]}</b> ${esc(shuffled.choices[i])}</button>`;
+      choicesHtml += `<button type="button" class="eo-choice" data-i="${i}" style="text-align:left;padding:10px 12px;border-radius:10px;border:2px solid #cbd5e1;background:#fff;cursor:pointer;font:600 14px system-ui,sans-serif"><b>${"ABCD"[i]}</b> ${esc(shuffled.choices[i])}</button>`;
     }
-    html += `</div><div id="eo-fb" style="margin-top:10px;font-size:14px"></div>`;
-    card.innerHTML = html;
-    glideRouteMarker(card);
+    const mapSlot = card.querySelector ? card.querySelector("#eo-map-slot") : null;
+    const liveSvg = mapSlot && mapSlot.querySelector ? mapSlot.querySelector(".eo-route-map") : null;
+    const sameSvg = !!(liveSvg && typeof liveSvg.getAttribute === "function" &&
+      liveSvg.getAttribute("data-outpost") === cfg.id &&
+      liveSvg.getAttribute("data-total") === String(session.questions.length));
+    const titleEl = card.querySelector ? card.querySelector("#eo-title") : null;
+    const subEl = card.querySelector ? card.querySelector("#eo-sub") : null;
+    const promptEl = card.querySelector ? card.querySelector("#eo-prompt") : null;
+    const choicesEl = card.querySelector ? card.querySelector("#eo-choices") : null;
+    const fbEl = card.querySelector ? card.querySelector("#eo-fb") : null;
+    if (sameSvg && subEl && promptEl && choicesEl && fbEl) {
+      if (titleEl) titleEl.textContent = `${cfg.emoji} ${cfg.name}`;
+      if (titleEl) titleEl.style.fontSize = "17px";
+      subEl.style.display = "";
+      subEl.textContent = subText;
+      promptEl.textContent = q.prompt;
+      choicesEl.innerHTML = choicesHtml;
+      fbEl.innerHTML = "";
+      updateRouteMapSvg(mapSlot, cfg.id, true, qProgress);
+    } else {
+      card.innerHTML =
+        `<div id="eo-header" style="display:flex;justify-content:space-between;align-items:center;gap:8px">` +
+          `<div id="eo-title" style="font-weight:800;font-size:17px">${cfg.emoji} ${esc(cfg.name)}</div>` +
+          `<button type="button" id="eo-close" style="border:none;background:transparent;font-size:20px;cursor:pointer" aria-label="Close">\u2715</button>` +
+        `</div>` +
+        `<div id="eo-sub" style="font-size:12px;color:#4a607a;margin:4px 0 8px">${esc(subText)}</div>` +
+        `<div id="eo-map-slot">${outpostRouteMapSvg(cfg.id, true, qProgress)}</div>` +
+        `<div id="eo-body">` +
+          `<div id="eo-prompt" style="font-size:16px;font-weight:700;margin-bottom:10px">${esc(q.prompt)}</div>` +
+          `<div id="eo-choices" style="display:grid;gap:8px">${choicesHtml}</div>` +
+          `<div id="eo-fb" style="margin-top:10px;font-size:14px"></div>` +
+        `</div>`;
+      glideRouteMarker(card);
+    }
     document.getElementById("eo-close").onclick = closeCard;
     const btns = card.querySelectorAll(".eo-choice");
     btns.forEach((btn) => {
@@ -778,9 +849,15 @@
     const firstTryCount = session.correctFirst;
     const prevFinishStep = Number.isFinite(session.markerStep) ? session.markerStep : Math.max(0, totalQ - 1);
     session.markerStep = totalQ;
-    card.innerHTML =
-      `<div style="font-weight:800;font-size:19px">${cfg.emoji} ${esc(cfg.name)} — Round complete!</div>` +
-      outpostRouteMapSvg(cfg.id, false, { current: totalQ, total: totalQ, prevCurrent: prevFinishStep, arrived: true, coinsEarned: payout.total, subjects: session.mode === "mixed" ? session.questions.map((item) => item && item.bank) : null }) +
+    const finishProgress = {
+      current: totalQ,
+      total: totalQ,
+      prevCurrent: prevFinishStep,
+      arrived: true,
+      coinsEarned: payout.total,
+      subjects: session.mode === "mixed" ? session.questions.map((item) => item && item.bank) : null,
+    };
+    const finishBodyHtml =
       `<p style="margin:8px 0">${firstTryCount} of ${totalQ} right on the first try · <b>+${payout.total} coins earned</b> (${payout.questionCoins} from answers + ${payout.bonus} ${payout.firstRound ? "first-time" : "repeat"} bonus).</p>` +
       `<div style="background:#eef5fc;border-radius:12px;padding:9px 12px;font-size:13px;margin-bottom:12px">` +
         `Fresh questions remaining before deck recycle: <b>${status.remainingUnseen}</b> of ${status.totalCount}. Play again anytime to earn more coins!` +
@@ -789,7 +866,27 @@
         `<button type="button" id="eo-again" style="flex:1;padding:10px 14px;border:none;border-radius:12px;background:${cfg.color};color:#fff;font-weight:800;cursor:pointer">Play again (+coins)</button>` +
         `<button type="button" id="eo-done" style="flex:1;padding:10px 14px;border:2px solid #cbd5e1;border-radius:12px;background:#fff;color:#1d2b3a;font-weight:800;cursor:pointer">Back to island</button>` +
       `</div>`;
-    glideRouteMarker(card);
+    const mapSlot = card.querySelector ? card.querySelector("#eo-map-slot") : null;
+    const liveSvg = mapSlot && mapSlot.querySelector ? mapSlot.querySelector(".eo-route-map") : null;
+    const sameSvg = !!(liveSvg && typeof liveSvg.getAttribute === "function" &&
+      liveSvg.getAttribute("data-outpost") === cfg.id &&
+      liveSvg.getAttribute("data-total") === String(totalQ));
+    const titleEl = card.querySelector ? card.querySelector("#eo-title") : null;
+    const subEl = card.querySelector ? card.querySelector("#eo-sub") : null;
+    const bodyEl = card.querySelector ? card.querySelector("#eo-body") : null;
+    if (sameSvg && titleEl && bodyEl) {
+      titleEl.textContent = `${cfg.emoji} ${cfg.name} — Round complete!`;
+      titleEl.style.fontSize = "19px";
+      if (subEl) subEl.style.display = "none";
+      updateRouteMapSvg(mapSlot, cfg.id, true, finishProgress);
+      bodyEl.innerHTML = finishBodyHtml;
+    } else {
+      card.innerHTML =
+        `<div style="font-weight:800;font-size:19px">${cfg.emoji} ${esc(cfg.name)} — Round complete!</div>` +
+        `<div id="eo-map-slot">${outpostRouteMapSvg(cfg.id, false, finishProgress)}</div>` +
+        `<div id="eo-body">${finishBodyHtml}</div>`;
+      glideRouteMarker(card);
+    }
     document.getElementById("eo-again").onclick = () => startRound(cfg.id, session.mode);
     document.getElementById("eo-done").onclick = closeCard;
     if (typeof CA.confetti === "function") CA.confetti(120);

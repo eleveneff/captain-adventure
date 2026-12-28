@@ -984,6 +984,23 @@ export function installToboggan(THREE, CA, hooks) {
     const s = CA && CA.state ? CA.state() : null;
     return !!(s && s.reduceMotion);
   }
+  function isMuted() {
+    if (typeof window !== "undefined" && window.CASfx && typeof window.CASfx.muted === "function" && window.CASfx.muted()) return true;
+    const s = CA && typeof CA.state === "function" ? CA.state() : null;
+    if (s && s.sound === false) return true;
+    if (typeof window !== "undefined" && window.CaptainAdventure && typeof window.CaptainAdventure.state === "function") {
+      const gs = window.CaptainAdventure.state();
+      if (gs && gs.sound === false) return true;
+    }
+    return false;
+  }
+  function playSfx(name) {
+    if (isMuted()) return false;
+    if (typeof window !== "undefined" && window.CASfx && typeof window.CASfx.play === "function") {
+      return !!window.CASfx.play(name);
+    }
+    return false;
+  }
   function trackMeshTree(obj) {
     if (!obj || typeof obj.traverse !== "function") return obj;
     obj.traverse((o) => {
@@ -1585,6 +1602,7 @@ export function installToboggan(THREE, CA, hooks) {
         lastDrift = i;
         bounceUntil = simTime + 0.5;
         if (airY <= 0.05) airV = 4.6;
+        playSfx("hit");
         if (!quiet) emitSpray(centerX(z) + lat * LANE, trackY(z), z, trailYaw(z), 1.6);
       }
     });
@@ -1608,6 +1626,7 @@ export function installToboggan(THREE, CA, hooks) {
       if (Math.abs(z - co.z) < 2.8 && Math.abs(lat - co.lat) < 0.52 && airY < 2.8) {
         co.got = true;
         coinsGot++;
+        playSfx("coin");
         dirtyCoins = true;
         dummyObj.position.set(0, -999, 0);
         dummyObj.updateMatrix();
@@ -1827,6 +1846,7 @@ export function installToboggan(THREE, CA, hooks) {
     running = false;
     cancelFrame();
     phase = "done";
+    playSfx("right");
     if (!isReducedMotion() && !window.__videoPause) triggerConfetti();
     const after = () => {
       award();
@@ -1849,10 +1869,12 @@ export function installToboggan(THREE, CA, hooks) {
       const i = Number(b.dataset.i);
       if (!Number.isFinite(i)) return;
       if (i === item.a) {
+        playSfx("right");
         entryLeft.shift();
         askEntry();
         return;
       }
+      playSfx("wrong");
       entryPractice = true;
       showCard(`<h2>Let's learn it</h2><p>${item.fact}</p><p>${item.why}</p><div class="v82-lanes"><i>left</i><i class="on">the fact</i><i>right</i></div><button class="go">Practice question <span class="v82-chip">Practice · 0 coins</span></button>`, () => {
         showCard(`<h2>Practice · 0 coins</h2><p>${PRACTICE.q}</p>${PRACTICE.choices.map((c, j) => `<button data-i="${j}">${c}</button>`).join("")}`, (btn) => {

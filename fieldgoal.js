@@ -1,11 +1,14 @@
 /* Field Goal Kicker — aim, power, wind, difficulty, and a last-second kick. */
 (function (root) {
   var S = root.CASports;
-  var REDUCED_MOTION_MQ = (typeof root !== "undefined" && typeof root.matchMedia === "function")
-    ? root.matchMedia("(prefers-reduced-motion: reduce)")
-    : ((typeof window !== "undefined" && typeof window.matchMedia === "function")
-      ? window.matchMedia("(prefers-reduced-motion: reduce)")
-      : null);
+  var REDUCED_MOTION_MQ = (S && S.REDUCED_MOTION_MQ) || null;
+  function clampDt(dt) {
+    return S && S.clampDt ? S.clampDt(dt) : Math.min(Math.max(0, Number(dt) || 0), 0.05);
+  }
+  function warn(tag, e) {
+    if (S && S.warnOnce) { S.warnOnce(tag, e); return; }
+    if (typeof console !== "undefined" && console.warn) console.warn(tag, e);
+  }
   var DIFF = {
     easy: { aim: 1.7, power: 1.05, window: 0.48, wind: 0.22 },
     normal: { aim: 2.6, power: 1.45, window: 0.36, wind: 0.35 },
@@ -55,30 +58,12 @@
   var CONFETTI_COLORS = ["#ffd23f", "#ffffff", "#47c46b", "#ff6b6b", "#5ad1ff"];
 
   function motionPaused() {
-    // In-game "Reduce motion" toggle (comfort.js sets state.reduceMotion and window.CAReduceMotion).
-    var inGame = !!(typeof window !== "undefined" && window.CAReduceMotion);
-    if (!inGame) {
-      try {
-        var rmSave = root.CaptainAdventure && root.CaptainAdventure.state && root.CaptainAdventure.state();
-        inGame = !!(rmSave && rmSave.reduceMotion);
-      } catch (e) {
-        if (typeof console !== "undefined" && console.warn) console.warn("fieldgoal:reduce-motion", e);
-      }
-    }
-    var reduced = !!(REDUCED_MOTION_MQ && REDUCED_MOTION_MQ.matches) || inGame;
-    var paused = !!(root && root.__videoPause) ||
-      !!(typeof window !== "undefined" && window.__videoPause);
-    return reduced || paused;
+    if (S && S.motionPaused) return S.motionPaused();
+    return !!(root && root.__videoPause) || !!(typeof window !== "undefined" && window.__videoPause);
   }
 
   function isMuted() {
-    try {
-      if (root.CASfx && typeof root.CASfx.muted === "function" && root.CASfx.muted()) return true;
-      var save = root.CaptainAdventure && root.CaptainAdventure.state && root.CaptainAdventure.state();
-      if (save && save.sound === false) return true;
-    } catch (e) {
-      if (typeof console !== "undefined" && console.warn) console.warn("fieldgoal:mute-check", e);
-    }
+    if (S && S.isMuted) return S.isMuted();
     return false;
   }
 
@@ -163,7 +148,9 @@
       if (!save) return;
       var a = S.ensureArcade(save);
       if (typeof a.longKick !== "number" || yards > a.longKick) a.longKick = yards;
-    } catch (e) {}
+    } catch (e) {
+      warn("fieldgoal:remember-long", e);
+    }
   }
 
   function rig(st) {
@@ -542,8 +529,9 @@
     ctx.fillText("FIELD GOAL KICKER", 16, 30);
     const fgHint = st.phase === "power" ? "Lock POWER!" : "Lock AIM!";
     const fgHintText = st.lastSecond ? "LAST SECOND — " + fgHint : fgHint;
-    const fgSavedMotion = (typeof window !== "undefined" && window.CaptainAdventure && typeof window.CaptainAdventure.state === "function" && window.CaptainAdventure.state()) || null;
-    const fgReduced = !!(REDUCED_MOTION_MQ && REDUCED_MOTION_MQ.matches) || !!(typeof window !== "undefined" && window.CAReduceMotion) || !!(fgSavedMotion && fgSavedMotion.reduceMotion);
+    const fgReduced = (typeof S !== "undefined" && S && S.reducedMotion)
+      ? !!S.reducedMotion()
+      : (!!(typeof REDUCED_MOTION_MQ !== "undefined" && REDUCED_MOTION_MQ && REDUCED_MOTION_MQ.matches) || !!(typeof window !== "undefined" && window.CAReduceMotion));
     const fgPulse = !fgReduced && st.hintPulse > 0 ? Math.sin((st.hintPulse / 0.55) * Math.PI) : 0;
     ctx.save();
     ctx.font = "700 18px Trebuchet MS, sans-serif";
@@ -564,7 +552,9 @@
       ctx.fillStyle = "#fff";
       ctx.fillText("REPLAY  ·  KICK SKIPS", 480, 96);
     }
-    var fgPaused = !!(typeof window !== "undefined" && window.__videoPause) || !!(typeof root !== "undefined" && root.__videoPause);
+    var fgPaused = (typeof motionPaused === "function")
+      ? motionPaused()
+      : (!!(typeof window !== "undefined" && window.__videoPause) || !!(typeof root !== "undefined" && root.__videoPause));
     if (!fgReduced && !fgPaused && st.confettiT > 0 && st.confetti && st.confetti.length) {
       var alpha = Math.max(0, Math.min(1, st.confettiT / 0.3));
       for (var cf = 0; cf < st.confetti.length; cf++) {
@@ -679,8 +669,10 @@
     tapAction: true,
     endTitle: function (n) { return n >= 25 ? "All-Pro kicker!" : "Nice kicking, Captain!"; },
     init: function (n) {
+      if (n) n._fgDisposed = false;
+      if (S && S.installPhoneHud) S.installPhoneHud();
       var save = null;
-      try { save = root.CaptainAdventure && root.CaptainAdventure.state(); } catch (e) {}
+      try { save = root.CaptainAdventure && root.CaptainAdventure.state(); } catch (e) { warn("fieldgoal:init-state", e); }
       var arc = save ? S.ensureArcade(save) : { diff: {}, open: {} };
       var diff = (arc.diff && arc.diff.football) || "easy";
       var open = (arc.open && arc.open.football) || {};
@@ -694,8 +686,10 @@
       S.audio.startMusic();
     },
     update: function (n, dt, input) {
+      dt = clampDt(dt);
       var st = n.sim;
       if (!st) return;
+      if (S && S.installPhoneHud) S.installPhoneHud();
       if (root.document && root.document.getElementById("mg")) root.document.getElementById("mg").classList.remove("uniform");
       var before = st.score;
       var prev = st.diffName;
@@ -710,14 +704,30 @@
         if (!st._noted) { st._noted = true; S.noteFinish("football", st.made >= 3, st.score >= 25); }
       }
       if (prev !== st.diffName) {
-        try { S.ensureArcade(root.CaptainAdventure.state()).diff.football = st.diffName; } catch (e) {}
+        try { S.ensureArcade(root.CaptainAdventure.state()).diff.football = st.diffName; } catch (e) { warn("fieldgoal:save-diff", e); }
       }
     },
+    dispose: function (n) { return dispose(n); },
     draw: function (n, ctx) { if (n.sim) draw(n.sim, ctx); },
     drawIdle: function (ctx) { var st = create({ seed: 1 }); freshWind(st); draw(st, ctx); },
     attract: function (ctx, dt) { draw(create({ seed: 2 }), ctx); },
     debugPose: function (n, kind) { if (n && n.sim) pose(n, kind); }
   };
 
-  root.CAFieldGoal = { game: game, create: create, step: step, kick: kick, DIFF: DIFF, freshWind: freshWind };
+  function dispose(n) {
+    if (n && n._fgDisposed) return;
+    if (n) n._fgDisposed = true;
+    if (S && S.removePhoneHud) S.removePhoneHud();
+    if (S && S.audio && S.audio.stopMusic) S.audio.stopMusic();
+    var st = n && n.sim ? n.sim : null;
+    if (st) {
+      st.confetti = [];
+      st.confettiT = 0;
+      st.cheer = 0;
+      st.groan = 0;
+      st.hold = true;
+    }
+  }
+
+  root.CAFieldGoal = { game: game, create: create, step: step, kick: kick, DIFF: DIFF, freshWind: freshWind, dispose: dispose };
 })(typeof window !== "undefined" ? window : globalThis);

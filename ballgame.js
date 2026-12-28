@@ -386,7 +386,15 @@
       st.camAt[i] = S.followCam(st.camAt[i], at[i], dt, 560, 18);
     }
   }
+  function clampDt(dt) {
+    return S && S.clampDt ? S.clampDt(dt) : Math.min(Math.max(0, Number(dt) || 0), 0.05);
+  }
+  function warn(tag, e) {
+    if (S && S.warnOnce) { S.warnOnce(tag, e); return; }
+    if (typeof console !== "undefined" && console.warn) console.warn(tag, e);
+  }
   function step(st, dt, input) {
+    dt = clampDt(dt);
     if (st.poseFreeze) { st.anim += dt; return; }
     if (st.hitStop > 0) { st.hitStop -= dt; st.anim += dt; return; }
     input = input || {};
@@ -423,7 +431,9 @@
             var arc = S.ensureArcade(root.CaptainAdventure.state());
             arc.ballclub = st.clubId;
             arc.ballopp = st.oppId;
-          } catch (e) {}
+          } catch (e) {
+            warn("ballgame:save-clubs", e);
+          }
           st.msg = "PLAY BALL";
           freshPA(st);
         }
@@ -658,7 +668,21 @@
   }
   var fieldSlot = { img: null };
   var pitchSlot = { img: null };
-  function dispose() { CROWD = null; fieldSlot.img = null; pitchSlot.img = null; }
+  function dispose(n) {
+    if (n && n._bgDisposed) return;
+    if (n) n._bgDisposed = true;
+    CROWD = null;
+    CROWD_KEY = "";
+    fieldSlot.img = null;
+    pitchSlot.img = null;
+    if (S && S.removePhoneHud) S.removePhoneHud();
+    if (S && S.audio && S.audio.stopMusic) S.audio.stopMusic();
+    var st = n && n.sim ? n.sim : null;
+    if (st) {
+      st.camEye = null;
+      st.camAt = null;
+    }
+  }
 
   function drawCrowd(ctx, st, y, h) {
     var img = crowdCanvas(st);
@@ -1475,9 +1499,15 @@
         return { left: s.x - 18, right: s.x + 18, top: s.y - 32, bottom: s.y + 22, id: f.id };
       });
     },
+    init: function (n) {
+      if (n) n._bgDisposed = false;
+      if (S && S.installPhoneHud) S.installPhoneHud();
+    },
     update: function (n, dt, input) {
+      dt = clampDt(dt);
       var st = n.sim;
       if (!st) return;
+      if (S && S.installPhoneHud) S.installPhoneHud();
       step(st, dt, input);
       syncTouchPad(st);
       setTitle(st);

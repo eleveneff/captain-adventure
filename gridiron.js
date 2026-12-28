@@ -694,7 +694,11 @@
     st.clockOn = true;
     st.play = { kind: "run", speed: 0, delay: 0 };
   }
+  function clampDt(dt) {
+    return S && S.clampDt ? S.clampDt(dt) : Math.min(Math.max(0, Number(dt) || 0), 0.05);
+  }
   function stepReturn(st, dt) {
+    dt = clampDt(dt);
     var play = st.play;
     var carrier = st.ball.carrier;
     if (!play || !carrier || play.left <= 0) { finishReturn(st); return; }
@@ -752,6 +756,7 @@
     if (clockOut) st.qclock = 0;
   }
   function stepPunt(st, dt) {
+    dt = clampDt(dt);
     var p = st.punt;
     if (!p) { st.phase = "pick"; return; }
     p.t += dt;
@@ -984,8 +989,12 @@
     if (st.chainFlash > 0) st.chainFlash -= dt;
     if (st.scoreFlash > 0) st.scoreFlash = Math.max(0, st.scoreFlash - dt);
     if (st.puffs && st.puffs.length) {
-      st.puffs.forEach(function (pf) { pf.x += pf.vx * dt; pf.y += pf.vy * dt; pf.vy += 40 * dt; pf.life -= dt; pf.r += dt * 10; });
-      st.puffs = st.puffs.filter(function (pf) { return pf.life > 0; });
+      if (S && S.motionPaused && S.motionPaused()) {
+        st.puffs = [];
+      } else {
+        st.puffs.forEach(function (pf) { pf.x += pf.vx * dt; pf.y += pf.vy * dt; pf.vy += 40 * dt; pf.life -= dt; pf.r += dt * 10; });
+        st.puffs = st.puffs.filter(function (pf) { return pf.life > 0; });
+      }
     }
     if (st.players) st.players.forEach(function (p) { if (p.squash > 0) p.squash = Math.max(0, p.squash - dt * 5); });
     if (st.freeze > 0) { st.freeze -= dt; return; }
@@ -2603,6 +2612,8 @@
     pad: [["n5", "Level"], ["n6", "Plays"], ["up", "\u25B2"], ["down", "\u25BC"], ["right", "Dash"], ["dive", "Dive"], ["b", "Switch"], ["action", "Hike / Throw", 1]],
     endTitle: function (n) { return n >= 21 ? "Gridiron legend!" : n >= 7 ? "Touchdown, Captain!" : "Great hustle, Captain!"; },
     init: function (n) {
+      if (n) n._giDisposed = false;
+      if (S && S.installPhoneHud) S.installPhoneHud();
       var save = null;
       try { save = root.CaptainAdventure && root.CaptainAdventure.state(); } catch (e) { _warnOnce("gridiron:read-state", e); }
       var arc = save ? S.ensureArcade(save) : { diff: {}, open: {}, opp: {} };
@@ -2644,8 +2655,10 @@
       S.audio.startMusic();
     },
     update: function (n, dt, input) {
+      dt = clampDt(dt);
       var st = n.sim;
       if (!st) return;
+      if (S && S.installPhoneHud) S.installPhoneHud();
       if (root.document && root.document.getElementById("mg")) root.document.getElementById("mg").classList.add("uniform");
       var before = st.score;
       var prevDiff = st.diffName;
@@ -2659,7 +2672,13 @@
       if (st.msg !== "CAUGHT") st._caughtMark = false;
       syncTouchPad(st);
       if (st.score !== before) n.add(st.score - before, 480, 90, st.msg, st.msg === "TOUCHDOWN" ? "#ffd23f" : "#fff");
-      if (st.wantShake) { n.shake = Math.max(n.shake || 0, 0.1); st.wantShake = false; if (n.burst) n.burst(480, 200, ["#ffd23f", "#fff", "#1e5fa8"], 24); }
+      if (st.wantShake) {
+        st.wantShake = false;
+        if (!(S && S.motionPaused && S.motionPaused())) {
+          n.shake = Math.max(n.shake || 0, 0.1);
+          if (n.burst) n.burst(480, 200, ["#ffd23f", "#fff", "#1e5fa8"], 24);
+        }
+      }
       if (st.msg === "TOUCHDOWN" && n.sfx) n.sfx.win();
       if (prevDiff !== st.diffName || prevOpp !== st.opp) {
         try {
@@ -2692,8 +2711,24 @@
       }
       draw(st, ctx);
     },
+    dispose: function (n) { return dispose(n); },
     debugPose: function (n, kind) { if (n && n.sim) pose(n, kind); }
   };
+
+  function dispose(n) {
+    if (n && n._giDisposed) return;
+    if (n) n._giDisposed = true;
+    TURF = null;
+    SPRITES = {};
+    if (S && S.removePhoneHud) S.removePhoneHud();
+    if (S && S.audio && S.audio.stopMusic) S.audio.stopMusic();
+    var st = n && n.sim ? n.sim : null;
+    if (st) {
+      st.puffs = [];
+      st.ballTrail = [];
+      st.wantShake = false;
+    }
+  }
 
   root.CAGridiron = {
     game: game,
@@ -2761,6 +2796,7 @@
     },
     catchOpen: catchOpen,
     HALF: HALF,
-    writeResume: writeResume
+    writeResume: writeResume,
+    dispose: dispose
   };
 })(typeof window !== "undefined" ? window : globalThis);

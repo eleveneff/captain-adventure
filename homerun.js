@@ -201,7 +201,15 @@
     if (st.outs >= 3) st.over = true;
   }
 
+  function clampDt(dt) {
+    return S && S.clampDt ? S.clampDt(dt) : Math.min(Math.max(0, Number(dt) || 0), 0.05);
+  }
+  function warn(tag, e) {
+    if (S && S.warnOnce) { S.warnOnce(tag, e); return; }
+    if (typeof console !== "undefined" && console.warn) console.warn(tag, e);
+  }
   function step(st, dt, input) {
+    dt = clampDt(dt);
     input = input || {};
     var held = input.held || {};
     var hit = input.hit || {};
@@ -1806,8 +1814,10 @@
     customEnd: true,
     endTitle: function (n) { return n >= 10 ? "Home Run King!" : "Great swings, Captain!"; },
     init: function (n) {
+      if (n) { n._hrDisposed = false; n._bgDisposed = false; }
+      if (S && S.installPhoneHud) S.installPhoneHud();
       var save = null;
-      try { save = root.CaptainAdventure && root.CaptainAdventure.state(); } catch (e) {}
+      try { save = root.CaptainAdventure && root.CaptainAdventure.state(); } catch (e) { warn("homerun:init-state", e); }
       var arc = save ? S.ensureArcade(save) : { diff: {}, open: {}, opp: {} };
       var diff = (arc.diff && arc.diff.baseball) || "easy";
       var open = (arc.open && arc.open.baseball) || {};
@@ -1828,8 +1838,10 @@
       S.audio.startMusic();
     },
     update: function (n, dt, input) {
+      dt = clampDt(dt);
       var st = n.sim;
       if (!st) return;
+      if (S && S.installPhoneHud) S.installPhoneHud();
       if (root.document && root.document.getElementById("mg")) root.document.getElementById("mg").classList.remove("uniform");
       if (st.kind === "ballgame" && root.CABallgame) { root.CABallgame.update(n, dt, input); return; }
       if (st.phase === "mode") {
@@ -1838,6 +1850,7 @@
         if (hit.n2 || hit.right) st.cursor = 1;
         if (hit.action) {
           if (st.cursor === 1 && root.CABallgame) {
+            if (n) n._bgDisposed = false;
             var arc = S.ensureArcade(root.CaptainAdventure.state());
             n.sim = root.CABallgame.create({
               seed: (Math.random() * 1e9) | 0,
@@ -1879,7 +1892,9 @@
               var arcSave = S.ensureArcade(root.CaptainAdventure.state());
               arcSave.ballclub = st.team;
               arcSave.ballopp = st.visitor;
-            } catch (e) {}
+            } catch (e) {
+              warn("homerun:save-clubs", e);
+            }
             n.holdCount = false;
             n.count = 3;
             beginWind(st);
@@ -1894,14 +1909,20 @@
       var prev = st.diffName;
       step(st, dt, input);
       if (st.score !== before) n.add(st.score - before, 480, 150, st.msg, "#ffd23f");
-      if (st.wantShake) { n.shake = Math.max(n.shake || 0, 0.11); st.wantShake = false; if (n.burst) n.burst(480, 220, ["#ffd23f", "#fff", "#ff6b6b"], 28); }
+      if (st.wantShake) {
+        st.wantShake = false;
+        if (!(S && S.motionPaused && S.motionPaused())) {
+          n.shake = Math.max(n.shake || 0, 0.11);
+          if (n.burst) n.burst(480, 220, ["#ffd23f", "#fff", "#ff6b6b"], 28);
+        }
+      }
       if (st.hr > hr && n.sfx) n.sfx.good();
       if (st.over) {
         n.over = true;
         if (!st._noted) { st._noted = true; S.noteFinish("baseball", st.hr >= 3, st.score >= 10); }
       }
       if (prev !== st.diffName) {
-        try { S.ensureArcade(root.CaptainAdventure.state()).diff.baseball = st.diffName; } catch (e) {}
+        try { S.ensureArcade(root.CaptainAdventure.state()).diff.baseball = st.diffName; } catch (e) { warn("homerun:save-diff", e); }
       }
     },
     draw: function (n, ctx) {
@@ -1919,6 +1940,7 @@
       }
       draw(st, ctx);
     },
+    dispose: function (n) { return dispose(n); },
     debugPose: function (n, kind) {
       if (!n || !n.sim) return;
       var gameKinds = { teams: 1, pitch: 1, bat: 1, fly: 1, run: 1, final: 1, replay: 1, game: 1, crowd: 1, park: 1 };
@@ -1929,5 +1951,18 @@
     }
   };
 
-  root.CAHomeRun = { game: game, create: create, step: step, WINDOWS: WINDOWS, KINDS: KINDS, DURS: DURS, pose: pose, beginWind: beginWind, uniforms: uniforms };
+  function dispose(n) {
+    if (n && n._hrDisposed) return;
+    if (n) n._hrDisposed = true;
+    if (S && S.removePhoneHud) S.removePhoneHud();
+    if (S && S.audio && S.audio.stopMusic) S.audio.stopMusic();
+    if (root.CABallgame && typeof root.CABallgame.dispose === "function") root.CABallgame.dispose(n);
+    var st = n && n.sim ? n.sim : null;
+    if (st) {
+      st.ballTrail = [];
+      st.wantShake = false;
+    }
+  }
+
+  root.CAHomeRun = { game: game, create: create, step: step, WINDOWS: WINDOWS, KINDS: KINDS, DURS: DURS, pose: pose, beginWind: beginWind, uniforms: uniforms, dispose: dispose };
 })(typeof window !== "undefined" ? window : globalThis);

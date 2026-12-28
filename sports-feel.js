@@ -67,18 +67,94 @@
     return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
   };
 
+  var _warned = {};
+  function warnOnce(tag, e) {
+    if (_warned[tag]) return;
+    _warned[tag] = true;
+    if (typeof console !== "undefined" && console.warn) console.warn(tag, e);
+  }
+
+  var REDUCED_MOTION_MQ = (typeof root !== "undefined" && typeof root.matchMedia === "function")
+    ? root.matchMedia("(prefers-reduced-motion: reduce)")
+    : ((typeof window !== "undefined" && typeof window.matchMedia === "function")
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null);
+
   function state() {
     try {
       if (root.CaptainAdventure && root.CaptainAdventure.state) return root.CaptainAdventure.state();
-    } catch (e) {}
+    } catch (e) {
+      warnOnce("sports-feel:state", e);
+    }
     return null;
+  }
+
+  function reducedMotion() {
+    var inGame = !!(root && root.CAReduceMotion) ||
+      !!(typeof window !== "undefined" && window.CAReduceMotion);
+    if (!inGame) {
+      var s = state();
+      inGame = !!(s && s.reduceMotion);
+    }
+    return !!(REDUCED_MOTION_MQ && REDUCED_MOTION_MQ.matches) || inGame;
+  }
+
+  function motionPaused() {
+    var paused = !!(root && root.__videoPause) ||
+      !!(typeof window !== "undefined" && window.__videoPause);
+    return reducedMotion() || paused;
+  }
+
+  function isMuted() {
+    try {
+      if (root.CASfx && typeof root.CASfx.muted === "function" && root.CASfx.muted()) return true;
+      var s = state();
+      if (s && s.sound === false) return true;
+    } catch (e) {
+      warnOnce("sports-feel:mute-check", e);
+    }
+    return false;
+  }
+
+  function clampDt(dt) {
+    var n = Number(dt);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.min(n, 0.05);
+  }
+
+  var PHONE_HUD_STYLE_ID = "ca-sports-phone-hud";
+  var PHONE_HUD_CLASS = "ca-sports-hud";
+  function installPhoneHud() {
+    if (!root.document || !root.document.getElementById || !root.document.createElement) return false;
+    var mg = root.document.getElementById("mg");
+    if (mg && mg.classList && mg.classList.add) mg.classList.add(PHONE_HUD_CLASS);
+    if (root.document.getElementById(PHONE_HUD_STYLE_ID)) return true;
+    var parent = root.document.head || root.document.documentElement;
+    if (!parent || !parent.appendChild) return false;
+    var el = root.document.createElement("style");
+    el.id = PHONE_HUD_STYLE_ID;
+    el.textContent = "@media (max-width:560px){"
+      + "#mg.ca-sports-hud .mg-top{flex-wrap:wrap;gap:6px;padding:6px 8px;align-items:center}"
+      + "#mg.ca-sports-hud .mg-title{min-width:0;font-size:15px;line-height:1.15}"
+      + "#mg.ca-sports-hud .mg-chip{font-size:12px;padding:4px 8px;white-space:normal}"
+      + "#mg.ca-sports-hud .mg-stage{box-sizing:border-box;padding:4px 6px;min-height:0}"
+      + "#mg.ca-sports-hud .mg-pad.on,#mg.ca-sports-hud.uniform .mg-pad.on{gap:6px;padding:6px 8px calc(8px + env(safe-area-inset-bottom,0px));flex-wrap:wrap;justify-content:center}"
+      + "#mg.ca-sports-hud .mg-pad.on button{min-width:54px;padding:8px 10px;font-size:12px}"
+      + "}";
+    parent.appendChild(el);
+    return true;
+  }
+
+  function removePhoneHud() {
+    if (!root.document || !root.document.getElementById) return false;
+    var mg = root.document.getElementById("mg");
+    if (mg && mg.classList && mg.classList.remove) mg.classList.remove(PHONE_HUD_CLASS);
+    return true;
   }
 
   function soundOn(env) {
     if (env) return !!env();
-    var s = state();
-    if (s && s.sound === false) return false;
-    return true;
+    return !isMuted();
   }
 
   var ctx = null;
@@ -427,6 +503,14 @@
   bag.clubName = clubName;
   bag.fitText = fitText;
   bag.followCam = followCam;
+  bag.REDUCED_MOTION_MQ = REDUCED_MOTION_MQ;
+  bag.reducedMotion = reducedMotion;
+  bag.motionPaused = motionPaused;
+  bag.isMuted = isMuted;
+  bag.clampDt = clampDt;
+  bag.installPhoneHud = installPhoneHud;
+  bag.removePhoneHud = removePhoneHud;
+  bag.warnOnce = warnOnce;
   bag.audio = { blip: blip, startMusic: startMusic, stopMusic: stopMusic, soundOn: soundOn };
   bag.ensureArcade = ensureArcade;
   bag.noteFinish = noteFinish;

@@ -9,12 +9,86 @@
  *   - upgradeRallyScenery(THREE, CA, rallyRoot) -> Group
  */
 
-function makeAsphaltTex(THREE) {
-  const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 256;
-  const g = c.getContext("2d");
+const REDUCED_MOTION_MQ =
+  typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-reduced-motion: reduce)")
+    : null;
 
+const _v82TexCache = new Map();
+
+export function isTrackReducedMotion(CA) {
+  if (REDUCED_MOTION_MQ && REDUCED_MOTION_MQ.matches) return true;
+  if (typeof window !== "undefined" && (window.CAReduceMotion || window.__videoPause)) return true;
+  const src = CA || (typeof window !== "undefined" ? window.CaptainAdventure : null);
+  const s = src && typeof src.state === "function" ? src.state() : null;
+  return !!(s && s.reduceMotion);
+}
+
+export function isTrackMuted(CA) {
+  if (typeof window !== "undefined" && window.CASfx && typeof window.CASfx.muted === "function" && window.CASfx.muted()) {
+    return true;
+  }
+  const src = CA || (typeof window !== "undefined" ? window.CaptainAdventure : null);
+  const s = src && typeof src.state === "function" ? src.state() : null;
+  return !!(s && s.sound === false);
+}
+
+export function clampTrackDt(dt) {
+  return Math.max(0, Math.min(Number.isFinite(dt) ? dt : 0, 0.05));
+}
+
+function clampAniso(target, CA) {
+  const max = CA && CA.renderer && CA.renderer.capabilities && typeof CA.renderer.capabilities.getMaxAnisotropy === "function"
+    ? CA.renderer.capabilities.getMaxAnisotropy()
+    : 4;
+  return Math.max(1, Math.min(target || 4, max));
+}
+
+function acquireCanvasTex(THREE, key, w, h, drawFn, opts = {}) {
+  const cached = _v82TexCache.get(key);
+  if (cached && cached.tex) {
+    cached.refs += 1;
+    return cached.tex;
+  }
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d");
+  drawFn(g, w, h);
+  const tex = new THREE.CanvasTexture(c);
+  if (opts.srgb !== false && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  if (opts.wrapS !== undefined) tex.wrapS = opts.wrapS;
+  if (opts.wrapT !== undefined) tex.wrapT = opts.wrapT;
+  if (opts.repeat) tex.repeat.set(opts.repeat[0], opts.repeat[1]);
+  if (opts.anisotropy) tex.anisotropy = clampAniso(opts.anisotropy, opts.CA);
+  tex.userData = tex.userData || {};
+  tex.userData.__v82CacheKey = key;
+  _v82TexCache.set(key, { tex, refs: 1 });
+  return tex;
+}
+
+export function releaseTrackTex(tex) {
+  if (!tex) return;
+  const ud = tex.userData || (tex.userData = {});
+  if (ud.__v82Disposed) return;
+  const key = ud.__v82CacheKey;
+  if (key) {
+    const entry = _v82TexCache.get(key);
+    if (!entry || entry.tex !== tex) return;
+    entry.refs -= 1;
+    if (entry.refs <= 0) {
+      _v82TexCache.delete(key);
+      ud.__v82Disposed = true;
+      if (typeof tex.dispose === "function") tex.dispose();
+    }
+    return;
+  }
+  ud.__v82Disposed = true;
+  if (typeof tex.dispose === "function") tex.dispose();
+}
+
+function makeAsphaltTex(THREE) {
+  return acquireCanvasTex(THREE, "asphalt:bf", 512, 256, (g) => {
   // Asphalt base
   g.fillStyle = "#3b424c";
   g.fillRect(0, 0, 512, 256);
@@ -45,20 +119,11 @@ function makeAsphaltTex(THREE) {
     g.fillRect(x, 124, 34, 8);
   }
 
-  const tex = new THREE.CanvasTexture(c);
-  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.repeat.set(36, 1);
-  return tex;
+  }, { wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, repeat: [36, 1] });
 }
 
 function makeCheckeredTex(THREE, labelText = "BLUEFLAME SPEEDWAY") {
-  const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 128;
-  const g = c.getContext("2d");
-
+  return acquireCanvasTex(THREE, "checkered:" + labelText, 512, 128, (g) => {
   // Checkered top/bottom border
   const sq = 16;
   for (let y = 0; y < 128; y += sq) {
@@ -79,17 +144,11 @@ function makeCheckeredTex(THREE, labelText = "BLUEFLAME SPEEDWAY") {
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillText(labelText, 256, 65);
-
-  const tex = new THREE.CanvasTexture(c);
-  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  });
 }
 
 function makeChevronTex(THREE) {
-  const c = document.createElement("canvas");
-  c.width = 128;
-  c.height = 128;
-  const g = c.getContext("2d");
+  return acquireCanvasTex(THREE, "chevron", 128, 128, (g) => {
   g.fillStyle = "#ffd54a";
   g.fillRect(0, 0, 128, 128);
   g.fillStyle = "#111827";
@@ -105,10 +164,7 @@ function makeChevronTex(THREE) {
   g.strokeStyle = "#111827";
   g.lineWidth = 8;
   g.strokeRect(4, 4, 120, 120);
-
-  const tex = new THREE.CanvasTexture(c);
-  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  });
 }
 
 function makeTrackBox(THREE, w, h, d, bevel) {
@@ -121,19 +177,14 @@ function makeTrackBox(THREE, w, h, d, bevel) {
 }
 
 function makePostStripeTex(THREE) {
-  const c = document.createElement("canvas");
-  c.width = 32;
-  c.height = 128;
-  const g = c.getContext("2d");
+  return acquireCanvasTex(THREE, "post-stripe", 32, 128, (g) => {
   g.fillStyle = "#f4efe6";
   g.fillRect(0, 0, 32, 128);
   g.fillStyle = "#ef5350";
   g.fillRect(0, 0, 32, 34);
   g.fillStyle = "#ff8f00";
   g.fillRect(0, 34, 32, 10);
-  const tex = new THREE.CanvasTexture(c);
-  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  });
 }
 
 /**
@@ -445,7 +496,14 @@ export function buildBlueFlameTrackScenery(THREE, CA) {
     },
     dispose() {
       handle.setRaceActive(false);
-      disposables.forEach((d) => d && d.dispose && d.dispose());
+      disposables.forEach((d) => {
+        if (!d) return;
+        if (d.userData && d.userData.__v82CacheKey) {
+          releaseTrackTex(d);
+        } else if (d.dispose) {
+          d.dispose();
+        }
+      });
       if (group.parent) group.parent.remove(group);
     },
   };
@@ -454,10 +512,7 @@ export function buildBlueFlameTrackScenery(THREE, CA) {
 }
 
 function makeRallyAsphaltTex(THREE) {
-  const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 512;
-  const g = c.getContext("2d");
+  return acquireCanvasTex(THREE, "asphalt:rally", 512, 512, (g) => {
   // Rich dark charcoal asphalt base
   g.fillStyle = "#1d222b";
   g.fillRect(0, 0, 512, 512);
@@ -493,18 +548,11 @@ function makeRallyAsphaltTex(THREE) {
   for (let y = 0; y < 512; y += 128) {
     g.fillRect(249, y + 14, 14, 72);
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
-  return tex;
+  }, { srgb: false, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4 });
 }
 
 function makeBoostPadTex(THREE) {
-  const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 512;
-  const g = c.getContext("2d");
+  return acquireCanvasTex(THREE, "boost-pad", 256, 512, (g) => {
   g.fillStyle = "#062538";
   g.fillRect(0, 0, 256, 512);
   g.strokeStyle = "#00e5ff";
@@ -523,16 +571,12 @@ function makeBoostPadTex(THREE) {
     g.lineJoin = "round";
     g.stroke();
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.anisotropy = 4;
-  return tex;
+  }, { srgb: false, anisotropy: 4 });
 }
 
 function makeStageSignTex(THREE, title, accent = "#ffc83d") {
-  const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 128;
-  const g = c.getContext("2d");
+  const key = "stage-sign:" + String(title || "CHECKPOINT").toUpperCase().slice(0, 18) + ":" + accent;
+  return acquireCanvasTex(THREE, key, 512, 128, (g) => {
   g.fillStyle = "#0d1b36";
   g.fillRect(0, 0, 512, 128);
   g.fillStyle = accent;
@@ -543,16 +587,11 @@ function makeStageSignTex(THREE, title, accent = "#ffc83d") {
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillText(String(title || "CHECKPOINT").toUpperCase().slice(0, 18), 256, 66);
-  const tex = new THREE.CanvasTexture(c);
-  tex.anisotropy = 4;
-  return tex;
+  }, { srgb: false, anisotropy: 4 });
 }
 
 function makeCheckerLineTex(THREE) {
-  const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 128;
-  const g = c.getContext("2d");
+  return acquireCanvasTex(THREE, "checker-line", 512, 128, (g) => {
   const cols = 16;
   const rows = 4;
   const cw = 512 / cols;
@@ -563,16 +602,13 @@ function makeCheckerLineTex(THREE) {
       g.fillRect(k * cw, r * rh, cw, rh);
     }
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.anisotropy = 4;
-  return tex;
+  }, { srgb: false, anisotropy: 4 });
 }
 
 function makeGantryTex(THREE, title) {
-  const c = document.createElement("canvas");
-  c.width = 1024;
-  c.height = 192;
-  const g = c.getContext("2d");
+  return acquireCanvasTex(THREE, "gantry:" + String(title || ""), 512, 96, (g) => {
+  g.save();
+  g.scale(0.5, 0.5);
   const grad = g.createLinearGradient(0, 0, 1024, 0);
   grad.addColorStop(0, "#0b1a36");
   grad.addColorStop(0.5, "#17376e");
@@ -600,10 +636,9 @@ function makeGantryTex(THREE, title) {
   g.font = "900 72px Trebuchet MS, Arial, sans-serif";
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.fillText(title, 512, 98);
-  const tex = new THREE.CanvasTexture(c);
-  tex.anisotropy = 4;
-  return tex;
+  g.fillText(title, 512, 98, 816);
+  g.restore();
+  }, { srgb: false, anisotropy: 4 });
 }
 
 /**
@@ -1148,9 +1183,8 @@ export const RALLY_COURSES = [
 ];
 
 function makeSkyDomeTex(THREE, top, mid, hor, isNeon) {
-  const c = document.createElement("canvas");
-  c.width = 512; c.height = 256;
-  const g = c.getContext("2d");
+  const key = `sky:${top}:${mid}:${hor}:${isNeon ? 1 : 0}`;
+  return acquireCanvasTex(THREE, key, 512, 256, (g) => {
   const grad = g.createLinearGradient(0, 0, 0, 256);
   grad.addColorStop(0.0, top);
   grad.addColorStop(0.36, mid);
@@ -1189,15 +1223,11 @@ function makeSkyDomeTex(THREE, top, mid, hor, isNeon) {
       g.fill();
     }
   }
-  const tex = new THREE.CanvasTexture(c);
-  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  });
 }
 
 function makeContainerTex(THREE) {
-  const c = document.createElement("canvas");
-  c.width = 256; c.height = 128;
-  const g = c.getContext("2d");
+  return acquireCanvasTex(THREE, "container", 256, 128, (g) => {
   g.fillStyle = "#1f2937";
   g.fillRect(0, 0, 256, 128);
   // Corrugated vertical steel panels
@@ -1218,15 +1248,11 @@ function makeContainerTex(THREE) {
   g.fillStyle = "rgba(255,255,255,0.72)";
   g.font = "900 18px Trebuchet MS, Arial, sans-serif";
   g.fillText("LIBERTY CARGO", 22, 34);
-  const tex = new THREE.CanvasTexture(c);
-  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  });
 }
 
 function makeBarrierTex(THREE, accentHex) {
-  const c = document.createElement("canvas");
-  c.width = 256; c.height = 96;
-  const g = c.getContext("2d");
+  return acquireCanvasTex(THREE, "barrier:" + accentHex, 256, 96, (g) => {
   g.fillStyle = "#0f172a";
   g.fillRect(0, 0, 256, 96);
   // Diagonal chevron hazard stripes
@@ -1246,15 +1272,11 @@ function makeBarrierTex(THREE, accentHex) {
   g.fillRect(0, 86, 256, 10);
   g.fillStyle = "rgba(255,255,255,0.82)";
   g.fillRect(0, 2, 256, 3);
-  const tex = new THREE.CanvasTexture(c);
-  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  });
 }
 
 function makeMesaTex(THREE) {
-  const c = document.createElement("canvas");
-  c.width = 128; c.height = 256;
-  const g = c.getContext("2d");
+  return acquireCanvasTex(THREE, "mesa", 128, 256, (g) => {
   const bands = ["#8c2f1b", "#b44726", "#cf6533", "#9d3a20", "#de8a4e", "#b54f2b", "#7a2a18"];
   for (let y = 0; y < 256; y += 16) {
     g.fillStyle = bands[(y / 16) % bands.length];
@@ -1262,17 +1284,11 @@ function makeMesaTex(THREE) {
     g.fillStyle = "rgba(0,0,0,0.12)";
     g.fillRect(0, y + 13, 128, 3);
   }
-  const tex = new THREE.CanvasTexture(c);
-  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return tex;
+  }, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
 }
 
 function makeWaterTex(THREE, baseHex, isNeon) {
-  const c = document.createElement("canvas");
-  c.width = 256; c.height = 256;
-  const g = c.getContext("2d");
+  return acquireCanvasTex(THREE, `water:${baseHex}:${isNeon ? 1 : 0}`, 256, 256, (g) => {
   g.fillStyle = baseHex;
   g.fillRect(0, 0, 256, 256);
   if (isNeon) {
@@ -1299,18 +1315,11 @@ function makeWaterTex(THREE, baseHex, isNeon) {
       g.fillRect((i * 73) % 256, (i * 41 + 10) % 256, 36, 4);
     }
   }
-  const tex = new THREE.CanvasTexture(c);
-  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(16, 16);
-  return tex;
+  }, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, repeat: [16, 16] });
 }
 
 function makeLaneArrowTex(THREE, accent) {
-  const c = document.createElement("canvas");
-  c.width = 128; c.height = 128;
-  const g = c.getContext("2d");
+  return acquireCanvasTex(THREE, "lane-arrow:" + accent, 128, 128, (g) => {
   g.clearRect(0, 0, 128, 128);
   g.fillStyle = accent;
   g.beginPath();
@@ -1326,13 +1335,11 @@ function makeLaneArrowTex(THREE, accent) {
   g.strokeStyle = "rgba(255,255,255,0.75)";
   g.lineWidth = 4;
   g.stroke();
-  return new THREE.CanvasTexture(c);
+  }, { srgb: false });
 }
 
 function makeWindowBuildingTex(THREE, baseHex, winHex, glowHex) {
-  const c = document.createElement("canvas");
-  c.width = 128; c.height = 256;
-  const g = c.getContext("2d");
+  return acquireCanvasTex(THREE, `win-bldg:${baseHex}:${winHex}:${glowHex}`, 128, 256, (g) => {
   g.fillStyle = baseHex;
   g.fillRect(0, 0, 128, 256);
   for (let y = 10; y < 246; y += 16) {
@@ -1342,16 +1349,11 @@ function makeWindowBuildingTex(THREE, baseHex, winHex, glowHex) {
       g.fillRect(x, y, 12, 9);
     }
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return tex;
+  }, { srgb: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
 }
 
 function makeForkSignTex(THREE, leftLbl, rightLbl, accent) {
-  const c = document.createElement("canvas");
-  c.width = 512; c.height = 128;
-  const g = c.getContext("2d");
+  return acquireCanvasTex(THREE, `fork-sign:${leftLbl}:${rightLbl}:${accent}`, 512, 128, (g) => {
   g.fillStyle = "#0b1730";
   g.fillRect(0, 0, 512, 128);
   g.fillStyle = accent;
@@ -1362,13 +1364,11 @@ function makeForkSignTex(THREE, leftLbl, rightLbl, accent) {
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillText("◀ " + leftLbl + "   |   " + rightLbl + " ▶", 256, 66);
-  return new THREE.CanvasTexture(c);
+  }, { srgb: false });
 }
 
 function makeRampTex(THREE, accent) {
-  const c = document.createElement("canvas");
-  c.width = 256; c.height = 256;
-  const g = c.getContext("2d");
+  return acquireCanvasTex(THREE, "ramp:" + accent, 256, 256, (g) => {
   g.fillStyle = "#1f2937";
   g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 3; i++) {
@@ -1383,7 +1383,7 @@ function makeRampTex(THREE, accent) {
     g.lineJoin = "round";
     g.stroke();
   }
-  return new THREE.CanvasTexture(c);
+  }, { srgb: false });
 }
 
 export function disposeRallyObject(root) {
@@ -1404,7 +1404,7 @@ export function disposeRallyObject(root) {
       });
     }
   });
-  texs.forEach((t) => { if (t && t.dispose) t.dispose(); });
+  texs.forEach((t) => { releaseTrackTex(t); });
   mats.forEach((m) => { if (m && m.dispose) m.dispose(); });
   geoms.forEach((g) => { if (g && g.dispose) g.dispose(); });
 }
@@ -2026,6 +2026,8 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
     scene.add(weatherGroup);
   }
 
+  let _lastTSec = null;
+  let _animT = 0;
   return {
     id: cfg.id,
     config: cfg,
@@ -2038,30 +2040,43 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
     fork: cfg.fork || null,
     halfW,
     update(tSec) {
-      if (lighthouseBeam) lighthouseBeam.rotation.y = tSec * 0.65;
+      if (isTrackReducedMotion(opts.CA)) {
+        _lastTSec = Number.isFinite(tSec) ? tSec : _lastTSec;
+        return;
+      }
+      const rawT = Number.isFinite(tSec) ? tSec : _animT;
+      if (_lastTSec === null || rawT < _lastTSec) {
+        _lastTSec = rawT;
+      } else {
+        const dt = clampTrackDt(rawT - _lastTSec);
+        _lastTSec = rawT;
+        _animT += dt;
+      }
+      const t = _animT;
+      if (lighthouseBeam) lighthouseBeam.rotation.y = t * 0.65;
       if (waterTex) {
-        waterTex.offset.x = (tSec * 0.018) % 1;
-        waterTex.offset.y = (tSec * 0.012) % 1;
+        waterTex.offset.x = (t * 0.018) % 1;
+        waterTex.offset.y = (t * 0.012) % 1;
       }
       if (weatherInst && weatherMeta) {
         for (let i = 0; i < weatherMeta.length; i++) {
           const m = weatherMeta[i];
           if (cfg.id === "neon") {
-            const wy = ((m.y - tSec * m.sp) % 48 + 48) % 48;
+            const wy = ((m.y - t * m.sp) % 48 + 48) % 48;
             dummy.position.set(m.x, wy, m.z);
             dummy.rotation.set(0.18, 0, 0.22);
             dummy.scale.set(1, 1, 1);
           } else if (cfg.id === "coast") {
-            dummy.position.set(m.x + Math.sin(tSec * 0.4 + m.phase) * 6, m.y, m.z);
+            dummy.position.set(m.x + Math.sin(t * 0.4 + m.phase) * 6, m.y, m.z);
             dummy.rotation.set(0, m.yaw, -0.35);
             dummy.scale.set(1, 1, 1);
           } else if (cfg.id === "canyon") {
-            const wx = ((m.x + tSec * m.sp + 210) % 420) - 210;
-            dummy.position.set(wx, m.y + Math.sin(tSec + i) * 0.8, m.z);
+            const wx = ((m.x + t * m.sp + 210) % 420) - 210;
+            dummy.position.set(wx, m.y + Math.sin(t + i) * 0.8, m.z);
             dummy.rotation.set(0, 0, 0);
             dummy.scale.set(1, 1, 1);
           } else if (cfg.id === "bridge") {
-            dummy.position.set(m.x + Math.sin(tSec * 0.35 + m.phase) * 14, m.y, m.z);
+            dummy.position.set(m.x + Math.sin(t * 0.35 + m.phase) * 14, m.y, m.z);
             dummy.rotation.set(0, m.yaw, 0);
             dummy.scale.set(1, 1, 1);
           }

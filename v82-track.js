@@ -15,10 +15,133 @@ const REDUCED_MOTION_MQ =
     : null;
 
 const _v82TexCache = new Map();
+const _v82Atlases = new Map();
+const _v82WarnTs = {};
+const ATLAS_SIZE = 1024;
+const ATLAS_PAD = 2;
+
+function _warnTrackOnce(tag, err) {
+  const now = Date.now();
+  if (_v82WarnTs[tag] && now - _v82WarnTs[tag] < 10000) return;
+  _v82WarnTs[tag] = now;
+  if (typeof console !== "undefined" && console.warn) console.warn(tag, err);
+}
 
 export function getTrackTexRefCount(key) {
   const entry = _v82TexCache.get(key);
   return entry ? entry.refs : 0;
+}
+
+export function getTrackAtlasStats() {
+  let slotCount = 0;
+  let standaloneTexCount = 0;
+  for (const entry of _v82TexCache.values()) {
+    if (entry.atlasId) slotCount += 1;
+    else standaloneTexCount += 1;
+  }
+  return {
+    atlasCount: _v82Atlases.size,
+    slotCount,
+    standaloneTexCount,
+    activeCanvasTextures: _v82Atlases.size + standaloneTexCount,
+  };
+}
+
+export function playRallySfx(name, CA) {
+  if (!name || isTrackMuted(CA)) return false;
+  try {
+    if (typeof window !== "undefined" && window.CASfx && typeof window.CASfx.play === "function") {
+      return !!window.CASfx.play(name);
+    }
+  } catch (err) {
+    _warnTrackOnce("v82-track:sfx", err);
+  }
+  return false;
+}
+
+export function computeDriftExitBoost(driftTier, driftChargeSec = 0, opts = {}) {
+  const tier = Math.max(0, Math.floor(Number.isFinite(driftTier) ? driftTier : 0));
+  const charge = Math.max(0, Number.isFinite(driftChargeSec) ? driftChargeSec : 0);
+  const reduced = opts.reducedMotion !== undefined ? !!opts.reducedMotion : isTrackReducedMotion(opts.CA);
+  const muted = opts.muted !== undefined ? !!opts.muted : isTrackMuted(opts.CA);
+  if (tier >= 2 && charge >= 1.2) {
+    const sfxName = "coin";
+    return {
+      active: true,
+      tier: 2,
+      speedBoost: 1.28,
+      duration: 0.90,
+      visualPulse: reduced ? 0 : 1.0,
+      flashDisabled: reduced,
+      sfx: sfxName,
+      sfxAllowed: !muted,
+    };
+  }
+  if (tier >= 1 && charge >= 0.5) {
+    const sfxName = "right";
+    return {
+      active: true,
+      tier: 1,
+      speedBoost: 1.16,
+      duration: 0.55,
+      visualPulse: reduced ? 0 : 0.72,
+      flashDisabled: reduced,
+      sfx: sfxName,
+      sfxAllowed: !muted,
+    };
+  }
+  return {
+    active: false,
+    tier: 0,
+    speedBoost: 1.0,
+    duration: 0,
+    visualPulse: 0,
+    flashDisabled: reduced,
+    sfx: null,
+    sfxAllowed: false,
+  };
+}
+
+export function triggerDriftExitFeedback(driftTier, driftChargeSec = 0, opts = {}) {
+  const cue = computeDriftExitBoost(driftTier, driftChargeSec, opts);
+  let sfxPlayed = false;
+  if (cue.active && cue.sfxAllowed && cue.sfx) {
+    sfxPlayed = playRallySfx(cue.sfx, opts.CA);
+  }
+  return { ...cue, sfxPlayed };
+}
+
+export function computeSkillRubberBand(gapMeters = 0, opts = {}) {
+  const gap = Number.isFinite(gapMeters) ? gapMeters : 0;
+  const dead = Number.isFinite(opts.deadZone) ? Math.max(0, opts.deadZone) : 8;
+  const cleanDrifts = Math.max(0, Number.isFinite(opts.cleanDriftExits) ? opts.cleanDriftExits : 0);
+  const apexHits = Math.max(0, Number.isFinite(opts.apexHits) ? opts.apexHits : 0);
+  const skillScore = Math.min(1, cleanDrifts * 0.14 + apexHits * 0.10);
+
+  if (Math.abs(gap) <= dead) {
+    return { rivalMult: 1.0, playerAssistMult: 1.0, skillBonus: skillScore, reason: "neutral" };
+  }
+  if (gap > dead) {
+    // Player is leading: protect skillful leaders by attenuating AI catch-up
+    const excess = Math.min(1, (gap - dead) / 40);
+    const rawCatchUp = 0.06 * excess;
+    const dampenedCatchUp = rawCatchUp * (1 - 0.75 * skillScore);
+    return {
+      rivalMult: Number((1.0 + dampenedCatchUp).toFixed(4)),
+      playerAssistMult: 1.0,
+      skillBonus: Number(skillScore.toFixed(4)),
+      reason: skillScore >= 0.4 ? "leader-protected" : "leader-gentle",
+    };
+  }
+  // Player is trailing: mild capped assist so close racing stays fun
+  const deficit = Math.min(1, (-gap - dead) / 45);
+  const assist = 0.08 * deficit;
+  return {
+    rivalMult: Number((1.0 - 0.03 * deficit).toFixed(4)),
+    playerAssistMult: Number((1.0 + assist).toFixed(4)),
+    skillBonus: Number(skillScore.toFixed(4)),
+    reason: "trailing-assist",
+  };
 }
 
 export function isTrackReducedMotion(CA) {
@@ -72,6 +195,207 @@ function acquireCanvasTex(THREE, key, w, h, drawFn, opts = {}) {
   return tex;
 }
 
+function getOrCreateAtlas(THREE, baseId, opts = {}) {
+  let page = 0;
+  let id = baseId;
+  while (_v82Atlases.has(id)) {
+    const cand = _v82Atlases.get(id);
+    if (!cand.full) return cand;
+    page += 1;
+    id = baseId + ":" + page;
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = ATLAS_SIZE;
+  canvas.height = ATLAS_SIZE;
+  const ctx = canvas.getContext("2d");
+  if (ctx && typeof ctx.clearRect === "function") ctx.clearRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
+  const tex = new THREE.CanvasTexture(canvas);
+  if (opts.srgb && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  if (THREE.ClampToEdgeWrapping !== undefined) {
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+  }
+  if (opts.anisotropy) tex.anisotropy = clampAniso(opts.anisotropy, opts.CA);
+  tex.userData = tex.userData || {};
+  tex.userData.__v82AtlasId = id;
+  const atlas = {
+    id,
+    canvas,
+    ctx,
+    tex,
+    width: ATLAS_SIZE,
+    height: ATLAS_SIZE,
+    freeRects: [
+      { x: ATLAS_PAD, y: ATLAS_PAD, w: 510, h: ATLAS_SIZE - ATLAS_PAD, kind: "wide" },
+      { x: 512, y: ATLAS_PAD, w: 510, h: 130, kind: "wide" },
+      { x: 512, y: 134, w: 254, h: ATLAS_SIZE - 134, kind: "narrow" },
+      { x: 768, y: 134, w: 254, h: ATLAS_SIZE - 134, kind: "tall" },
+    ],
+    refs: 0,
+    full: false,
+    slots: new Map(),
+  };
+  _v82Atlases.set(id, atlas);
+  return atlas;
+}
+
+function packAtlasRect(atlas, w, h) {
+  const pw = w + ATLAS_PAD;
+  const ph = h + ATLAS_PAD;
+  const pref = w >= 400 ? "wide" : (h >= 300 ? "tall" : "narrow");
+  let bestIdx = -1;
+  let bestScore = Infinity;
+  for (let i = 0; i < atlas.freeRects.length; i++) {
+    const r = atlas.freeRects[i];
+    if (r.w >= pw && r.h >= ph) {
+      const kindPenalty = r.kind === pref ? 0 : 1e6;
+      const score = kindPenalty + (r.w - pw) + (r.h - ph) * 0.1;
+      if (score < bestScore) { bestScore = score; bestIdx = i; }
+    }
+  }
+  if (bestIdx < 0) return null;
+  const r = atlas.freeRects.splice(bestIdx, 1)[0];
+  const rightW = r.w - pw;
+  const bottomH = r.h - ph;
+  if (bottomH > 0) atlas.freeRects.push({ x: r.x, y: r.y + ph, w: r.w, h: bottomH, kind: r.kind });
+  if (rightW > 0) atlas.freeRects.push({ x: r.x + pw, y: r.y, w: rightW, h: ph, kind: r.kind });
+  return { x: r.x, y: r.y };
+}
+
+function acquireAtlasSlot(THREE, key, w, h, drawFn, opts = {}) {
+  const cached = _v82TexCache.get(key);
+  if (cached && cached.tex && cached.atlasId) {
+    cached.refs += 1;
+    const atlas = _v82Atlases.get(cached.atlasId);
+    if (atlas) atlas.refs += 1;
+    return { tex: cached.tex, key, rect: cached.rect, atlasId: cached.atlasId };
+  }
+  // Keep two 512px-wide signs side-by-side inside one 1024px POT atlas with 2px gutters
+  const slotW = w >= 512 ? 508 : (w === 256 ? 252 : w);
+  const slotH = h >= 512 ? 508 : h;
+  const sx = slotW / w;
+  const sy = slotH / h;
+  // Keep each slot in the colour space its standalone texture used on the baseline:
+  // default sRGB, or linear when the maker passes { srgb: false }. One shared atlas
+  // cannot satisfy both, so pack sRGB and linear slots into separate atlas pages.
+  const wantSrgb = opts.srgb !== false;
+  const baseId = opts.atlasId || (wantSrgb ? "rally-atlas" : "rally-atlas-linear");
+  let atlas = getOrCreateAtlas(THREE, baseId, { srgb: wantSrgb, anisotropy: opts.anisotropy || 4, CA: opts.CA });
+  let pos = packAtlasRect(atlas, slotW, slotH);
+  if (!pos) {
+    atlas.full = true;
+    atlas = getOrCreateAtlas(THREE, baseId, { srgb: wantSrgb, anisotropy: opts.anisotropy || 4, CA: opts.CA });
+    pos = packAtlasRect(atlas, slotW, slotH) || { x: ATLAS_PAD, y: ATLAS_PAD };
+  }
+  const { x, y } = pos;
+  if (atlas.ctx) {
+    if (typeof atlas.ctx.save === "function") atlas.ctx.save();
+    if (typeof atlas.ctx.translate === "function") atlas.ctx.translate(x, y);
+    if (typeof atlas.ctx.beginPath === "function" && typeof atlas.ctx.rect === "function" && typeof atlas.ctx.clip === "function") {
+      atlas.ctx.beginPath();
+      atlas.ctx.rect(0, 0, slotW, slotH);
+      atlas.ctx.clip();
+    }
+    if ((sx !== 1 || sy !== 1) && typeof atlas.ctx.scale === "function") atlas.ctx.scale(sx, sy);
+    drawFn(atlas.ctx, w, h);
+    if (typeof atlas.ctx.restore === "function") atlas.ctx.restore();
+  }
+  atlas.tex.needsUpdate = true;
+  if (opts.anisotropy) {
+    const targetAniso = clampAniso(opts.anisotropy, opts.CA);
+    if (!atlas.tex.anisotropy || targetAniso > atlas.tex.anisotropy) atlas.tex.anisotropy = targetAniso;
+  }
+  const rect = {
+    x,
+    y,
+    w: slotW,
+    h: slotH,
+    u0: (x + 0.5) / atlas.width,
+    u1: (x + slotW - 0.5) / atlas.width,
+    v0: 1 - (y + slotH - 0.5) / atlas.height,
+    v1: 1 - (y + 0.5) / atlas.height,
+  };
+  atlas.slots.set(key, rect);
+  atlas.refs += 1;
+  _v82TexCache.set(key, { tex: atlas.tex, refs: 1, atlasId: atlas.id, rect });
+  return { tex: atlas.tex, key, rect, atlasId: atlas.id };
+}
+
+function applyAtlasUv(geo, rect) {
+  if (!geo || !rect) return geo;
+  const uv = geo.attributes && geo.attributes.uv;
+  if (!uv || !uv.count) return geo;
+  const du = rect.u1 - rect.u0;
+  const dv = rect.v1 - rect.v0;
+  for (let i = 0; i < uv.count; i++) {
+    const u = typeof uv.getX === "function" ? uv.getX(i) : uv.array[i * 2];
+    const v = typeof uv.getY === "function" ? uv.getY(i) : uv.array[i * 2 + 1];
+    const nu = rect.u0 + u * du;
+    const nv = rect.v0 + v * dv;
+    if (typeof uv.setXY === "function") uv.setXY(i, nu, nv);
+    else { uv.array[i * 2] = nu; uv.array[i * 2 + 1] = nv; }
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
+function makeAtlasMesh(THREE, geo, matFactory, slot) {
+  applyAtlasUv(geo, slot.rect);
+  const mat = matFactory(slot.tex);
+  if (mat) {
+    mat.userData = mat.userData || {};
+    mat.userData.__v82TexKey = slot.key;
+  }
+  return new THREE.Mesh(geo, mat);
+}
+
+function makeAtlasInstancedMesh(THREE, geo, matFactory, slot, count) {
+  applyAtlasUv(geo, slot.rect);
+  const mat = matFactory(slot.tex);
+  if (mat) {
+    mat.userData = mat.userData || {};
+    mat.userData.__v82TexKey = slot.key;
+  }
+  return new THREE.InstancedMesh(geo, mat, count);
+}
+
+export function releaseTrackTexKey(key) {
+  if (!key) return;
+  const entry = _v82TexCache.get(key);
+  if (!entry) return;
+  entry.refs -= 1;
+  if (entry.atlasId) {
+    const atlas = _v82Atlases.get(entry.atlasId);
+    if (entry.refs <= 0) {
+      _v82TexCache.delete(key);
+      if (atlas) atlas.slots.delete(key);
+    }
+    if (atlas) {
+      atlas.refs -= 1;
+      if (atlas.refs <= 0) {
+        _v82Atlases.delete(atlas.id);
+        atlas.tex.userData = atlas.tex.userData || {};
+        if (!atlas.tex.userData.__v82Disposed) {
+          atlas.tex.userData.__v82Disposed = true;
+          if (typeof atlas.tex.dispose === "function") atlas.tex.dispose();
+        }
+      }
+    }
+    return;
+  }
+  if (entry.refs <= 0) {
+    _v82TexCache.delete(key);
+    const tex = entry.tex;
+    if (tex) {
+      tex.userData = tex.userData || {};
+      if (!tex.userData.__v82Disposed) {
+        tex.userData.__v82Disposed = true;
+        if (typeof tex.dispose === "function") tex.dispose();
+      }
+    }
+  }
+}
+
 export function releaseTrackTex(tex) {
   if (!tex) return;
   const ud = tex.userData || (tex.userData = {});
@@ -80,14 +404,10 @@ export function releaseTrackTex(tex) {
   if (key) {
     const entry = _v82TexCache.get(key);
     if (!entry || entry.tex !== tex) return;
-    entry.refs -= 1;
-    if (entry.refs <= 0) {
-      _v82TexCache.delete(key);
-      ud.__v82Disposed = true;
-      if (typeof tex.dispose === "function") tex.dispose();
-    }
+    releaseTrackTexKey(key);
     return;
   }
+  if (ud.__v82AtlasId) return;
   ud.__v82Disposed = true;
   if (typeof tex.dispose === "function") tex.dispose();
 }
@@ -128,7 +448,7 @@ function makeAsphaltTex(THREE) {
 }
 
 function makeCheckeredTex(THREE, labelText = "BLUEFLAME SPEEDWAY") {
-  return acquireCanvasTex(THREE, "checkered:" + labelText, 512, 128, (g) => {
+  return acquireAtlasSlot(THREE, "checkered:" + labelText, 512, 128, (g) => {
   // Checkered top/bottom border
   const sq = 16;
   for (let y = 0; y < 128; y += sq) {
@@ -153,7 +473,7 @@ function makeCheckeredTex(THREE, labelText = "BLUEFLAME SPEEDWAY") {
 }
 
 function makeChevronTex(THREE) {
-  return acquireCanvasTex(THREE, "chevron", 128, 128, (g) => {
+  return acquireAtlasSlot(THREE, "chevron", 128, 128, (g) => {
   g.fillStyle = "#ffd54a";
   g.fillRect(0, 0, 128, 128);
   g.fillStyle = "#111827";
@@ -182,7 +502,7 @@ function makeTrackBox(THREE, w, h, d, bevel) {
 }
 
 function makePostStripeTex(THREE) {
-  return acquireCanvasTex(THREE, "post-stripe", 32, 128, (g) => {
+  return acquireAtlasSlot(THREE, "post-stripe", 32, 128, (g) => {
   g.fillStyle = "#f4efe6";
   g.fillRect(0, 0, 32, 128);
   g.fillStyle = "#ef5350";
@@ -201,7 +521,8 @@ function disposePostMesh(mesh) {
   if (mesh.material) {
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     mats.forEach((m) => {
-      if (m && m.map) releaseTrackTex(m.map);
+      if (m && m.userData && m.userData.__v82TexKey) releaseTrackTexKey(m.userData.__v82TexKey);
+      else if (m && m.map) releaseTrackTex(m.map);
       if (m && m.dispose) m.dispose();
     });
   }
@@ -221,12 +542,15 @@ export function fixV8Posts(THREE, CA, opts = {}) {
 
   // Dedicated 1x1x1 BoxGeometry — never borrow an arbitrary BoxGeometry from the scene!
   const geo = new THREE.BoxGeometry(1, 1, 1);
-  const mat = new THREE.MeshLambertMaterial({
-    color: 0xffffff,
-    map: makePostStripeTex(THREE),
-  });
+  const postSlot = makePostStripeTex(THREE);
   const count = 36;
-  const mesh = new THREE.InstancedMesh(geo, mat, count);
+  const mesh = makeAtlasInstancedMesh(
+    THREE,
+    geo,
+    (tex) => new THREE.MeshLambertMaterial({ color: 0xffffff, map: tex }),
+    postSlot,
+    count
+  );
   mesh.name = "v82-posts";
   mesh.castShadow = false;
   mesh.receiveShadow = true;
@@ -342,15 +666,14 @@ export function buildBlueFlameTrackScenery(THREE, CA) {
   const sfGeo = new THREE.PlaneGeometry(trackOut - trackIn - 1.2, 3.6);
   sfGeo.rotateX(-Math.PI / 2);
   sfGeo.rotateY(Math.PI / 2);
-  const sfTex = makeCheckeredTex(THREE, "START / FINISH");
-  const sfMat = new THREE.MeshBasicMaterial({ map: sfTex });
-  const sfMesh = new THREE.Mesh(sfGeo, sfMat);
+  const sfSlot = makeCheckeredTex(THREE, "START / FINISH");
+  const sfMesh = makeAtlasMesh(THREE, sfGeo, (tex) => new THREE.MeshBasicMaterial({ map: tex }), sfSlot);
   const sfAng = 0.24;
   sfMesh.position.set(Math.sin(sfAng) * trackMid, 0.095, Math.cos(sfAng) * trackMid);
   sfMesh.rotation.y = sfAng;
   sfMesh.name = "v82-bf-startline";
   group.add(sfMesh);
-  disposables.push(sfGeo, sfMat, sfTex);
+  disposables.push(sfGeo, sfMesh.material, { __v82ReleaseKey: sfSlot.key });
 
   // 3. Overhead Checkered Start/Finish Gantry (2 draw calls)
   const gantrySpan = trackOut - trackIn + 2.4;
@@ -363,21 +686,19 @@ export function buildBlueFlameTrackScenery(THREE, CA) {
   group.add(pillarL, pillarR);
 
   const bannerGeo = new THREE.PlaneGeometry(gantrySpan * 0.92, 2.05);
-  const bannerTex = makeCheckeredTex(THREE, "BLUEFLAME SPEEDWAY");
-  const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex, side: THREE.DoubleSide, fog: true });
-  const banner = new THREE.Mesh(bannerGeo, bannerMat);
+  const bannerSlot = makeCheckeredTex(THREE, "BLUEFLAME SPEEDWAY");
+  const banner = makeAtlasMesh(THREE, bannerGeo, (tex) => new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: true }), bannerSlot);
   banner.position.set(Math.sin(sfAng) * trackMid, 7.55, Math.cos(sfAng) * trackMid);
   banner.lookAt(0, 7.55, 0);
   banner.name = "v82-bf-banner";
   group.add(banner);
-  disposables.push(pillarGeo, pillarMat, bannerGeo, bannerMat, bannerTex);
+  disposables.push(pillarGeo, pillarMat, bannerGeo, banner.material, { __v82ReleaseKey: bannerSlot.key });
 
   // 4. Instanced Chevron Turn Signs around outer rim (1 draw call)
   const chevCount = 16;
   const chevGeo = new THREE.BoxGeometry(2.2, 1.5, 0.14);
-  const chevTex = makeChevronTex(THREE);
-  const chevMat = new THREE.MeshLambertMaterial({ map: chevTex });
-  const chevInst = new THREE.InstancedMesh(chevGeo, chevMat, chevCount);
+  const chevSlot = makeChevronTex(THREE);
+  const chevInst = makeAtlasInstancedMesh(THREE, chevGeo, (tex) => new THREE.MeshLambertMaterial({ map: tex }), chevSlot, chevCount);
   chevInst.name = "v82-bf-chevrons";
   const dummy = new THREE.Object3D();
   const inGap = (a) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.22;
@@ -393,7 +714,7 @@ export function buildBlueFlameTrackScenery(THREE, CA) {
   }
   chevInst.instanceMatrix.needsUpdate = true;
   group.add(chevInst);
-  disposables.push(chevGeo, chevMat, chevTex);
+  disposables.push(chevGeo, chevInst.material, { __v82ReleaseKey: chevSlot.key });
 
   // 5. Instanced Grandstands + Colorful Crowd Dots (2 draw calls)
   const standCount = 6;
@@ -515,7 +836,9 @@ export function buildBlueFlameTrackScenery(THREE, CA) {
       handle.setRaceActive(false);
       disposables.forEach((d) => {
         if (!d) return;
-        if (d.userData && d.userData.__v82CacheKey) {
+        if (d.__v82ReleaseKey) {
+          releaseTrackTexKey(d.__v82ReleaseKey);
+        } else if (d.userData && d.userData.__v82CacheKey) {
           releaseTrackTex(d);
         } else if (d.dispose) {
           d.dispose();
@@ -569,7 +892,7 @@ function makeRallyAsphaltTex(THREE, CA) {
 }
 
 function makeBoostPadTex(THREE, CA) {
-  return acquireCanvasTex(THREE, "boost-pad", 256, 512, (g) => {
+  return acquireAtlasSlot(THREE, "boost-pad", 256, 512, (g) => {
   g.fillStyle = "#062538";
   g.fillRect(0, 0, 256, 512);
   g.strokeStyle = "#00e5ff";
@@ -593,7 +916,7 @@ function makeBoostPadTex(THREE, CA) {
 
 function makeStageSignTex(THREE, title, accent = "#ffc83d", CA) {
   const key = "stage-sign:" + String(title || "CHECKPOINT").toUpperCase().slice(0, 18) + ":" + accent;
-  return acquireCanvasTex(THREE, key, 512, 128, (g) => {
+  return acquireAtlasSlot(THREE, key, 512, 128, (g) => {
   g.fillStyle = "#0d1b36";
   g.fillRect(0, 0, 512, 128);
   g.fillStyle = accent;
@@ -608,7 +931,7 @@ function makeStageSignTex(THREE, title, accent = "#ffc83d", CA) {
 }
 
 function makeCheckerLineTex(THREE, CA) {
-  return acquireCanvasTex(THREE, "checker-line", 512, 128, (g) => {
+  return acquireAtlasSlot(THREE, "checker-line", 512, 128, (g) => {
   const cols = 16;
   const rows = 4;
   const cw = 512 / cols;
@@ -623,7 +946,7 @@ function makeCheckerLineTex(THREE, CA) {
 }
 
 function makeGantryTex(THREE, title, CA) {
-  return acquireCanvasTex(THREE, "gantry:" + String(title || ""), 512, 96, (g) => {
+  return acquireAtlasSlot(THREE, "gantry:" + String(title || ""), 512, 96, (g) => {
   g.save();
   g.scale(0.5, 0.5);
   const grad = g.createLinearGradient(0, 0, 1024, 0);
@@ -805,9 +1128,11 @@ export function upgradeRallyScenery(THREE, rallyGroup, rallyPad, CA = null) {
 
   // 3) Checkered Start/Finish Strip flush on asphalt at course[0]
   const s0 = basisAt(0);
-  const startLine = new THREE.Mesh(
+  const startLine = makeAtlasMesh(
+    THREE,
     new THREE.PlaneGeometry(halfW * 2, 1.8),
-    new THREE.MeshBasicMaterial({ map: makeCheckerLineTex(THREE, CA), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })
+    (tex) => new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }),
+    makeCheckerLineTex(THREE, CA)
   );
   startLine.rotation.x = -Math.PI / 2;
   startLine.rotation.z = -s0.yaw;
@@ -828,20 +1153,26 @@ export function upgradeRallyScenery(THREE, rallyGroup, rallyPad, CA = null) {
     led.position.set(tx > 0 ? tx - 0.25 : tx + 0.25, 2.5, 0);
     gantry.add(led);
   });
-  const header = new THREE.Mesh(
+  const header = makeAtlasMesh(
+    THREE,
     new THREE.BoxGeometry(9.6, 1.65, 0.42),
-    new THREE.MeshBasicMaterial({ map: makeGantryTex(THREE, "TURTLE COVE RALLY", CA) })
+    (tex) => new THREE.MeshBasicMaterial({ map: tex }),
+    makeGantryTex(THREE, "TURTLE COVE RALLY", CA)
   );
   header.position.set(0, 5.75, 0);
   gantry.add(header);
   extra.add(gantry);
 
   // 5) Glowing Cyan Turbo Boost Pads flush on straights (3 pads)
-  const boostMat = new THREE.MeshBasicMaterial({ map: makeBoostPadTex(THREE, CA), transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
+  const boostSlot = makeBoostPadTex(THREE, CA);
+  const boostMat = new THREE.MeshBasicMaterial({ map: boostSlot.tex, transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
+  boostMat.userData = boostMat.userData || {};
+  boostMat.userData.__v82TexKey = boostSlot.key;
+  const boostPadGeo = applyAtlasUv(new THREE.PlaneGeometry(2.1, 4.2), boostSlot.rect);
   [0.20, 0.52, 0.82].forEach((uPad) => {
     const bi = Math.floor(uPad * N) % N;
     const bp = basisAt(bi);
-    const pad = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 4.2), boostMat);
+    const pad = new THREE.Mesh(boostPadGeo, boostMat);
     pad.rotation.x = -Math.PI / 2;
     pad.rotation.z = -bp.yaw;
     pad.position.set(bp.pt.x, bp.pt.y + yLift + 0.04, bp.pt.z);
@@ -866,9 +1197,11 @@ export function upgradeRallyScenery(THREE, rallyGroup, rallyPad, CA = null) {
       glow.position.set(gx > 0 ? gx - 0.18 : gx + 0.18, 2.1, 0);
       gate.add(glow);
     });
-    const banner = new THREE.Mesh(
+    const banner = makeAtlasMesh(
+      THREE,
       new THREE.BoxGeometry(8.8, 1.15, 0.28),
-      new THREE.MeshBasicMaterial({ map: makeStageSignTex(THREE, chk.name || ("STAGE " + (ci + 1)), ci % 2 ? "#00e5ff" : "#ffc83d", CA) })
+      (tex) => new THREE.MeshBasicMaterial({ map: tex }),
+      makeStageSignTex(THREE, chk.name || ("STAGE " + (ci + 1)), ci % 2 ? "#00e5ff" : "#ffc83d", CA)
     );
     banner.position.set(0, 4.45, 0);
     gate.add(banner);
@@ -897,9 +1230,11 @@ export function upgradeRallyScenery(THREE, rallyGroup, rallyPad, CA = null) {
 
   // 8) Instanced Chevron Turn Signs around outer edge (12 crisp signs, 1 draw call!)
   const chevN = 12;
-  const chevInst = new THREE.InstancedMesh(
+  const chevInst = makeAtlasInstancedMesh(
+    THREE,
     new THREE.BoxGeometry(1.45, 0.96, 0.12),
-    new THREE.MeshBasicMaterial({ map: makeChevronTex(THREE) }),
+    (tex) => new THREE.MeshBasicMaterial({ map: tex }),
+    makeChevronTex(THREE),
     chevN
   );
   for (let i = 0; i < chevN; i++) {
@@ -1204,7 +1539,7 @@ export const RALLY_COURSES = [
 
 function makeSkyDomeTex(THREE, top, mid, hor, isNeon) {
   const key = `sky:${top}:${mid}:${hor}:${isNeon ? 1 : 0}`;
-  return acquireCanvasTex(THREE, key, 512, 256, (g) => {
+  return acquireAtlasSlot(THREE, key, 512, 256, (g) => {
   const grad = g.createLinearGradient(0, 0, 0, 256);
   grad.addColorStop(0.0, top);
   grad.addColorStop(0.36, mid);
@@ -1247,7 +1582,7 @@ function makeSkyDomeTex(THREE, top, mid, hor, isNeon) {
 }
 
 function makeContainerTex(THREE) {
-  return acquireCanvasTex(THREE, "container", 256, 128, (g) => {
+  return acquireAtlasSlot(THREE, "container", 256, 128, (g) => {
   g.fillStyle = "#1f2937";
   g.fillRect(0, 0, 256, 128);
   // Corrugated vertical steel panels
@@ -1272,7 +1607,7 @@ function makeContainerTex(THREE) {
 }
 
 function makeBarrierTex(THREE, accentHex) {
-  return acquireCanvasTex(THREE, "barrier:" + accentHex, 256, 96, (g) => {
+  return acquireAtlasSlot(THREE, "barrier:" + accentHex, 256, 96, (g) => {
   g.fillStyle = "#0f172a";
   g.fillRect(0, 0, 256, 96);
   // Diagonal chevron hazard stripes
@@ -1339,7 +1674,7 @@ function makeWaterTex(THREE, baseHex, isNeon) {
 }
 
 function makeLaneArrowTex(THREE, accent) {
-  return acquireCanvasTex(THREE, "lane-arrow:" + accent, 128, 128, (g) => {
+  return acquireAtlasSlot(THREE, "lane-arrow:" + accent, 128, 128, (g) => {
   g.clearRect(0, 0, 128, 128);
   g.fillStyle = accent;
   g.beginPath();
@@ -1373,7 +1708,7 @@ function makeWindowBuildingTex(THREE, baseHex, winHex, glowHex) {
 }
 
 function makeForkSignTex(THREE, leftLbl, rightLbl, accent) {
-  return acquireCanvasTex(THREE, `fork-sign:${leftLbl}:${rightLbl}:${accent}`, 512, 128, (g) => {
+  return acquireAtlasSlot(THREE, `fork-sign:${leftLbl}:${rightLbl}:${accent}`, 512, 128, (g) => {
   g.fillStyle = "#0b1730";
   g.fillRect(0, 0, 512, 128);
   g.fillStyle = accent;
@@ -1388,7 +1723,7 @@ function makeForkSignTex(THREE, leftLbl, rightLbl, accent) {
 }
 
 function makeRampTex(THREE, accent) {
-  return acquireCanvasTex(THREE, "ramp:" + accent, 256, 256, (g) => {
+  return acquireAtlasSlot(THREE, "ramp:" + accent, 256, 256, (g) => {
   g.fillStyle = "#1f2937";
   g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 3; i++) {
@@ -1414,6 +1749,7 @@ export function disposeRallyObject(root) {
   const geoms = new Set();
   const mats = new Set();
   const texs = new Set();
+  const slotKeys = new Set();
   root.traverse((o) => {
     if (o.geometry) geoms.add(o.geometry);
     if (o.material) {
@@ -1421,12 +1757,16 @@ export function disposeRallyObject(root) {
       list.forEach((m) => {
         if (!m) return;
         mats.add(m);
+        if (m.userData && m.userData.__v82TexKey) {
+          slotKeys.add(m.userData.__v82TexKey);
+        }
         ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "alphaMap"].forEach((k) => {
           if (m[k]) texs.add(m[k]);
         });
       });
     }
   });
+  slotKeys.forEach((k) => { releaseTrackTexKey(k); });
   texs.forEach((t) => { releaseTrackTex(t); });
   mats.forEach((m) => { if (m && m.dispose) m.dispose(); });
   geoms.forEach((g) => { if (g && g.dispose) g.dispose(); });
@@ -1438,10 +1778,11 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
   scene.background = new THREE.Color(cfg.fogCol);
   scene.fog = new THREE.Fog(cfg.fogCol, cfg.fogNear, cfg.fogFar);
 
-  const skyTex = makeSkyDomeTex(THREE, cfg.skyTop, cfg.skyMid, cfg.skyHor, cfg.id === "neon");
-  scene.add(new THREE.Mesh(
+  scene.add(makeAtlasMesh(
+    THREE,
     new THREE.SphereGeometry(540, 24, 16),
-    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
+    (tex) => new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false }),
+    makeSkyDomeTex(THREE, cfg.skyTop, cfg.skyMid, cfg.skyHor, cfg.id === "neon")
   ));
 
   const sunDisc = new THREE.Mesh(
@@ -1577,9 +1918,11 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
       p.position.set(px, 2.6, 0);
       fg.add(p);
     });
-    const sign = new THREE.Mesh(
+    const sign = makeAtlasMesh(
+      THREE,
       new THREE.BoxGeometry(12.6, 1.45, 0.35),
-      new THREE.MeshBasicMaterial({ map: makeForkSignTex(THREE, f.labelL, f.labelR, cfg.accent) })
+      (tex) => new THREE.MeshBasicMaterial({ map: tex }),
+      makeForkSignTex(THREE, f.labelL, f.labelR, cfg.accent)
     );
     sign.position.set(0, 5.4, 0);
     fg.add(sign);
@@ -1656,9 +1999,11 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
   (cfg.jumps || []).forEach((jm) => arrowUs.push({ u: (jm.u - 0.032 + 1) % 1, lat: jm.lat }));
   if (cfg.fork) arrowUs.push({ u: (cfg.fork.u0 - 0.03 + 1) % 1, lat: cfg.fork.side * 0.25 });
   if (arrowUs.length) {
-    const aInst = new THREE.InstancedMesh(
+    const aInst = makeAtlasInstancedMesh(
+      THREE,
       new THREE.PlaneGeometry(2.2, 4.0),
-      new THREE.MeshBasicMaterial({ map: makeLaneArrowTex(THREE, cfg.accent), transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false }),
+      (tex) => new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false }),
+      makeLaneArrowTex(THREE, cfg.accent),
       arrowUs.length
     );
     arrowUs.forEach((au, k) => {
@@ -1674,10 +2019,13 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
   }
 
   // Launch Jump Ramps (angled wedge with glowing chevron texture!)
-  const rampMat = new THREE.MeshBasicMaterial({ map: makeRampTex(THREE, cfg.accent), side: THREE.DoubleSide });
+  const rampSlot = makeRampTex(THREE, cfg.accent);
+  const rampMat = new THREE.MeshBasicMaterial({ map: rampSlot.tex, side: THREE.DoubleSide });
+  rampMat.userData = rampMat.userData || {};
+  rampMat.userData.__v82TexKey = rampSlot.key;
   (cfg.jumps || []).forEach((jm) => {
     const jb = basisAt(Math.floor(jm.u * N) % N);
-    const rg = new THREE.Mesh(new THREE.BoxGeometry(jm.w, 0.25, 6.2), rampMat);
+    const rg = new THREE.Mesh(applyAtlasUv(new THREE.BoxGeometry(jm.w, 0.25, 6.2), rampSlot.rect), rampMat);
     rg.position.set(
       jb.pt.x + jb.rx * jm.lat * (halfW - 0.8),
       jb.pt.y + 0.65,
@@ -1707,9 +2055,12 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
         ? new THREE.BoxGeometry(2.1, 1.0, 0.45)
         : new THREE.ConeGeometry(0.65, 1.55, 8);
     const oCol = cfg.id === "canyon" ? 0x9a3412 : cfg.id === "neon" ? 0xffffff : 0xf97316;
-    const oMat = cfg.id === "neon"
-      ? new THREE.MeshBasicMaterial({ map: makeBarrierTex(THREE, "#f43f5e") })
+    const barrierSlot = cfg.id === "neon" ? makeBarrierTex(THREE, "#f43f5e") : null;
+    if (barrierSlot) applyAtlasUv(oGeo, barrierSlot.rect);
+    const oMat = barrierSlot
+      ? new THREE.MeshBasicMaterial({ map: barrierSlot.tex })
       : new THREE.MeshBasicMaterial({ color: oCol });
+    if (barrierSlot) { oMat.userData = oMat.userData || {}; oMat.userData.__v82TexKey = barrierSlot.key; }
     const oInst = new THREE.InstancedMesh(oGeo, oMat, obsList.length);
     obsList.forEach((ob, k) => {
       dummy.position.set(ob.x, ob.y + (cfg.id === "neon" ? 0.55 : 0.78), ob.z);
@@ -1724,9 +2075,11 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
 
   // Checkered Start/Finish Line + Grand Overhead Gantry
   const s0 = basisAt(0);
-  const startLine = new THREE.Mesh(
+  const startLine = makeAtlasMesh(
+    THREE,
     new THREE.PlaneGeometry(halfW * 2, 2.2),
-    new THREE.MeshBasicMaterial({ map: makeCheckerLineTex(THREE, opts.CA), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })
+    (tex) => new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }),
+    makeCheckerLineTex(THREE, opts.CA)
   );
   startLine.rotation.x = -Math.PI / 2;
   startLine.rotation.z = -s0.yaw;
@@ -1746,17 +2099,22 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
     led.position.set(tx > 0 ? tx - 0.3 : tx + 0.3, 2.9, 0);
     gantry.add(led);
   });
-  const header = new THREE.Mesh(
+  const header = makeAtlasMesh(
+    THREE,
     new THREE.BoxGeometry(12.6, 1.9, 0.5),
-    new THREE.MeshBasicMaterial({ map: makeGantryTex(THREE, cfg.name.toUpperCase(), opts.CA) })
+    (tex) => new THREE.MeshBasicMaterial({ map: tex }),
+    makeGantryTex(THREE, cfg.name.toUpperCase(), opts.CA)
   );
   header.position.set(0, 6.2, 0);
   gantry.add(header);
   trackGroup.add(gantry);
 
   // Turbo Boost Pads
-  const boostMat = new THREE.MeshBasicMaterial({ map: makeBoostPadTex(THREE, opts.CA), transparent: true, opacity: 0.94, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
-  const boostGeo = new THREE.PlaneGeometry(2.6, 5.2);
+  const boostSlot = makeBoostPadTex(THREE, opts.CA);
+  const boostMat = new THREE.MeshBasicMaterial({ map: boostSlot.tex, transparent: true, opacity: 0.94, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
+  boostMat.userData = boostMat.userData || {};
+  boostMat.userData.__v82TexKey = boostSlot.key;
+  const boostGeo = applyAtlasUv(new THREE.PlaneGeometry(2.6, 5.2), boostSlot.rect);
   cfg.boosts.forEach((uPad) => {
     const bp = basisAt(Math.floor(uPad * N) % N);
     const pad = new THREE.Mesh(boostGeo, boostMat);
@@ -1778,9 +2136,11 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
       p.position.set(gx, 2.6, 0);
       gate.add(p);
     });
-    const banner = new THREE.Mesh(
+    const banner = makeAtlasMesh(
+      THREE,
       new THREE.BoxGeometry(11.6, 1.35, 0.32),
-      new THREE.MeshBasicMaterial({ map: makeStageSignTex(THREE, st.name, ci % 2 ? cfg.accent : "#ffc83d", opts.CA) })
+      (tex) => new THREE.MeshBasicMaterial({ map: tex }),
+      makeStageSignTex(THREE, st.name, ci % 2 ? cfg.accent : "#ffc83d", opts.CA)
     );
     banner.position.set(0, 5.3, 0);
     gate.add(banner);
@@ -1810,9 +2170,11 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
   trackGroup.add(posts);
 
   const chevN = 18;
-  const chevs = new THREE.InstancedMesh(
+  const chevs = makeAtlasInstancedMesh(
+    THREE,
     new THREE.BoxGeometry(1.7, 1.1, 0.14),
-    new THREE.MeshBasicMaterial({ map: makeChevronTex(THREE) }),
+    (tex) => new THREE.MeshBasicMaterial({ map: tex }),
+    makeChevronTex(THREE),
     chevN
   );
   for (let i = 0; i < chevN; i++) {
@@ -1972,7 +2334,7 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
     city.instanceMatrix.needsUpdate = true; trackGroup.add(city);
     // Glowing neon harbor shipping containers (instanced!)
     const contN = 18;
-    const conts = new THREE.InstancedMesh(new THREE.BoxGeometry(4.2, 2.8, 8.2), new THREE.MeshStandardMaterial({ map: makeContainerTex(THREE), roughness: 0.42, metalness: 0.35 }), contN);
+    const conts = makeAtlasInstancedMesh(THREE, new THREE.BoxGeometry(4.2, 2.8, 8.2), (tex) => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.35 }), makeContainerTex(THREE), contN);
     const contCols = [0x06b6d4, 0xd946ef, 0x3b82f6, 0xf59e0b];
     for (let i = 0; i < contN; i++) {
       const b = basisAt(Math.floor(((i + 0.5) / contN) * N) % N);
@@ -2051,6 +2413,27 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
 
   let _lastTSec = null;
   let _animT = 0;
+  let _paused = false;
+  const _onVis = () => {
+    const hidden = typeof document !== "undefined" && !!document.hidden;
+    _paused = hidden;
+    if (!hidden) _lastTSec = null;
+  };
+  const _onPageHide = () => {
+    _paused = true;
+    _lastTSec = null;
+  };
+  const _onPageShow = () => {
+    _paused = typeof document !== "undefined" ? !!document.hidden : false;
+    _lastTSec = null;
+  };
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("visibilitychange", _onVis);
+  }
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("pagehide", _onPageHide);
+    window.addEventListener("pageshow", _onPageShow);
+  }
   return {
     id: cfg.id,
     config: cfg,
@@ -2063,6 +2446,10 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
     fork: cfg.fork || null,
     halfW,
     update(tSec) {
+      if (_paused || (typeof document !== "undefined" && document.hidden)) {
+        _lastTSec = null;
+        return;
+      }
       if (isTrackReducedMotion(opts.CA)) {
         _lastTSec = Number.isFinite(tSec) ? tSec : _lastTSec;
         return;
@@ -2110,6 +2497,13 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
       }
     },
     dispose() {
+      if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+        document.removeEventListener("visibilitychange", _onVis);
+      }
+      if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+        window.removeEventListener("pagehide", _onPageHide);
+        window.removeEventListener("pageshow", _onPageShow);
+      }
       disposeRallyObject(scene);
     },
   };

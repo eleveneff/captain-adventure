@@ -9,6 +9,58 @@
  *   - updateCarVisuals(carGroup, { speed, maxSpeed, steer, boosting, dt })
  */
 
+const _carDecalAtlases = new WeakMap();
+
+function getSharedCarDecalAtlas(THREE) {
+  if (!THREE) return null;
+  let tex = _carDecalAtlases.get(THREE);
+  if (tex && !(tex.userData && tex.userData.__v82Disposed)) return tex;
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext("2d");
+  // Left half (0..128): soft radial contact shadow
+  const rg = g.createRadialGradient(64, 64, 14, 64, 64, 62);
+  rg.addColorStop(0.0, "rgba(4,8,16,0.72)");
+  rg.addColorStop(0.58, "rgba(4,8,16,0.38)");
+  rg.addColorStop(1.0, "rgba(4,8,16,0.0)");
+  g.fillStyle = rg;
+  g.fillRect(0, 0, 128, 128);
+  // Right half (128..256): soft radial brake / boost glow pool
+  const brg = g.createRadialGradient(192, 64, 6, 192, 64, 60);
+  brg.addColorStop(0.0, "rgba(255,255,255,0.68)");
+  brg.addColorStop(0.45, "rgba(255,255,255,0.28)");
+  brg.addColorStop(1.0, "rgba(255,255,255,0.0)");
+  g.fillStyle = brg;
+  g.fillRect(128, 0, 128, 128);
+  tex = new THREE.CanvasTexture(c);
+  if (THREE.ClampToEdgeWrapping !== undefined) {
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+  }
+  tex.userData = tex.userData || {};
+  tex.userData.__v82SharedCarAtlas = true;
+  _carDecalAtlases.set(THREE, tex);
+  return tex;
+}
+
+function remapHalfUv(geo, rightHalf) {
+  const uv = geo && geo.attributes && geo.attributes.uv;
+  if (!uv || !uv.count) return geo;
+  const u0 = rightHalf ? 128.5 / 256 : 0.5 / 256;
+  const u1 = rightHalf ? 255.5 / 256 : 127.5 / 256;
+  const du = u1 - u0;
+  for (let i = 0; i < uv.count; i++) {
+    const u = typeof uv.getX === "function" ? uv.getX(i) : uv.array[i * 2];
+    const v = typeof uv.getY === "function" ? uv.getY(i) : uv.array[i * 2 + 1];
+    const nu = u0 + u * du;
+    if (typeof uv.setXY === "function") uv.setXY(i, nu, v);
+    else uv.array[i * 2] = nu;
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
 function mergeGeos(THREE, parts) {
   let totalVerts = 0;
   let totalIdx = 0;
@@ -234,31 +286,20 @@ export function buildRallyCar(THREE, color = 0xc62828, cabinColor = 0xffe082, ki
   const rimCol = opts.rimColor != null ? opts.rimColor : (isPlayer ? 0xffc83d : 0xdce5ee);
   const trimCol = isGhost ? 0x00e5ff : 0x161c26;
 
-  // Soft radial contact shadow so every car reads firmly planted on asphalt
-  const sc = document.createElement("canvas");
-  sc.width = 128; sc.height = 128;
-  const sg = sc.getContext("2d");
-  const rg = sg.createRadialGradient(64, 64, 14, 64, 64, 62);
-  rg.addColorStop(0.0, "rgba(4,8,16,0.72)");
-  rg.addColorStop(0.58, "rgba(4,8,16,0.38)");
-  rg.addColorStop(1.0, "rgba(4,8,16,0.0)");
-  sg.fillStyle = rg;
-  sg.fillRect(0, 0, 128, 128);
-  const shadowTex = new THREE.CanvasTexture(sc);
-  const shadowGeo = new THREE.PlaneGeometry(2.05, 3.3);
-  shadowGeo.rotateX(-Math.PI / 2);
-  const shadowMat = new THREE.MeshBasicMaterial({
-    map: shadowTex,
-    transparent: true,
-    opacity: 0.85,
-    depthWrite: false,
-  });
+  // Soft radial contact shadow from shared car decal atlas (zero duplicate CanvasTextures)
   if (!isGhost) {
+    const shadowTex = getSharedCarDecalAtlas(THREE);
+    const shadowGeo = remapHalfUv(new THREE.PlaneGeometry(2.05, 3.3), false);
+    shadowGeo.rotateX(-Math.PI / 2);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
     const shadow = new THREE.Mesh(shadowGeo, shadowMat);
     shadow.position.y = 0.04;
     root.add(shadow);
-  } else {
-    shadowGeo.dispose(); shadowMat.dispose(); shadowTex.dispose();
   }
 
   // Chassis tilt pivot for corner roll, boost squat & brake dive
@@ -411,17 +452,8 @@ export function buildRallyCar(THREE, color = 0xc62828, cabinColor = 0xffe082, ki
 
   let brakePool = null;
   if (isPlayer) {
-    const bc = document.createElement("canvas");
-    bc.width = 128; bc.height = 128;
-    const bg = bc.getContext("2d");
-    const brg = bg.createRadialGradient(64, 64, 6, 64, 64, 60);
-    brg.addColorStop(0.0, "rgba(255,255,255,0.68)");
-    brg.addColorStop(0.45, "rgba(255,255,255,0.28)");
-    brg.addColorStop(1.0, "rgba(255,255,255,0.0)");
-    bg.fillStyle = brg;
-    bg.fillRect(0, 0, 128, 128);
-    const bTex = new THREE.CanvasTexture(bc);
-    const bGeo = new THREE.PlaneGeometry(2.1, 2.4);
+    const bTex = getSharedCarDecalAtlas(THREE);
+    const bGeo = remapHalfUv(new THREE.PlaneGeometry(2.1, 2.4), true);
     bGeo.rotateX(-Math.PI / 2);
     const bMat = new THREE.MeshBasicMaterial({ map: bTex, color: 0xff2d2d, transparent: true, opacity: 0.0, depthWrite: false });
     brakePool = new THREE.Mesh(bGeo, bMat);
@@ -462,32 +494,41 @@ export function buildRallyCar(THREE, color = 0xc62828, cabinColor = 0xffe082, ki
  * Animates wheel spin, front wheel steering, body roll/pitch, brake-light glow,
  * and exhaust afterburner flames for both BlueFlame and Cruis'n Liberty rally cars.
  */
-export function updateCarVisuals(carGroup, { speed = 0, maxSpeed = 60, steer = 0, boosting = false, boostBlend = null, braking = false, driftTier = 0, dt = 0.016, skipBodyTilt = false } = {}) {
+export function updateCarVisuals(carGroup, { speed = 0, maxSpeed = 60, steer = 0, boosting = false, boostBlend = null, braking = false, driftTier = 0, driftBoostBurst = 0, dt = 0.016, skipBodyTilt = false } = {}) {
   const data = carGroup?.userData?.v82Car;
   if (!data) return;
+
+  // Clamp dt <= 0.05 to prevent tab-switch physics/visual spikes
+  const safeDt = Math.max(0, Math.min(Number.isFinite(dt) ? dt : 0.016, 0.05));
+  const reducedMotion =
+    (typeof window !== "undefined" && (window.CAReduceMotion || window.__videoPause || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)))
+    ? true
+    : false;
+  const burst = Math.max(0, Math.min(1, Number.isFinite(driftBoostBurst) ? driftBoostBurst : 0));
 
   const normV = Math.max(-1, Math.min(1, speed / Math.max(1, maxSpeed)));
   // Body roll into turns, squat on boost, nose-dive on braking
   const targetRoll = -steer * 0.11 * Math.min(1, Math.abs(speed) / Math.max(1, maxSpeed * 0.25));
   const targetPitch = boosting ? -0.06 : braking ? 0.045 : normV > 0.1 ? -0.02 * normV : normV < -0.1 ? 0.032 : 0;
   if (!skipBodyTilt) {
-    data.bodyTilt.rotation.z += (targetRoll - data.bodyTilt.rotation.z) * (1 - Math.exp(-11 * dt));
-    data.bodyTilt.rotation.x += (targetPitch - data.bodyTilt.rotation.x) * (1 - Math.exp(-9 * dt));
+    const tiltDamp = reducedMotion ? 0.5 : 1.0;
+    data.bodyTilt.rotation.z += (targetRoll * tiltDamp - data.bodyTilt.rotation.z) * (1 - Math.exp(-11 * safeDt));
+    data.bodyTilt.rotation.x += (targetPitch * tiltDamp - data.bodyTilt.rotation.x) * (1 - Math.exp(-9 * safeDt));
   }
 
   // Wheels spin & front steering
-  const spinDelta = speed * dt * 1.4;
+  const spinDelta = speed * safeDt * 1.4;
   const steerAngle = steer * 0.36;
   for (const w of data.wheels) {
     if (w.front) {
-      w.pivot.rotation.y += (steerAngle - w.pivot.rotation.y) * (1 - Math.exp(-14 * dt));
+      w.pivot.rotation.y += (steerAngle - w.pivot.rotation.y) * (1 - Math.exp(-14 * safeDt));
     }
     w.spin.rotation.x += spinDelta;
   }
 
   // Brake light intensity + ground reflection pool (smooth, dt-independent)
   const bBlend = boostBlend == null ? (boosting ? 1 : 0) : Math.max(0, Math.min(1, boostBlend));
-  const easeK = 1 - Math.exp(-12 * dt);
+  const easeK = 1 - Math.exp(-12 * safeDt);
   if (data.tailMat && data.tailMat.color) {
     const th = braking ? 0xff9e80 : boosting ? 0x00e5ff : 0xff2d2d;
     const tc = data.tailMat.color;
@@ -512,24 +553,25 @@ export function updateCarVisuals(carGroup, { speed = 0, maxSpeed = 60, steer = 0
     }
   }
 
-  // Afterburner flame scale & flicker
+  // Afterburner flame scale & flicker (zero extra draws; steady under reducedMotion)
   if (data.driftSparks) {
     data.driftSparks.visible = driftTier > 0;
     if (driftTier > 0) {
       data.driftSparks.userData.mat.color.setHex(driftTier >= 2 ? 0xffd54a : 0x00e5ff);
-      const sf = 0.8 + Math.sin(performance.now() * 0.06) * 0.3;
+      const sf = reducedMotion ? 1.0 : 0.8 + Math.sin(performance.now() * 0.06) * 0.3;
       const sc = driftTier >= 2 ? 1.35 * sf : 0.92 * sf;
       data.driftSparks.scale.set(sc, sc, sc * 1.25);
     }
   }
   if (data.flameGroup) {
-    const active = boosting || bBlend > 0.04 || Math.abs(normV) > 0.72;
+    const effBoost = Math.max(bBlend, burst);
+    const active = boosting || effBoost > 0.04 || Math.abs(normV) > 0.72;
     data.flameGroup.visible = active;
     if (active) {
-      const flicker = 0.85 + Math.sin(performance.now() * 0.05) * 0.18;
+      const flicker = reducedMotion ? 1.0 : 0.85 + Math.sin(performance.now() * 0.05) * 0.18;
       const baseLen = 0.45 + 0.4 * Math.abs(normV);
-      const len = (baseLen + (1.85 - baseLen) * bBlend) * flicker;
-      const rad = 0.72 + (1.2 - 0.72) * bBlend;
+      const len = (baseLen + (1.85 - baseLen) * effBoost + burst * 0.35) * flicker;
+      const rad = 0.72 + (1.2 - 0.72) * effBoost + burst * 0.18;
       data.flameGroup.scale.set(rad, rad, len);
     }
   }

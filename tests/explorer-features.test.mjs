@@ -182,7 +182,7 @@ test("new outposts award repeatable bonus coins on revisits", () => {
   assert.ok(repeat.total > 0 && repeat.bonus > 0);
 });
 
-test("all 5 existing locked-out quiz modules now pay repeatable bonus coins", () => {
+test("all 5 existing locked-out quiz modules keep first-clear pay and replay at 0", () => {
   const modules = [
     "arch-interior.js",
     "liberty-interior.js",
@@ -193,8 +193,9 @@ test("all 5 existing locked-out quiz modules now pay repeatable bonus coins", ()
   for (const file of modules) {
     const src = fs.readFileSync(path.join(ROOT, file), "utf8");
     assert.ok(!src.includes("did not pay again"), `${file} still contains lockout message`);
-    assert.ok(src.includes("Play again to earn more coins"), `${file} missing repeat-play prompt`);
-    assert.ok(src.includes("bonus coins!"), `${file} missing repeat bonus coin payout message`);
+    assert.ok(src.includes("Replay pays 0 coins"), `${file} missing replay-pays-0 prompt`);
+    assert.ok(!src.includes("bonus coins!"), `${file} still pays replay bonus coins`);
+    assert.ok(!/Math\.floor\(PAY_PERFECT \/ 2\)/.test(src) && !/Math\.floor\(SET_PERFECT \/ 2\)/.test(src), `${file} still halves replay payout`);
   }
 });
 

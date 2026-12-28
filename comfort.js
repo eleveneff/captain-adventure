@@ -121,6 +121,8 @@
   }
   window.CAWorldCovered = function () {
     if (window.ArchInterior && typeof window.ArchInterior.covered === "function" && window.ArchInterior.covered()) return true;
+    if (window.__archHold) return true;
+    if (document.body && document.body.classList.contains("liberty-open")) return true;
     const panel = document.getElementById("panel");
     if (panel && !panel.classList.contains("hidden")) return true;
     const mg = document.getElementById("mg");

@@ -2361,6 +2361,23 @@
     });
   }
 
+  function hallCamShot(tx, ty, tz, easeK) {
+    const k = Math.max(0, Math.min(1, easeK || 0));
+    // Rest behind the captain (+Z) looking toward the map table at IZ-16 so captain and mon-map share the frame.
+    const restZ = Math.min(IZ + 24.2, tz + 11.2);
+    const restY = ty + 5.15;
+    return {
+      spawn: k > 0 ? 1 : 0,
+      hall: 1,
+      x: tx,
+      y: restY + k * 0.85,
+      z: restZ + k * 1.15,
+      lx: tx,
+      ly: ty + 1.28,
+      lz: IZ - 5.4
+    };
+  }
+
   function enter() {
     if (inside || !doorWorld || !doorWorld.mesh.visible) return false;
     bakeView();
@@ -2372,11 +2389,12 @@
     spawnCamT = isMotionPaused() ? 1 : 0;
     if (spawnCamT === 0) {
       // Apply the spawn offset before the first interior render so the ease starts without a pop.
+      // Camera sits behind the captain on +Z and looks toward mon-map so both share the iPad frame.
       const cap = CA.captain ? CA.captain.position : null;
       const tx = cap ? cap.x : IX;
       const tz = cap ? cap.z : IZ + 9;
       const ty = cap ? cap.y : 0;
-      window.__libertyCam = { spawn: 1, x: tx, y: ty + 7.4 + 1.35, z: tz - 10 - 1.20, lx: tx, ly: ty + 1.2, lz: tz };
+      window.__libertyCam = hallCamShot(tx, ty, tz, 1);
       spawnCamShot = true;
     }
     pin();
@@ -2474,7 +2492,7 @@
     card.id = "mon-card";
     card.style.cssText = "display:none;position:fixed;left:50%;top:6vh;transform:translateX(-50%);width:min(560px,94vw);max-height:86vh;overflow:auto;background:#f7f1e6;color:#2b2118;border:4px solid #8d6e63;border-radius:16px;padding:14px 14px 12px;z-index:40;font:16px/1.4 Georgia,serif;box-shadow:0 12px 28px rgba(0,0,0,.28)";
     cardStyle = document.createElement("style");
-    cardStyle.textContent = "#mon-pass{max-height:46vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#mon-card button{display:block;width:100%;margin:6px 0;padding:8px 10px;border-radius:10px;border:2px solid #6d4c2f;background:#fff;text-align:left;font:16px/1.35 Georgia,serif}#mon-card button:disabled{opacity:.5;cursor:not-allowed}#mon-card .mon-next{width:auto;background:#6d4c2f;color:#fff}#mon-card .mon-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#mon-card .mon-read{width:auto;background:#efe3cb;color:#3e2723}#mon-prompt{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);background:rgba(62,39,35,.9);color:#fff;padding:6px 12px;border-radius:14px;z-index:6;font:600 14px Georgia,serif;display:none}#mon-toast{position:fixed;left:50%;top:12px;transform:translateX(-50%);background:rgba(46,93,52,.94);color:#fff;padding:7px 14px;border-radius:14px;z-index:45;font:600 14px Georgia,serif;display:none;pointer-events:none}@media (max-aspect-ratio:1/1){#mon-card{top:4vh;max-height:78vh;font-size:15px}#mon-pass{max-height:38vh}}";
+    cardStyle.textContent = "#mon-pass{max-height:46vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#mon-card button{display:block;width:100%;margin:6px 0;padding:12px 12px;min-height:48px;border-radius:10px;border:2px solid #6d4c2f;background:#fff;text-align:left;font:16px/1.35 Georgia,serif}#mon-card button:disabled{opacity:.5;cursor:not-allowed}#mon-card .mon-next{width:auto;background:#6d4c2f;color:#fff}#mon-card .mon-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#mon-card .mon-read{width:auto;background:#efe3cb;color:#3e2723}#mon-prompt{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);background:rgba(62,39,35,.9);color:#fff;padding:6px 12px;border-radius:14px;z-index:6;font:600 14px Georgia,serif;display:none}#mon-toast{position:fixed;left:50%;top:12px;transform:translateX(-50%);background:rgba(46,93,52,.94);color:#fff;padding:7px 14px;border-radius:14px;z-index:45;font:600 14px Georgia,serif;display:none;pointer-events:none}@media (max-aspect-ratio:1/1){#mon-card{top:4vh;max-height:78vh;font-size:15px}#mon-pass{max-height:38vh}}";
     document.head.appendChild(cardStyle);
     document.body.appendChild(card);
     promptEl = document.createElement("div");
@@ -2625,12 +2643,10 @@
       if (n >= STAMPS_FOR_BOAT) v.boat = BOAT_ID;
       persist();
     } else {
-      gain = perfect ? Math.max(1, Math.floor(PAY_PERFECT / 2)) : Math.max(1, Math.floor(PAY_RETRY / 2));
-      addCoins(gain);
-      persist();
+      gain = 0;
     }
     ringBell();
-    const paid = firstRound ? " +" + gain + " coins. The bell rings. Your passport has a stamp." : " +" + gain + " bonus coins! The bell rings. Play again to earn more coins.";
+    const paid = firstRound ? " +" + gain + " coins. The bell rings. Your passport has a stamp." : " Replay pays 0 coins. The bell rings. You can practice the lesson again.";
     const stamp = firstRound ? `<div class="ca-passport-stamp" role="img" aria-label="Passport stamped">PASSPORT STAMPED</div>` : "";
     card.innerHTML = `<div style="font-weight:800">Lesson complete</div>${stamp}<p>${perfect ? "A perfect first try." : "Round complete."}${paid}</p><button type="button" id="mon-done">Back to the hall</button>`;
     document.getElementById("mon-done").onclick = closeCard;
@@ -2774,26 +2790,29 @@
       }
       const ease = 1 - Math.pow(1 - spawnCamT, 3);
       // Drive the ease through window.__libertyCam so v51 aimCamera applies it at render time
-      // (direct camera writes were overwritten / fought), and land exactly on the resting
-      // follow pose (captain + (0, 7.4, -10), looking at the captain) so there is no snap.
+      // (direct camera writes were overwritten / fought), and land on the hall pose that
+      // keeps the captain and mon-map in the iPad landscape frame.
       const cap = CA.captain ? CA.captain.position : null;
       const tx = cap ? cap.x : IX;
       const tz = cap ? cap.z : IZ + 9;
       const ty = cap ? cap.y : 0;
       const k = 1 - ease;
-      window.__libertyCam = {
-        spawn: 1,
-        x: tx,
-        y: ty + 7.4 + k * 1.35,
-        z: tz - 10 - k * 1.20,
-        lx: tx,
-        ly: ty + 1.2,
-        lz: tz
-      };
+      window.__libertyCam = hallCamShot(tx, ty, tz, k);
       spawnCamShot = true;
     } else if (spawnCamShot) {
       if (window.__libertyCam && window.__libertyCam.spawn) window.__libertyCam = null;
       spawnCamShot = false;
+    }
+    if (inside && !onDeck) {
+      const shot = window.__libertyCam;
+      const explicitShot = !!(shot && shot.x != null && !shot.spawn && !shot.hall && !shot.deck);
+      if (!explicitShot && spawnCamT >= 1) {
+        const cap = CA.captain ? CA.captain.position : null;
+        const tx = cap ? cap.x : IX;
+        const tz = cap ? cap.z : IZ + 9;
+        const ty = cap ? cap.y : 0;
+        window.__libertyCam = hallCamShot(tx, ty, tz, 0);
+      }
     }
     if (inside && window.InteriorRoom) {
       pin();

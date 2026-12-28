@@ -335,7 +335,7 @@
       card.id = cfg.id + "-card";
       card.style.cssText = "display:none;position:fixed;left:50%;top:6vh;transform:translateX(-50%);width:min(560px,94vw);max-height:86vh;overflow:auto;background:#f7f1e6;color:#2b2118;border:4px solid #8d6e63;border-radius:16px;padding:14px 14px 12px;z-index:40;font:16px/1.4 Georgia,serif;box-shadow:0 12px 28px rgba(0,0,0,.28)";
       cardStyle = document.createElement("style");
-      cardStyle.textContent = `#${cfg.id}-pass{max-height:46vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#${cfg.id}-card button{display:block;width:100%;margin:6px 0;padding:8px 10px;border-radius:10px;border:2px solid #6d4c2f;background:#fff;text-align:left;font:16px/1.35 Georgia,serif}#${cfg.id}-card button:disabled{opacity:.5;cursor:not-allowed}#${cfg.id}-card .rm-next{width:auto;background:#6d4c2f;color:#fff}#${cfg.id}-card .rm-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#${cfg.id}-card .rm-read{width:auto;background:#efe3cb;color:#3e2723}#${cfg.id}-card .rm-hint{width:auto;background:#2f5d34;color:#fff;border-color:#1e4422}#${cfg.id}-prompt{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:rgba(20,51,107,.94);color:#fff;padding:8px 16px;border-radius:16px;border:3px solid #ffc83d;z-index:16;font:700 17px/1.25 Georgia,serif;display:none;max-width:min(460px,56vw);text-align:center;box-shadow:0 4px 12px rgba(0,0,0,.28)}#${cfg.id}-toast{position:fixed;left:50%;top:12px;transform:translateX(-50%);background:rgba(46,93,52,.94);color:#fff;padding:7px 14px;border-radius:14px;z-index:45;font:600 14px Georgia,serif;display:none;pointer-events:none}`;
+      cardStyle.textContent = `#${cfg.id}-pass{max-height:46vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#${cfg.id}-card button{display:block;width:100%;margin:6px 0;padding:12px 12px;min-height:48px;border-radius:10px;border:2px solid #6d4c2f;background:#fff;text-align:left;font:16px/1.35 Georgia,serif}#${cfg.id}-card button:disabled{opacity:.5;cursor:not-allowed}#${cfg.id}-card .rm-next{width:auto;background:#6d4c2f;color:#fff}#${cfg.id}-card .rm-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#${cfg.id}-card .rm-read{width:auto;background:#efe3cb;color:#3e2723}#${cfg.id}-card .rm-hint{width:auto;background:#2f5d34;color:#fff;border-color:#1e4422}#${cfg.id}-prompt{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:rgba(20,51,107,.94);color:#fff;padding:8px 16px;border-radius:16px;border:3px solid #ffc83d;z-index:16;font:700 17px/1.25 Georgia,serif;display:none;max-width:min(460px,56vw);text-align:center;box-shadow:0 4px 12px rgba(0,0,0,.28)}#${cfg.id}-toast{position:fixed;left:50%;top:12px;transform:translateX(-50%);background:rgba(46,93,52,.94);color:#fff;padding:7px 14px;border-radius:14px;z-index:45;font:600 14px Georgia,serif;display:none;pointer-events:none}`;
       document.head.appendChild(cardStyle);
       document.body.appendChild(card);
       promptEl = document.createElement("div");
@@ -473,11 +473,10 @@
         s.monuments[cfg.monumentId] = { coins: gain, perfect, at: Date.now() };
         award(gain);
       } else {
-        gain = perfect ? Math.max(1, Math.floor(PAY_PERFECT / 2)) : Math.max(1, Math.floor(PAY_RETRY / 2));
-        award(gain);
+        gain = 0;
       }
       if (cfg.onFinish) cfg.onFinish();
-      const paid = firstRound ? ` +${gain} coins. Your passport has a stamp.` : ` +${gain} bonus coins! Play again to earn more coins.`;
+      const paid = firstRound ? ` +${gain} coins. Your passport has a stamp.` : ` Replay pays 0 coins. You can practice the lesson again.`;
       const body = perfect ? "Three out of three on the first try." : "You worked through the lesson.";
       const stamp = firstRound ? `<div class="ca-passport-stamp" role="img" aria-label="Passport stamped">PASSPORT STAMPED</div>` : "";
       card.innerHTML = `<div style="font-weight:800">${esc(cfg.title)}</div>${stamp}<p>${body}${paid}</p><button type="button" class="rm-next" id="${cfg.id}-done">Done</button>`;

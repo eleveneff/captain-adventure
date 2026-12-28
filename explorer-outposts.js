@@ -742,7 +742,7 @@
     const subText = `${headerNote} · Question ${session.idx + 1} of ${session.questions.length} · ${q.category}`;
     let choicesHtml = "";
     for (let i = 0; i < shuffled.choices.length; i++) {
-      choicesHtml += `<button type="button" class="eo-choice" data-i="${i}" style="text-align:left;padding:10px 12px;border-radius:10px;border:2px solid #cbd5e1;background:#fff;cursor:pointer;font:600 14px system-ui,sans-serif"><b>${"ABCD"[i]}</b> ${esc(shuffled.choices[i])}</button>`;
+      choicesHtml += `<button type="button" class="eo-choice" data-i="${i}" style="text-align:left;padding:12px 14px;min-height:48px;border-radius:10px;border:2px solid #cbd5e1;background:#fff;cursor:pointer;font:600 16px system-ui,sans-serif"><b>${"ABCD"[i]}</b> ${esc(shuffled.choices[i])}</button>`;
     }
     const mapSlot = card.querySelector ? card.querySelector("#eo-map-slot") : null;
     const liveSvg = mapSlot && mapSlot.querySelector ? mapSlot.querySelector(".eo-route-map") : null;

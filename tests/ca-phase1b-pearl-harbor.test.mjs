@@ -501,4 +501,63 @@ test("Reduced-motion and hidden-tab guards skip ticks under CACore", () => {
   mgr.dispose(id);
 });
 
+test("Pearl Harbor pins max frame delta clampDt at 0.1s (matching pre-Phase-1B behavior)", () => {
+  const withCore = makeSandbox({ withCACore: true });
+  const noCore = makeSandbox({ withCACore: false });
+
+  // Direct clampDt defaults to 0.1 s regardless of CACore presence (CACore.MAX_DT is 0.05)
+  assert.equal(withCore.CACore.MAX_DT, 0.05);
+  assert.equal(withCore.PH.clampDt(0.5), 0.1);
+  assert.equal(withCore.PH.clampDt(0.05), 0.05);
+  assert.equal(withCore.PH.clampDt(0.25, 0.05), 0.05);
+  assert.equal(noCore.PH.clampDt(0.5), 0.1);
+  assert.equal(noCore.PH.clampDt(0.04), 0.04);
+
+  // Live update(0.5) advances internal simTime by exactly 0.1 s (verified via lagoon pool shimmer)
+  const { THREE } = makeMockTHREE();
+  const inst = withCore.PH.mount({ THREE });
+  assert.equal(inst.usesCACore, true);
+  assert.equal(inst.update(0.5), true);
+  let poolMat = null;
+  inst.group.traverse((obj) => {
+    if (obj && obj.material && typeof obj.material.opacity === "number" && obj.material.transparent) {
+      poolMat = obj.material;
+    }
+  });
+  assert.ok(poolMat, "lagoon pool material found");
+  const expectedOpacity = 0.86 + Math.sin(0.1 * 0.9) * 0.03;
+  assert.ok(Math.abs(poolMat.opacity - expectedOpacity) < 1e-9, `expected pool opacity ${expectedOpacity}, got ${poolMat.opacity}`);
+  inst.dispose();
+});
+
+test("index.html loads ca-core.js strictly before pearl-harbor-island.js and dispose leaves zero leaks", () => {
+  const html = fs.readFileSync(path.join(repoRoot, "index.html"), "utf8");
+  const corePos = html.indexOf('<script src="ca-core.js"></script>');
+  const phPos = html.indexOf('<script src="pearl-harbor-island.js"></script>');
+  assert.ok(corePos !== -1, "index.html includes ca-core.js");
+  assert.ok(phPos !== -1, "index.html includes pearl-harbor-island.js");
+  assert.ok(corePos < phPos, "ca-core.js must load strictly before pearl-harbor-island.js");
+
+  const { PH, CACore, doc, win, activeTimeouts, activeIntervals, activeRafs } = makeSandbox({ withCACore: true });
+  assert.ok(CACore, "window.CACore is live");
+  const { THREE, counters } = makeMockTHREE();
+  const scene = { children: [], add(o) { o.parent = this; this.children.push(o); }, remove(o) { this.children = this.children.filter((x) => x !== o); o.parent = null; } };
+  const inst = PH.mount({ THREE, scene });
+  assert.equal(inst.usesCACore, true);
+  assert.equal(scene.children.length, 1);
+  assert.equal(doc.listenerCount("visibilitychange"), 1);
+
+  inst.dispose();
+  assert.equal(scene.children.length, 0);
+  assert.equal(doc.listenerCount("visibilitychange"), 0);
+  assert.equal(win.listenerCount("pagehide"), 0);
+  assert.equal(win.listenerCount("pageshow"), 0);
+  assert.equal(activeTimeouts.size, 0);
+  assert.equal(activeIntervals.size, 0);
+  assert.equal(activeRafs.size, 0);
+  assert.ok(counters.geometries > 0);
+  assert.ok(counters.materials > 0);
+  assert.ok(counters.textures > 0);
+});
+
 console.log("tests/ca-phase1b-pearl-harbor.test.mjs: ALL " + passed + "/" + passed + " TESTS PASSED");

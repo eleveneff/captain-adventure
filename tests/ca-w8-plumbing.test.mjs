@@ -64,7 +64,11 @@ function makeFakeCanvas() {
     textBaseline: "",
     lineJoin: "",
     fillRect() {},
+    strokeRect() {},
     clearRect() {},
+    closePath() {},
+    translate() {},
+    rotate() {},
     beginPath() {},
     moveTo() {},
     lineTo() {},
@@ -470,38 +474,147 @@ await check("v8.js rescue timer restarts on persisted pageshow without duplicate
   assert.equal(active.size, 1, "repeated start/pageshow never double-schedules v8 rescue timer");
 });
 
-// 10. disposeRallyObject works again after root is rebuilt by upgradeRallyScenery
+// 10. disposeRallyObject works again after root is rebuilt by upgradeRallyScenery (real invocation)
 await check("disposeRallyObject clears disposal flag on upgradeRallyScenery rebuild", async () => {
-  const track = await import("../v82-track.js");
-  const { THREE } = makeFakeThree();
-  const src = read("v82-track.js");
-  const idx = src.indexOf("export function upgradeRallyScenery");
-  const body = src.slice(idx, idx + 450);
-  assert.match(body, /delete\s+rallyGroup\.userData\.__v82RallyDisposed/, "upgradeRallyScenery clears __v82RallyDisposed before repopulating");
+  const prevDoc = globalThis.document;
+  globalThis.document = { createElement: makeFakeCanvas };
+  try {
+    const track = await import("../v82-track.js");
+    const { THREE: baseThree, stats } = makeFakeThree();
+    class BaseGeo {
+      constructor() { this.attrs = {}; this.index = null; this.disposed = 0; }
+      setAttribute(name, attr) { this.attrs[name] = attr; return this; }
+      setIndex(idx) { this.index = idx; return this; }
+      computeVertexNormals() { return this; }
+      dispose() { this.disposed += 1; stats.geoDisposed += 1; }
+    }
+    class BaseMat {
+      constructor(opts = {}) { Object.assign(this, opts); this.disposed = 0; }
+      dispose() { this.disposed += 1; stats.matDisposed += 1; }
+    }
+    class Node3D {
+      constructor() {
+        this.name = "";
+        this.parent = null;
+        this.children = [];
+        this.userData = {};
+        this.position = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } };
+        this.rotation = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } };
+        this.scale = { x: 1, y: 1, z: 1, set(x, y, z) { this.x = x; this.y = y; this.z = z; } };
+        this.matrix = {};
+      }
+      add(child) {
+        if (!child) return this;
+        if (child.parent && typeof child.parent.remove === "function") child.parent.remove(child);
+        child.parent = this;
+        this.children.push(child);
+        return this;
+      }
+      remove(child) {
+        const i = this.children.indexOf(child);
+        if (i >= 0) this.children.splice(i, 1);
+        if (child) child.parent = null;
+        return this;
+      }
+      getObjectByName(name) {
+        if (this.name === name) return this;
+        for (const c of this.children) {
+          const hit = c.getObjectByName ? c.getObjectByName(name) : (c.name === name ? c : null);
+          if (hit) return hit;
+        }
+        return null;
+      }
+      traverse(fn) {
+        fn(this);
+        for (const c of this.children) {
+          if (c.traverse) c.traverse(fn);
+          else fn(c);
+        }
+      }
+      updateMatrix() {}
+    }
+    class Mesh extends Node3D {
+      constructor(geometry, material) { super(); this.isMesh = true; this.geometry = geometry; this.material = material; }
+    }
+    class InstancedMesh extends Mesh {
+      constructor(geometry, material, count) {
+        super(geometry, material);
+        this.isInstancedMesh = true;
+        this.count = count;
+        this.instanceMatrix = { needsUpdate: false };
+        this.instanceColor = { needsUpdate: false };
+      }
+      setMatrixAt() {}
+      setColorAt() {}
+    }
+    const THREE = {
+      ...baseThree,
+      Group: Node3D,
+      Object3D: Node3D,
+      Mesh,
+      InstancedMesh,
+      BufferGeometry: BaseGeo,
+      BoxGeometry: BaseGeo,
+      CylinderGeometry: BaseGeo,
+      CircleGeometry: BaseGeo,
+      PlaneGeometry: BaseGeo,
+      SphereGeometry: BaseGeo,
+      ConeGeometry: BaseGeo,
+      Float32BufferAttribute: class { constructor(arr, size) { this.array = arr; this.itemSize = size; } },
+      MeshStandardMaterial: BaseMat,
+      MeshBasicMaterial: BaseMat,
+      MeshLambertMaterial: BaseMat,
+      Color: class { constructor(hex) { this.r = ((hex >> 16) & 255) / 255; this.g = ((hex >> 8) & 255) / 255; this.b = (hex & 255) / 255; } },
+      DoubleSide: 2,
+      RepeatWrapping: 1000,
+    };
 
-  // Exercise real disposeRallyObject before and after clearing the flag as upgradeRallyScenery does
-  let disposedCount = 0;
-  const makeLeaf = () => ({
-    geometry: { dispose() { disposedCount += 1; } },
-    material: { dispose() { disposedCount += 1; } },
-  });
-  let leaf = makeLeaf();
-  const root = { userData: {}, traverse(fn) { fn(leaf); } };
+    const N = 16;
+    const course = Array.from({ length: N }, (_, i) => {
+      const a = (i / N) * Math.PI * 2;
+      return { x: Math.cos(a) * 20, y: 1, z: Math.sin(a) * 20, hx: -Math.sin(a), hz: Math.cos(a) };
+    });
+    const rallyPad = { course, checks: [{ idx: 4, name: "STAGE 1" }] };
+    const trackTexKeys = ["asphalt:rally", "checker-line", "gantry:TURTLE COVE RALLY", "boost-pad", "chevron"];
+    for (const k of trackTexKeys) assert.equal(track.getTrackTexRefCount(k), 0, `baseline refcount 0 for ${k}`);
 
-  track.disposeRallyObject(root);
-  assert.equal(root.userData.__v82RallyDisposed, true);
-  assert.equal(disposedCount, 2);
+    const rallyGroup = new THREE.Group();
+    const scenery1 = track.upgradeRallyScenery(THREE, rallyGroup, rallyPad, null);
+    assert.ok(scenery1, "first upgradeRallyScenery built scenery group");
+    assert.equal(rallyGroup.getObjectByName("v82-rally-scenery"), scenery1);
+    for (const k of trackTexKeys) assert.equal(track.getTrackTexRefCount(k), 1, `refcount 1 after build #1 for ${k}`);
 
-  // Second call on disposed root is a no-op
-  track.disposeRallyObject(root);
-  assert.equal(disposedCount, 2);
+    // Dispose built rally group and confirm refcounts return to baseline 0
+    const beforeDispose1 = { ...stats };
+    track.disposeRallyObject(rallyGroup);
+    assert.equal(rallyGroup.userData.__v82RallyDisposed, true);
+    assert.ok(stats.geoDisposed > beforeDispose1.geoDisposed, "build #1 geometries disposed");
+    assert.ok(stats.matDisposed > beforeDispose1.matDisposed, "build #1 materials disposed");
+    assert.ok(stats.texDisposed > beforeDispose1.texDisposed, "build #1 textures disposed");
+    for (const k of trackTexKeys) assert.equal(track.getTrackTexRefCount(k), 0, `refcount 0 after dispose #1 for ${k}`);
 
-  // Simulate rebuild clearing flag on same root
-  delete root.userData.__v82RallyDisposed;
-  leaf = makeLeaf();
-  track.disposeRallyObject(root);
-  assert.equal(root.userData.__v82RallyDisposed, true);
-  assert.equal(disposedCount, 4, "disposal ran again after rebuild cleared flag");
+    // Second dispose on already-disposed root is a no-op
+    const afterDispose1 = { ...stats };
+    track.disposeRallyObject(rallyGroup);
+    assert.deepEqual(stats, afterDispose1, "repeat dispose is a no-op");
+
+    // Remove scenery child and rebuild via real upgradeRallyScenery (no manual flag delete)
+    rallyGroup.remove(scenery1);
+    const scenery2 = track.upgradeRallyScenery(THREE, rallyGroup, rallyPad, null);
+    assert.ok(scenery2 && scenery2 !== scenery1, "upgradeRallyScenery rebuilt scenery group");
+    assert.equal(rallyGroup.userData.__v82RallyDisposed, undefined, "upgradeRallyScenery cleared __v82RallyDisposed");
+    for (const k of trackTexKeys) assert.equal(track.getTrackTexRefCount(k), 1, `refcount 1 after rebuild #2 for ${k}`);
+
+    // Rebuilt root disposes cleanly a second time and returns refcounts to baseline 0
+    track.disposeRallyObject(rallyGroup);
+    assert.equal(rallyGroup.userData.__v82RallyDisposed, true);
+    assert.ok(stats.geoDisposed > afterDispose1.geoDisposed, "build #2 geometries disposed");
+    assert.ok(stats.matDisposed > afterDispose1.matDisposed, "build #2 materials disposed");
+    assert.ok(stats.texDisposed > afterDispose1.texDisposed, "build #2 textures disposed");
+    for (const k of trackTexKeys) assert.equal(track.getTrackTexRefCount(k), 0, `refcount 0 after dispose #2 for ${k}`);
+  } finally {
+    globalThis.document = prevDoc;
+  }
 });
 
 // 11. sports update() loops cache #mg lookup for "uniform" class toggling

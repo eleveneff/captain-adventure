@@ -515,12 +515,14 @@
     return null;
   }
 
+  const MAX_DT = 0.1;
+
   function clampDt(dt, maxDt, opts) {
+    const limit = typeof maxDt === "number" && Number.isFinite(maxDt) && maxDt >= 0 ? maxDt : MAX_DT;
     const core = getCACore(opts);
     if (core && typeof core.clampDt === "function") {
-      return core.clampDt(dt, maxDt);
+      return core.clampDt(dt, limit);
     }
-    const limit = typeof maxDt === "number" && Number.isFinite(maxDt) && maxDt >= 0 ? maxDt : 0.05;
     if (typeof dt !== "number" || !Number.isFinite(dt) || dt <= 0) return 0;
     return dt > limit ? limit : dt;
   }
@@ -1106,7 +1108,7 @@
       // Check ALL motion/pause guards BEFORE mutating any vertex, uniform, or material state.
       if (isMotionPaused(opts)) return false;
 
-      const clampedDt = clampDt(dt, undefined, opts);
+      const clampedDt = clampDt(dt, 0.1, opts);
       simTime += clampedDt;
       const phase = Number.isFinite(waveTime) ? waveTime : simTime;
       lastWavePhase = phase;
@@ -1210,7 +1212,7 @@
         dwellSec = 0;
       }
       if (!interact) {
-        const stepDt = clampDt(dt, undefined, opts);
+        const stepDt = clampDt(dt, 0.1, opts);
         dwellSec += stepDt;
       }
       const dwellProgress = interact ? 1 : Math.min(1, dwellSec / QUEST_DWELL_SEC);

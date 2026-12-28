@@ -69,13 +69,42 @@
   let toastTimer = 0;
   let rafId = 0;
   let disposed = false;
+  let paused = false;
+  let pageHiddenPaused = false;
+  let lastFrameTs = 0;
+  let dustMotes = null;
+  let dustBaseY = null;
+  let dustTime = 0;
   let actListener = null;
   let speaking = false;
   let washLight = null;
   const spots = [];
 
-  function isMotionPaused() {
-    if (window.__videoPause) return true;
+  // Explicit dt cap — never rely on CACore's 0.05 default silently.
+  const MAX_DT = 0.1;
+
+  function getCACore() {
+    if (typeof window !== "undefined" && window.CACore && typeof window.CACore === "object") return window.CACore;
+    return null;
+  }
+
+  const core = getCACore();
+  // disposeSharedChildren: true — Washington Monument owns its interior meshes and textures.
+  const reg = (core && typeof core.createRegistry === "function")
+    ? core.createRegistry({ window, document, disposeSharedChildren: true })
+    : null;
+
+  function clampDt(dt, maxDt) {
+    const limit = typeof maxDt === "number" && Number.isFinite(maxDt) && maxDt >= 0 ? maxDt : MAX_DT;
+    if (core && typeof core.clampDt === "function") return core.clampDt(dt, limit);
+    if (typeof dt !== "number" || !Number.isFinite(dt) || dt <= 0) return 0;
+    return dt > limit ? limit : dt;
+  }
+
+  function isReducedMotion() {
+    if (core && typeof core.reducedMotion === "function") {
+      return core.reducedMotion({ window, document });
+    }
     if (window.CAReduceMotion) return true;
     if (document.body && document.body.classList && document.body.classList.contains("ca-reduce-motion")) return true;
     try {
@@ -86,7 +115,17 @@
     return false;
   }
 
+  function isMotionPaused() {
+    if (core && typeof core.motionPaused === "function") {
+      return core.motionPaused({ window, document });
+    }
+    if (document && document.hidden === true) return true;
+    if (window.__videoPause) return true;
+    return isReducedMotion();
+  }
+
   function isMuted() {
+    if (core && typeof core.isMuted === "function") return core.isMuted({ window });
     try {
       if (window.CASfx && typeof window.CASfx.muted === "function" && window.CASfx.muted()) return true;
     } catch (err) {
@@ -113,11 +152,18 @@
     if (!toastEl) return;
     toastEl.textContent = msg;
     toastEl.style.display = "block";
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
+    if (toastTimer) {
+      if (reg && typeof reg.clearTimeout === "function") reg.clearTimeout(toastTimer);
+      else clearTimeout(toastTimer);
+      toastTimer = 0;
+    }
+    const clearToast = () => {
       toastTimer = 0;
       if (toastEl) toastEl.style.display = "none";
-    }, 2600);
+    };
+    toastTimer = (reg && typeof reg.setTimeout === "function")
+      ? reg.setTimeout(clearToast, 2600)
+      : setTimeout(clearToast, 2600);
   }
 
   function readyWait() {
@@ -1865,7 +1911,7 @@
     fill.name = "mon-fill";
     interior.add(fill);
     if (window.THREE && window.THREE.HemisphereLight) {
-      const p4Hemi = new window.THREE.HemisphereLight(0xeaf6ff, 0xd8c3a5, 0);
+      const p4Hemi = new window.THREE.HemisphereLight(0xfff3dc, 0xd8c3a5, 0);
       p4Hemi.name = "mon-p4-hemi";
       interior.add(p4Hemi);
     }
@@ -1903,8 +1949,33 @@
     if (window.InteriorRoom) {
       spots.forEach((st) => {
         if (st.y > 2) return;
-        window.InteriorRoom.marker(K, interior, st.x - IX, 0.06, st.z - IZ, st.id === "out" ? 0x7dff9b : 0xffd23f);
+        const m = window.InteriorRoom.marker(K, interior, st.x - IX, 0.06, st.z - IZ, st.id === "out" ? 0x5cf29a : 0xffd23f);
+        if (st.id === "out" && m) {
+          m.name = "mon-exit-marker";
+          if (m.scale && typeof m.scale.setScalar === "function") m.scale.setScalar(1.12);
+        }
       });
+    }
+    // Single optional draw call for warm floating monument dust motes (reduced-motion-safe).
+    if (window.THREE && window.THREE.Points && window.THREE.PointsMaterial && window.THREE.BufferGeometry && window.THREE.Float32BufferAttribute) {
+      const moteCount = 16;
+      const motePos = new Float32Array(moteCount * 3);
+      dustBaseY = new Float32Array(moteCount);
+      for (let i = 0; i < moteCount; i++) {
+        const u = ((i * 73) % moteCount) / moteCount - 0.5;
+        const v = ((i * 37) % moteCount) / moteCount - 0.5;
+        motePos[i * 3] = u * 18;
+        dustBaseY[i] = 1.6 + ((i * 29) % 10) * 0.28;
+        motePos[i * 3 + 1] = dustBaseY[i];
+        motePos[i * 3 + 2] = v * 26;
+      }
+      const moteGeo = new window.THREE.BufferGeometry();
+      moteGeo.setAttribute("position", new window.THREE.Float32BufferAttribute(motePos, 3));
+      const moteMat = new window.THREE.PointsMaterial({ color: 0xffe9b5, size: 0.09, transparent: true, opacity: 0.30, depthWrite: false });
+      dustMotes = new window.THREE.Points(moteGeo, moteMat);
+      dustMotes.name = "mon-warm-motes";
+      dustMotes.userData.packKeep = 1;
+      interior.add(dustMotes);
     }
   }
 
@@ -2605,8 +2676,22 @@
     act();
   }
 
-  function frame() {
+  function frame(dtArg) {
+    if (disposed || paused) return;
+    const nowTs = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+    const rawDt = (dtArg != null) ? dtArg : (lastFrameTs > 0 ? (nowTs - lastFrameTs) * 0.001 : 0.016);
+    lastFrameTs = nowTs;
+    const stepDt = clampDt(rawDt, MAX_DT);
     const quiet = isMotionPaused();
+    if (inside && !quiet && dustMotes && dustBaseY && dustMotes.geometry && dustMotes.geometry.attributes && dustMotes.geometry.attributes.position) {
+      dustTime += stepDt;
+      const posAttr = dustMotes.geometry.attributes.position;
+      const arr = posAttr.array;
+      for (let i = 0; i < dustBaseY.length; i++) {
+        arr[i * 3 + 1] = dustBaseY[i] + Math.sin(dustTime * 1.1 + i * 1.37) * 0.14;
+      }
+      posAttr.needsUpdate = true;
+    }
     if (bellPivot && !quiet && performance.now() < bellUntil) {
       bellPivot.rotation.z = Math.sin(performance.now() * 0.012) * 0.45;
     } else if (bellPivot) bellPivot.rotation.z = 0;
@@ -2692,9 +2777,63 @@
       e.stopPropagation();
       act();
     };
-    actBtn.addEventListener("click", actListener, true);
+    if (reg && typeof reg.addEventListener === "function") reg.addEventListener(actBtn, "click", actListener, true);
+    else actBtn.addEventListener("click", actListener, true);
   }
-  document.addEventListener("keydown", onKey, true);
+  if (reg && typeof reg.addEventListener === "function") reg.addEventListener(document, "keydown", onKey, true);
+  else document.addEventListener("keydown", onKey, true);
+
+  function startLoop() {
+    if (disposed || paused || rafId) return;
+    const loop = () => {
+      rafId = 0;
+      if (disposed || paused) return;
+      try { frame(); } catch (err) { window.__monErr = String(err && err.message || err); }
+      if (!disposed && !paused) startLoop();
+    };
+    rafId = (reg && typeof reg.requestAnimationFrame === "function")
+      ? reg.requestAnimationFrame(loop)
+      : requestAnimationFrame(loop);
+  }
+
+  function pause() {
+    paused = true;
+    if (rafId) {
+      if (reg && typeof reg.cancelAnimationFrame === "function") reg.cancelAnimationFrame(rafId);
+      else cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  }
+
+  function resume() {
+    if (disposed) return false;
+    paused = false;
+    lastFrameTs = 0;
+    if (interior) startLoop();
+    return true;
+  }
+
+  const onPageHide = () => {
+    if (disposed) return;
+    if (!paused) {
+      pageHiddenPaused = true;
+      pause();
+    }
+  };
+  const onPageShow = () => {
+    if (disposed) return;
+    if (pageHiddenPaused) {
+      pageHiddenPaused = false;
+      resume();
+    }
+  };
+  if (reg && typeof reg.addEventListener === "function") {
+    reg.addEventListener(window, "pagehide", onPageHide);
+    reg.addEventListener(window, "pageshow", onPageShow);
+  } else if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
+  }
 
   const renderScene = CA.renderer.render.bind(CA.renderer);
   CA.renderer.render = function (scene, camera) {
@@ -2737,11 +2876,7 @@
       plaster: plaster || stone
     });
     findDoor();
-    rafId = requestAnimationFrame(function loop() {
-      if (disposed) return;
-      try { frame(); } catch (err) { window.__monErr = String(err && err.message || err); }
-      if (!disposed) rafId = requestAnimationFrame(loop);
-    });
+    if (!disposed && !paused) startLoop();
   });
 
   function partSpan(part) {
@@ -2829,7 +2964,13 @@
     spots: spots,
     guideProportions: guideProportions,
     guideFit: guideFit,
+    pause: pause,
+    resume: resume,
+    isReducedMotion: isReducedMotion,
     isMotionPaused: isMotionPaused,
+    clampDt: clampDt,
+    MAX_DT: MAX_DT,
+    usesCACore: () => !!core,
     dispose: dispose
   };
 
@@ -2846,43 +2987,64 @@
   }
 
   function dispose() {
-    if (disposed) return;
+    if (disposed) return false;
     disposed = true;
+    paused = true;
+    pageHiddenPaused = false;
     stopSpeech();
     if (rafId) {
-      cancelAnimationFrame(rafId);
+      if (reg && typeof reg.cancelAnimationFrame === "function") reg.cancelAnimationFrame(rafId);
+      else cancelAnimationFrame(rafId);
       rafId = 0;
     }
     if (toastTimer) {
-      clearTimeout(toastTimer);
+      if (reg && typeof reg.clearTimeout === "function") reg.clearTimeout(toastTimer);
+      else clearTimeout(toastTimer);
       toastTimer = 0;
     }
-    document.removeEventListener("keydown", onKey, true);
-    if (actBtn && actListener) {
-      actBtn.removeEventListener("click", actListener, true);
+    if (reg && typeof reg.dispose === "function") {
+      reg.dispose();
       actListener = null;
+    } else {
+      document.removeEventListener("keydown", onKey, true);
+      if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+        window.removeEventListener("pagehide", onPageHide);
+        window.removeEventListener("pageshow", onPageShow);
+      }
+      if (actBtn && actListener) {
+        actBtn.removeEventListener("click", actListener, true);
+        actListener = null;
+      }
     }
     if (interior) {
-      const seenMats = new Set();
-      const seenTex = new Set();
-      interior.traverse((o) => {
-        if (o.geometry && typeof o.geometry.dispose === "function") o.geometry.dispose();
-        if (Array.isArray(o.material)) {
-          o.material.forEach((m) => { if (m && !seenMats.has(m)) { seenMats.add(m); disposeMaterial(m, seenTex); } });
-        } else if (o.material && !seenMats.has(o.material)) {
-          seenMats.add(o.material);
-          disposeMaterial(o.material, seenTex);
-        }
-      });
+      if (core && typeof core.disposeObjectGpu === "function") {
+        // disposeSharedChildren: true — monument owns all interior meshes and textures.
+        core.disposeObjectGpu(interior, { disposeSharedChildren: true });
+      } else {
+        const seenMats = new Set();
+        const seenTex = new Set();
+        interior.traverse((o) => {
+          if (o.geometry && typeof o.geometry.dispose === "function") o.geometry.dispose();
+          if (Array.isArray(o.material)) {
+            o.material.forEach((m) => { if (m && !seenMats.has(m)) { seenMats.add(m); disposeMaterial(m, seenTex); } });
+          } else if (o.material && !seenMats.has(o.material)) {
+            seenMats.add(o.material);
+            disposeMaterial(o.material, seenTex);
+          }
+        });
+      }
       if (interior.parent) interior.parent.remove(interior);
       interior = null;
     }
+    dustMotes = null;
+    dustBaseY = null;
     if (CA.scene) CA.scene.onBeforeRender = prevBefore || null;
     if (card && card.parentNode) card.parentNode.removeChild(card);
     if (cardStyle && cardStyle.parentNode) cardStyle.parentNode.removeChild(cardStyle);
     if (promptEl && promptEl.parentNode) promptEl.parentNode.removeChild(promptEl);
     if (toastEl && toastEl.parentNode) toastEl.parentNode.removeChild(toastEl);
     card = null; cardStyle = null; promptEl = null; toastEl = null;
+    return true;
   }
 
   function guideFit() {

@@ -21,6 +21,7 @@
     let rafId = 0;
     let lastTs = 0;
     let paused = false;
+    let pageHiddenPaused = false;
     let booted = false;
     let disposed = false;
     let actListener = null;
@@ -763,6 +764,24 @@
       reg.addEventListener(actBtn, "click", actListener, true);
     }
     reg.addEventListener(document, "keydown", onKey, true);
+    const onPageHide = () => {
+      if (disposed) return;
+      if (!paused) {
+        pageHiddenPaused = true;
+        pause();
+      }
+    };
+    const onPageShow = () => {
+      if (disposed) return;
+      if (pageHiddenPaused) {
+        pageHiddenPaused = false;
+        resume();
+      }
+    };
+    if (typeof window !== "undefined") {
+      reg.addEventListener(window, "pagehide", onPageHide);
+      reg.addEventListener(window, "pageshow", onPageShow);
+    }
 
     const prevGround = window.__monumentGround;
     const ourGround = function (x, z) {

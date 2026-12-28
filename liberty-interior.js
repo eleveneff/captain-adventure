@@ -1709,7 +1709,7 @@
     crownLight.name = "lib-crown-light";
     interior.add(crownLight);
     if (window.THREE && window.THREE.HemisphereLight) {
-      const p4Hemi = new window.THREE.HemisphereLight(0xeaf6ff, 0xd8c3a5, 0);
+      const p4Hemi = new window.THREE.HemisphereLight(0xfff3dc, 0xd8c3a5, 0);
       p4Hemi.name = "lib-p4-hemi";
       interior.add(p4Hemi);
     }

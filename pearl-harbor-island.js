@@ -1108,7 +1108,7 @@
       // Check ALL motion/pause guards BEFORE mutating any vertex, uniform, or material state.
       if (isMotionPaused(opts)) return false;
 
-      const clampedDt = clampDt(dt, 0.1, opts);
+      const clampedDt = clampDt(dt, MAX_DT, opts);
       simTime += clampedDt;
       const phase = Number.isFinite(waveTime) ? waveTime : simTime;
       lastWavePhase = phase;
@@ -1212,7 +1212,7 @@
         dwellSec = 0;
       }
       if (!interact) {
-        const stepDt = clampDt(dt, 0.1, opts);
+        const stepDt = clampDt(dt, MAX_DT, opts);
         dwellSec += stepDt;
       }
       const dwellProgress = interact ? 1 : Math.min(1, dwellSec / QUEST_DWELL_SEC);

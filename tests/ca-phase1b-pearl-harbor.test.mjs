@@ -530,13 +530,38 @@ test("Pearl Harbor pins max frame delta clampDt at 0.1s (matching pre-Phase-1B b
   inst.dispose();
 });
 
-test("index.html loads ca-core.js strictly before pearl-harbor-island.js and dispose leaves zero leaks", () => {
+test("index.html loads ca-core.js strictly before dependents (no async/defer) and dispose leaves zero leaks", () => {
   const html = fs.readFileSync(path.join(repoRoot, "index.html"), "utf8");
-  const corePos = html.indexOf('<script src="ca-core.js"></script>');
-  const phPos = html.indexOf('<script src="pearl-harbor-island.js"></script>');
-  assert.ok(corePos !== -1, "index.html includes ca-core.js");
-  assert.ok(phPos !== -1, "index.html includes pearl-harbor-island.js");
-  assert.ok(corePos < phPos, "ca-core.js must load strictly before pearl-harbor-island.js");
+  const tagRe = /<script\b([^>]*)src=["']([^"']+)["']([^>]*)><\/script>/gi;
+  const tags = new Map();
+  let match;
+  while ((match = tagRe.exec(html)) !== null) {
+    tags.set(match[2], { attrs: (match[1] + " " + match[3]).trim(), index: match.index });
+  }
+  const coreTag = tags.get("ca-core.js");
+  assert.ok(coreTag, "index.html includes ca-core.js");
+  assert.ok(!/\b(async|defer)\b/i.test(coreTag.attrs) && !/type\s*=\s*["']module["']/i.test(coreTag.attrs), "ca-core.js must be classic sync script");
+
+  const classicDeps = [
+    "interior-room.js",
+    "room-runtime.js",
+    "harbor-lodge-interior.js",
+    "v8.js",
+    "pearl-harbor-island.js"
+  ];
+  for (const dep of classicDeps) {
+    const t = tags.get(dep);
+    assert.ok(t, "index.html includes " + dep);
+    assert.ok(coreTag.index < t.index, "ca-core.js must load strictly before " + dep);
+    assert.ok(!/\basync\b/i.test(t.attrs), dep + " must not use async");
+    assert.ok(!/\bdefer\b/i.test(t.attrs), dep + " must not use defer");
+    assert.ok(!/type\s*=\s*["']module["']/i.test(t.attrs), dep + " must not use type=module");
+  }
+  const v82Tag = tags.get("v82.js");
+  assert.ok(v82Tag, "index.html includes v82.js");
+  assert.ok(coreTag.index < v82Tag.index, "ca-core.js must load strictly before v82.js");
+  assert.ok(!/\basync\b/i.test(v82Tag.attrs), "v82.js must not use async");
+  assert.ok(!/\bdefer\b/i.test(v82Tag.attrs), "v82.js must not use defer");
 
   const { PH, CACore, doc, win, activeTimeouts, activeIntervals, activeRafs } = makeSandbox({ withCACore: true });
   assert.ok(CACore, "window.CACore is live");
@@ -558,6 +583,47 @@ test("index.html loads ca-core.js strictly before pearl-harbor-island.js and dis
   assert.ok(counters.geometries > 0);
   assert.ok(counters.materials > 0);
   assert.ok(counters.textures > 0);
+});
+
+test("Missing ca-core.js fallback works cleanly and pagehide triggers single disposeObjectGpu", () => {
+  // Missing CACore fallback
+  const noCore = makeSandbox({ withCACore: false });
+  const { THREE: T1, counters: c1 } = makeMockTHREE();
+  const s1 = { children: [], add(o) { o.parent = this; this.children.push(o); }, remove(o) { this.children = this.children.filter((x) => x !== o); o.parent = null; } };
+  const inst1 = noCore.PH.mount({ THREE: T1, scene: s1 });
+  assert.equal(inst1.usesCACore, false, "usesCACore must be false when ca-core.js is absent");
+  assert.equal(inst1.update(0.25, 0.5), true, "fallback update works without CACore");
+  inst1.dispose();
+  inst1.dispose();
+  assert.equal(s1.children.length, 0, "fallback dispose removes group from scene");
+  assert.ok(c1.geometries > 0 && c1.materials > 0 && c1.textures > 0, "fallback dispose cleans GPU resources");
+
+  // Single disposeObjectGpu per pagehide (idempotent even if pagehide fires twice)
+  const withCore = makeSandbox({ withCACore: true });
+  let disposeGpuCalls = 0;
+  const origDisposeGpu = withCore.CACore.disposeObjectGpu;
+  withCore.CACore.disposeObjectGpu = function (obj, opts) {
+    disposeGpuCalls += 1;
+    return origDisposeGpu(obj, opts);
+  };
+  const { THREE: T2 } = makeMockTHREE();
+  const s2 = { children: [], add(o) { o.parent = this; this.children.push(o); }, remove(o) { this.children = this.children.filter((x) => x !== o); o.parent = null; } };
+  const inst2 = withCore.PH.mount({ THREE: T2, scene: s2 });
+  let phRef = inst2;
+  const onPageHide = () => {
+    if (phRef && phRef.dispose) phRef.dispose();
+    phRef = null;
+  };
+  onPageHide();
+  onPageHide();
+  assert.equal(disposeGpuCalls, 1, "pagehide must invoke disposeObjectGpu exactly once");
+  inst2.dispose();
+  assert.equal(disposeGpuCalls, 1, "subsequent dispose after pagehide must not double-dispose GPU");
+
+  // Ensure Pearl Harbor clampDt call sites use MAX_DT constant instead of hardcoded 0.1
+  const phSrc = fs.readFileSync(path.join(repoRoot, "pearl-harbor-island.js"), "utf8");
+  assert.ok(!/clampDt\s*\([^,]+,\s*0\.1\b/.test(phSrc), "pearl-harbor-island.js must pass MAX_DT constant instead of hardcoded 0.1");
+  assert.ok(phSrc.includes("clampDt(dt, MAX_DT, opts)"), "pearl-harbor-island.js uses clampDt(dt, MAX_DT, opts)");
 });
 
 console.log("tests/ca-phase1b-pearl-harbor.test.mjs: ALL " + passed + "/" + passed + " TESTS PASSED");

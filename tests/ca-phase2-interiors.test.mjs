@@ -274,8 +274,19 @@ function makeTestEnv({ withCACore = true, reduceMotion = false, muted = false } 
     cancelAnimationFrame(id) {
       if (timers.rafs.delete(id)) timers.cancelledRafs++;
     },
-    addEventListener() {},
-    removeEventListener() {},
+    _listeners: new Map(),
+    addEventListener(type, fn) {
+      if (!this._listeners.has(type)) this._listeners.set(type, []);
+      this._listeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const list = this._listeners.get(type);
+      if (!list) return;
+      this._listeners.set(type, list.filter((x) => x !== fn));
+    },
+    _listenerCount(type) {
+      return (this._listeners.get(type) || []).length;
+    },
     console
   };
   win.window = win;
@@ -483,6 +494,82 @@ test("harbor-lodge-interior.js: source-level CACore lifecycle, warmth lift, and 
   assert.ok(harborLodgeIntSrc.includes("if (!isMuted()) CA.sfx"), "must gate coin sfx with isMuted()");
   assert.ok(harborLodgeIntSrc.includes("2.95") && harborLodgeIntSrc.includes("1.35"), "warmth lift applied to roomLight and warmFill");
   assert.ok(harborLodgeIntSrc.includes("function pause()") && harborLodgeIntSrc.includes("function resume()") && harborLodgeIntSrc.includes("function dispose()"), "pause/resume/dispose API exported");
+});
+
+test("harbor-lodge-interior.js: Phase 1D portrait framing, >=44px wrapping bar, pagehide/pageshow, and fallback dispose", () => {
+  assert.ok(harborLodgeIntSrc.includes("const MAX_DT = 0.05;"), "explicit MAX_DT constant defined");
+  assert.ok(harborLodgeIntSrc.includes("clampDt(dt != null ? dt : 0.016, MAX_DT)"), "passes explicit MAX_DT to clampDt");
+  assert.ok(harborLodgeIntSrc.includes("flex-wrap:wrap"), "bottom room bar wraps on narrow screens");
+  assert.ok(harborLodgeIntSrc.includes("min-height:44px;min-width:44px"), "room bar buttons meet >=44x44 touch target");
+  assert.ok(harborLodgeIntSrc.includes("isNarrowViewport()"), "compact narrow-phone room bar layout helper present");
+  assert.ok(harborLodgeIntSrc.includes("Math.min(76, CAM_FOV + t * 18)"), "portrait framing adapts FOV smoothly for 390x844");
+  assert.ok(harborLodgeIntSrc.includes("flameTime += stepDt"), "flame clock uses accumulated stepDt so pagehide freezes it cleanly");
+  assert.ok(harborLodgeIntSrc.includes("pagehide") && harborLodgeIntSrc.includes("pageshow") && harborLodgeIntSrc.includes("pageHiddenPaused"), "pagehide/pageshow pause & resume guarded by pageHiddenPaused");
+  assert.ok(harborLodgeIntSrc.includes("disposeObjectGpuFallback"), "deduped GPU dispose fallback when CACore is absent");
+  assert.ok(harborLodgeIntSrc.includes("Temporary exit back to the outdoor dock"), "leave() vs dispose() contract documented");
+});
+
+test("room-runtime.js: pagehide/pageshow pauses & resumes motes without overriding manual pause or duplicating rAF", () => {
+  const env = makeTestEnv({ withCACore: true, reduceMotion: false, muted: false });
+  const mod = env.win.makeRoomModule(
+    {
+      id: "rushmoretest",
+      monumentId: "test-mon",
+      title: "Rushmore Hall",
+      guideName: "Guide",
+      passage: "Test",
+      ox: 7000, oz: 7000, width: 10, depth: 10, height: 6,
+      questions: [],
+      build({ addSpot }) {
+        addSpot("out", 0, 3, "E · Exit");
+        return null;
+      }
+    },
+    { CA: env.win.CaptainAdventure, K: env.K, PAY_PERFECT: 10, PAY_RETRY: 5, state: env.win.CaptainAdventure.state, award() {}, esc: (s) => s }
+  );
+  const waitFn = Array.from(env.timers.intervals.values())[0];
+  waitFn();
+  assert.equal(mod.enter(), true);
+  assert.equal(env.timers.rafs.size, 1, "active rAF before pagehide");
+
+  const pagehideHandlers = env.win._listeners.get("pagehide") || [];
+  const pageshowHandlers = env.win._listeners.get("pageshow") || [];
+  assert.equal(pagehideHandlers.length, 1, "room-runtime registers pagehide listener");
+  assert.equal(pageshowHandlers.length, 1, "room-runtime registers pageshow listener");
+
+  // pagehide pauses rAF
+  pagehideHandlers[0]();
+  assert.equal(env.timers.rafs.size, 0, "pagehide cancels rAF");
+  // pageshow resumes with exactly 1 rAF
+  pageshowHandlers[0]();
+  pageshowHandlers[0]();
+  assert.equal(env.timers.rafs.size, 1, "pageshow resumes without duplicate rAFs");
+
+  // Manual pause is NOT overridden by pagehide/pageshow
+  mod.pause();
+  pagehideHandlers[0]();
+  pageshowHandlers[0]();
+  assert.equal(env.timers.rafs.size, 0, "pageshow must not resume a manually paused room");
+
+  assert.equal(mod.dispose(), true);
+  assert.equal(env.win._listenerCount("pagehide"), 0, "dispose removes pagehide listener");
+  assert.equal(env.win._listenerCount("pageshow"), 0, "dispose removes pageshow listener");
+});
+
+test("monuments.js / liberty-interior.js / arch-interior.js: CACore migration, #fff3dc warmth, 1-draw motes & exit marker", () => {
+  const monSrc = fs.readFileSync(path.join(rootDir, "monuments.js"), "utf8");
+  const libSrc = fs.readFileSync(path.join(rootDir, "liberty-interior.js"), "utf8");
+  const archSrc = fs.readFileSync(path.join(rootDir, "arch-interior.js"), "utf8");
+
+  assert.ok(monSrc.includes("const MAX_DT = 0.1;"), "monuments.js defines explicit MAX_DT");
+  assert.ok(monSrc.includes("core.createRegistry"), "monuments.js uses CACore.createRegistry");
+  assert.ok(monSrc.includes("core.disposeObjectGpu"), "monuments.js uses CACore.disposeObjectGpu");
+  assert.ok(monSrc.includes("usesCACore: () => !!core"), "monuments.js exports usesCACore()");
+  assert.ok(monSrc.includes("mon-warm-motes"), "monuments.js adds 1-draw dust motes");
+  assert.ok(monSrc.includes("mon-exit-marker"), "monuments.js polishes Exit marker readability");
+  assert.ok(monSrc.includes("HemisphereLight(0xfff3dc"), "Washington hemi warmed to #fff3dc");
+  assert.ok(libSrc.includes("HemisphereLight(0xfff3dc"), "Liberty hemi warmed to #fff3dc");
+  assert.ok(archSrc.includes("HemisphereLight(0xfff3dc"), "Arch hemi warmed to #fff3dc");
 });
 
 console.log(`\nALL ${passed}/${passed} CA PHASE 2 INTERIORS CHECKS PASSED.`);

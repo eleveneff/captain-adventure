@@ -10,10 +10,12 @@
     return null;
   }
 
+  const MAX_DT = 0.05;
+
   function clampDt(dt, maxDt, opts) {
+    const limit = typeof maxDt === "number" && Number.isFinite(maxDt) && maxDt >= 0 ? maxDt : MAX_DT;
     const core = getCACore(opts);
-    if (core && typeof core.clampDt === "function") return core.clampDt(dt, maxDt);
-    const limit = typeof maxDt === "number" && Number.isFinite(maxDt) && maxDt >= 0 ? maxDt : 0.05;
+    if (core && typeof core.clampDt === "function") return core.clampDt(dt, limit);
     if (typeof dt !== "number" || !Number.isFinite(dt) || dt <= 0) return 0;
     return dt > limit ? limit : dt;
   }
@@ -60,12 +62,12 @@
   }
 
   const ROOMS = [
-    { id: "greatroom", label: "1. Great Room",           req: "greatroom", accent: "#1e7f9e" },
-    { id: "quarters",  label: "2. Captain's Quarters",   req: "quarters",  accent: "#d95d39" },
-    { id: "guestbunk", label: "3. Guest & Bunk Rooms",   req: "guestbunk", accent: "#29b6f6" },
-    { id: "gameroom",  label: "4. Harbor Game Room",     req: "gameroom",  accent: "#7b1fa2" },
-    { id: "crowsnest", label: "5. Crow's-Nest Playroom", req: "crowsnest", accent: "#e53935" },
-    { id: "pool",      label: "6. Pool & Sun Lounge",    req: "pool",      accent: "#00acc1" }
+    { id: "greatroom", label: "1. Great Room",           short: "1. Great",    req: "greatroom", accent: "#1e7f9e" },
+    { id: "quarters",  label: "2. Captain's Quarters",   short: "2. Quarters", req: "quarters",  accent: "#d95d39" },
+    { id: "guestbunk", label: "3. Guest & Bunk Rooms",   short: "3. Bunk",     req: "guestbunk", accent: "#29b6f6" },
+    { id: "gameroom",  label: "4. Harbor Game Room",     short: "4. Games",    req: "gameroom",  accent: "#7b1fa2" },
+    { id: "crowsnest", label: "5. Crow's-Nest Playroom", short: "5. Nest",     req: "crowsnest", accent: "#e53935" },
+    { id: "pool",      label: "6. Pool & Sun Lounge",    short: "6. Pool",     req: "pool",      accent: "#00acc1" }
   ];
 
   const ORIGIN = { x: 4200, y: 0, z: 4200 };
@@ -78,6 +80,43 @@
   const CAM_POS   = { x: 0.0, y: 3.55, z: 6.45 };
   const CAM_LOOK  = { x: 0.15, y: 1.45, z: -2.2 };
   const CAM_FOV   = 58;
+
+  function disposeMaterialFallback(mat, seenTex) {
+    if (!mat) return;
+    ["map", "alphaMap", "emissiveMap", "bumpMap", "normalMap", "roughnessMap", "metalnessMap"].forEach((slot) => {
+      const tex = mat[slot];
+      if (tex && !seenTex.has(tex) && typeof tex.dispose === "function") {
+        seenTex.add(tex);
+        tex.dispose();
+      }
+    });
+    if (typeof mat.dispose === "function") mat.dispose();
+  }
+
+  function disposeObjectGpuFallback(obj) {
+    if (!obj || typeof obj.traverse !== "function") return;
+    const seenGeo = new Set();
+    const seenMats = new Set();
+    const seenTex = new Set();
+    obj.traverse((o) => {
+      if (o && o.geometry && !seenGeo.has(o.geometry) && typeof o.geometry.dispose === "function") {
+        seenGeo.add(o.geometry);
+        o.geometry.dispose();
+      }
+      if (!o || !o.material) return;
+      if (Array.isArray(o.material)) {
+        o.material.forEach((m) => {
+          if (m && !seenMats.has(m)) {
+            seenMats.add(m);
+            disposeMaterialFallback(m, seenTex);
+          }
+        });
+      } else if (!seenMats.has(o.material)) {
+        seenMats.add(o.material);
+        disposeMaterialFallback(o.material, seenTex);
+      }
+    });
+  }
 
   // Fix #1 guard: ensure any material entering InteriorRoom.soften has a real Vector3 for roomCam.value
   function sanitizeRoomFade(group, K) {
@@ -831,36 +870,63 @@
 
     const bar = document.createElement("div");
     bar.id = "lodge-room-bar";
-    bar.style.cssText = "position:fixed;bottom:52px;left:50%;transform:translateX(-50%);z-index:2400;display:none;flex-wrap:nowrap;max-width:96vw;overflow-x:auto;justify-content:center;gap:6px;background:rgba(15,38,52,.84);padding:8px 12px;border-radius:14px;border:2px solid #1e7f9e;backdrop-filter:blur(6px);font-family:system-ui,-apple-system,sans-serif;";
+    bar.style.cssText = "position:fixed;bottom:52px;left:50%;transform:translateX(-50%);z-index:2400;display:none;flex-wrap:wrap;box-sizing:border-box;width:max-content;max-width:96vw;overflow-x:hidden;justify-content:center;gap:6px;background:rgba(15,38,52,.88);padding:8px 10px;border-radius:14px;border:2px solid #1e7f9e;backdrop-filter:blur(6px);font-family:system-ui,-apple-system,sans-serif;";
     document.body.appendChild(bar);
 
     let inside = false;
     let currentRoom = "greatroom";
+    let flameTime = 0;
+
+    function isNarrowViewport() {
+      const w = (root && root.innerWidth) || (typeof window !== "undefined" && window.innerWidth) || 1280;
+      return w <= 640;
+    }
 
     function applyInteriorCamera() {
       if (!CA.camera) return;
-      CA.camera.position.set(ORIGIN.x + CAM_POS.x, ORIGIN.y + CAM_POS.y, ORIGIN.z + CAM_POS.z);
-      CA.camera.lookAt(ORIGIN.x + CAM_LOOK.x, ORIGIN.y + CAM_LOOK.y, ORIGIN.z + CAM_LOOK.z);
-      if (Math.abs((CA.camera.fov || 55) - CAM_FOV) > 0.2) {
-        CA.camera.fov = CAM_FOV;
+      const w = (root && root.innerWidth) || 0;
+      const h = (root && root.innerHeight) || 0;
+      const aspect = (CA.camera.aspect > 0) ? CA.camera.aspect : ((w > 0 && h > 0) ? w / h : 16 / 9);
+      const t = Math.max(0, Math.min(1, (1.0 - aspect) / 0.55));
+      const fov = Math.min(76, CAM_FOV + t * 18);
+      CA.camera.position.set(
+        ORIGIN.x + CAM_POS.x - t * 0.55,
+        ORIGIN.y + CAM_POS.y + t * 0.20,
+        ORIGIN.z + CAM_POS.z + t * 0.40
+      );
+      CA.camera.lookAt(
+        ORIGIN.x + CAM_LOOK.x - t * 0.70,
+        ORIGIN.y + CAM_LOOK.y,
+        ORIGIN.z + CAM_LOOK.z + t * 0.40
+      );
+      if (Math.abs((CA.camera.fov || 55) - fov) > 0.2) {
+        CA.camera.fov = fov;
         CA.camera.updateProjectionMatrix();
       }
     }
 
     function renderBar() {
+      const narrow = isNarrowViewport();
+      bar.style.bottom = narrow ? "12px" : "52px";
+      bar.style.padding = narrow ? "6px 8px" : "8px 10px";
+      bar.style.width = narrow ? "calc(100vw - 12px)" : "max-content";
+      bar.style.maxWidth = narrow ? "calc(100vw - 12px)" : "96vw";
       bar.innerHTML = "";
       ROOMS.forEach((r) => {
         const btn = document.createElement("button");
         const active = r.id === currentRoom;
-        btn.textContent = r.label;
-        btn.style.cssText = "padding:6px 11px;border-radius:8px;border:none;font-weight:700;font-size:12.5px;cursor:pointer;white-space:nowrap;" +
+        btn.type = "button";
+        btn.textContent = narrow ? r.short : r.label;
+        btn.setAttribute("aria-label", r.label);
+        btn.style.cssText = "box-sizing:border-box;min-height:44px;min-width:44px;padding:" + (narrow ? "8px 10px" : "8px 12px") + ";border-radius:8px;border:none;font-weight:700;font-size:" + (narrow ? "12px" : "12.5px") + ";cursor:pointer;white-space:nowrap;flex:" + (narrow ? "1 1 auto" : "0 0 auto") + ";" +
           (active ? `background:${r.accent};color:#fff;` : "background:#e4eef2;color:#163847;");
         btn.onclick = () => switchRoom(r.id);
         bar.appendChild(btn);
       });
       const ex = document.createElement("button");
+      ex.type = "button";
       ex.textContent = "Exit Lodge";
-      ex.style.cssText = "padding:6px 12px;border-radius:8px;border:none;font-weight:700;font-size:12.5px;cursor:pointer;background:#e53935;color:#fff;white-space:nowrap;";
+      ex.style.cssText = "box-sizing:border-box;min-height:44px;min-width:44px;padding:" + (narrow ? "8px 12px" : "8px 14px") + ";border-radius:8px;border:none;font-weight:700;font-size:" + (narrow ? "12px" : "12.5px") + ";cursor:pointer;background:#e53935;color:#fff;white-space:nowrap;flex:" + (narrow ? "1 1 auto" : "0 0 auto") + ";";
       ex.onclick = leave;
       bar.appendChild(ex);
     }
@@ -958,6 +1024,9 @@
       CA.toast && CA.toast("Welcome inside Captain's Harbor Lodge!", 2000);
     }
 
+    // Temporary exit back to the outdoor dock. Hides interior + room bar and restores
+    // outdoor world/fog/camera while retaining GPU resources for instant re-entry.
+    // For permanent teardown (listeners, GPU buffers/textures, DOM removal), call dispose().
     function leave() {
       inside = false;
       if (root.InteriorRoom && root.InteriorRoom.restoreMeshes) root.InteriorRoom.restoreMeshes(master);
@@ -1017,7 +1086,7 @@
 
     function frame(dt) {
       if (!inside || paused || disposed) return;
-      const stepDt = clampDt(dt != null ? dt : 0.016);
+      const stepDt = clampDt(dt != null ? dt : 0.016, MAX_DT);
       const quiet = isMotionPaused();
       hideOutdoorWorld();
       if (CA.captain) {
@@ -1027,7 +1096,8 @@
       }
       applyInteriorCamera();
       if (!quiet && root.__hlFlameMat && currentRoom === "greatroom") {
-        root.__hlFlameMat.uniforms.uTime.value = performance.now() * 0.001;
+        flameTime += stepDt;
+        root.__hlFlameMat.uniforms.uTime.value = flameTime;
       }
       const ap = animProps[currentRoom];
       if (!quiet && ap && ap.timer > 0) {
@@ -1050,6 +1120,7 @@
 
     const core = getCACore();
     let paused = false;
+    let pageHiddenPaused = false;
     let disposed = false;
     // disposeSharedChildren: true — lodge owns all 6 room sub-groups and procedural CanvasTextures
     // even if a group is tagged userData.shared = true.
@@ -1064,10 +1135,35 @@
         switchRoom(ROOMS[idx].id);
       }
     };
+    const onResize = () => {
+      if (!inside || disposed) return;
+      applyInteriorCamera();
+      renderBar();
+    };
+    const onPageHide = () => {
+      if (disposed) return;
+      if (!paused) {
+        pageHiddenPaused = true;
+        pause();
+      }
+    };
+    const onPageShow = () => {
+      if (disposed) return;
+      if (pageHiddenPaused) {
+        pageHiddenPaused = false;
+        resume();
+      }
+    };
     if (reg && typeof reg.addEventListener === "function") {
       reg.addEventListener(root, "keydown", onKeydown);
+      reg.addEventListener(root, "resize", onResize);
+      reg.addEventListener(root, "pagehide", onPageHide);
+      reg.addEventListener(root, "pageshow", onPageShow);
     } else if (root && typeof root.addEventListener === "function") {
       root.addEventListener("keydown", onKeydown);
+      root.addEventListener("resize", onResize);
+      root.addEventListener("pagehide", onPageHide);
+      root.addEventListener("pageshow", onPageShow);
     }
 
     function pause() {
@@ -1080,19 +1176,28 @@
       return true;
     }
 
+    // Permanent teardown (idempotent). Calls leave() if currently inside, removes
+    // all tracked listeners/timers, disposes GPU geometries/materials/textures
+    // (with a deduped fallback traverse when CACore is absent), and removes DOM bar.
     function dispose() {
       if (disposed) return false;
       disposed = true;
       paused = true;
+      pageHiddenPaused = false;
       if (inside) leave();
       if (reg && typeof reg.dispose === "function") {
         reg.dispose();
       } else if (root && typeof root.removeEventListener === "function") {
         root.removeEventListener("keydown", onKeydown);
+        root.removeEventListener("resize", onResize);
+        root.removeEventListener("pagehide", onPageHide);
+        root.removeEventListener("pageshow", onPageShow);
       }
       if (core && typeof core.disposeObjectGpu === "function") {
         // disposeSharedChildren: true — lodge owns all child meshes and procedural textures.
         core.disposeObjectGpu(master, { disposeSharedChildren: true });
+      } else {
+        disposeObjectGpuFallback(master);
       }
       if (master.parent) master.parent.remove(master);
       if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
@@ -1121,6 +1226,8 @@
       isReducedMotion,
       isMotionPaused,
       isMuted,
+      clampDt,
+      MAX_DT,
       usesCACore: () => !!core,
       active() { return inside; },
       currentRoom() { return currentRoom; }
@@ -1128,13 +1235,36 @@
   }
 
   let bootTimer = null;
+  let bootPageHidden = false;
   function boot() {
+    if (root.HarborLodgeInterior && root.HarborLodgeInterior._installed) {
+      bootTimer = null;
+      return;
+    }
     if (root.CaptainAdventure && root.CaptainAdventure.scene && root.CaptainAdventure.gfxKit) {
       bootTimer = null;
       install();
-    } else {
-      bootTimer = setTimeout(boot, 50);
+    } else if (!bootPageHidden && bootTimer === null) {
+      bootTimer = setTimeout(() => {
+        bootTimer = null;
+        boot();
+      }, 50);
     }
+  }
+  if (root && typeof root.addEventListener === "function") {
+    root.addEventListener("pagehide", () => {
+      bootPageHidden = true;
+      if (bootTimer !== null) {
+        clearTimeout(bootTimer);
+        bootTimer = null;
+      }
+    });
+    root.addEventListener("pageshow", () => {
+      if (bootPageHidden) {
+        bootPageHidden = false;
+        if (!(root.HarborLodgeInterior && root.HarborLodgeInterior._installed)) boot();
+      }
+    });
   }
   boot();
 })(typeof window !== "undefined" ? window : globalThis);

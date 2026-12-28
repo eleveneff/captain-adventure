@@ -263,7 +263,7 @@ function windingCheck() {
 
 // ---------- 4. pure-Node tests ----------
 const NODE_TESTS = {
-  captain: ["tests/prop-kit.test.mjs", "tests/monument-data.test.mjs", "tests/driving-steering.test.mjs", "tests/import-exists.mjs", "tests/script-tags-exist.mjs", "tests/version-guard.mjs", "tests/joh90-audit-fixes.test.mjs", "tests/rally-nitro-tier1.test.mjs", "tests/explorer-features.test.mjs", "tests/joh85-cleanups-polish.test.mjs", "tests/joh85-r3.test.mjs", "tests/arcade.mjs"],
+  captain: ["tests/ca-core.test.mjs", "tests/prop-kit.test.mjs", "tests/monument-data.test.mjs", "tests/driving-steering.test.mjs", "tests/import-exists.mjs", "tests/script-tags-exist.mjs", "tests/version-guard.mjs", "tests/joh90-audit-fixes.test.mjs", "tests/rally-nitro-tier1.test.mjs", "tests/explorer-features.test.mjs", "tests/joh85-cleanups-polish.test.mjs", "tests/joh85-r3.test.mjs", "tests/arcade.mjs"],
   princess: ["tests/prop-kit.mjs", "tests/joh-53-propkit-slice.mjs", "tests/joh-65-cam-bob.mjs", "tests/joh-83-stable-sunridge-prompt.mjs", "tests/joh-adaptive-questions.mjs", "tests/joh-builder-stars.mjs", "tests/joh-care-ui-frostmere-cost.mjs", "tests/joh-exit-fountain-cam.mjs", "tests/joh-sir-biscuit-stuck.mjs"],
 };
 const BROWSER_RE = /(?:from|require\(|import\()\s*["'][^"']*(?:puppeteer|playwright|chromium)|process\.env\.CHROME_PATH/i;

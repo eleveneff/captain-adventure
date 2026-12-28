@@ -1,4 +1,4 @@
-/* Pure-Node unit tests for ca-core.js (Phase 1A — Standalone SceneManager Lifecycle Core). */
+/* Pure-Node unit tests for ca-core.js (Phase 1A.1 — Hardened SceneManager Lifecycle Core). */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -115,6 +115,7 @@ function makeEnv(opts = {}) {
     Object,
     Array,
     Set,
+    WeakSet,
     Map,
     Number,
     Math,
@@ -431,6 +432,246 @@ test("disposeObjectGpu respects userData.shared, __caDisposed guard, arrays, tex
   assert.equal(count.mat, 2);
   assert.equal(count.tex, 2);
   assert.equal(count.uTex, 1);
+});
+
+
+test("disposeObjectGpu handles >5000-node cyclic parent/children graphs iteratively without throwing", () => {
+  const { CACore } = makeEnv();
+  let disposedGeos = 0;
+  let root = { name: "node0", children: [] };
+  let prev = root;
+  const COUNT = 5500;
+  for (let i = 1; i < COUNT; i++) {
+    const node = {
+      name: "node" + i,
+      parent: prev,
+      children: [],
+      geometry: { dispose() { disposedGeos++; } }
+    };
+    prev.children.push(node);
+    prev = node;
+  }
+  // Introduce explicit cycles back to root and self
+  prev.children.push(root);
+  prev.children.push(prev);
+  root.parent = prev;
+  // Also ensure a buggy traverse() throwing at >5000 visits is never called
+  root.traverse = () => { throw new Error("Object3D.traverse should not be used"); };
+
+  const stats = CACore.disposeObjectGpu(root);
+  assert.equal(stats.geometries, COUNT - 1);
+  assert.equal(disposedGeos, COUNT - 1);
+});
+
+test("disposeObjectGpu protects __v82CacheKey textures and supports custom release hooks", () => {
+  const { CACore } = makeEnv();
+  const calls = { v82Direct: 0, hookDirect: 0, customDirect: 0, onRelease: [], caRelease: 0 };
+
+  const v82TexProtected = {
+    isTexture: true,
+    userData: { __v82CacheKey: "asphalt:rally" },
+    dispose() { calls.v82Direct++; }
+  };
+  const v82TexHooked = {
+    isTexture: true,
+    userData: { __v82CacheKey: "snow:toboggan" },
+    dispose() { calls.hookDirect++; }
+  };
+  const customHookTex = {
+    isTexture: true,
+    userData: {
+      __caRelease(tex) {
+        assert.equal(tex, customHookTex);
+        calls.caRelease++;
+      }
+    },
+    dispose() { calls.customDirect++; }
+  };
+
+  const treeProtected = {
+    isMesh: true,
+    material: {
+      map: v82TexProtected,
+      normalMap: customHookTex,
+      dispose() {}
+    }
+  };
+  const r1 = CACore.disposeObjectGpu(treeProtected);
+  assert.equal(calls.v82Direct, 0);
+  assert.equal(calls.customDirect, 0);
+  assert.equal(calls.caRelease, 1);
+  assert.equal(r1.released, 1);
+  assert.equal(r1.skippedShared, 1);
+
+  const treeHooked = {
+    isMesh: true,
+    material: {
+      map: v82TexHooked,
+      dispose() {}
+    }
+  };
+  const r2 = CACore.disposeObjectGpu(treeHooked, {
+    onReleaseTexture(tex, key) {
+      calls.onRelease.push({ tex, key });
+    }
+  });
+  assert.equal(calls.hookDirect, 0);
+  assert.equal(calls.onRelease.length, 1);
+  assert.equal(calls.onRelease[0].tex, v82TexHooked);
+  assert.equal(calls.onRelease[0].key, "snow:toboggan");
+  assert.equal(r2.released, 1);
+});
+
+test("disposeObjectGpu shared parent Group protects untagged child meshes unless disposeSharedChildren is true", () => {
+  const { CACore } = makeEnv();
+  let parentGeo = 0, childGeo = 0;
+
+  const makeTree = () => ({
+    userData: { shared: true },
+    geometry: { dispose() { parentGeo++; } },
+    children: [
+      {
+        isMesh: true,
+        geometry: { dispose() { childGeo++; } }
+      }
+    ]
+  });
+
+  const t1 = makeTree();
+  const r1 = CACore.disposeObjectGpu(t1);
+  assert.equal(parentGeo, 0);
+  assert.equal(childGeo, 0);
+  assert.equal(r1.skippedShared, 1);
+
+  const t2 = makeTree();
+  const r2 = CACore.disposeObjectGpu(t2, { disposeSharedChildren: true });
+  assert.equal(parentGeo, 0);
+  assert.equal(childGeo, 1);
+  assert.equal(r2.geometries, 1);
+  assert.equal(r2.skippedShared, 1);
+});
+
+test("bfcache listeners detach when the last mounted scene is disposed via dispose(id)", () => {
+  const { CACore, win } = makeEnv();
+  const mgr = CACore.createSceneManager();
+
+  mgr.register("a", {});
+  mgr.register("b", {});
+  mgr.mount("a");
+  mgr.mount("b");
+  assert.equal(mgr.hasBfcacheHooks(), true);
+  assert.equal(win.listenerCount("pagehide"), 1);
+  assert.equal(win.listenerCount("pageshow"), 1);
+
+  mgr.dispose("a");
+  assert.equal(mgr.hasBfcacheHooks(), true);
+  assert.equal(win.listenerCount("pagehide"), 1);
+
+  mgr.dispose("b");
+  assert.equal(mgr.hasBfcacheHooks(), false);
+  assert.equal(win.listenerCount("pagehide"), 0);
+  assert.equal(win.listenerCount("pageshow"), 0);
+});
+
+test("SceneManager rolls back state, registry, and listeners if scene.mount throws", () => {
+  const { CACore, win, activeTimeouts } = makeEnv();
+  const mgr = CACore.createSceneManager();
+  const target = makeEventTarget();
+
+  mgr.register("ok", {});
+  mgr.mount("ok");
+
+  mgr.register("boom", {
+    mount({ registry }) {
+      registry.addEventListener(target, "resize", () => {});
+      registry.setTimeout(() => {}, 500);
+      throw new Error("mount failed");
+    }
+  });
+
+  assert.throws(() => mgr.mount("boom"), /mount failed/);
+  assert.equal(mgr.isMounted("boom"), false);
+  assert.equal(mgr.getActiveId(), "ok");
+  assert.equal(target.totalListeners(), 0);
+  assert.equal(activeTimeouts.size, 0);
+  assert.equal(mgr.hasBfcacheHooks(), true);
+
+  // If no other scene is mounted, bfcache listeners also detach on throwing mount
+  mgr.dispose("ok");
+  assert.equal(mgr.hasBfcacheHooks(), false);
+  assert.throws(() => mgr.mount("boom"), /mount failed/);
+  assert.equal(mgr.isMounted("boom"), false);
+  assert.equal(mgr.getActiveId(), null);
+  assert.equal(mgr.hasBfcacheHooks(), false);
+  assert.equal(win.listenerCount("pagehide"), 0);
+  assert.equal(win.listenerCount("pageshow"), 0);
+});
+
+test("pageshow ignores event.persisted === false and resumes only on persisted restore", () => {
+  const { CACore, win } = makeEnv();
+  const mgr = CACore.createSceneManager();
+  const log = [];
+
+  mgr.register("s", {
+    onPause() { log.push("pause"); },
+    onResume() { log.push("resume"); }
+  });
+  mgr.mount("s");
+
+  win.dispatch("pagehide", { persisted: true });
+  assert.equal(mgr.isPaused("s"), true);
+  assert.deepEqual(log, ["pause"]);
+
+  win.dispatch("pageshow", { persisted: false });
+  assert.equal(mgr.isPaused("s"), true);
+  assert.deepEqual(log, ["pause"]);
+
+  win.dispatch("pageshow", { persisted: true });
+  assert.equal(mgr.isPaused("s"), false);
+  assert.deepEqual(log, ["pause", "resume"]);
+});
+
+test("disposeObjectGpu handles uniform texture arrays, non-texture disposables, InstancedMesh.dispose, and extra slots", () => {
+  const { CACore } = makeEnv();
+  let texCalls = 0;
+  let rtCalls = 0;
+  let instCalls = 0;
+  let matCalls = 0;
+
+  const mkTex = () => ({ isTexture: true, dispose() { texCalls++; } });
+  const renderTarget = { isWebGLRenderTarget: true, dispose() { rtCalls++; } };
+
+  const mat = {
+    gradientMap: mkTex(),
+    matcap: mkTex(),
+    clearcoatMap: mkTex(),
+    clearcoatRoughnessMap: mkTex(),
+    clearcoatNormalMap: mkTex(),
+    sheenColorMap: mkTex(),
+    sheenRoughnessMap: mkTex(),
+    transmissionMap: mkTex(),
+    thicknessMap: mkTex(),
+    uniforms: {
+      uTexArr: { value: [mkTex(), mkTex()] },
+      uRenderTarget: { value: renderTarget }
+    },
+    dispose() { matCalls++; }
+  };
+
+  const instanced = {
+    isInstancedMesh: true,
+    material: mat,
+    dispose() { instCalls++; }
+  };
+
+  const stats = CACore.disposeObjectGpu(instanced);
+  assert.equal(matCalls, 1);
+  assert.equal(texCalls, 11);
+  assert.equal(rtCalls, 1);
+  assert.equal(instCalls, 1);
+  assert.equal(stats.materials, 1);
+  assert.equal(stats.textures, 11);
+  assert.equal(stats.other, 2); // renderTarget + instanced.dispose()
 });
 
 console.log("tests/ca-core.test.mjs: ALL " + passed + "/" + passed + " TESTS PASSED");

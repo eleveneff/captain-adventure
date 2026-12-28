@@ -1,4 +1,4 @@
-/* Captain Adventure Phase 1A — Standalone SceneManager Lifecycle Core.
+/* Captain Adventure Phase 1A.1 — Standalone SceneManager Lifecycle Core (hardened).
    Greenfield, zero-visual-change lifecycle core for WebGL2 subsystems.
    - UMD/global window.CACore + CommonJS module.exports (classic <script> safe)
    - SceneManager: register, mount, pause, resume, update(clampedDt), dispose, disposeAll
@@ -22,7 +22,16 @@
     "envMap",
     "lightMap",
     "specularMap",
-    "displacementMap"
+    "displacementMap",
+    "gradientMap",
+    "matcap",
+    "clearcoatMap",
+    "clearcoatRoughnessMap",
+    "clearcoatNormalMap",
+    "sheenColorMap",
+    "sheenRoughnessMap",
+    "transmissionMap",
+    "thicknessMap"
   ];
 
   var _warnTs = {};
@@ -144,7 +153,7 @@
     obj.userData.__caDisposed = true;
   }
 
-  function _disposeTexture(tex, stats, seenRes) {
+  function _disposeTexture(tex, stats, seenRes, opts) {
     if (!tex || typeof tex !== "object" || seenRes.has(tex)) return;
     seenRes.add(tex);
     if (_isShared(tex)) {
@@ -154,6 +163,40 @@
     if (_isDisposed(tex)) {
       stats.skippedDisposed++;
       return;
+    }
+    var ud = tex.userData;
+    if (ud && typeof ud.__caRelease === "function") {
+      try {
+        ud.__caRelease(tex);
+        stats.released++;
+      } catch (err) {
+        _warnOnce("ca-core:releaseTex", err);
+      }
+      return;
+    }
+    var cacheKey = ud && ud.__v82CacheKey ? ud.__v82CacheKey : null;
+    if (cacheKey) {
+      if (opts && typeof opts.onReleaseTexture === "function") {
+        try {
+          opts.onReleaseTexture(tex, cacheKey);
+          stats.released++;
+        } catch (err) {
+          _warnOnce("ca-core:onReleaseTex", err);
+        }
+      } else {
+        stats.skippedShared++;
+      }
+      return;
+    }
+    if (opts && typeof opts.onReleaseTexture === "function") {
+      try {
+        if (opts.onReleaseTexture(tex, null) === true) {
+          stats.released++;
+          return;
+        }
+      } catch (err) {
+        _warnOnce("ca-core:onReleaseTex", err);
+      }
     }
     if (typeof tex.dispose === "function") {
       try {
@@ -166,7 +209,40 @@
     }
   }
 
-  function _disposeMaterial(mat, stats, seenRes) {
+  function _disposeUniformValue(val, stats, seenRes, opts) {
+    if (!val || typeof val !== "object") return;
+    if (Array.isArray(val)) {
+      for (var k = 0; k < val.length; k++) {
+        _disposeUniformValue(val[k], stats, seenRes, opts);
+      }
+      return;
+    }
+    if (val.isTexture === true) {
+      _disposeTexture(val, stats, seenRes, opts);
+      return;
+    }
+    if (typeof val.dispose === "function") {
+      if (seenRes.has(val)) return;
+      seenRes.add(val);
+      if (_isShared(val)) {
+        stats.skippedShared++;
+        return;
+      }
+      if (_isDisposed(val)) {
+        stats.skippedDisposed++;
+        return;
+      }
+      try {
+        val.dispose();
+        _markDisposed(val);
+        stats.other++;
+      } catch (err) {
+        _warnOnce("ca-core:disposeUniform", err);
+      }
+    }
+  }
+
+  function _disposeMaterial(mat, stats, seenRes, opts) {
     if (!mat || typeof mat !== "object" || seenRes.has(mat)) return;
     seenRes.add(mat);
     if (_isShared(mat)) {
@@ -179,15 +255,14 @@
     }
     for (var i = 0; i < TEXTURE_SLOTS.length; i++) {
       var slot = TEXTURE_SLOTS[i];
-      if (mat[slot]) _disposeTexture(mat[slot], stats, seenRes);
+      if (mat[slot]) _disposeTexture(mat[slot], stats, seenRes, opts);
     }
     if (mat.uniforms && typeof mat.uniforms === "object") {
       var uKeys = Object.keys(mat.uniforms);
       for (var j = 0; j < uKeys.length; j++) {
         var u = mat.uniforms[uKeys[j]];
-        var val = u && u.value;
-        if (val && typeof val === "object" && (val.isTexture === true || typeof val.dispose === "function")) {
-          _disposeTexture(val, stats, seenRes);
+        if (u && u.value !== undefined) {
+          _disposeUniformValue(u.value, stats, seenRes, opts);
         }
       }
     }
@@ -202,81 +277,89 @@
     }
   }
 
-  function disposeObjectGpu(obj) {
+  function disposeObjectGpu(obj, opts) {
+    var o = opts || {};
+    var disposeSharedChildren = o.disposeSharedChildren === true;
     var stats = {
       geometries: 0,
       materials: 0,
       textures: 0,
+      other: 0,
+      released: 0,
       skippedShared: 0,
       skippedDisposed: 0
     };
     if (!obj || typeof obj !== "object") return stats;
 
-    var seenNodes = new Set();
-    var seenRes = new Set();
+    var seenNodes = typeof WeakSet === "function" ? new WeakSet() : new Set();
+    var seenRes = typeof WeakSet === "function" ? new WeakSet() : new Set();
+    var stack = [obj];
 
-    function visit(node) {
-      if (!node || typeof node !== "object" || seenNodes.has(node)) return;
+    while (stack.length > 0) {
+      var node = stack.pop();
+      if (!node || typeof node !== "object" || seenNodes.has(node)) continue;
       seenNodes.add(node);
 
       if (_isShared(node)) {
         stats.skippedShared++;
-        return;
-      }
-      if (_isDisposed(node)) {
+        if (!disposeSharedChildren) continue;
+      } else if (_isDisposed(node)) {
         stats.skippedDisposed++;
-        return;
-      }
+      } else {
+        var touched = false;
+        var geo = node.geometry;
+        if (geo && typeof geo === "object" && !seenRes.has(geo)) {
+          seenRes.add(geo);
+          if (_isShared(geo)) {
+            stats.skippedShared++;
+          } else if (_isDisposed(geo)) {
+            stats.skippedDisposed++;
+          } else if (typeof geo.dispose === "function") {
+            try {
+              geo.dispose();
+              _markDisposed(geo);
+              stats.geometries++;
+              touched = true;
+            } catch (err) {
+              _warnOnce("ca-core:disposeGeo", err);
+            }
+          }
+        }
 
-      var touched = false;
-      var geo = node.geometry;
-      if (geo && typeof geo === "object" && !seenRes.has(geo)) {
-        seenRes.add(geo);
-        if (_isShared(geo)) {
-          stats.skippedShared++;
-        } else if (_isDisposed(geo)) {
-          stats.skippedDisposed++;
-        } else if (typeof geo.dispose === "function") {
+        var mat = node.material;
+        if (Array.isArray(mat)) {
+          for (var i = 0; i < mat.length; i++) {
+            _disposeMaterial(mat[i], stats, seenRes, o);
+          }
+          touched = true;
+        } else if (mat) {
+          _disposeMaterial(mat, stats, seenRes, o);
+          touched = true;
+        }
+
+        if (node.isInstancedMesh && typeof node.dispose === "function") {
           try {
-            geo.dispose();
-            _markDisposed(geo);
-            stats.geometries++;
+            node.dispose();
+            stats.other++;
             touched = true;
           } catch (err) {
-            _warnOnce("ca-core:disposeGeo", err);
+            _warnOnce("ca-core:disposeInstanced", err);
+          }
+        }
+
+        if (touched || node.isMesh || node.isPoints || node.isLine || node.isInstancedMesh) {
+          _markDisposed(node);
+        }
+      }
+
+      if (Array.isArray(node.children)) {
+        for (var c = node.children.length - 1; c >= 0; c--) {
+          var child = node.children[c];
+          if (child && typeof child === "object" && !seenNodes.has(child)) {
+            stack.push(child);
           }
         }
       }
-
-      var mat = node.material;
-      if (Array.isArray(mat)) {
-        for (var i = 0; i < mat.length; i++) {
-          _disposeMaterial(mat[i], stats, seenRes);
-        }
-        touched = true;
-      } else if (mat) {
-        _disposeMaterial(mat, stats, seenRes);
-        touched = true;
-      }
-
-      if (touched || node.isMesh || node.isPoints || node.isLine || node.isInstancedMesh) {
-        _markDisposed(node);
-      }
-    }
-
-    if (typeof obj.traverse === "function") {
-      obj.traverse(visit);
-    } else {
-      var walk = function (node) {
-        if (!node || typeof node !== "object" || seenNodes.has(node)) return;
-        visit(node);
-        if (Array.isArray(node.children)) {
-          for (var i = 0; i < node.children.length; i++) {
-            walk(node.children[i]);
-          }
-        }
-      };
-      walk(obj);
     }
 
     return stats;
@@ -487,7 +570,7 @@
       rafs.clear();
 
       for (var k = objects.length - 1; k >= 0; k--) {
-        disposeObjectGpu(objects[k]);
+        disposeObjectGpu(objects[k], o);
       }
       objects.length = 0;
 
@@ -537,13 +620,22 @@
       });
     }
 
-    function _onPageShow() {
+    function _onPageShow(evt) {
+      if (evt && evt.persisted === false) return;
       scenes.forEach(function (entry, id) {
         if (entry.mounted && !entry.disposed && entry.bfcachePaused) {
           entry.bfcachePaused = false;
           resume(id);
         }
       });
+    }
+
+    function _hasMountedScenes() {
+      var found = false;
+      scenes.forEach(function (entry) {
+        if (entry.mounted && !entry.disposed) found = true;
+      });
+      return found;
     }
 
     function _attachBfcache() {
@@ -606,6 +698,7 @@
         dispose(id);
       }
 
+      var prevActiveId = activeId;
       _attachBfcache();
       var registry = createRegistry({ window: w, document: d });
       var mountCtx = Object.assign({}, ctx || {}, {
@@ -624,7 +717,26 @@
       activeId = id;
 
       if (typeof entry.scene.mount === "function") {
-        entry.scene.mount(mountCtx);
+        try {
+          entry.scene.mount(mountCtx);
+        } catch (err) {
+          entry.mounted = false;
+          entry.paused = false;
+          entry.bfcachePaused = false;
+          entry.ctx = null;
+          if (entry.registry) {
+            entry.registry.dispose();
+            entry.registry = null;
+          }
+          if (activeId === id) {
+            var prevEntry = prevActiveId && prevActiveId !== id ? scenes.get(prevActiveId) : null;
+            activeId = (prevEntry && prevEntry.mounted && !prevEntry.disposed) ? prevActiveId : null;
+          }
+          if (!_hasMountedScenes()) {
+            _detachBfcache();
+          }
+          throw err;
+        }
       }
       return mountCtx;
     }
@@ -708,6 +820,9 @@
       if (activeId === targetId) {
         activeId = null;
       }
+      if (!_hasMountedScenes()) {
+        _detachBfcache();
+      }
       return true;
     }
 
@@ -761,7 +876,7 @@
   }
 
   var API = {
-    VERSION: "1.0.0-phase1a",
+    VERSION: "1.1.0-phase1a1",
     MAX_DT: MAX_DT,
     REDUCED_MOTION_MQ: REDUCED_MOTION_MQ,
     SceneManager: SceneManager,

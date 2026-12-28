@@ -1,5 +1,5 @@
-// Lewis & Clark Toboggan Mini-Game — First-Principles Stylized Winter Valley Redesign.
-// Strictly WebGL2 (Three.js r160-r186). A wrong lane only gently slows the sled;
+// Lewis & Clark Toboggan Mini-Game — Warm stylized alpine coaster for kids.
+// Strictly WebGL2 (Three.js r186). A wrong lane only gently slows the sled;
 // teach-it and a 0-coin practice question run before coins.
 import * as Feel from "./vendor/game-kit/minigame/feel.js";
 import * as Ride from "./vendor/game-kit/minigame/ride.js";
@@ -161,21 +161,25 @@ function makeSnowTrackTexture(THREE) {
   c.height = 512;
   const g = c.getContext("2d");
 
-  // Warm sunlit snow base with cool powder-blue shoulders
+  // Ice-blue carved trough with warm snow shoulders and navy bumper edges
   const grad = g.createLinearGradient(0, 0, 512, 0);
-  grad.addColorStop(0.0, "#bcd4ec");
-  grad.addColorStop(0.10, "#dceaf7");
-  grad.addColorStop(0.22, "#f4f8fd");
-  grad.addColorStop(0.50, "#fafdff");
-  grad.addColorStop(0.78, "#f4f8fd");
-  grad.addColorStop(0.90, "#dceaf7");
-  grad.addColorStop(1.0, "#bcd4ec");
+  grad.addColorStop(0.0, "#1d3d6e");
+  grad.addColorStop(0.07, "#8a5a32");
+  grad.addColorStop(0.12, "#d7ebf8");
+  grad.addColorStop(0.22, "#9fd0ee");
+  grad.addColorStop(0.38, "#c5e6f6");
+  grad.addColorStop(0.50, "#e8f6ff");
+  grad.addColorStop(0.62, "#c5e6f6");
+  grad.addColorStop(0.78, "#9fd0ee");
+  grad.addColorStop(0.88, "#d7ebf8");
+  grad.addColorStop(0.93, "#8a5a32");
+  grad.addColorStop(1.0, "#1d3d6e");
   g.fillStyle = grad;
   g.fillRect(0, 0, 512, 512);
 
-  // Subtle corduroy groom lines running lengthwise
-  for (let x = 32; x < 480; x += 6) {
-    g.fillStyle = x % 12 === 0 ? "rgba(176, 206, 234, 0.24)" : "rgba(255, 255, 255, 0.35)";
+  // Corduroy groom lines running lengthwise
+  for (let x = 70; x < 442; x += 7) {
+    g.fillStyle = x % 14 === 0 ? "rgba(78, 138, 184, 0.38)" : "rgba(255, 255, 255, 0.42)";
     g.fillRect(x, 0, 3, 512);
   }
 
@@ -183,27 +187,29 @@ function makeSnowTrackTexture(THREE) {
   const pxPerUnit = 512 / (BERM_HALF * 2);
   [-LANE, 0, LANE].forEach((lx) => {
     const cx = 256 + lx * pxPerUnit;
-    [-10, 10].forEach((off) => {
-      g.fillStyle = "rgba(130, 168, 206, 0.42)";
-      g.fillRect(cx + off - 4, 0, 8, 512);
-      g.fillStyle = "rgba(255, 255, 255, 0.58)";
-      g.fillRect(cx + off + 4, 0, 4, 512);
+    [-11, 11].forEach((off) => {
+      g.fillStyle = "rgba(46, 96, 148, 0.62)";
+      g.fillRect(cx + off - 5, 0, 10, 512);
+      g.fillStyle = "rgba(255, 255, 255, 0.78)";
+      g.fillRect(cx + off + 5, 0, 4, 512);
     });
   });
 
-  // Subtle dashed lane divider ribbons
+  // Dashed navy/gold lane divider ribbons
   [-LANE * 0.5, LANE * 0.5].forEach((dx) => {
     const cx = 256 + dx * pxPerUnit;
-    g.fillStyle = "rgba(56, 108, 166, 0.32)";
-    for (let y = 12; y < 512; y += 64) {
-      g.fillRect(cx - 2.5, y, 5, 30);
+    g.fillStyle = "rgba(28, 62, 112, 0.55)";
+    for (let y = 12; y < 512; y += 56) {
+      g.fillRect(cx - 3, y, 6, 28);
     }
   });
 
-  // Outer groomed ski edge stripes (warm golden/blue visual guide)
-  [-TRAIL_HALF + 0.35, TRAIL_HALF - 0.35].forEach((ex) => {
+  // Wooden/navy bumper bands along the carved trough edges
+  [-TRAIL_HALF + 0.2, TRAIL_HALF - 0.2].forEach((ex) => {
     const cx = 256 + ex * pxPerUnit;
-    g.fillStyle = "rgba(235, 168, 62, 0.42)";
+    g.fillStyle = "rgba(28, 52, 96, 0.72)";
+    g.fillRect(cx - 7, 0, 14, 512);
+    g.fillStyle = "rgba(196, 132, 62, 0.7)";
     g.fillRect(cx - 3, 0, 6, 512);
   });
 
@@ -537,16 +543,20 @@ function buildTrailMesh(THREE, trackTex) {
       const off = cols[j];
       const ad = Math.abs(off);
       let y = ty;
-      if (ad > TRAIL_HALF) {
+      if (ad <= TRAIL_HALF) {
+        const tt = ad / TRAIL_HALF;
+        y -= 0.26 * (1 - tt * tt);
+      } else {
         const bt = (ad - TRAIL_HALF) / (BERM_HALF - TRAIL_HALF);
-        y += Math.sin(bt * Math.PI) * 1.55 + bt * 0.45;
+        y += Math.sin(bt * Math.PI) * 1.85 + bt * 0.55;
       }
       positions.push(cx + off, y, z);
       const u = (off + BERM_HALF) / (BERM_HALF * 2);
       uvs.push(u, t);
-      if (ad > TRAIL_HALF) c.set("#cfe1f2");
-      else if (ad < 0.1 || Math.abs(ad - LANE) < 0.2) c.set("#ffffff");
-      else c.set("#f2f7fc");
+      if (ad > TRAIL_HALF) c.set("#e8f3fb");
+      else if (ad > TRAIL_HALF - 0.7) c.set("#2a4a78");
+      else if (ad < 0.15 || Math.abs(ad - LANE) < 0.25) c.set("#f4fbff");
+      else c.set("#b9def2");
       colors.push(c.r, c.g, c.b);
     }
   }
@@ -579,10 +589,10 @@ function buildValleyTerrain(THREE) {
   const offsets = [BERM_HALF - 0.6, 20, 34, 52, 82, 128, 195];
   const sides = [-1, 1];
   const parts = [];
-  const cTop = new THREE.Color("#fbf7f0");
-  const cMid = new THREE.Color("#c3d7ee");
-  const cLow = new THREE.Color("#93b1d4");
-  const cRock = new THREE.Color("#5d738f");
+  const cTop = new THREE.Color("#fffdf8");
+  const cMid = new THREE.Color("#f3f8fc");
+  const cLow = new THREE.Color("#d5e6f4");
+  const cRock = new THREE.Color("#9aafc4");
   const tmp = new THREE.Color();
 
   for (const s of sides) {
@@ -651,8 +661,10 @@ function buildDistantPeaks(THREE) {
   }
   specs.forEach((p) => {
     const baseY = trackY(Math.min(LEN, Math.max(0, p.z))) - 65;
-    parts.push(Clutter.P(new THREE.ConeGeometry(p.r, p.h, 6), p.col, p.x, baseY + p.h * 0.5, p.z, 0, rnd() * 6.28, 0, 1.1, 1, 0.85, 0.05));
-    parts.push(Clutter.P(new THREE.ConeGeometry(p.r * 0.42, p.h * 0.4, 6), "#f7efe4", p.x, baseY + p.h * 0.82, p.z, 0, rnd() * 6.28, 0, 1.05, 1, 0.88, 0.03));
+    const yaw = rnd() * 6.28;
+    parts.push(Clutter.P(new THREE.ConeGeometry(p.r, p.h, 8), p.col, p.x, baseY + p.h * 0.5, p.z, 0, yaw, 0, 1.18, 1, 0.92, 0.04));
+    parts.push(Clutter.P(new THREE.ConeGeometry(p.r * 0.62, p.h * 0.72, 7), "#6d86a8", p.x + p.r * 0.28, baseY + p.h * 0.36, p.z - p.r * 0.12, 0, yaw + 0.7, 0, 1.05, 1, 0.88, 0.04));
+    parts.push(Clutter.P(new THREE.ConeGeometry(p.r * 0.38, p.h * 0.34, 7), "#f7efe4", p.x, baseY + p.h * 0.84, p.z, 0, yaw, 0, 1.08, 1, 0.9, 0.02));
   });
   const mesh = new THREE.Mesh(Clutter.M(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
   mesh.name = "v82-sled-peaks";
@@ -729,13 +741,14 @@ function buildFrozenRiver(THREE) {
 
 function buildEvergreenGeo(THREE) {
   const parts = [];
-  parts.push(Clutter.P(new THREE.CylinderGeometry(0.24, 0.36, 2.2, 6), "#5d412d", 0, 1.1, 0));
-  parts.push(Clutter.P(new THREE.ConeGeometry(2.35, 3.6, 6), "#1f533e", 0, 3.5, 0));
-  parts.push(Clutter.P(new THREE.ConeGeometry(1.9, 1.4, 6), "#eff6fb", 0, 4.7, 0));
-  parts.push(Clutter.P(new THREE.ConeGeometry(1.85, 3.2, 6), "#27644a", 0, 5.7, 0));
-  parts.push(Clutter.P(new THREE.ConeGeometry(1.45, 1.25, 6), "#f5f9fd", 0, 6.75, 0));
-  parts.push(Clutter.P(new THREE.ConeGeometry(1.3, 2.6, 6), "#2f7556", 0, 7.6, 0));
-  parts.push(Clutter.P(new THREE.ConeGeometry(0.95, 1.1, 6), "#ffffff", 0, 8.45, 0));
+  parts.push(Clutter.P(new THREE.CylinderGeometry(0.28, 0.42, 2.4, 6), "#6a4328", 0, 1.2, 0));
+  parts.push(Clutter.P(new THREE.ConeGeometry(2.55, 3.8, 8), "#1a6a42", 0, 3.55, 0));
+  parts.push(Clutter.P(new THREE.ConeGeometry(1.7, 2.4, 7), "#165c38", 0.55, 3.15, 0.2, 0, 0.4, 0.08));
+  parts.push(Clutter.P(new THREE.ConeGeometry(2.05, 1.35, 8), "#f4fbff", 0, 4.85, 0));
+  parts.push(Clutter.P(new THREE.ConeGeometry(2.0, 3.3, 8), "#228454", 0, 5.85, 0));
+  parts.push(Clutter.P(new THREE.ConeGeometry(1.55, 1.2, 8), "#ffffff", 0, 6.95, 0));
+  parts.push(Clutter.P(new THREE.ConeGeometry(1.4, 2.7, 8), "#2d9a62", 0, 7.85, 0));
+  parts.push(Clutter.P(new THREE.ConeGeometry(1.02, 1.15, 8), "#ffffff", 0, 8.75, 0));
   return Clutter.M(parts);
 }
 
@@ -897,6 +910,138 @@ function buildOverheadGate(THREE, choices, order, trackTexFn) {
   return grp;
 }
 
+function buildBumperMesh(THREE) {
+  const segZ = 180;
+  const z0 = -20;
+  const z1 = LEN + 40;
+  const positions = [];
+  const colors = [];
+  const indices = [];
+  const navy = new THREE.Color("#1d3d6e");
+  const wood = new THREE.Color("#b56a32");
+  const cream = new THREE.Color("#f3e2c4");
+  const tmp = new THREE.Color();
+  const sides = [-1, 1];
+  for (const s of sides) {
+    const base = positions.length / 3;
+    for (let i = 0; i <= segZ; i++) {
+      const z = z0 + (z1 - z0) * (i / segZ);
+      const cx = centerX(z);
+      const ty = trackY(z);
+      const inner = TRAIL_HALF - 0.15;
+      const outer = TRAIL_HALF + 0.72;
+      const x0 = cx + s * inner;
+      const x1 = cx + s * outer;
+      positions.push(x0, ty + 0.08, z, x1, ty + 0.08, z, x1, ty + 0.62, z, x0, ty + 0.48, z);
+      tmp.copy(navy); colors.push(tmp.r, tmp.g, tmp.b);
+      tmp.copy(wood); colors.push(tmp.r, tmp.g, tmp.b);
+      tmp.copy(cream); colors.push(tmp.r, tmp.g, tmp.b);
+      tmp.copy(wood); colors.push(tmp.r, tmp.g, tmp.b);
+    }
+    for (let i = 0; i < segZ; i++) {
+      const a = base + i * 4;
+      const b = a + 4;
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
+      indices.push(a + 1, b + 1, a + 2, a + 2, b + 1, b + 2);
+      indices.push(a + 3, a + 2, b + 3, a + 2, b + 2, b + 3);
+      indices.push(a, a + 3, b, a + 3, b + 3, b);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  mesh.name = "v82-sled-bumpers";
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function buildLodgeArchGeo(THREE) {
+  const g = [];
+  const cream = "#f4e6cc";
+  const red = "#c9382e";
+  const wood = "#8a4e28";
+  const snow = "#f7fbff";
+  for (const s of [-1, 1]) {
+    g.push(Clutter.P(new THREE.BoxGeometry(0.48, 10.2, 0.48), cream, s * 8.7, 5.1, 0));
+    g.push(Clutter.P(new THREE.BoxGeometry(0.68, 0.26, 0.68), wood, s * 8.7, 0.18, 0));
+    g.push(Clutter.P(new THREE.BoxGeometry(0.64, 0.2, 0.64), snow, s * 8.7, 10.3, 0));
+  }
+  g.push(Clutter.P(new THREE.BoxGeometry(18.3, 0.55, 0.55), red, 0, 10.35, 0));
+  g.push(Clutter.P(new THREE.BoxGeometry(18.7, 0.22, 0.72), snow, 0, 10.72, 0));
+  g.push(Clutter.P(new THREE.BoxGeometry(3.6, 0.85, 0.1), red, 0, 9.45, -0.36));
+  g.push(Clutter.P(new THREE.BoxGeometry(3.25, 0.58, 0.07), cream, 0, 9.45, -0.42));
+  return Clutter.M(g);
+}
+
+function buildPennantGeo(THREE) {
+  return Clutter.M([
+    Clutter.P(new THREE.ConeGeometry(0.28, 0.72, 3), "#e04538", 0, 0, 0, 0, 0, Math.PI),
+    Clutter.P(new THREE.BoxGeometry(0.05, 0.16, 0.05), "#f4e6cc", 0, 0.42, 0)
+  ]);
+}
+
+function buildGuardGeo(THREE) {
+  return Clutter.M([
+    Clutter.P(new THREE.CylinderGeometry(0.11, 0.14, 1.35, 6), "#8a4e28", 0, 0.68, 0),
+    Clutter.P(new THREE.BoxGeometry(0.22, 0.12, 0.22), "#f4e6cc", 0, 1.38, 0),
+    Clutter.P(new THREE.BoxGeometry(0.1, 0.1, 2.4), "#c9382e", 0, 1.05, 1.15)
+  ]);
+}
+
+function buildSpeedGateGeo(THREE) {
+  const g = [];
+  g.push(Clutter.P(new THREE.BoxGeometry(0.28, 5.7, 0.28), "#8a4e28", -1.85, 2.85, 0));
+  g.push(Clutter.P(new THREE.BoxGeometry(0.28, 5.7, 0.28), "#8a4e28", 1.85, 2.85, 0));
+  g.push(Clutter.P(new THREE.BoxGeometry(4.05, 0.28, 0.28), "#c9382e", 0, 5.62, 0));
+  g.push(Clutter.P(new THREE.BoxGeometry(4.2, 0.14, 0.36), "#f7fbff", 0, 5.84, 0));
+  g.push(Clutter.P(new THREE.BoxGeometry(1.7, 0.78, 0.1), "#1f8a4a", 0, 4.85, -0.1));
+  g.push(Clutter.P(new THREE.ConeGeometry(0.38, 0.62, 3), "#ffd04d", 0, 4.82, -0.2, Math.PI / 2, 0, 0));
+  g.push(Clutter.P(new THREE.BoxGeometry(1.15, 0.16, 0.08), "#fff4c4", 0, 4.42, -0.18));
+  return Clutter.M(g);
+}
+
+function buildIceRampGeo(THREE) {
+  // Local -Z faces the approaching sled. The ice deck rises toward +Z, with a
+  // player-facing lip and chevron so the chase camera reads a jump, not a slab.
+  const g = [];
+  const ice = "#4eb4dc";
+  const iceLite = "#8fd4ef";
+  const iceDeep = "#2f8fbe";
+  const snow = "#f4fbff";
+  const navy = "#1d3d6e";
+  const wood = "#8a4e28";
+  for (let i = 0; i < 7; i++) {
+    const t = i / 6;
+    const z = -2.85 + i * 0.88;
+    const y = 0.14 + t * t * 2.55;
+    const pitch = -0.12 - t * 0.52;
+    g.push(Clutter.P(new THREE.BoxGeometry(3.15, 0.34, 0.98), i < 5 ? ice : iceLite, 0, y, z, pitch, 0, 0));
+    g.push(Clutter.P(new THREE.BoxGeometry(2.35, 0.06, 0.9), iceDeep, 0, y + 0.18, z, pitch, 0, 0));
+  }
+  g.push(Clutter.P(new THREE.BoxGeometry(3.25, 1.55, 0.32), iceDeep, 0, 1.55, 2.42, 0, 0, 0));
+  g.push(Clutter.P(new THREE.BoxGeometry(3.3, 0.18, 0.38), snow, 0, 2.78, 2.28, -0.08, 0, 0));
+  g.push(Clutter.P(new THREE.BoxGeometry(3.35, 0.16, 0.2), navy, 0, 2.92, 2.46, 0, 0, 0));
+  g.push(Clutter.P(new THREE.BoxGeometry(1.35, 0.62, 0.08), "#1f8a4a", 0, 1.72, -2.95));
+  g.push(Clutter.P(new THREE.ConeGeometry(0.32, 0.58, 3), "#ffd04d", 0, 1.7, -3.02, Math.PI / 2, 0, 0));
+  for (const s of [-1, 1]) {
+    g.push(Clutter.P(new THREE.BoxGeometry(0.24, 1.25, 5.8), wood, s * 1.72, 1.25, -0.1, -0.34, 0, 0));
+    g.push(Clutter.P(new THREE.BoxGeometry(0.12, 0.22, 5.8), navy, s * 1.72, 1.88, -0.1, -0.34, 0, 0));
+  }
+  return Clutter.M(g);
+}
+
+function buildWarnGeo(THREE) {
+  return Clutter.M([
+    Clutter.P(new THREE.CylinderGeometry(0.07, 0.08, 1.85, 5), "#5a3a22", 0, 0.92, 0),
+    Clutter.P(new THREE.ConeGeometry(0.55, 0.9, 3), "#e23b32", 0, 2.15, 0),
+    Clutter.P(new THREE.BoxGeometry(0.14, 0.34, 0.07), "#fff8e8", 0, 2.22, 0.1),
+    Clutter.P(new THREE.BoxGeometry(0.14, 0.12, 0.07), "#fff8e8", 0, 1.9, 0.1)
+  ]);
+}
+
 export function installToboggan(THREE, CA, hooks) {
   const feel = Feel.makeFeel();
   const roll = Ride.makeSpring(40, 8);
@@ -955,6 +1100,17 @@ export function installToboggan(THREE, CA, hooks) {
   const keys = {};
   const scratch = { x: 0, y: 0, z: 0 };
   const dummyObj = new THREE.Object3D();
+  dummyObj.rotation.order = "YXZ";
+  let hintUntil = 0;
+  let touchEl = null;
+  let hintTimer = null;
+  const steerBuf = { dir: 0, until: 0 };
+  const boostBuf = { until: 0 };
+  let lodgeMesh = null;
+  let lodgeZs = [];
+  let pennantMesh = null;
+  const pennantZs = [];
+  let culledArch = -1;
 
   function trackTex(tex) {
     if (tex && !ownedTexSet.has(tex)) {
@@ -979,6 +1135,8 @@ export function installToboggan(THREE, CA, hooks) {
   }
 
   function isReducedMotion() {
+    const core = typeof window !== "undefined" ? window.CACore : null;
+    if (core && typeof core.reducedMotion === "function") return core.reducedMotion();
     if (REDUCED_MOTION_MQ && REDUCED_MOTION_MQ.matches) return true;
     if (typeof window !== "undefined" && window.CAReduceMotion) return true;
     const s = CA && CA.state ? CA.state() : null;
@@ -986,6 +1144,8 @@ export function installToboggan(THREE, CA, hooks) {
   }
   function isMuted() {
     if (typeof window !== "undefined" && window.CASfx && typeof window.CASfx.muted === "function" && window.CASfx.muted()) return true;
+    const core = typeof window !== "undefined" ? window.CACore : null;
+    if (core && typeof core.isMuted === "function" && core.isMuted()) return true;
     const s = CA && typeof CA.state === "function" ? CA.state() : null;
     if (s && s.sound === false) return true;
     if (typeof window !== "undefined" && window.CaptainAdventure && typeof window.CaptainAdventure.state === "function") {
@@ -993,6 +1153,20 @@ export function installToboggan(THREE, CA, hooks) {
       if (gs && gs.sound === false) return true;
     }
     return false;
+  }
+  function wantsTouchUi() {
+    if (typeof window === "undefined") return false;
+    try {
+      if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) return true;
+    } catch (err) {
+      if (typeof console !== "undefined" && console.warn) console.warn("v82-toboggan:touchMQ", err);
+    }
+    const points = typeof navigator !== "undefined" ? navigator.maxTouchPoints || 0 : 0;
+    const shortSide = Math.min(window.innerWidth || 0, window.innerHeight || 0);
+    return points > 0 && shortSide > 0 && shortSide <= 900;
+  }
+  function controlsHint() {
+    return "W gas · A left · S / D right · Space boost";
   }
   function playSfx(name) {
     if (isMuted()) return false;
@@ -1078,7 +1252,14 @@ export function installToboggan(THREE, CA, hooks) {
       ".v82-chip{display:inline-block;background:#ffc83d;color:#10243f;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:900;white-space:nowrap}",
       ".v82-lanes{display:flex;gap:8px;margin:10px 0}",
       ".v82-lanes i{flex:1;height:38px;border-radius:10px;background:#d9e4f5;color:#12306a;display:flex;align-items:center;justify-content:center;font-size:15px;font-style:normal;font-weight:900}",
-      ".v82-lanes i.on{background:#ffc83d;color:#10243f}"
+      ".v82-lanes i.on{background:#ffc83d;color:#10243f}",
+      "#v82-touch{position:fixed;inset:0;z-index:32;pointer-events:none;display:none}",
+      "#v82-touch.on{display:block}",
+      ".v82-steer{position:fixed;bottom:24px;width:64px;height:64px;border-radius:999px;border:3px solid #ffcb42;background:rgba(18,48,106,.9);color:#fff8e8;font:900 28px/64px 'Trebuchet MS',sans-serif;text-align:center;pointer-events:auto;box-shadow:0 8px 18px rgba(8,20,44,.32);user-select:none;-webkit-user-select:none}",
+      "#v82-left{left:24px}",
+      "#v82-right{left:100px}",
+      "#v82-boost{position:fixed;right:24px;bottom:24px;min-width:72px;height:64px;padding:0 18px;border-radius:999px;border:3px solid #7ef6ff;background:linear-gradient(135deg,#0d9da8,#19638f);color:#fff8e8;font:900 16px/58px 'Trebuchet MS',sans-serif;text-align:center;pointer-events:auto;box-shadow:0 8px 18px rgba(8,20,44,.32);user-select:none;-webkit-user-select:none}",
+      ".v82-steer.held,#v82-boost.held{filter:brightness(1.18);transform:scale(0.96)}"
     ].join("");
     document.head.appendChild(s);
   }
@@ -1117,6 +1298,61 @@ export function installToboggan(THREE, CA, hooks) {
       qBannerEl.id = "v82-qbanner";
       document.body.appendChild(qBannerEl);
     }
+    ensureTouchPad();
+  }
+
+  function bindHold(el, on, off) {
+    if (!el) return;
+    const down = (e) => {
+      e.preventDefault();
+      el.classList.add("held");
+      on();
+    };
+    const up = (e) => {
+      e.preventDefault();
+      el.classList.remove("held");
+      off();
+    };
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("pointerleave", up);
+  }
+
+  function ensureTouchPad() {
+    if (touchEl || typeof document === "undefined") return;
+    touchEl = document.createElement("div");
+    touchEl.id = "v82-touch";
+    touchEl.innerHTML = '<button type="button" class="v82-steer" id="v82-left" aria-label="Steer left">◀</button><button type="button" class="v82-steer" id="v82-right" aria-label="Steer right">▶</button><button type="button" id="v82-boost" aria-label="Boost">Boost</button>';
+    document.body.appendChild(touchEl);
+    bindHold(touchEl.querySelector("#v82-left"), () => { keys.KeyA = true; steerBuf.dir = -1; steerBuf.until = performance.now() + 130; }, () => { keys.KeyA = false; });
+    bindHold(touchEl.querySelector("#v82-right"), () => { keys.KeyS = true; steerBuf.dir = 1; steerBuf.until = performance.now() + 130; }, () => { keys.KeyS = false; });
+    bindHold(touchEl.querySelector("#v82-boost"), () => { keys.Space = true; boostBuf.until = performance.now() + 130; }, () => { keys.Space = false; });
+  }
+
+  function showTouchPad(on) {
+    if (!touchEl) return;
+    if (on && wantsTouchUi() && phase === "ride") touchEl.classList.add("on");
+    else touchEl.classList.remove("on");
+  }
+
+  function applyInputBuffer() {
+    const now = performance.now();
+    const left = !!(keys.KeyA || keys.ArrowLeft);
+    const right = !!(keys.KeyS || keys.KeyD || keys.ArrowRight);
+    const boost = !!(keys.Space || keys.ShiftLeft || keys.ShiftRight);
+    if (left) {
+      steerBuf.dir = -1;
+      steerBuf.until = now + 130;
+    } else if (right) {
+      steerBuf.dir = 1;
+      steerBuf.until = now + 130;
+    } else if (now < steerBuf.until) {
+      if (steerBuf.dir < 0) keys.KeyA = true;
+      if (steerBuf.dir > 0) keys.KeyS = true;
+    }
+    if (boost) boostBuf.until = now + 130;
+    else if (now < boostBuf.until) keys.Space = true;
   }
 
   function hud(text) {
@@ -1323,53 +1559,111 @@ export function installToboggan(THREE, CA, hooks) {
     coinMesh.computeBoundingSphere();
     scene.add(coinMesh);
 
-    // 6. Glowing teal/gold speed-boost chevron pads painted flush on the trail
+    // 6. Glowing wooden Speed Gates (gold/green chevron) — 1 instanced draw
+    const gateGeo = trackGeo(buildSpeedGateGeo(THREE));
+    const gateMat = trackMat(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const speedGates = new THREE.InstancedMesh(gateGeo, gateMat, BOOST_PADS.length);
+    speedGates.name = "v82-speed-gates";
+    BOOST_PADS.forEach((bp, i) => {
+      dummyObj.position.set(centerX(bp.z) + bp.lane * LANE, trackY(bp.z) + 0.04, bp.z);
+      dummyObj.rotation.set(slopePitch(bp.z), trailYaw(bp.z), 0);
+      dummyObj.scale.set(1, 1, 1);
+      dummyObj.updateMatrix();
+      speedGates.setMatrixAt(i, dummyObj.matrix);
+    });
+    speedGates.instanceMatrix.needsUpdate = true;
+    speedGates.computeBoundingSphere();
+    scene.add(speedGates);
+
     const boostTex = trackTex(makeBoostTexture(THREE));
-    const boostGeo = trackGeo(new THREE.PlaneGeometry(3.2, 6.4));
+    const boostGeo = trackGeo(new THREE.PlaneGeometry(2.6, 4.8));
     boostGeo.rotateX(-Math.PI / 2);
     const boostMat = trackMat(new THREE.MeshBasicMaterial({ map: boostTex, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-    BOOST_PADS.forEach((bp) => {
-      const m = new THREE.Mesh(boostGeo, boostMat);
-      m.position.set(centerX(bp.z) + bp.lane * LANE, trackY(bp.z) + 0.14, bp.z);
-      m.rotation.order = "YXZ";
-      m.rotation.set(slopePitch(bp.z), trailYaw(bp.z), 0);
-      m.name = "v82-boost-pad";
-      scene.add(m);
+    const boostPads = new THREE.InstancedMesh(boostGeo, boostMat, BOOST_PADS.length);
+    boostPads.name = "v82-boost-pads";
+    BOOST_PADS.forEach((bp, i) => {
+      dummyObj.position.set(centerX(bp.z) + bp.lane * LANE, trackY(bp.z) + 0.16, bp.z);
+      dummyObj.rotation.set(slopePitch(bp.z), trailYaw(bp.z), 0);
+      dummyObj.scale.set(1, 1, 1);
+      dummyObj.updateMatrix();
+      boostPads.setMatrixAt(i, dummyObj.matrix);
     });
+    boostPads.instanceMatrix.needsUpdate = true;
+    scene.add(boostPads);
 
-    // 7. Sculpted snow-ramp jumps
-    const rampGeo = trackGeo(Clutter.P(new THREE.BoxGeometry(3.6, 0.9, 5.2), "#eef6fd", 0, 0.15, 0, -0.18, 0, 0));
+    // 7. Sculpted ice-ramp air-time jumps — 1 draw
+    const rampGeo = trackGeo(buildIceRampGeo(THREE));
     const rampMat = trackMat(new THREE.MeshLambertMaterial({ vertexColors: true }));
-    RAMPS.forEach((rp) => {
-      const m = new THREE.Mesh(rampGeo, rampMat);
-      m.position.set(centerX(rp.z) + rp.lane * LANE, trackY(rp.z) + 0.08, rp.z);
-      m.rotation.order = "YXZ";
-      m.rotation.set(slopePitch(rp.z), trailYaw(rp.z), 0);
-      m.name = "v82-snow-ramp";
-      scene.add(m);
+    const ramps = new THREE.InstancedMesh(rampGeo, rampMat, RAMPS.length);
+    ramps.name = "v82-ice-ramps";
+    RAMPS.forEach((rp, i) => {
+      dummyObj.position.set(centerX(rp.z) + rp.lane * LANE, trackY(rp.z) + 0.06, rp.z - 2.0);
+      dummyObj.rotation.set(slopePitch(rp.z), trailYaw(rp.z), 0);
+      dummyObj.scale.set(1, 1, 1);
+      dummyObj.updateMatrix();
+      ramps.setMatrixAt(i, dummyObj.matrix);
     });
+    ramps.instanceMatrix.needsUpdate = true;
+    ramps.computeBoundingSphere();
+    scene.add(ramps);
 
-    // 8. Playful soft snowdrifts & fallen logs (harmless bounce!)
-    const logGeo = trackGeo(Clutter.P(new THREE.CylinderGeometry(0.45, 0.5, 3.2, 7), "#70492a", 0, 0.42, 0, 0, 0, Math.PI / 2));
-    const driftGeo = trackGeo(Clutter.P(new THREE.IcosahedronGeometry(1.15, 1), "#eaf3fb", 0, 0.25, 0, 0, 0, 0, 1.5, 0.55, 0.95));
+    // 8. Playful snow-boulder / pine-log hazards with red warning icons
+    const logGeo = trackGeo(Clutter.M([
+      Clutter.P(new THREE.CylinderGeometry(0.48, 0.54, 3.3, 7), "#70492a", 0, 0.46, 0, 0, 0, Math.PI / 2),
+      Clutter.P(new THREE.CylinderGeometry(0.5, 0.5, 0.18, 7), "#c9a06a", -1.55, 0.46, 0, 0, 0, Math.PI / 2),
+      Clutter.P(new THREE.CylinderGeometry(0.5, 0.5, 0.18, 7), "#c9a06a", 1.55, 0.46, 0, 0, 0, Math.PI / 2)
+    ]));
+    const driftGeo = trackGeo(Clutter.M([
+      Clutter.P(new THREE.DodecahedronGeometry(1.2, 0), "#7b8794", 0, 0.55, 0, 0.15, 0.3, 0.1, 1.2, 0.82, 1.05),
+      Clutter.P(new THREE.DodecahedronGeometry(0.85, 0), "#f4fbff", 0.04, 1.05, -0.04, 0, 0.2, 0, 1.15, 0.38, 1.0)
+    ]));
     const hazMat = trackMat(new THREE.MeshLambertMaterial({ vertexColors: true }));
-    DRIFTS.forEach((dr) => {
-      const m = new THREE.Mesh(dr.kind === "log" ? logGeo : driftGeo, hazMat);
-      m.position.set(centerX(dr.z) + dr.lane * LANE, trackY(dr.z) + 0.04, dr.z);
-      m.rotation.order = "YXZ";
-      m.rotation.set(slopePitch(dr.z), trailYaw(dr.z) + (dr.kind === "log" ? 0.18 : 0), 0);
-      m.name = "v82-playful-prop";
-      scene.add(m);
+    const logs = DRIFTS.filter((d) => d.kind === "log");
+    const drifts = DRIFTS.filter((d) => d.kind !== "log");
+    const logMesh = new THREE.InstancedMesh(logGeo, hazMat, logs.length);
+    const driftMesh = new THREE.InstancedMesh(driftGeo, hazMat, drifts.length);
+    logMesh.name = "v82-hazard-logs";
+    driftMesh.name = "v82-hazard-boulders";
+    logs.forEach((dr, i) => {
+      dummyObj.position.set(centerX(dr.z) + dr.lane * LANE, trackY(dr.z) + 0.04, dr.z);
+      dummyObj.rotation.set(slopePitch(dr.z), trailYaw(dr.z) + 0.18, 0);
+      dummyObj.scale.set(1, 1, 1);
+      dummyObj.updateMatrix();
+      logMesh.setMatrixAt(i, dummyObj.matrix);
     });
+    drifts.forEach((dr, i) => {
+      dummyObj.position.set(centerX(dr.z) + dr.lane * LANE, trackY(dr.z) + 0.04, dr.z);
+      dummyObj.rotation.set(slopePitch(dr.z), trailYaw(dr.z), 0);
+      dummyObj.scale.set(1, 1, 1);
+      dummyObj.updateMatrix();
+      driftMesh.setMatrixAt(i, dummyObj.matrix);
+    });
+    logMesh.instanceMatrix.needsUpdate = true;
+    driftMesh.instanceMatrix.needsUpdate = true;
+    scene.add(logMesh);
+    scene.add(driftMesh);
+
+    const warnGeo = trackGeo(buildWarnGeo(THREE));
+    const warnMesh = new THREE.InstancedMesh(warnGeo, hazMat, DRIFTS.length);
+    warnMesh.name = "v82-hazard-warn";
+    DRIFTS.forEach((dr, i) => {
+      dummyObj.position.set(centerX(dr.z) + dr.lane * LANE + 1.55, trackY(dr.z) + 0.04, dr.z - 1.4);
+      dummyObj.rotation.set(0, trailYaw(dr.z), 0);
+      dummyObj.scale.set(1.15, 1.15, 1.15);
+      dummyObj.updateMatrix();
+      warnMesh.setMatrixAt(i, dummyObj.matrix);
+    });
+    warnMesh.instanceMatrix.needsUpdate = true;
+    scene.add(warnMesh);
 
     // 9. Snow-spray rooster tail behind runners (1 draw call)
     const spGeo = trackGeo(new THREE.DodecahedronGeometry(0.28, 0));
     const spMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf7fbff, transparent: true, opacity: 0.85 }));
-    sprayMesh = new THREE.InstancedMesh(spGeo, spMat, 28);
+    sprayMesh = new THREE.InstancedMesh(spGeo, spMat, 48);
     sprayMesh.name = "v82-snow-spray";
     sprayMesh.frustumCulled = false;
     sprayState.length = 0;
-    for (let i = 0; i < 28; i++) {
+    for (let i = 0; i < 48; i++) {
       sprayState.push({ life: 0, max: 0.5, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, s: 1 });
       dummyObj.position.set(0, -999, 0);
       dummyObj.updateMatrix();
@@ -1396,27 +1690,141 @@ export function installToboggan(THREE, CA, hooks) {
     confettiMesh.instanceMatrix.needsUpdate = true;
     if (confettiMesh.instanceColor) confettiMesh.instanceColor.needsUpdate = true;
     scene.add(confettiMesh);
+
+    // 11. Red-and-cream timber lodge arches every ~10 m (1 draw)
+    const archGeo = trackGeo(buildLodgeArchGeo(THREE));
+    const archMat = trackMat(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    lodgeZs = [];
+    for (let az = 36; az < LEN - 18; az += 10) {
+      if (Math.abs(az - 46) < 18) continue;
+      if (gatesNear(az)) continue;
+      lodgeZs.push(az);
+    }
+    lodgeMesh = new THREE.InstancedMesh(archGeo, archMat, lodgeZs.length);
+    lodgeMesh.name = "v82-lodge-arches";
+    lodgeZs.forEach((az, i) => writeArchMatrix(i, true));
+    lodgeMesh.instanceMatrix.needsUpdate = true;
+    lodgeMesh.computeBoundingSphere();
+    scene.add(lodgeMesh);
+    culledArch = -1;
+
+    // 12. Festive pennant strings between arches (1 draw)
+    const penGeo = trackGeo(buildPennantGeo(THREE));
+    const penMat = trackMat(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const penCount = lodgeZs.length * 5;
+    pennantMesh = new THREE.InstancedMesh(penGeo, penMat, penCount);
+    pennantMesh.name = "v82-pennants";
+    pennantZs.length = 0;
+    let pk = 0;
+    for (let i = 0; i < lodgeZs.length - 1 && pk < penCount; i++) {
+      const zA = lodgeZs[i];
+      const zB = lodgeZs[i + 1];
+      for (let k = 1; k <= 5 && pk < penCount; k++) {
+        const t = k / 6;
+        const pz = zA + (zB - zA) * t;
+        pennantZs.push(pz);
+        writePennantMatrix(pk, true);
+        pk += 1;
+      }
+    }
+    pennantMesh.count = pk;
+    pennantMesh.instanceMatrix.needsUpdate = true;
+    pennantMesh.computeBoundingSphere();
+    scene.add(pennantMesh);
+
+    // 13. Wooden guardrail posts along bends so speed reads (1 draw)
+    const guardGeo = trackGeo(buildGuardGeo(THREE));
+    const guardSpots = [];
+    for (let gz = 40; gz < LEN - 20; gz += 4.2) {
+      if (Math.abs(bankRoll(gz)) < 0.035) continue;
+      const side = bankRoll(gz) > 0 ? 1 : -1;
+      guardSpots.push({ z: gz, side: side });
+    }
+    const guards = new THREE.InstancedMesh(guardGeo, archMat, Math.max(1, guardSpots.length));
+    guards.name = "v82-guardrails";
+    guardSpots.forEach((gs, i) => {
+      dummyObj.position.set(centerX(gs.z) + gs.side * (TRAIL_HALF + 1.15), trackY(gs.z), gs.z);
+      dummyObj.rotation.set(0, trailYaw(gs.z) + (gs.side > 0 ? 0 : Math.PI), 0);
+      dummyObj.scale.set(1, 1, 1);
+      dummyObj.updateMatrix();
+      guards.setMatrixAt(i, dummyObj.matrix);
+    });
+    guards.count = guardSpots.length;
+    guards.instanceMatrix.needsUpdate = true;
+    guards.computeBoundingSphere();
+    scene.add(guards);
+  }
+
+  function gatesNear(zz) {
+    return LANES.some((g) => Math.abs(g.z - zz) < 16);
+  }
+
+  function writeArchMatrix(i, visible) {
+    if (!lodgeMesh || i < 0 || i >= lodgeZs.length) return;
+    const az = lodgeZs[i];
+    dummyObj.position.set(centerX(az), trackY(az), az);
+    dummyObj.rotation.set(slopePitch(az), trailYaw(az), bankRoll(az) * 0.35);
+    dummyObj.scale.setScalar(visible ? 1 : 0);
+    dummyObj.updateMatrix();
+    lodgeMesh.setMatrixAt(i, dummyObj.matrix);
+  }
+
+  function writePennantMatrix(i, visible) {
+    if (!pennantMesh || i < 0 || i >= pennantZs.length) return;
+    const pz = pennantZs[i];
+    const sag = Math.sin(((i % 5) + 1) / 6 * Math.PI) * 0.55;
+    dummyObj.position.set(centerX(pz), trackY(pz) + 8.72 - sag, pz);
+    dummyObj.rotation.set(0.15, trailYaw(pz), (i % 2 ? 0.18 : -0.18));
+    dummyObj.scale.setScalar(visible ? 1 : 0);
+    dummyObj.updateMatrix();
+    pennantMesh.setMatrixAt(i, dummyObj.matrix);
+  }
+
+  function cullNearArch() {
+    if (!lodgeMesh || !cam) return;
+    const cz = cam.position.z;
+    let hide = -1;
+    for (let i = 0; i < lodgeZs.length; i++) {
+      if (lodgeZs[i] > cz - 1.2 && lodgeZs[i] < cz + 8.5) {
+        hide = i;
+        break;
+      }
+    }
+    if (hide === culledArch) return;
+    if (culledArch >= 0) writeArchMatrix(culledArch, true);
+    if (hide >= 0) writeArchMatrix(hide, false);
+    culledArch = hide;
+    lodgeMesh.instanceMatrix.needsUpdate = true;
+    if (pennantMesh) {
+      const hz = hide >= 0 ? lodgeZs[hide] : -9999;
+      for (let i = 0; i < pennantZs.length; i++) {
+        const near = hide >= 0 && pennantZs[i] > hz - 0.5 && pennantZs[i] < hz + 10.2;
+        writePennantMatrix(i, !near);
+      }
+      pennantMesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   function buildWorld() {
     if (scene) return;
     scene = new THREE.Scene();
-    scene.background = new THREE.Color("#b8d7f0");
-    scene.fog = new THREE.Fog("#e2d9cd", 220, 680);
+    scene.background = new THREE.Color("#7eb6ea");
+    scene.fog = new THREE.Fog("#cfe4f6", 280, 820);
 
-    // Bright stylized golden-hour lighting + cool alpine sky fill
+    // Warm alpine sunlight + cool sky fill so snow stays bright without washing out
     scene.add(trackMeshTree(buildSkyDome(THREE)));
-    const sun = new THREE.DirectionalLight(0xffe6bf, 1.38);
-    sun.position.set(60, 82, 120);
+    const sun = new THREE.DirectionalLight(0xffe0b0, 1.55);
+    sun.position.set(48, 90, 110);
     scene.add(sun);
-    scene.add(new THREE.HemisphereLight(0x9fd0ff, 0x8ea4bd, 0.82));
-    const rim = new THREE.DirectionalLight(0xb2d4ff, 0.35);
-    rim.position.set(-40, 25, -80);
+    scene.add(new THREE.HemisphereLight(0xb7dcff, 0xc9b089, 0.92));
+    const rim = new THREE.DirectionalLight(0xffc98a, 0.42);
+    rim.position.set(-36, 28, -70);
     scene.add(rim);
 
     // Continuous swept downhill trail with corduroy snow 3-lane guides
     const trackTex = trackTexFn(makeSnowTrackTexture(THREE));
     scene.add(trackMeshTree(buildTrailMesh(THREE, trackTex)));
+    scene.add(trackMeshTree(buildBumperMesh(THREE)));
 
     // Wide valley flanks + layered distant mountain peaks
     scene.add(trackMeshTree(buildValleyTerrain(THREE)));
@@ -1520,7 +1928,7 @@ export function installToboggan(THREE, CA, hooks) {
     lines = Ride.makeSpeedLines(kit, sled, { n: 18, spread: 3.4, reach: 9 });
     if (lines && lines.mesh) trackMeshTree(lines.mesh);
 
-    cam = new THREE.PerspectiveCamera(58, 1194 / 834, 0.1, 1300);
+    cam = new THREE.PerspectiveCamera(65, 1194 / 834, 0.1, 1300);
   }
 
   function trackTexFn(t) { return trackTex(t); }
@@ -1584,7 +1992,11 @@ export function installToboggan(THREE, CA, hooks) {
         lastBoost = i;
         boostUntil = simTime + 1.8;
         speed = Math.max(speed, BOOST * 1.06);
-        if (!quiet) emitSpray(centerX(z) + lat * LANE, trackY(z), z, trailYaw(z), 1.8);
+        playSfx("coin");
+        if (!quiet) {
+          feel.startHitStop(3 / 60);
+          emitSpray(centerX(z) + lat * LANE, trackY(z), z, trailYaw(z), 2.2);
+        }
       }
     });
     // Snow-ramp jumps
@@ -1593,6 +2005,8 @@ export function installToboggan(THREE, CA, hooks) {
       if (Math.abs(z - rp.z) < 3.6 && Math.abs(lat - rp.lane) < 0.55 && airY <= 0.1) {
         lastRamp = i;
         airV = 9.4;
+        playSfx("right");
+        if (!quiet) emitSpray(centerX(z) + lat * LANE, trackY(z), z, trailYaw(z), 1.5);
       }
     });
     // Soft snowdrifts / fallen logs (playful bounce, never punitive)
@@ -1614,7 +2028,11 @@ export function installToboggan(THREE, CA, hooks) {
         airY = 0;
         airV = 0;
         squash = quiet ? 0 : 1.0;
-        if (!quiet) emitSpray(centerX(z) + lat * LANE, trackY(z), z, trailYaw(z), 1.9);
+        playSfx("coin");
+        if (!quiet) {
+          feel.startHitStop(2 / 60);
+          emitSpray(centerX(z) + lat * LANE, trackY(z), z, trailYaw(z), 2.3);
+        }
       }
     }
     squash = Math.max(0, squash - dt * 4.5);
@@ -1706,8 +2124,8 @@ export function installToboggan(THREE, CA, hooks) {
     const startFrame = z < 44 ? (1 - Math.max(0, z) / 44) : 0;
     const pose = Feel.chasePose({
       x: 0, y: p.y + 0.4 + airY * 0.5, speed: speed, top: BOOST,
-      behind: 7.8 + 1.8 * k + startFrame * 4.2, height: 3.35 + 0.65 * k + startFrame * 1.45,
-      look: 14 + startFrame * 6, lookY: 1.4 + startFrame * 2.2, fov0: 58 + startFrame * 6, fovKick: quiet ? 0 : 9, minY: p.y + 2.2
+      behind: 8.4 + 1.5 * k + startFrame * 3.2, height: 4.15 + 0.45 * k + startFrame * 0.9,
+      look: 13 + startFrame * 3, lookY: 1.55 + startFrame * 1.2, fov0: 65 + startFrame * 2, fovKick: quiet ? 0 : 10, minY: p.y + 2.4
     });
     const fx = Math.sin(p.yaw);
     const fz = Math.cos(p.yaw);
@@ -1721,7 +2139,7 @@ export function installToboggan(THREE, CA, hooks) {
     cam.position.y += (scratch.y - cam.position.y) * a;
     cam.position.z += (scratch.z - cam.position.z) * a;
     cam.fov += (pose.fov - cam.fov) * a;
-    const lookZ = z + pose.lz;
+    const lookZ = z + Math.max(10, Math.min(15, pose.lz));
     cam.lookAt(centerX(lookZ) + lat * LANE * 0.55, trackY(lookZ) + 1.55, lookZ);
     cam.updateProjectionMatrix();
 
@@ -1738,7 +2156,7 @@ export function installToboggan(THREE, CA, hooks) {
     const airPitch = airY > 0.05 ? -Math.min(0.28, airV * 0.03) : 0;
     const wobble = simTime < bounceUntil && !quiet ? Math.sin(simTime * 36) * 0.12 : 0;
     sled.position.set(p.x, p.y + 0.16 + airY, p.z);
-    sled.rotation.set(p.pitch + airPitch, p.yaw, lean + p.bank * 0.55 + wobble);
+    sled.rotation.set(p.pitch + airPitch, p.yaw, lean * 1.55 + p.bank * 0.9 + wobble);
     const sx = 1.68 * (1 + squash * 0.1);
     const sy = 1.68 * (1 - squash * 0.12);
     sled.scale.set(sx, sy, sx);
@@ -1746,7 +2164,7 @@ export function installToboggan(THREE, CA, hooks) {
     // Animate explorer rider lean & trailing red/gold scarf
     const ud = sled.userData;
     if (ud && ud.rider) {
-      ud.rider.rotation.z = quiet ? 0 : -steerDir * 0.18;
+      ud.rider.rotation.z = quiet ? 0 : -steerDir * 0.28;
     }
     if (ud && ud.scarf) {
       ud.scarf.forEach((seg, i) => {
@@ -1760,6 +2178,7 @@ export function installToboggan(THREE, CA, hooks) {
     }
 
     if (lines) lines.update(0, 0.7, 0, quiet ? 0 : Math.max(0, Math.min(1, (speed + (boosting ? 6 : 0)) / 22)), z);
+    cullNearArch();
     updateRideHud();
   }
 
@@ -1776,6 +2195,7 @@ export function installToboggan(THREE, CA, hooks) {
     const back = keys.KeyZ || keys.ArrowDown;
     let target = gas && !back ? (boost ? BOOST : CRUISE) : back ? 8 : CRUISE * 0.7;
     if (performance.now() < slowUntil) target *= 0.55;
+    speed *= Math.exp(-0.18 * dt);
     speed += (target - speed) * (1 - Math.exp(-1.6 * dt));
     const steer = (keys.KeyS || keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
     lat += steer * dt * 1.8;
@@ -1809,7 +2229,7 @@ export function installToboggan(THREE, CA, hooks) {
       });
     }
     aim(dt, boost);
-    if (!card) hud(pending && performance.now() < slowUntil ? pending.fact : "");
+    if (!card && pending && performance.now() < slowUntil) hud(pending.fact);
     if (z >= LEN) finish();
   }
 
@@ -1930,8 +2350,11 @@ export function installToboggan(THREE, CA, hooks) {
     document.body.classList.add("v82-riding");
     if (hudEl) hudEl.classList.add("on");
     cam.position.set(centerX(8), trackY(8) + 5.8, -5.5);
+    hintUntil = performance.now() + 2600;
     aim(0.016, false);
-    hud("A left · S / D right · W gas · Space boost");
+    if (!wantsTouchUi()) hud(controlsHint());
+    else hud("");
+    showTouchPad(true);
     scheduleFrame();
   }
 
@@ -1945,8 +2368,13 @@ export function installToboggan(THREE, CA, hooks) {
     if (typeof document !== "undefined" && document.body) document.body.classList.remove("v82-riding");
     if (hudEl) hudEl.classList.remove("on");
     if (qBannerEl) qBannerEl.classList.remove("on");
+    showTouchPad(false);
     closeCard();
     hud("");
+    hintUntil = 0;
+    keys.KeyA = false;
+    keys.KeyS = false;
+    keys.Space = false;
     entryLeft = ENTRY.slice();
     if (gates.length) gates.forEach((g) => { g.hit = false; });
   }
@@ -1967,12 +2395,23 @@ export function installToboggan(THREE, CA, hooks) {
       scheduleFrame();
     }
   }
+  function onPageHide() {
+    cancelFrame();
+  }
+  function onPageShow() {
+    last = performance.now();
+    if (running && !disposed) scheduleFrame();
+  }
 
   function attachListeners() {
     if (listenersOn || typeof document === "undefined") return;
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("keyup", onKey, true);
     document.addEventListener("visibilitychange", onVisibilityChange);
+    if (typeof window !== "undefined") {
+      window.addEventListener("pagehide", onPageHide);
+      window.addEventListener("pageshow", onPageShow);
+    }
     listenersOn = true;
   }
   function detachListeners() {
@@ -1980,6 +2419,10 @@ export function installToboggan(THREE, CA, hooks) {
     document.removeEventListener("keydown", onKey, true);
     document.removeEventListener("keyup", onKey, true);
     document.removeEventListener("visibilitychange", onVisibilityChange);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
+    }
     listenersOn = false;
   }
   attachListeners();
@@ -1996,7 +2439,18 @@ export function installToboggan(THREE, CA, hooks) {
     const now = performance.now();
     const dt = Math.max(0.001, Math.min(0.05, (now - last) / 1000));
     last = now;
-    step(dt);
+    applyInputBuffer();
+    if (!isReducedMotion() && feel.hitStop > 0) {
+      feel.tick(dt);
+      aim(dt, !!(keys.Space || keys.ShiftLeft || keys.ShiftRight));
+    } else {
+      step(dt);
+    }
+    if (running && !card) {
+      if (pending && performance.now() < slowUntil) hud(pending.fact);
+      else if (!wantsTouchUi() && performance.now() < hintUntil) hud(controlsHint());
+      else if (performance.now() >= hintUntil) hud("");
+    }
     if (running && CA.renderer) CA.renderer.render(scene, cam);
     if (running) scheduleFrame();
   }
@@ -2067,7 +2521,7 @@ export function installToboggan(THREE, CA, hooks) {
       const lz = z + 26;
       cam.lookAt(centerX(lz) + lat * LANE * 0.35, trackY(lz) + 2.2, lz);
     }
-    cam.fov = o.fov || 58;
+    cam.fov = o.fov || 65;
     cam.updateProjectionMatrix();
     if (CA.renderer) CA.renderer.render(scene, cam);
     return {
@@ -2083,13 +2537,18 @@ export function installToboggan(THREE, CA, hooks) {
     disposed = true;
     stop();
     detachListeners();
-    ["v82-sled", "v82-hud", "v82-qbanner", "v82-sled-style"].forEach((id) => {
+    ["v82-sled", "v82-hud", "v82-qbanner", "v82-sled-style", "v82-touch"].forEach((id) => {
       const el = document.getElementById(id);
       if (el && el.parentNode) el.parentNode.removeChild(el);
     });
     hudEl = null;
     hudRefs = null;
     qBannerEl = null;
+    touchEl = null;
+    if (hintTimer != null) {
+      clearTimeout(hintTimer);
+      hintTimer = null;
+    }
     const seen = new Set();
     const drop = (r) => {
       if (!r || seen.has(r) || typeof r.dispose !== "function") return;
@@ -2124,6 +2583,11 @@ export function installToboggan(THREE, CA, hooks) {
     sprayMesh = null;
     coinMesh = null;
     confettiMesh = null;
+    lodgeMesh = null;
+    lodgeZs = [];
+    pennantMesh = null;
+    pennantZs.length = 0;
+    culledArch = -1;
   }
 
   return {

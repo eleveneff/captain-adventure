@@ -1827,7 +1827,12 @@
       document.getElementById("arch-prac").onclick = () => { session.phase = "practice"; renderQ(); };
       return;
     }
-    const buttons = shown.choices.map((choice, i) => `<button type="button" data-i="${i}">${esc(choice)}</button>`).join("");
+    const order = shown.choices.map((_, i) => i);
+    for (let k = order.length - 1; k > 0; k--) {
+      const r = Math.floor(Math.random() * (k + 1));
+      const tmp = order[k]; order[k] = order[r]; order[r] = tmp;
+    }
+    const buttons = order.map((origIdx) => `<button type="button" data-i="${origIdx}">${esc(shown.choices[origIdx])}</button>`).join("");
     const lead = session.i === 0 && session.phase === "ask" ? `<div id="arch-pass">${esc(PASSAGE)}</div>` : `<p>${esc(item.fact)}</p>`;
     card.style.display = "block";
     card.innerHTML = `<div style="font-weight:800">${title}</div>${lead}<p style="font-weight:700">${esc(shown.question)}</p>${buttons}<button type="button" id="arch-close">Close</button>`;

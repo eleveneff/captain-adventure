@@ -112,6 +112,44 @@
     Object.freeze({ id: "ped-1962", order: 3, year: "1962", title: "Memorial Dedicated", x: 6.4, y: 1.72, z: 3.1, detail: TIMELINE[3].detail })
   ]);
 
+  const QUEST_PROX_RADIUS = 2.5;
+  const QUEST_DWELL_SEC = 0.45;
+  const STAR_SAVE_KEY = "ca-pearl-harbor-star-v1";
+
+  function getStorage() {
+    try {
+      if (root && root.localStorage) return root.localStorage;
+      if (typeof localStorage !== "undefined") return localStorage;
+    } catch (err) {
+      _warnOnce("pearl-harbor:storage-access", err);
+    }
+    return null;
+  }
+
+  function isStarSaved() {
+    const ls = getStorage();
+    if (!ls || typeof ls.getItem !== "function") return false;
+    try {
+      return ls.getItem(STAR_SAVE_KEY) === "1";
+    } catch (err) {
+      _warnOnce("pearl-harbor:star-read", err);
+      return false;
+    }
+  }
+
+  function saveStarReward() {
+    if (isStarSaved()) return false;
+    const ls = getStorage();
+    if (!ls || typeof ls.setItem !== "function") return false;
+    try {
+      ls.setItem(STAR_SAVE_KEY, "1");
+      return true;
+    } catch (err) {
+      _warnOnce("pearl-harbor:star-write", err);
+      return false;
+    }
+  }
+
   // Harbor pier spatial audio origin (world coords of dock tip)
   const PIER_AUDIO_ORIGIN = Object.freeze({
     x: ANCHOR.x - 8.6,
@@ -189,6 +227,14 @@
       }, snapshot());
     }
 
+    function markCompleted() {
+      visited.length = 0;
+      for (let i = 0; i < QUEST_PEDESTALS.length; i++) visited.push(QUEST_PEDESTALS[i].id);
+      stepIndex = QUEST_PEDESTALS.length;
+      starEarned = true;
+      return snapshot();
+    }
+
     function reset() {
       stepIndex = 0;
       mistakes = 0;
@@ -197,7 +243,7 @@
       return snapshot();
     }
 
-    return { visit, snapshot, reset, progressText };
+    return { visit, snapshot, reset, markCompleted, progressText };
   }
 
   function createAudioEngine() {
@@ -891,7 +937,12 @@
 
     // 10. Four chronological timeline mini-quest pedestals (3 InstancedMesh calls -> 18 total draws)
     const quest = createQuestState();
+    if (!opts.ignoreSavedStar && isStarSaved()) {
+      quest.markCompleted();
+    }
     const audio = createAudioEngine();
+    let dwellId = null;
+    let dwellSec = 0;
 
     const pedShaftGeo = trackGeo(new THREE.BoxGeometry(0.68, 1.35, 0.68));
     const pedShafts = new THREE.InstancedMesh(pedShaftGeo, stoneMat, QUEST_PEDESTALS.length);
@@ -1038,9 +1089,83 @@
       };
     }
 
+    function visitPedestal(idOrIndex, listener) {
+      const res = quest.visit(idOrIndex);
+      syncPedestalBeacons();
+      if (res.ok && !res.alreadyComplete) {
+        audio.playHarborBell(listener);
+        if (res.justEarnedStar) {
+          audio.playFoghorn(listener);
+          res.newlySavedStar = saveStarReward();
+        }
+      }
+      return res;
+    }
+
+    function findNearPedestal(worldX, worldZ, radius) {
+      const r = Number.isFinite(radius) ? radius : QUEST_PROX_RADIUS;
+      let best = null;
+      let bestD = r;
+      for (let i = 0; i < QUEST_PEDESTALS.length; i++) {
+        const p = QUEST_PEDESTALS[i];
+        const d = Math.hypot(worldX - (ANCHOR.x + p.x), worldZ - (ANCHOR.z + p.z));
+        if (d <= bestD) {
+          bestD = d;
+          best = p;
+        }
+      }
+      return best ? { pedestal: best, distance: Number(bestD.toFixed(2)) } : null;
+    }
+
+    function stepProximity(worldX, worldZ, dt, proxOpts) {
+      if (disposed) return { nearPedestal: null, nearDistance: Infinity, dwellProgress: 0, triggered: null, state: quest.snapshot() };
+      const po = proxOpts || {};
+      const interact = !!po.interact;
+      const radius = Number.isFinite(po.radius) ? po.radius : QUEST_PROX_RADIUS;
+      const hit = findNearPedestal(worldX, worldZ, radius);
+      if (!hit) {
+        dwellId = null;
+        dwellSec = 0;
+        return { nearPedestal: null, nearDistance: Infinity, dwellProgress: 0, triggered: null, state: quest.snapshot() };
+      }
+      const p = hit.pedestal;
+      const qs = quest.snapshot();
+      if (qs.completed) {
+        dwellId = null;
+        dwellSec = 0;
+        return { nearPedestal: p, nearDistance: hit.distance, dwellProgress: 1, triggered: null, state: qs };
+      }
+      if (dwellId !== p.id) {
+        dwellId = p.id;
+        dwellSec = 0;
+      }
+      if (!interact) {
+        const stepDt = Math.min(Math.max(0, Number(dt) || 0), 0.1);
+        dwellSec += stepDt;
+      }
+      const dwellProgress = interact ? 1 : Math.min(1, dwellSec / QUEST_DWELL_SEC);
+      let triggered = null;
+      if (interact || dwellSec >= QUEST_DWELL_SEC) {
+        // Trigger on explicit E/tap OR once dwell completes (avoid repeating wrong-order spam while standing still)
+        if (interact || !qs.visited.includes(p.id)) {
+          triggered = visitPedestal(p.id, { x: worldX, z: worldZ });
+          dwellSec = -0.75; // brief cooldown before re-evaluating same pedestal
+        }
+      }
+      return {
+        nearPedestal: p,
+        nearDistance: hit.distance,
+        dwellProgress: Math.max(0, dwellProgress),
+        triggered,
+        state: quest.snapshot()
+      };
+    }
+
     function dispose() {
       if (disposed) return;
       disposed = true;
+      dwellId = null;
+      dwellSec = 0;
       stopSpeech();
       audio.dispose();
       if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
@@ -1090,17 +1215,14 @@
       stopSpeech,
       isMotionPaused,
       questPedestals: QUEST_PEDESTALS,
-      visitPedestal: function (idOrIndex, listener) {
-        const res = quest.visit(idOrIndex);
-        syncPedestalBeacons();
-        if (res.ok && !res.alreadyComplete) {
-          audio.playHarborBell(listener);
-          if (res.justEarnedStar) audio.playFoghorn(listener);
-        }
-        return res;
-      },
+      visitPedestal,
+      stepProximity,
+      findNearPedestal,
+      isStarSaved,
       getQuestState: function () { return quest.snapshot(); },
       resetQuest: function () {
+        dwellId = null;
+        dwellSec = 0;
         const res = quest.reset();
         syncPedestalBeacons();
         return res;
@@ -1124,6 +1246,11 @@
     PASSAGE,
     TIMELINE,
     QUEST_PEDESTALS,
+    QUEST_PROX_RADIUS,
+    QUEST_DWELL_SEC,
+    STAR_SAVE_KEY,
+    isStarSaved,
+    saveStarReward,
     PIER_AUDIO_ORIGIN,
     computeSpatialGain,
     createQuestState,

@@ -435,7 +435,7 @@ function boot(CA) {
   const scenery = Track.buildBlueFlameTrackScenery(THREE, CA);
   if (scenery) scenery.setRaceActive(CA.mode === "blueflame");
   window.__v82scenery = scenery;
-  const sled = installToboggan(THREE, CA, { env: sky });
+  let sled = installToboggan(THREE, CA, { env: sky });
   window.CAV82Track = Track;
   window.CAV82 = {
     aimRally(cam, race) {
@@ -455,8 +455,14 @@ function boot(CA) {
     rivalLat(car, idx) {
       return Math.sin(car.u * Math.PI * 4 + idx) * 0.42;
     },
-    startToboggan: () => sled.start(),
+    startToboggan: () => sled && sled.start && sled.start(),
     disposeToboggan: () => sled && sled.dispose && sled.dispose(),
+    rebuildToboggan: () => {
+      if (sled && sled.dispose) sled.dispose();
+      sled = installToboggan(THREE, CA, { env: sky });
+      window.CAV82.toboggan = sled;
+      return sled;
+    },
     toboggan: sled,
     sky: sky,
     rushmore: () => rushmoreBuilt,
@@ -484,8 +490,10 @@ function boot(CA) {
   }
   hook();
   const _v82HookTimer = setInterval(hook, 400);
+  let _v82PollTimer = null;
   window.addEventListener("pagehide", () => {
     clearInterval(_v82HookTimer);
+    if (_v82PollTimer) { clearInterval(_v82PollTimer); _v82PollTimer = null; }
     if (window.CAV82 && window.CAV82.disposeToboggan) window.CAV82.disposeToboggan();
   });
   const liberty = window.CaptainLiberty;
@@ -518,7 +526,7 @@ function boot(CA) {
     window.CAV82.startToboggan();
   }, true);
   let mode = CA.mode;
-  setInterval(() => {
+  _v82PollTimer = setInterval(() => {
     if (document.hidden || window.__v82Ride) return;
     if (!window.__v82scenery) return;
     if (CA.mode !== mode) {

@@ -912,7 +912,10 @@
         CA.camera.fov = 55;
         CA.camera.updateProjectionMatrix();
       }
-      if (root.InteriorRoom) root.InteriorRoom.rest();
+      if (root.InteriorRoom) {
+        if (root.InteriorRoom.stopHoldTimer) root.InteriorRoom.stopHoldTimer();
+        root.InteriorRoom.rest();
+      }
       if (CA.captain && root.HarborLodge && root.HarborLodge.leavePos) {
         const lp = root.HarborLodge.leavePos();
         CA.captain.position.set(lp.x, lp.y, lp.z);

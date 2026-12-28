@@ -1979,7 +1979,8 @@
       monuments: monuments,
       labels: labels,
       culled: culled,
-      background: CA.scene.background || null
+      background: CA.scene.background || null,
+      fog: CA.scene.fog || null
     };
     deckPivot.add(root);
     root.position.set(-statue.position.x, -statue.position.y, -statue.position.z);
@@ -2030,7 +2031,7 @@
     deckPivot = null;
     seaMesh = null;
     CA.scene.background = home.background;
-    CA.scene.fog = null;
+    CA.scene.fog = home.fog;
     if (CA.camera && home.far != null) {
       CA.camera.far = home.far;
       if (CA.camera.updateProjectionMatrix) CA.camera.updateProjectionMatrix();
@@ -2233,7 +2234,12 @@
       document.getElementById("lib-prac").onclick = () => { session.phase = "practice"; renderQ(); };
       return;
     }
-    const buttons = shown.choices.map((choice, i) => `<button type="button" data-i="${i}">${esc(choice)}</button>`).join("");
+    const order = shown.choices.map((_, i) => i);
+    for (let k = order.length - 1; k > 0; k--) {
+      const r = Math.floor(Math.random() * (k + 1));
+      const tmp = order[k]; order[k] = order[r]; order[r] = tmp;
+    }
+    const buttons = order.map((origIdx) => `<button type="button" data-i="${origIdx}">${esc(shown.choices[origIdx])}</button>`).join("");
     const lead = session.phase === "practice" ? `<p>This practice does not change your coins.</p>` : `<p id="lib-pass">${esc(PASSAGE)}</p>`;
     card.innerHTML = `<div style="font-weight:800">${title}</div>${lead}<p style="font-weight:700">${esc(shown.question)}</p>${buttons}<button type="button" id="lib-close">Close</button>`;
     card.querySelectorAll("button[data-i]").forEach((btn) => {

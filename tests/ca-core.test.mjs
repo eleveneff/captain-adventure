@@ -674,4 +674,53 @@ test("disposeObjectGpu handles uniform texture arrays, non-texture disposables, 
   assert.equal(stats.other, 2); // renderTarget + instanced.dispose()
 });
 
+test("SceneManager forwards onReleaseTexture and disposeSharedChildren into createRegistry / disposeObjectGpu", () => {
+  const { CACore } = makeEnv();
+  const released = [];
+  let cachedTexDirectDispose = 0;
+  let sharedParentGeoDispose = 0;
+  let childMeshGeoDispose = 0;
+
+  const mgr = CACore.createSceneManager({
+    onReleaseTexture(tex, key) {
+      released.push({ tex, key });
+    },
+    disposeSharedChildren: true
+  });
+
+  const cachedTex = {
+    isTexture: true,
+    userData: { __v82CacheKey: "pearl:plaque" },
+    dispose() { cachedTexDirectDispose++; }
+  };
+
+  mgr.register("forwarded", {
+    mount({ registry }) {
+      registry.trackObject({
+        userData: { shared: true },
+        geometry: { dispose() { sharedParentGeoDispose++; } },
+        children: [
+          {
+            isMesh: true,
+            geometry: { dispose() { childMeshGeoDispose++; } },
+            material: {
+              map: cachedTex,
+              dispose() {}
+            }
+          }
+        ]
+      });
+    }
+  });
+
+  mgr.mount("forwarded");
+  assert.equal(mgr.dispose("forwarded"), true);
+  assert.equal(sharedParentGeoDispose, 0);
+  assert.equal(childMeshGeoDispose, 1);
+  assert.equal(cachedTexDirectDispose, 0);
+  assert.equal(released.length, 1);
+  assert.equal(released[0].tex, cachedTex);
+  assert.equal(released[0].key, "pearl:plaque");
+});
+
 console.log("tests/ca-core.test.mjs: ALL " + passed + "/" + passed + " TESTS PASSED");

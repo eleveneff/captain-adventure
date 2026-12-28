@@ -16,6 +16,11 @@ const REDUCED_MOTION_MQ =
 
 const _v82TexCache = new Map();
 
+export function getTrackTexRefCount(key) {
+  const entry = _v82TexCache.get(key);
+  return entry ? entry.refs : 0;
+}
+
 export function isTrackReducedMotion(CA) {
   if (REDUCED_MOTION_MQ && REDUCED_MOTION_MQ.matches) return true;
   if (typeof window !== "undefined" && (window.CAReduceMotion || window.__videoPause)) return true;
@@ -661,6 +666,9 @@ function makeGantryTex(THREE, title, CA) {
 export function upgradeRallyScenery(THREE, rallyGroup, rallyPad, CA = null) {
   if (!rallyGroup || !rallyPad || !rallyPad.course || !rallyPad.course.length) return null;
   if (rallyGroup.getObjectByName("v82-rally-scenery")) return null;
+  if (rallyGroup.userData && rallyGroup.userData.__v82RallyDisposed) {
+    delete rallyGroup.userData.__v82RallyDisposed;
+  }
 
   const extra = new THREE.Group();
   extra.name = "v82-rally-scenery";

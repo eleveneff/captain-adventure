@@ -500,7 +500,7 @@ function boot(CA) {
     if (_v82PollTimer !== null) { clearInterval(_v82PollTimer); _v82PollTimer = null; }
   }
   function startV82Timers() {
-    if (_v82HookTimer === null) _v82HookTimer = setInterval(hook, 400);
+    if (_v82HookTimer === null) _v82HookTimer = setInterval(() => { if (!_v82IsManuallyPaused()) hook(); }, 400);
     if (_v82PollTimer === null) _v82PollTimer = setInterval(pollTick, 500);
   }
   window.addEventListener("pagehide", () => {
@@ -511,10 +511,8 @@ function boot(CA) {
   window.addEventListener("pageshow", (ev) => {
     if ((ev && ev.persisted) || _v82PageHidden) {
       _v82PageHidden = false;
-      if (!_v82IsManuallyPaused()) {
-        hook();
-        startV82Timers();
-      }
+      if (!_v82IsManuallyPaused()) hook();
+      startV82Timers();
     }
   });
   const liberty = window.CaptainLiberty;
@@ -548,7 +546,7 @@ function boot(CA) {
   }, true);
   let mode = CA.mode;
   function pollTick() {
-    if (document.hidden || window.__v82Ride) return;
+    if (document.hidden || _v82IsManuallyPaused() || window.__v82Ride) return;
     if (!window.__v82scenery) return;
     if (CA.mode !== mode) {
       mode = CA.mode;

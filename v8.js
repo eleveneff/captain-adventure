@@ -343,12 +343,23 @@
         try { CA.renderer.compile(CA.scene, CA.camera); root.__v8compiled = 1; } catch (err) { root.__v8compiled = 0; }
       }, 800);
     }
-    if (root.__v8Timer) { root.clearInterval(root.__v8Timer); root.__v8Timer = 0; }
-    root.__v8Timer = root.setInterval(function () { if (root.document && root.document.hidden) return; rescue(CA); tint(CA); }, 400);
+    function startV8Timer() {
+      if (root.__v8Timer) return;
+      root.__v8Timer = root.setInterval(function () { if (root.document && root.document.hidden) return; rescue(CA); tint(CA); }, 400);
+    }
+    function stopV8Timer() {
+      if (root.__v8Timer) { root.clearInterval(root.__v8Timer); root.__v8Timer = 0; }
+    }
+    stopV8Timer();
+    startV8Timer();
     rideFx(CA);
     auditPass(CA);
-    root.__v8 = { posts: posts, hemi: !!hemi, wind: true, mat: typeof CA.mat === "function", stop: function () { if (root.__v8Timer) { root.clearInterval(root.__v8Timer); root.__v8Timer = 0; } } };
-    if (root.addEventListener && !root.__v8PageHide) { root.__v8PageHide = 1; root.addEventListener("pagehide", function () { if (root.__v8 && root.__v8.stop) root.__v8.stop(); }); }
+    root.__v8 = { posts: posts, hemi: !!hemi, wind: true, mat: typeof CA.mat === "function", start: startV8Timer, stop: stopV8Timer };
+    if (root.addEventListener && !root.__v8PageHide) {
+      root.__v8PageHide = 1;
+      root.addEventListener("pagehide", function () { if (root.__v8 && root.__v8.stop) root.__v8.stop(); });
+      root.addEventListener("pageshow", function (event) { if (event && event.persisted && root.__v8 && root.__v8.start) root.__v8.start(); });
+    }
   }
 
   function rideFx(CA) {

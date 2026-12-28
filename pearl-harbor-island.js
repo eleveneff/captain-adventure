@@ -508,8 +508,28 @@
     };
   }
 
-  // ---------- 3. Guard Helpers (Audio, Motion, Pause, Visibility) ----------
-  function isMuted() {
+  // ---------- 3. Guard Helpers (CACore-aware with safe fallback) ----------
+  function getCACore(opts) {
+    if (opts && opts.CACore && typeof opts.CACore === "object") return opts.CACore;
+    if (root && root.CACore && typeof root.CACore === "object") return root.CACore;
+    return null;
+  }
+
+  function clampDt(dt, maxDt, opts) {
+    const core = getCACore(opts);
+    if (core && typeof core.clampDt === "function") {
+      return core.clampDt(dt, maxDt);
+    }
+    const limit = typeof maxDt === "number" && Number.isFinite(maxDt) && maxDt >= 0 ? maxDt : 0.05;
+    if (typeof dt !== "number" || !Number.isFinite(dt) || dt <= 0) return 0;
+    return dt > limit ? limit : dt;
+  }
+
+  function isMuted(opts) {
+    const core = getCACore(opts);
+    if (core && typeof core.isMuted === "function") {
+      return core.isMuted({ window: root });
+    }
     const sfx = root && root.CASfx;
     if (sfx && typeof sfx.muted === "function") {
       try {
@@ -522,9 +542,12 @@
     return false;
   }
 
-  function isMotionPaused() {
-    if (typeof document !== "undefined" && document.hidden) return true;
-    if (root && root.__videoPause) return true;
+  function isReducedMotion(opts) {
+    const core = getCACore(opts);
+    const doc = typeof document !== "undefined" ? document : null;
+    if (core && typeof core.reducedMotion === "function") {
+      return core.reducedMotion({ window: root, document: doc });
+    }
     if (root && root.CAReduceMotion) return true;
     const mm = (root && root.matchMedia) || (typeof window !== "undefined" && window.matchMedia);
     if (typeof mm === "function") {
@@ -535,6 +558,17 @@
       }
     }
     return false;
+  }
+
+  function isMotionPaused(opts) {
+    const core = getCACore(opts);
+    const doc = typeof document !== "undefined" ? document : null;
+    if (core && typeof core.motionPaused === "function") {
+      return core.motionPaused({ window: root, document: doc });
+    }
+    if (doc && doc.hidden) return true;
+    if (root && root.__videoPause) return true;
+    return isReducedMotion(opts);
   }
 
   function speakText(text) {
@@ -742,10 +776,25 @@
     group.name = "pearl-harbor-island";
     group.position.set(ANCHOR.x, opts.y || 0, ANCHOR.z);
 
+    const core = getCACore(opts);
+    const doc = typeof document !== "undefined" ? document : null;
+    const registry = opts.registry && typeof opts.registry.addEventListener === "function"
+      ? opts.registry
+      : (core && typeof core.createRegistry === "function"
+        ? core.createRegistry({
+            window: root,
+            document: doc,
+            onReleaseTexture: opts.onReleaseTexture,
+            disposeSharedChildren: opts.disposeSharedChildren
+          })
+        : null);
+    const ownsRegistry = !opts.registry && !!registry;
+
     const geometries = new Set();
     const materials = new Set();
     const textures = new Set();
     let disposed = false;
+    let paused = false;
 
     function trackGeo(g) { if (g) geometries.add(g); return g; }
     function trackMat(m) { if (m) materials.add(m); return m; }
@@ -1001,15 +1050,20 @@
     group.add(pedCaps);
     group.add(pedBeacons);
 
-    // Visibility listener (paired with removeEventListener in dispose)
+    // Visibility listener (tracked via CACore registry when available, paired with removeEventListener)
     const onVisibility = function () {
       if (typeof document !== "undefined" && document.hidden) {
         stopSpeech();
         audio.stop();
       }
     };
-    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-      document.addEventListener("visibilitychange", onVisibility);
+    let unlistenVisibility = null;
+    if (doc && typeof doc.addEventListener === "function") {
+      if (registry && typeof registry.addEventListener === "function") {
+        unlistenVisibility = registry.addEventListener(doc, "visibilitychange", onVisibility);
+      } else {
+        doc.addEventListener("visibilitychange", onVisibility);
+      }
     }
 
     if (opts.scene && typeof opts.scene.add === "function") {
@@ -1031,12 +1085,28 @@
       lastWavePhase = 0;
     }
 
-    function update(dt, waveTime) {
+    function pause() {
       if (disposed) return false;
-      // Check ALL motion/pause guards BEFORE mutating any vertex, uniform, or material state.
-      if (isMotionPaused()) return false;
+      paused = true;
+      dwellId = null;
+      dwellSec = 0;
+      stopSpeech();
+      audio.stop();
+      return true;
+    }
 
-      const clampedDt = Math.min(Math.max(0, Number(dt) || 0), 0.1);
+    function resume() {
+      if (disposed) return false;
+      paused = false;
+      return true;
+    }
+
+    function update(dt, waveTime) {
+      if (disposed || paused) return false;
+      // Check ALL motion/pause guards BEFORE mutating any vertex, uniform, or material state.
+      if (isMotionPaused(opts)) return false;
+
+      const clampedDt = clampDt(dt, undefined, opts);
       simTime += clampedDt;
       const phase = Number.isFinite(waveTime) ? waveTime : simTime;
       lastWavePhase = phase;
@@ -1140,7 +1210,7 @@
         dwellSec = 0;
       }
       if (!interact) {
-        const stepDt = Math.min(Math.max(0, Number(dt) || 0), 0.1);
+        const stepDt = clampDt(dt, undefined, opts);
         dwellSec += stepDt;
       }
       const dwellProgress = interact ? 1 : Math.min(1, dwellSec / QUEST_DWELL_SEC);
@@ -1161,22 +1231,36 @@
       };
     }
 
+    function _isMarkedDisposed(obj) {
+      return !!(obj && obj.userData && obj.userData.__caDisposed === true);
+    }
+
     function dispose() {
       if (disposed) return;
       disposed = true;
+      paused = false;
       dwellId = null;
       dwellSec = 0;
       stopSpeech();
       audio.dispose();
-      if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
-        document.removeEventListener("visibilitychange", onVisibility);
+      if (typeof unlistenVisibility === "function") {
+        unlistenVisibility();
+        unlistenVisibility = null;
+      } else if (doc && typeof doc.removeEventListener === "function") {
+        doc.removeEventListener("visibilitychange", onVisibility);
       }
       if (group.parent && typeof group.parent.remove === "function") {
         group.parent.remove(group);
       }
+      if (core && typeof core.disposeObjectGpu === "function") {
+        core.disposeObjectGpu(group, {
+          onReleaseTexture: opts.onReleaseTexture,
+          disposeSharedChildren: opts.disposeSharedChildren
+        });
+      }
       const disposedTex = new Set();
       textures.forEach(function (tex) {
-        if (tex && !disposedTex.has(tex) && typeof tex.dispose === "function") {
+        if (tex && !_isMarkedDisposed(tex) && !disposedTex.has(tex) && typeof tex.dispose === "function") {
           disposedTex.add(tex);
           tex.dispose();
         }
@@ -1185,19 +1269,22 @@
         if (!mat) return;
         for (const slot of TEX_SLOTS) {
           const t = mat[slot];
-          if (t && !disposedTex.has(t) && typeof t.dispose === "function") {
+          if (t && !_isMarkedDisposed(t) && !disposedTex.has(t) && typeof t.dispose === "function") {
             disposedTex.add(t);
             t.dispose();
           }
         }
-        if (typeof mat.dispose === "function") mat.dispose();
+        if (!_isMarkedDisposed(mat) && typeof mat.dispose === "function") mat.dispose();
       });
       geometries.forEach(function (geo) {
-        if (geo && typeof geo.dispose === "function") geo.dispose();
+        if (geo && !_isMarkedDisposed(geo) && typeof geo.dispose === "function") geo.dispose();
       });
       geometries.clear();
       materials.clear();
       textures.clear();
+      if (ownsRegistry && registry && typeof registry.dispose === "function") {
+        registry.dispose();
+      }
     }
 
     return {
@@ -1213,7 +1300,13 @@
       },
       speakPassage: function () { return speakText(PASSAGE); },
       stopSpeech,
-      isMotionPaused,
+      pause,
+      resume,
+      isPaused: function () { return paused; },
+      isMotionPaused: function () { return isMotionPaused(opts); },
+      isReducedMotion: function () { return isReducedMotion(opts); },
+      usesCACore: !!core,
+      registry,
       questPedestals: QUEST_PEDESTALS,
       visitPedestal,
       stepProximity,
@@ -1233,6 +1326,72 @@
       getAudioState: function () { return audio.getState(); },
       dispose
     };
+  }
+
+  function createSceneAdapter(options) {
+    const baseOpts = options || {};
+    let current = null;
+
+    function mountScene(ctx) {
+      if (current) {
+        current.dispose();
+        current = null;
+      }
+      const c = ctx || {};
+      const merged = Object.assign({}, baseOpts, c, {
+        THREE: c.THREE || baseOpts.THREE,
+        scene: c.scene || baseOpts.scene,
+        registry: c.registry || baseOpts.registry,
+        CACore: c.CACore || baseOpts.CACore
+      });
+      current = mount(merged);
+      return current;
+    }
+
+    function updateScene(dt, ctx) {
+      if (!current) return false;
+      const waveTime = ctx && Number.isFinite(ctx.waveTime) ? ctx.waveTime : undefined;
+      return current.update(dt, waveTime);
+    }
+
+    function pauseScene() {
+      return current ? current.pause() : false;
+    }
+
+    function resumeScene() {
+      return current ? current.resume() : false;
+    }
+
+    function disposeScene() {
+      if (!current) return false;
+      const inst = current;
+      current = null;
+      inst.dispose();
+      return true;
+    }
+
+    return {
+      id: baseOpts.id || "pearl-harbor-island",
+      mount: mountScene,
+      update: updateScene,
+      onPause: pauseScene,
+      onResume: resumeScene,
+      pause: pauseScene,
+      resume: resumeScene,
+      dispose: disposeScene,
+      getInstance: function () { return current; }
+    };
+  }
+
+  function registerWithSceneManager(manager, options) {
+    if (!manager || typeof manager.register !== "function") {
+      throw new Error("PearlHarborIsland.registerWithSceneManager requires a SceneManager with register(id, scene)");
+    }
+    const opts = options || {};
+    const adapter = createSceneAdapter(opts);
+    const id = opts.id || "pearl-harbor-island";
+    manager.register(id, adapter);
+    return { id, adapter, manager };
   }
 
   const API = Object.freeze({
@@ -1262,10 +1421,14 @@
     badgeCapFor,
     evaluateQuizAnswer,
     isMuted,
+    isReducedMotion,
     isMotionPaused,
+    clampDt,
     speakText,
     stopSpeech,
-    mount
+    mount,
+    createSceneAdapter,
+    registerWithSceneManager
   });
 
   if (root) {

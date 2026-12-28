@@ -293,6 +293,7 @@ await check("fixV8Posts releases prior post-stripe texture on rebuild and dispos
     assert.equal(stats.texDisposed, beforeTex + 1);
     assert.equal(stats.matDisposed, beforeMat + 1);
     assert.equal(stats.geoDisposed, beforeGeo + 1);
+    assert.equal(track.getTrackTexRefCount("post-stripe"), 0, "post-stripe refcount returned to baseline 0 after dispose");
   } finally {
     globalThis.document = prevDoc;
   }
@@ -307,27 +308,29 @@ await check("v82-toboggan.js keeps dt clamp (0.001..0.05) in frame()", () => {
   assert.match(slice, /Math\.max\(0\.001,\s*Math\.min\(0\.05,\s*\(now - last\) \/ 1000\)\)/);
 });
 
-// 7. v82.js bfcache pageshow restart doesn't double-schedule timers and respects pause state
-await check("v82.js bfcache pageshow restarts timers cleanly without duplicates and respects pause", () => {
+// 7. v82.js bfcache pageshow restart handles paused restore & unpause cleanly without duplicates
+await check("v82.js bfcache pageshow restarts timers cleanly, no-ops while paused, and resumes on unpause", () => {
   const src = read("v82.js");
   const hookStart = src.indexOf("let _v82HookTimer = null;");
   const pollEnd = src.lastIndexOf("startV82Timers();");
   assert.ok(hookStart !== -1 && pollEnd > hookStart, "timer lifecycle block found in v82.js");
   const block = src.slice(hookStart, pollEnd + "startV82Timers();".length);
 
-  // Run the lifecycle snippet in an isolated VM with fake timers/events
   let nextId = 1;
+  let hookCalls = 0;
   const active = new Map();
   const listeners = new Map();
   const env = {
     CA: { paused: false, mode: "walk", renderer: { info: { render: { calls: 1, triangles: 100 } } }, camera: { position: { x: 0, z: 0 } } },
     window: {
       __videoPause: false,
+      __v82Ride: false,
+      __v82scenery: { setRaceActive() {} },
       CAV82: { paused: false, disposeToboggan() {} },
       addEventListener(type, fn) { listeners.set(type, fn); },
     },
     document: { hidden: false },
-    hook() {},
+    hook() { hookCalls += 1; },
     camReady: false,
     stats: {},
     console,
@@ -338,8 +341,8 @@ await check("v82.js bfcache pageshow restarts timers cleanly without duplicates 
     },
     clearInterval(id) { active.delete(id); },
   };
+  const tickAll = () => { for (const entry of active.values()) entry.fn(); };
 
-  // Strip the liberty/keydown block between pageshow and pollTick so we exercise the exact timer handlers
   const cleaned = block
     .replace(/const liberty = window\.CaptainLiberty;[\s\S]*?let mode = CA\.mode;/, "let mode = CA.mode;");
   vm.runInNewContext(cleaned, env, { filename: "v82-timers-slice.js" });
@@ -353,28 +356,161 @@ await check("v82.js bfcache pageshow restarts timers cleanly without duplicates 
   // pageshow with persisted=true restarts both cleanly
   listeners.get("pageshow")({ persisted: true });
   assert.equal(active.size, 2, "pageshow restarts both intervals");
+  assert.equal(hookCalls, 1, "unpaused pageshow invokes hook immediately");
 
   // repeated pageshow does NOT duplicate intervals
   listeners.get("pageshow")({ persisted: true });
   assert.equal(active.size, 2, "repeated pageshow does not duplicate intervals");
 
-  // pageshow while manually paused (__videoPause) does NOT restart timers
+  // pageshow while manually paused (__videoPause) restarts timers but callbacks safely no-op
   listeners.get("pagehide")();
   assert.equal(active.size, 0);
+  hookCalls = 0;
+  env.stats = {};
   env.window.__videoPause = true;
   listeners.get("pageshow")({ persisted: true });
-  assert.equal(active.size, 0, "pageshow does not restart timers while __videoPause is true");
+  assert.equal(active.size, 2, "pageshow while paused keeps timers armed for unpause");
+  assert.equal(hookCalls, 0, "paused pageshow does not run hook immediately");
+  tickAll();
+  assert.equal(hookCalls, 0, "hook timer no-ops while __videoPause is true");
+  assert.equal(env.stats.home, undefined, "pollTick no-ops while __videoPause is true");
 
-  // pageshow while CA.paused does NOT restart timers
+  // CA.paused also blocks timer work
   env.window.__videoPause = false;
   env.CA.paused = true;
-  listeners.get("pageshow")({ persisted: true });
-  assert.equal(active.size, 0, "pageshow does not restart timers while CA.paused is true");
+  tickAll();
+  assert.equal(hookCalls, 0, "hook timer no-ops while CA.paused is true");
+  assert.equal(env.stats.home, undefined, "pollTick no-ops while CA.paused is true");
 
-  // resuming unpaused restores exactly 2
+  // unpausing WITHOUT another pageshow resumes both hook and pollTick automatically
   env.CA.paused = false;
+  tickAll();
+  assert.equal(hookCalls, 1, "hook timer resumes after unpause without another pageshow");
+  assert.equal(env.stats.home.draws, 1, "pollTick draws resumed after unpause");
+  assert.equal(env.stats.home.tris, 100, "pollTick tris resumed after unpause");
+});
+
+// 8. fixV8Posts double-rebuild returns post-stripe texture refcount cleanly to baseline
+await check("fixV8Posts double-rebuild returns stripe texture refcount cleanly to baseline", async () => {
+  const prevDoc = globalThis.document;
+  globalThis.document = { createElement: makeFakeCanvas };
+  try {
+    const track = await import("../v82-track.js");
+    const { THREE } = makeFakeThree();
+    const scene = makeFakeScene();
+    const CA = { scene, TRACK_MID: 30, TRACK_IN: 22, TRACK_OUT: 38 };
+
+    assert.equal(track.getTrackTexRefCount("post-stripe"), 0, "baseline refcount is 0");
+    const p1 = track.fixV8Posts(THREE, CA);
+    const t1 = p1.material.map;
+    assert.equal(track.getTrackTexRefCount("post-stripe"), 1, "initial build refcount is 1");
+
+    const p2 = track.fixV8Posts(THREE, CA, { rebuild: true });
+    const t2 = p2.material.map;
+    assert.notEqual(p2, p1);
+    assert.equal(t1.disposed, 1, "first texture disposed on rebuild #1");
+    assert.equal(track.getTrackTexRefCount("post-stripe"), 1, "refcount after rebuild #1 is 1");
+
+    const p3 = track.fixV8Posts(THREE, CA, { rebuild: true });
+    const t3 = p3.material.map;
+    assert.notEqual(p3, p2);
+    assert.equal(t2.disposed, 1, "second texture disposed on rebuild #2");
+    assert.equal(track.getTrackTexRefCount("post-stripe"), 1, "refcount after rebuild #2 is 1");
+
+    const root = { userData: {}, traverse(fn) { fn(p3); } };
+    track.disposeRallyObject(root);
+    assert.equal(t3.disposed, 1, "final texture disposed");
+    assert.equal(track.getTrackTexRefCount("post-stripe"), 0, "refcount returns cleanly to baseline 0");
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
+// 9. v8.js rescue timer bfcache restart is idempotent and wired in index.html pageshow
+await check("v8.js rescue timer restarts on persisted pageshow without duplicates", () => {
+  const v8Src = read("v8.js");
+  const html = read("index.html");
+  assert.match(html, /window\.addEventListener\("pageshow"[\s\S]{0,300}window\.__v8\s*&&\s*window\.__v8\.start/, "index.html persisted pageshow invokes window.__v8.start()");
+
+  const startIdx = v8Src.indexOf("function startV8Timer()");
+  const endIdx = v8Src.indexOf("  function rideFx(CA)");
+  assert.ok(startIdx !== -1 && endIdx > startIdx, "v8 timer block found");
+  const block = v8Src.slice(startIdx, endIdx).replace("rideFx(CA);", "").replace("auditPass(CA);", "").replace(/\}\s*$/, "");
+
+  let nextId = 1;
+  const active = new Map();
+  const listeners = new Map();
+  const root = {
+    document: { hidden: false },
+    __v8Timer: 0,
+    __v8PageHide: 0,
+    setInterval(fn, ms) { const id = nextId++; active.set(id, { fn, ms }); return id; },
+    clearInterval(id) { active.delete(id); },
+    addEventListener(type, fn) { listeners.set(type, fn); },
+  };
+  const env = { root, CA: { mat() {} }, rescue() {}, tint() {}, posts: 1, hemi: true };
+  vm.runInNewContext(block, env, { filename: "v8-timer-slice.js" });
+
+  assert.equal(active.size, 1, "boot schedules exactly 1 v8 rescue timer");
+  listeners.get("pagehide")();
+  assert.equal(active.size, 0, "pagehide clears v8 rescue timer");
+  assert.equal(root.__v8Timer, 0);
+
+  // non-persisted pageshow does not restart
+  listeners.get("pageshow")({ persisted: false });
+  assert.equal(active.size, 0, "non-persisted pageshow does not restart v8 rescue timer");
+
+  // persisted pageshow restarts exactly 1 timer
   listeners.get("pageshow")({ persisted: true });
-  assert.equal(active.size, 2, "pageshow after unpause restores both intervals");
+  assert.equal(active.size, 1, "persisted pageshow restarts v8 rescue timer");
+
+  // repeated persisted pageshow / manual start() never double-schedules
+  listeners.get("pageshow")({ persisted: true });
+  root.__v8.start();
+  assert.equal(active.size, 1, "repeated start/pageshow never double-schedules v8 rescue timer");
+});
+
+// 10. disposeRallyObject works again after root is rebuilt by upgradeRallyScenery
+await check("disposeRallyObject clears disposal flag on upgradeRallyScenery rebuild", async () => {
+  const track = await import("../v82-track.js");
+  const { THREE } = makeFakeThree();
+  const src = read("v82-track.js");
+  const idx = src.indexOf("export function upgradeRallyScenery");
+  const body = src.slice(idx, idx + 450);
+  assert.match(body, /delete\s+rallyGroup\.userData\.__v82RallyDisposed/, "upgradeRallyScenery clears __v82RallyDisposed before repopulating");
+
+  // Exercise real disposeRallyObject before and after clearing the flag as upgradeRallyScenery does
+  let disposedCount = 0;
+  const makeLeaf = () => ({
+    geometry: { dispose() { disposedCount += 1; } },
+    material: { dispose() { disposedCount += 1; } },
+  });
+  let leaf = makeLeaf();
+  const root = { userData: {}, traverse(fn) { fn(leaf); } };
+
+  track.disposeRallyObject(root);
+  assert.equal(root.userData.__v82RallyDisposed, true);
+  assert.equal(disposedCount, 2);
+
+  // Second call on disposed root is a no-op
+  track.disposeRallyObject(root);
+  assert.equal(disposedCount, 2);
+
+  // Simulate rebuild clearing flag on same root
+  delete root.userData.__v82RallyDisposed;
+  leaf = makeLeaf();
+  track.disposeRallyObject(root);
+  assert.equal(root.userData.__v82RallyDisposed, true);
+  assert.equal(disposedCount, 4, "disposal ran again after rebuild cleared flag");
+});
+
+// 11. sports update() loops cache #mg lookup for "uniform" class toggling
+await check("fieldgoal/gridiron/homerun cache #mg element lookup for uniform class", () => {
+  for (const file of ["fieldgoal.js", "gridiron.js", "homerun.js"]) {
+    const src = read(file);
+    assert.doesNotMatch(src, /root\.document\.getElementById\("mg"\)\)\s*root\.document\.getElementById\("mg"\)/, `${file} no longer double-queries #mg per frame`);
+    assert.match(src, /n\._mgEl/, `${file} caches #mg on n._mgEl`);
+  }
 });
 
 console.log(`ALL ${passed}/${passed} CA-W8 PLUMBING CHECKS PASSED.`);

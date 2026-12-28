@@ -700,7 +700,14 @@
 
       var prevActiveId = activeId;
       _attachBfcache();
-      var registry = createRegistry({ window: w, document: d });
+      var registryOpts = { window: w, document: d };
+      if (typeof o.onReleaseTexture === "function") {
+        registryOpts.onReleaseTexture = o.onReleaseTexture;
+      }
+      if (o.disposeSharedChildren === true) {
+        registryOpts.disposeSharedChildren = true;
+      }
+      var registry = createRegistry(registryOpts);
       var mountCtx = Object.assign({}, ctx || {}, {
         id: id,
         manager: api,

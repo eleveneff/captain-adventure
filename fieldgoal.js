@@ -689,7 +689,10 @@
       dt = clampDt(dt);
       var st = n.sim;
       if (!st) return;
-      if (root.document && root.document.getElementById("mg")) root.document.getElementById("mg").classList.remove("uniform");
+      if (root.document) {
+        var mgEl = (n._mgEl && n._mgEl.isConnected !== false) ? n._mgEl : (n._mgEl = root.document.getElementById("mg"));
+        if (mgEl && mgEl.classList && mgEl.classList.contains("uniform")) mgEl.classList.remove("uniform");
+      }
       var before = st.score;
       var prev = st.diffName;
       step(st, dt, input, n.left);

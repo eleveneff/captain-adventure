@@ -6480,6 +6480,7 @@ window.__loadGameKit = function (done) {
     window.__ambientT3 = null;
     window.__pearlHarbor = null;
     wireWave5();
+    if (window.__v8 && window.__v8.start) window.__v8.start();
     if (window.CAV82 && window.CAV82.rebuildToboggan) window.CAV82.rebuildToboggan();
   });
 })();

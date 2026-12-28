@@ -9,6 +9,7 @@
  * 4. Existing pure-Node unit tests (never Puppeteer/Chrome tests).
  * Exit 0 = all pass. Exit 1 = at least one FAIL.
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -263,7 +264,7 @@ function windingCheck() {
 
 // ---------- 4. pure-Node tests ----------
 const NODE_TESTS = {
-  captain: ["tests/ca-core.test.mjs", "tests/ca-phase2-interiors.test.mjs", "tests/ca-phase1b-pearl-harbor.test.mjs", "tests/pearl-harbor-island.test.mjs", "tests/ca-w8-plumbing.test.mjs", "tests/prop-kit.test.mjs", "tests/monument-data.test.mjs", "tests/driving-steering.test.mjs", "tests/import-exists.mjs", "tests/script-tags-exist.mjs", "tests/version-guard.mjs", "tests/joh90-audit-fixes.test.mjs", "tests/rally-nitro-tier1.test.mjs", "tests/ca-pr1-rally-atlas-feel.test.mjs", "tests/explorer-features.test.mjs", "tests/joh85-cleanups-polish.test.mjs", "tests/joh85-r3.test.mjs", "tests/arcade.mjs"],
+  captain: ["tests/ca-core.test.mjs", "tests/ca-phase2-interiors.test.mjs", "tests/ca-phase1b-pearl-harbor.test.mjs", "tests/pearl-harbor-island.test.mjs", "tests/ca-w8-plumbing.test.mjs", "tests/prop-kit.test.mjs", "tests/monument-data.test.mjs", "tests/driving-steering.test.mjs", "tests/import-exists.mjs", "tests/script-tags-exist.mjs", "tests/version-guard.mjs", "tests/joh90-audit-fixes.test.mjs", "tests/rally-nitro-tier1.test.mjs", "tests/ca-pr1-rally-atlas-feel.test.mjs", "tests/explorer-features.test.mjs", "tests/joh85-cleanups-polish.test.mjs", "tests/joh85-r3.test.mjs", "tests/joh100-104-audit-fixes.test.mjs", "tests/arcade.mjs"],
   princess: ["tests/prop-kit.mjs", "tests/joh-53-propkit-slice.mjs", "tests/joh-65-cam-bob.mjs", "tests/joh-83-stable-sunridge-prompt.mjs", "tests/joh-adaptive-questions.mjs", "tests/joh-builder-stars.mjs", "tests/joh-care-ui-frostmere-cost.mjs", "tests/joh-exit-fountain-cam.mjs", "tests/joh-sir-biscuit-stuck.mjs"],
 };
 const BROWSER_RE = /(?:from|require\(|import\()\s*["'][^"']*(?:puppeteer|playwright|chromium)|process\.env\.CHROME_PATH/i;
@@ -382,10 +383,87 @@ function silentCatchCheck() {
   );
 }
 
+function hashesCheck() {
+  const s = performance.now();
+  const fails = [];
+  const hashesPath = "vendor/game-kit/HASHES";
+  if (!exists(hashesPath)) {
+    record("6 kit hashes", false, "vendor/game-kit/HASHES is missing", performance.now() - s);
+    return;
+  }
+  const lines = read(hashesPath).split("\n").filter((l) => /^[0-9a-f]{64}\s+\S+/.test(l));
+  if (lines.length < 5) fails.push("HASHES lists " + lines.length + " files, expected at least 5");
+  for (const line of lines) {
+    const [sum, relPath] = line.trim().split(/\s+/);
+    const file = path.join(root, "vendor/game-kit", relPath);
+    if (!fs.existsSync(file)) {
+      fails.push(relPath + " missing");
+      continue;
+    }
+    const got = crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+    if (got !== sum) fails.push(relPath + " hash " + got.slice(0, 16) + " != HASHES " + sum.slice(0, 16));
+  }
+  const baselinePath = "tests/baselines/shared-assets.json";
+  if (exists(baselinePath)) {
+    const base = JSON.parse(read(baselinePath));
+    const ride = base["vendor/game-kit/minigame/ride.js"];
+    const rideFile = path.join(root, "vendor/game-kit/minigame/ride.js");
+    if (ride && fs.existsSync(rideFile)) {
+      const got = crypto.createHash("sha256").update(fs.readFileSync(rideFile)).digest("hex").slice(0, 16);
+      if (ride.sha !== got) fails.push("shared-assets ride.js sha " + ride.sha + " != file " + got);
+    }
+    const hashesBase = base["vendor/game-kit/HASHES"];
+    if (hashesBase) {
+      const got = crypto.createHash("sha256").update(fs.readFileSync(path.join(root, hashesPath))).digest("hex").slice(0, 16);
+      if (hashesBase.sha !== got) fails.push("shared-assets HASHES sha " + hashesBase.sha + " != file " + got);
+    }
+  }
+  record("6 kit hashes", fails.length === 0, fails.length ? fails.join(" | ") : lines.length + " vendored game-kit hashes match HASHES and shared-assets", performance.now() - s);
+}
+
+function replayPayoutCheck() {
+  const s = performance.now();
+  const files = ["monuments.js", "liberty-interior.js", "arch-interior.js", "room-runtime.js", "outlying.js"];
+  const fails = [];
+  for (const file of files) {
+    if (!exists(file)) {
+      fails.push(file + " missing");
+      continue;
+    }
+    const src = read(file);
+    if (/Math\.floor\(\s*(PAY_PERFECT|PAY_RETRY|SET_PERFECT|SET_RETRY)\s*\/\s*2\s*\)/.test(src)) {
+      fails.push(file + " still halves replay payout");
+    }
+    if (!/gain\s*=\s*0/.test(src) && !/:\s*0;/.test(src)) fails.push(file + " missing replay gain = 0");
+    if (!/PAY_PERFECT\s*=\s*20/.test(src) && file !== "room-runtime.js") {
+      // room-runtime receives PAY_* from landmarks-v2; first-clear constants live with the caller.
+    }
+  }
+  const landmarks = exists("landmarks-v2.js") ? read("landmarks-v2.js") : "";
+  const monumentData = exists("monument-data.js") ? read("monument-data.js") : "";
+  if (monumentData && (!/PAY_PERFECT\s*=\s*20/.test(monumentData) || !/PAY_RETRY\s*=\s*10/.test(monumentData))) {
+    fails.push("monument-data.js first-clear payouts changed");
+  }
+  if (landmarks && (!/PAY_PERFECT\s*=\s*20/.test(landmarks) || !/PAY_RETRY\s*=\s*10/.test(landmarks))) {
+    fails.push("landmarks-v2.js first-clear payouts changed");
+  }
+  for (const file of ["liberty-interior.js", "arch-interior.js", "outlying.js"]) {
+    const src = exists(file) ? read(file) : "";
+    if (file === "outlying.js") {
+      if (!/SET_PERFECT\s*=\s*20/.test(src) || !/SET_RETRY\s*=\s*10/.test(src)) fails.push(file + " first-clear payouts changed");
+    } else if (!/PAY_PERFECT\s*=\s*20/.test(src) || !/PAY_RETRY\s*=\s*10/.test(src)) {
+      fails.push(file + " first-clear payouts changed");
+    }
+  }
+  record("7 replay payout", fails.length === 0, fails.length ? fails.join(" | ") : "replay gain stays 0; first-clear 20/10 unchanged", performance.now() - s);
+}
+
 await syntaxCheck();
 promptCheck();
 windingCheck();
 silentCatchCheck();
+hashesCheck();
+replayPayoutCheck();
 await nodeTests();
 const failed = results.filter((r) => !r.ok);
 console.log((failed.length ? "PRECHECK FAIL" : "PRECHECK PASS") + ": " + (results.length - failed.length) + "/" + results.length + " checks passed in " + (performance.now() - t0).toFixed(0) + " ms");

@@ -153,7 +153,7 @@
   ]
  },
  "vendor/game-kit/HASHES": {
-  "sha": "5086c813b7578fbb",
+  "sha": "477962932c8d6a39",
   "users": []
  },
  "vendor/game-kit/LICENSE": {
@@ -191,7 +191,7 @@
   ]
  },
  "vendor/game-kit/minigame/ride.js": {
-  "sha": "a5a16842a94aafd0",
+  "sha": "9824871ee700bbf7",
   "users": [
    "v82-toboggan.js",
    "v82.js"

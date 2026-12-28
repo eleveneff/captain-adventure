@@ -2110,7 +2110,7 @@
     ensureDisk();
     inside = true;
     setCrown(false);
-    stand(LX, 0, LZ + 12.2, Math.PI);
+    stand(LX, 0, LZ + 10.15, Math.PI);
     pin();
     return true;
   }
@@ -2119,6 +2119,8 @@
     if (!inside || !doorWorld) return false;
     const back = doorWorld;
     inside = false;
+    // Release the hall/crown shot so the outdoor follow camera comes back.
+    if (window.__libertyCam && (window.__libertyCam.hall || window.__libertyCam.crown)) window.__libertyCam = null;
     if (window.InteriorRoom) { window.InteriorRoom.rest(); if (window.InteriorRoom.stopHoldTimer) window.InteriorRoom.stopHoldTimer(); }
     dropDisk();
     showWorld();
@@ -2197,7 +2199,7 @@
     card.id = "lib-card";
     card.style.cssText = "display:none;position:fixed;left:50%;top:6vh;transform:translateX(-50%);width:min(560px,94vw);max-height:86vh;overflow:auto;background:#f7f1e6;color:#2b2118;border:4px solid #8d6e63;border-radius:16px;padding:14px 14px 12px;z-index:40;font:16px/1.4 Georgia,serif;box-shadow:0 12px 28px rgba(0,0,0,.28)";
     cardStyle = document.createElement("style");
-    cardStyle.textContent = "#lib-pass{max-height:46vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#lib-card button{display:block;width:100%;margin:6px 0;padding:8px 10px;border-radius:10px;border:2px solid #6d4c2f;background:#fff;text-align:left;font:16px/1.35 Georgia,serif}#lib-card button:disabled{opacity:.5;cursor:not-allowed}#lib-card .lib-next{width:auto;background:#6d4c2f;color:#fff}#lib-card .lib-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#lib-card .lib-read{width:auto;background:#efe3cb;color:#3e2723}#lib-prompt{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);background:rgba(62,39,35,.9);color:#fff;padding:6px 12px;border-radius:14px;z-index:6;font:600 14px Georgia,serif;display:none}@media (max-aspect-ratio:1/1){#lib-card{top:4vh;max-height:78vh;font-size:15px}#lib-pass{max-height:38vh}}";
+    cardStyle.textContent = "#lib-pass{max-height:46vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#lib-card button{display:block;width:100%;margin:6px 0;padding:12px 12px;min-height:48px;border-radius:10px;border:2px solid #6d4c2f;background:#fff;text-align:left;font:16px/1.35 Georgia,serif}#lib-card button:disabled{opacity:.5;cursor:not-allowed}#lib-card .lib-next{width:auto;background:#6d4c2f;color:#fff}#lib-card .lib-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#lib-card .lib-read{width:auto;background:#efe3cb;color:#3e2723}#lib-prompt{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);background:rgba(62,39,35,.9);color:#fff;padding:6px 12px;border-radius:14px;z-index:6;font:600 14px Georgia,serif;display:none}@media (max-aspect-ratio:1/1){#lib-card{top:4vh;max-height:78vh;font-size:15px}#lib-pass{max-height:38vh}}";
     document.head.appendChild(cardStyle);
     document.body.appendChild(card);
     promptEl = document.createElement("div");
@@ -2327,11 +2329,9 @@
       if (n >= 4) v.boat = "constitution";
       persist();
     } else {
-      gain = perfect ? Math.max(1, Math.floor(PAY_PERFECT / 2)) : Math.max(1, Math.floor(PAY_RETRY / 2));
-      addCoins(gain);
-      persist();
+      gain = 0;
     }
-    const paid = firstRound ? " +" + gain + " coins. Your passport has a stamp." : " +" + gain + " bonus coins! Play again to earn more coins.";
+    const paid = firstRound ? " +" + gain + " coins. Your passport has a stamp." : " Replay pays 0 coins. You can practice the lesson again.";
     const stamp = firstRound ? `<div class="ca-passport-stamp" role="img" aria-label="Passport stamped">PASSPORT STAMPED</div>` : "";
     card.innerHTML = `<div style="font-weight:800">Lesson complete</div>${stamp}<p>${perfect ? "A perfect first try." : "Round complete."}${paid}</p><button type="button" id="lib-done">Back to the hall</button>`;
     document.getElementById("lib-done").onclick = closeCard;
@@ -2442,6 +2442,24 @@
         arr[i * 3 + 1] = rest[i] + (far ? 0 : Math.sin(x * 0.18 + t * 1.1) * 0.05 + Math.cos(z * 0.14 + t * 0.7) * 0.035);
       }
       seaMesh.geometry.attributes.position.needsUpdate = true;
+    }
+    if (inside && !onCrown) {
+      const shot = window.__libertyCam;
+      const explicitShot = !!(shot && shot.x != null && !shot.hall && !shot.crown);
+      if (!explicitShot && CA.captain) {
+        const cap = CA.captain.position;
+        // Stand behind the captain on +Z and look toward the museum torch so lib-torch
+        // stays fully inside the 834-tall iPad landscape frame.
+        window.__libertyCam = {
+          hall: 1,
+          x: cap.x - 0.2,
+          y: cap.y + 5.55,
+          z: Math.min(LZ + 17.15, cap.z + 7.4),
+          lx: LX + 0.22,
+          ly: 1.22,
+          lz: LZ + 6.15
+        };
+      }
     }
     if (inside && window.__libertyCam && CA.camera) {
       const cam = window.__libertyCam;

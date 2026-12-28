@@ -130,7 +130,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
 #liberty-card{height:100%;overflow:auto;background:#fffdf6;color:#10234d;border:6px solid #ffc83d;border-radius:22px;padding:12px 14px 16px;box-shadow:0 16px 36px rgba(7,20,48,.28)}
 #liberty-card h2{margin:0 0 6px;font-size:22px}
 #liberty-card p{margin:6px 0}
-#liberty-card button{font:800 16px/1.25 Trebuchet MS,sans-serif;border-radius:12px;border:0;background:#14336b;color:#fff;padding:8px 10px;min-height:42px;cursor:pointer;margin:4px 4px 0 0}
+#liberty-card button{font:800 16px/1.25 Trebuchet MS,sans-serif;border-radius:12px;border:0;background:#14336b;color:#fff;padding:10px 12px;min-height:48px;cursor:pointer;margin:4px 4px 0 0}
 #liberty-card button.ghost{background:#fff;color:#14336b;border:3px solid #00a7a0}
 .liberty-fact{background:#fff;border:4px solid #14336b;border-radius:16px;padding:10px;margin:8px 0}
 .liberty-fact b{display:block;font-size:18px}
@@ -146,6 +146,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
 #liberty-prompt.show{display:block}
 #liberty-prompt button{font:800 18px Trebuchet MS,sans-serif;background:#14336b;color:#fff;border:3px solid #ffc83d;border-radius:14px;padding:8px 14px}
 body.v51-racing #prize-bar,body.v51-racing #badges,body.v51-racing #winter-banner,body.v51-racing .hud-row,body.v51-racing .hud-goal,body.v51-racing #hud-goal,body.v51-racing #hud-dock,body.v51-racing .hud-dock,body.v51-racing #winter-watch,body.v51-racing #v50-season{opacity:0!important;pointer-events:none!important}
+body.v51-racing #joy,body.v51-racing #act,body.v51-racing #boost,body.v51-racing #hint,body.v51-racing #prompt{display:none!important;pointer-events:none!important}
 body.v51-racing .ca-hud-bottom,body.v51-racing #hud-hint{opacity:0!important;pointer-events:none!important}
 
 #v51-course-select{position:fixed;inset:0;z-index:25;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 35%,rgba(16,42,88,.86),rgba(5,12,28,.95));backdrop-filter:blur(8px);font-family:Trebuchet MS,system-ui,sans-serif;color:#fff;padding:16px}
@@ -3957,6 +3958,19 @@ body.v51-racing #v51-race{display:block}
     const dt = Math.max(0.001, Math.min(0.05, (now - race.clock) / 1000));
     race.clock = now;
     const touch = race.touch;
+    race.elapsed = (race.elapsed || 0) + dt;
+    race.toastTimer = Math.max(0, (race.toastTimer || 0) - dt);
+    race.shake = Math.max(0, (race.shake || 0) - dt * 3.8);
+    const countingDown = (race.elapsed || 0) < 2.0;
+    race.countingDown = countingDown;
+    if (countingDown) {
+      race.speed = 0;
+      race.cars.forEach((car) => parkCar(car.mesh, coursePose(car.u, car.lat, poseScratch)));
+      if (race.traffic) race.traffic.forEach((car) => parkCar(car.mesh, coursePose(car.u, car.lat, poseScratch)));
+      coursePose(race.cars[0].u, race.cars[0].lat, race.pose);
+      paintRaceHud();
+      return;
+    }
     const gas = !!(raceKeys.ArrowUp || raceKeys.KeyW || raceKeys.w || raceKeys.W || touch.gas);
     const back = !!(raceKeys.ArrowDown || raceKeys.KeyZ || raceKeys.z || raceKeys.Z || touch.back);
     const left = !!(raceKeys.ArrowLeft || raceKeys.KeyA || raceKeys.a || raceKeys.A || touch.left);
@@ -3964,9 +3978,6 @@ body.v51-racing #v51-race{display:block}
     const boost = !!(raceKeys.Space || raceKeys.ShiftLeft || raceKeys.ShiftRight || touch.boost);
     const player = race.cars[0];
     const br = race.baseRate || 0.034; let rate = gas && !back ? br : back && !gas ? -br * 0.65 : 0;
-    race.elapsed = (race.elapsed || 0) + dt;
-    race.toastTimer = Math.max(0, (race.toastTimer || 0) - dt);
-    race.shake = Math.max(0, (race.shake || 0) - dt * 3.8);
     race.boostCool = Math.max(0, (race.boostCool || 0) - dt);
     race.jumpCool = Math.max(0, (race.jumpCool || 0) - dt);
     race.obsCool = Math.max(0, (race.obsCool || 0) - dt);
@@ -3996,7 +4007,27 @@ body.v51-racing #v51-race{display:block}
       race.driftTime = (race.driftTime || 0) + dt;
       race.driftTier = race.driftTime >= 1.5 ? 2 : race.driftTime >= 0.7 ? 1 : 0;
     } else {
-      if (race.driftTier === 2) {
+      const Track = window.CAV82Track;
+      const cue = Track && Track.triggerDriftExitFeedback
+        ? Track.triggerDriftExitFeedback(race.driftTier || 0, race.driftTime || 0)
+        : null;
+      if (cue && cue.active) {
+        race.driftBoost = cue.duration;
+        race.driftBoostBurst = cue.visualPulse || 0;
+        race.driftSpeedBoost = cue.speedBoost || 1;
+        race.cleanDriftExits = (race.cleanDriftExits || 0) + 1;
+        race.nitro = Math.min(1.2, race.nitro + (cue.tier >= 2 ? 0.55 : 0.32));
+        if (cue.tier >= 2) {
+          race.combo = (race.combo || 0) + 1;
+          race.banner = "SUPER-TURBO!";
+          race.toastTimer = 1.15;
+          race.shake = Math.max(race.shake, 0.35);
+        } else {
+          race.banner = "MINI-TURBO!";
+          race.toastTimer = 0.95;
+        }
+        if (!cue.sfxPlayed) raceSfx("boost");
+      } else if (race.driftTier === 2) {
         race.driftBoost = 1.15;
         race.nitro = Math.min(1.2, race.nitro + 0.55);
         race.combo = (race.combo || 0) + 1;
@@ -4013,6 +4044,10 @@ body.v51-racing #v51-race{display:block}
       }
       race.driftTime = 0;
       race.driftTier = 0;
+    }
+    if ((race.driftBoost || 0) <= 0) {
+      race.driftBoostBurst = 0;
+      race.driftSpeedBoost = 1;
     }
     if (onPad || race.driftBoost > 0 || race.nitro >= 0.20 || (!boost && race.nitro >= 0.08)) {
       race.nitroLocked = false;
@@ -4031,6 +4066,7 @@ body.v51-racing #v51-race{display:block}
     race.boostBlend = (race.boostBlend || 0) + (targetBoost - (race.boostBlend || 0)) * (1 - Math.exp(-boostK * dt));
     if (race.boostBlend < 0.002 && !isBoosting) race.boostBlend = 0;
     rate *= 1 + 0.85 * race.boostBlend;
+    if ((race.driftBoost || 0) > 0 && race.driftSpeedBoost > 1) rate *= race.driftSpeedBoost;
     if (isBoosting) {
       if (!onPad) race.nitro = Math.max(0, race.nitro - dt);
       if (race.nitro <= 0 && !onPad && !(race.driftBoost > 0)) race.nitroLocked = true;
@@ -4129,6 +4165,16 @@ body.v51-racing #v51-race{display:block}
       }
       parkCar(car.mesh, coursePose(car.u, car.lat, poseScratch));
     });
+    const TrackBand = window.CAV82Track;
+    const playerProg = (race.lap || 0) + player.u;
+    let leadGap = 0;
+    race.cars.slice(1).forEach((car) => {
+      leadGap = Math.max(leadGap, (playerProg - ((car.lap || 0) + car.u)) * 400);
+    });
+    const band = TrackBand && TrackBand.computeSkillRubberBand
+      ? TrackBand.computeSkillRubberBand(leadGap, { cleanDriftExits: race.cleanDriftExits || 0, apexHits: race.apexHits || 0 })
+      : { rivalMult: 1, playerAssistMult: 1 };
+    if (band.playerAssistMult > 1 && rate > 0) rate *= band.playerAssistMult;
     const prev = player.u;
     player.u = (player.u + rate * dt + 1) % 1;
     if (rate >= 0 && player.u < prev) race.lap += 1;
@@ -4136,7 +4182,7 @@ body.v51-racing #v51-race{display:block}
     race.cars.slice(1).forEach((car, idx) => {
       const was = car.u;
       const nudge = window.CAV82 && window.CAV82.rivalNudge ? window.CAV82.rivalNudge(race, car) : 0;
-      car.u = (car.u + car.rate * (1 + nudge) * dt) % 1;
+      car.u = (car.u + car.rate * (1 + nudge) * (band.rivalMult || 1) * dt) % 1;
       if (car.u < was) car.lap = (car.lap || 0) + 1;
       if (window.CAV82 && window.CAV82.rivalLat) car.lat += (window.CAV82.rivalLat(car, idx) - car.lat) * Math.min(1, dt * 3);
       else car.lat = Math.sin(car.u * 12 + car.rate * 20) * 0.35;
@@ -4149,6 +4195,7 @@ body.v51-racing #v51-race{display:block}
       if (!crossed && !wrapped) return;
       gate.hit = true;
       const cb = race.checkBonus || 8; race.time += cb;
+      race.apexHits = (race.apexHits || 0) + 1;
       race.combo = (race.combo || 0) + 1;
       race.banner = gate.name + " +" + cb + "s!";
       race.toastTimer = 1.65;
@@ -4165,7 +4212,7 @@ body.v51-racing #v51-race{display:block}
     parkCar(player.mesh, race.pose, race.airPitch || 0);
     if (window.CAV82Cars && window.CAV82Cars.updateCarVisuals) {
       const steerDir = (left ? 1 : 0) - (right ? 1 : 0);
-      window.CAV82Cars.updateCarVisuals(player.mesh, { speed: race.speed * 55, maxSpeed: 102, steer: steerDir, boosting: isBoosting, boostBlend: race.boostBlend || 0, braking: back && !gas, driftTier: race.driftTier || 0, dt: dt });
+      window.CAV82Cars.updateCarVisuals(player.mesh, { speed: race.speed * 55, maxSpeed: 102, steer: steerDir, boosting: isBoosting, boostBlend: race.boostBlend || 0, braking: back && !gas, driftTier: race.driftTier || 0, driftBoostBurst: race.driftBoostBurst || 0, dt: dt });
       race.cars.slice(1).forEach((c) => window.CAV82Cars.updateCarVisuals(c.mesh, { speed: 48, maxSpeed: 102, steer: 0, boosting: false, braking: false, dt: dt }));
       race.traffic.forEach((c) => window.CAV82Cars.updateCarVisuals(c.mesh, { speed: 24, maxSpeed: 102, steer: 0, boosting: false, braking: false, dt: dt }));
     }
@@ -6426,12 +6473,19 @@ body.v51-racing #v51-race{display:block}
       const p = race.pose;
       const hx = Math.sin(p.heading);
       const hz = Math.cos(p.heading);
-      if (!(window.CAV82 && window.CAV82.aimRally && window.CAV82.aimRally(cam, race))) {
+      const aimed = !!(window.CAV82 && window.CAV82.aimRally && window.CAV82.aimRally(cam, race));
+      if (!aimed) {
         cam.position.set(p.x - hx * 8.8, p.y + 4.4, p.z - hz * 8.8);
-      } else {
-        cam.position.set(p.x - hx * 8.6, Math.max(cam.position.y + 1.25, p.y + 4.35), p.z - hz * 8.6);
+        cam.lookAt(p.x + hx * 6.5, p.y + 0.85, p.z + hz * 6.5);
       }
-      cam.lookAt(p.x + hx * 6.5, p.y + 0.85, p.z + hz * 6.5);
+      const reduceShake = !!(window.CAReduceMotion || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches));
+      if (!reduceShake && race.shake) {
+        const s = race.shake;
+        const t = performance.now() * 0.001;
+        cam.position.x += Math.sin(t * 37.1) * s * 0.18;
+        cam.position.y += Math.cos(t * 29.4) * s * 0.12;
+        cam.position.z += Math.sin(t * 23.7) * s * 0.18;
+      }
       const baseFov = (cam.userData && cam.userData.baseFov != null) ? cam.userData.baseFov : 55;
       const boostFrac = Math.max(0, Math.min(1, race.boostBlend != null ? race.boostBlend : ((race.speed || 1) - 1) / 0.85));
       const targetFov = baseFov + boostFrac * 8;
@@ -7006,6 +7060,7 @@ body.v51-racing #v51-race{display:block}
     drive(opts) {
       if (!race || race.over) return CA.liberty.race();
       const o = opts || {};
+      if ((race.elapsed || 0) < 2.0) race.elapsed = 2.0;
       if (o.gas != null) race.touch.gas = !!o.gas;
       if (o.back != null) race.touch.back = !!o.back;
       if (o.boost != null) race.touch.boost = !!o.boost;

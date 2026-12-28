@@ -368,6 +368,7 @@ function syncDynamicSky(CA, force) {
 
 function beforeRender(CA, cam) {
   if (window.__v82Ride) return;
+  if (window.CAWorldCovered && window.CAWorldCovered()) return;
   syncDynamicSky(CA, false);
   if (document.body.classList.contains("v51-racing") && !window.__v82StandaloneRally) {
     const road = CA.scene.getObjectByName("v51-rally-road");
@@ -406,6 +407,10 @@ function boot(CA) {
   if (!CA.renderer || !CA.scene) return;
   baseRatio = Math.min(window.devicePixelRatio || 1, 2);
   try { sky = makeSkyEnv(THREE, CA.renderer, { intensity: 0.30 }); sky.apply(CA.scene); } catch (err) { console.error(err); }
+  try {
+    if (CA.renderer.compile) CA.renderer.compile(CA.scene, CA.camera);
+    if (CA.camera) CA.renderer.render(CA.scene, CA.camera);
+  } catch (err) { console.warn("v82:prewarm", err); }
   flatWater(CA);
   foamRings(CA);
   fogBits(CA);

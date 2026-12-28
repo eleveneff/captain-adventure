@@ -323,7 +323,7 @@ function buildRallyHarness(v51Src) {
       driftBoost: 0,
       driftTime: 0,
       driftTier: 0,
-      elapsed: 0,
+      elapsed: 2.1,
     };
     const raceKeys = {};
     const ctx = {

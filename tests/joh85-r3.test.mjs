@@ -70,7 +70,7 @@ check("stepRace nitro hysteresis and rising-edge boost SFX", () => {
     baseRate: 0.034,
     course: [{ y: 0 }, { y: 0 }, { y: 0 }],
     countdown: 0,
-    elapsed: 0,
+    elapsed: 2.1,
     timeLeft: 60,
     lap: 1,
     laps: 3,

@@ -121,6 +121,9 @@
   }
   window.CAWorldCovered = function () {
     if (window.ArchInterior && typeof window.ArchInterior.covered === "function" && window.ArchInterior.covered()) return true;
+    if (window.__archHold) return true;
+    // liberty-open is also set while a Rally race runs; the race must keep rendering.
+    if (document.body && document.body.classList.contains("liberty-open") && !document.body.classList.contains("v51-racing")) return true;
     const panel = document.getElementById("panel");
     if (panel && !panel.classList.contains("hidden")) return true;
     const mg = document.getElementById("mg");

@@ -2409,10 +2409,10 @@
     if ((!inside && !inVolume()) || !doorWorld) return false;
     const back = doorWorld;
     inside = false;
-    if (spawnCamShot) {
-      if (window.__libertyCam && window.__libertyCam.spawn) window.__libertyCam = null;
-      spawnCamShot = false;
-    }
+    // Release the hall/spawn/deck shot on the way out; otherwise v51 aimCamera keeps
+    // applying the interior camera outdoors (the captain vanishes from view).
+    if (window.__libertyCam && (window.__libertyCam.spawn || window.__libertyCam.hall || window.__libertyCam.deck)) window.__libertyCam = null;
+    spawnCamShot = false;
     if (window.InteriorRoom) {
       if (window.InteriorRoom.stopHoldTimer) window.InteriorRoom.stopHoldTimer();
       window.InteriorRoom.rest();

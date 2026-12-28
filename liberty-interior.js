@@ -2119,6 +2119,8 @@
     if (!inside || !doorWorld) return false;
     const back = doorWorld;
     inside = false;
+    // Release the hall/crown shot so the outdoor follow camera comes back.
+    if (window.__libertyCam && (window.__libertyCam.hall || window.__libertyCam.crown)) window.__libertyCam = null;
     if (window.InteriorRoom) { window.InteriorRoom.rest(); if (window.InteriorRoom.stopHoldTimer) window.InteriorRoom.stopHoldTimer(); }
     dropDisk();
     showWorld();
@@ -2443,7 +2445,7 @@
     }
     if (inside && !onCrown) {
       const shot = window.__libertyCam;
-      const explicitShot = !!(shot && shot.x != null && !shot.hall);
+      const explicitShot = !!(shot && shot.x != null && !shot.hall && !shot.crown);
       if (!explicitShot && CA.captain) {
         const cap = CA.captain.position;
         // Stand behind the captain on +Z and look toward the museum torch so lib-torch

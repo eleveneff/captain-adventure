@@ -1,5 +1,42 @@
-/* Shared interior bounds, camera, and spot markers for every monument hall. */
+/* Shared interior bounds, camera, and spot markers for every monument hall.
+   Phase 2: CACore lifecycle hooks (with standalone fallbacks) and reduced-motion-safe marker pulsing. */
 (function (root) {
+  function getCACore(opts) {
+    if (opts && opts.CACore && typeof opts.CACore === "object") return opts.CACore;
+    if (root && root.CACore && typeof root.CACore === "object") return root.CACore;
+    return null;
+  }
+
+  function isReducedMotion(opts) {
+    const core = getCACore(opts);
+    const doc = (opts && opts.document) || (root && root.document) || (typeof document !== "undefined" ? document : null);
+    if (core && typeof core.reducedMotion === "function") {
+      return core.reducedMotion({ window: root, document: doc, reduceMotion: opts && opts.reduceMotion });
+    }
+    if (opts && opts.reduceMotion === true) return true;
+    if (root && root.CAReduceMotion === true) return true;
+    if (doc && doc.body && doc.body.classList && typeof doc.body.classList.contains === "function" && doc.body.classList.contains("ca-reduce-motion")) return true;
+    try {
+      if (root && typeof root.matchMedia === "function") {
+        const mq = root.matchMedia("(prefers-reduced-motion: reduce)");
+        if (mq && mq.matches === true) return true;
+      }
+    } catch (err) {
+      if (typeof console !== "undefined" && console.warn) console.warn("interior-room:matchMedia", err);
+    }
+    return false;
+  }
+
+  function isMotionPaused(opts) {
+    const core = getCACore(opts);
+    const doc = (opts && opts.document) || (root && root.document) || (typeof document !== "undefined" ? document : null);
+    if (core && typeof core.motionPaused === "function") {
+      return core.motionPaused({ window: root, document: doc, reduceMotion: opts && opts.reduceMotion });
+    }
+    if (doc && doc.hidden === true) return true;
+    if (root && root.__videoPause) return true;
+    return isReducedMotion(opts);
+  }
   function boxOf(spec) {
     return {
       name: spec.name,
@@ -127,6 +164,7 @@
 
   function rest(group, opts) {
     watched = null;
+    if (!(opts && opts.keepTimer)) stopHoldTimer();
     if (opts && opts.skipRestore) return;
     const target = group || lastGroup;
     if (target) restoreMeshes(target);
@@ -134,15 +172,38 @@
   }
 
   let holdTimer = null;
+  let holdReg = null;
+  function ensureHoldReg() {
+    if (holdReg) return holdReg;
+    const core = getCACore();
+    if (core && typeof core.createRegistry === "function") {
+      const doc = (root && root.document) || (typeof document !== "undefined" ? document : null);
+      holdReg = core.createRegistry({ window: root, document: doc });
+    }
+    return holdReg;
+  }
   function ensureHoldTimer() {
-    if (holdTimer) return;
-    holdTimer = setInterval(function () {
+    if (holdTimer != null) return;
+    const reg = ensureHoldReg();
+    const tick = function () {
       if (typeof document !== "undefined" && document.hidden) return;
       if (watched) hold(watched);
-    }, 50);
+    };
+    if (reg && typeof reg.setInterval === "function") {
+      holdTimer = reg.setInterval(tick, 50);
+    } else {
+      holdTimer = setInterval(tick, 50);
+    }
   }
   function stopHoldTimer() {
-    if (holdTimer) { clearInterval(holdTimer); holdTimer = null; }
+    if (holdTimer == null) return;
+    const id = holdTimer;
+    holdTimer = null;
+    if (holdReg && typeof holdReg.clearInterval === "function") {
+      holdReg.clearInterval(id);
+    } else {
+      clearInterval(id);
+    }
   }
 
   function ground(x, z, spec) {
@@ -151,17 +212,21 @@
     return box.floor;
   }
 
-  function marker(K, parent, x, y, z, color) {
-    const mesh = new K.Mesh(new K.Circle(0.85, 20), new K.Basic({
+  function marker(K, parent, x, y, z, color, opts) {
+    const isExit = (opts && opts.kind === "out") || color === 0x7dff9b;
+    const radius = isExit ? 0.94 : 0.85;
+    const baseOpacity = isExit ? 0.72 : 0.55;
+    const mesh = new K.Mesh(new K.Circle(radius, 20), new K.Basic({
       color: color || 0xffd23f,
       transparent: true,
-      opacity: 0.55,
+      opacity: baseOpacity,
       depthWrite: false
     }));
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(x, y + 0.04, z);
-    mesh.name = "room-marker";
+    mesh.name = isExit ? "room-marker-exit" : "room-marker";
     mesh.userData.packKeep = 1;
+    if (isExit) mesh.userData.isExitMarker = 1;
     parent.add(mesh);
     return mesh;
   }
@@ -247,18 +312,32 @@
     return Boolean(b.clues && b.clues[clueId]);
   }
 
-  function pulseMarker(mesh, now, found) {
+  function pulseMarker(mesh, now, found, opts) {
     if (!mesh || !mesh.material) return;
     if (found) {
       mesh.material.color.setHex(0x6fe38f);
       mesh.material.opacity = 0.32;
       mesh.scale.setScalar(0.92);
+    } else if (isMotionPaused(opts)) {
+      mesh.material.color.setHex(0xffd23f);
+      mesh.material.opacity = 0.62;
+      mesh.scale.setScalar(1.0);
     } else {
       const t = 0.5 + 0.5 * Math.sin(now * 0.0045);
       mesh.material.color.setHex(0xffd23f);
       mesh.material.opacity = 0.45 + 0.35 * t;
       mesh.scale.setScalar(0.96 + 0.14 * t);
     }
+  }
+
+  function dispose() {
+    stopHoldTimer();
+    watched = null;
+    if (holdReg && typeof holdReg.dispose === "function") {
+      holdReg.dispose();
+    }
+    holdReg = null;
+    lastGroup = null;
   }
 
   root.InteriorRoom = {
@@ -275,6 +354,10 @@
     clueCount: clueCount,
     hasClue: hasClue,
     pulseMarker: pulseMarker,
-    stopHoldTimer: stopHoldTimer
+    stopHoldTimer: stopHoldTimer,
+    isReducedMotion: isReducedMotion,
+    isMotionPaused: isMotionPaused,
+    usesCACore: function () { return !!getCACore(); },
+    dispose: dispose
   };
 })(typeof window !== "undefined" ? window : globalThis);

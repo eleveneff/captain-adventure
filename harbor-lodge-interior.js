@@ -1,7 +1,63 @@
 /* Captain's Harbor Lodge Interior v3 — 6-room coastal lodge interior with procedural CanvasTextures,
-   rich nautical furnishings, defensive roomCam.value Vector3 guard, and lower-left Captain framing. */
+   rich nautical furnishings, defensive roomCam.value Vector3 guard, and lower-left Captain framing.
+   Phase 2: CACore lifecycle migration (with standalone fallbacks), warmth lift, and idempotent dispose. */
 (function (root) {
   "use strict";
+
+  function getCACore(opts) {
+    if (opts && opts.CACore && typeof opts.CACore === "object") return opts.CACore;
+    if (root && root.CACore && typeof root.CACore === "object") return root.CACore;
+    return null;
+  }
+
+  function clampDt(dt, maxDt, opts) {
+    const core = getCACore(opts);
+    if (core && typeof core.clampDt === "function") return core.clampDt(dt, maxDt);
+    const limit = typeof maxDt === "number" && Number.isFinite(maxDt) && maxDt >= 0 ? maxDt : 0.05;
+    if (typeof dt !== "number" || !Number.isFinite(dt) || dt <= 0) return 0;
+    return dt > limit ? limit : dt;
+  }
+
+  function isReducedMotion(opts) {
+    const core = getCACore(opts);
+    const doc = (opts && opts.document) || (root && root.document) || (typeof document !== "undefined" ? document : null);
+    if (core && typeof core.reducedMotion === "function") {
+      return core.reducedMotion({ window: root, document: doc });
+    }
+    if (root && root.CAReduceMotion === true) return true;
+    if (doc && doc.body && doc.body.classList && typeof doc.body.classList.contains === "function" && doc.body.classList.contains("ca-reduce-motion")) return true;
+    try {
+      if (root && typeof root.matchMedia === "function") {
+        const mq = root.matchMedia("(prefers-reduced-motion: reduce)");
+        if (mq && mq.matches === true) return true;
+      }
+    } catch (err) {
+      if (typeof console !== "undefined" && console.warn) console.warn("harbor-lodge-interior:matchMedia", err);
+    }
+    return false;
+  }
+
+  function isMotionPaused(opts) {
+    const core = getCACore(opts);
+    const doc = (opts && opts.document) || (root && root.document) || (typeof document !== "undefined" ? document : null);
+    if (core && typeof core.motionPaused === "function") {
+      return core.motionPaused({ window: root, document: doc });
+    }
+    if (doc && doc.hidden === true) return true;
+    if (root && root.__videoPause) return true;
+    return isReducedMotion(opts);
+  }
+
+  function isMuted(opts) {
+    const core = getCACore(opts);
+    if (core && typeof core.isMuted === "function") return core.isMuted({ window: root });
+    try {
+      if (root && root.CASfx && typeof root.CASfx.muted === "function" && root.CASfx.muted()) return true;
+    } catch (err) {
+      if (typeof console !== "undefined" && console.warn) console.warn("harbor-lodge-interior:isMuted", err);
+    }
+    return false;
+  }
 
   const ROOMS = [
     { id: "greatroom", label: "1. Great Room",           req: "greatroom", accent: "#1e7f9e" },
@@ -368,12 +424,12 @@
     master.visible = false;
     CA.scene.add(master);
 
-    // Warm coastal lighting (only visible when inside master)
-    const roomLight = new K.PointLight(0xfff1c9, 2.7, 34, 1.15);
+    // Warm coastal lighting (only visible when inside master; Phase 2 warmth lift, 0 extra draws)
+    const roomLight = new K.PointLight(0xfff1c9, 2.95, 36, 1.12);
     roomLight.position.set(0, CEIL_H - 0.7, 0.4);
     master.add(roomLight);
 
-    const warmFill = new K.PointLight(0xffd28a, 1.15, 22, 1.3);
+    const warmFill = new K.PointLight(0xffd699, 1.35, 24, 1.25);
     warmFill.position.set(-4.5, 3.0, -2.5);
     master.add(warmFill);
 
@@ -954,13 +1010,15 @@
       const inter = roomInteractive[currentRoom];
       if (inter) {
         if (animProps[currentRoom]) animProps[currentRoom].timer = 1.6;
-        CA.sfx && CA.sfx.coin && CA.sfx.coin();
+        if (!isMuted()) CA.sfx && CA.sfx.coin && CA.sfx.coin();
         CA.toast && CA.toast(inter.msg, 2200);
       }
     }
 
     function frame(dt) {
-      if (!inside) return;
+      if (!inside || paused || disposed) return;
+      const stepDt = clampDt(dt != null ? dt : 0.016);
+      const quiet = isMotionPaused();
       hideOutdoorWorld();
       if (CA.captain) {
         CA.captain.position.x = Math.max(ORIGIN.x - HALF_W + 0.8, Math.min(ORIGIN.x + HALF_W - 0.8, CA.captain.position.x));
@@ -968,16 +1026,18 @@
         CA.captain.position.y = ORIGIN.y;
       }
       applyInteriorCamera();
-      if (root.__hlFlameMat && currentRoom === "greatroom") root.__hlFlameMat.uniforms.uTime.value = performance.now() * 0.001;
+      if (!quiet && root.__hlFlameMat && currentRoom === "greatroom") {
+        root.__hlFlameMat.uniforms.uTime.value = performance.now() * 0.001;
+      }
       const ap = animProps[currentRoom];
-      if (ap && ap.timer > 0) {
-        ap.timer = Math.max(0, ap.timer - (dt || 0.016));
+      if (!quiet && ap && ap.timer > 0) {
+        ap.timer = Math.max(0, ap.timer - stepDt);
         const t = ap.timer;
         if (ap.mode === "swing") ap.mesh.rotation.z = Math.sin(t * 14) * 0.35 * (t / 1.6);
         else if (ap.mode === "swivel") ap.mesh.rotation.y = Math.sin(t * 5) * 0.45;
         else if (ap.mode === "rock") ap.mesh.rotation.z = 0.1 + Math.sin(t * 10) * 0.18;
         else if (ap.mode === "roll") ap.mesh.position.x = ap.bx + Math.sin((1.6 - t) * Math.PI) * 1.3;
-        else if (ap.mode === "spin") ap.mesh.rotation.z += (dt || 0.016) * 5.0;
+        else if (ap.mode === "spin") ap.mesh.rotation.z += stepDt * 5.0;
         else if (ap.mode === "bounce") ap.mesh.position.y = ap.by + Math.abs(Math.sin(t * 12)) * 0.28;
       }
       if (root.InteriorRoom && roomGroups[currentRoom]) {
@@ -988,13 +1048,57 @@
       applyInteriorCamera();
     }
 
-    window.addEventListener("keydown", (e) => {
-      if (!inside) return;
+    const core = getCACore();
+    let paused = false;
+    let disposed = false;
+    // disposeSharedChildren: true — lodge owns all 6 room sub-groups and procedural CanvasTextures
+    // even if a group is tagged userData.shared = true.
+    const reg = (core && typeof core.createRegistry === "function")
+      ? core.createRegistry({ window: root, document: (typeof document !== "undefined" ? document : null), disposeSharedChildren: true })
+      : null;
+
+    const onKeydown = (e) => {
+      if (!inside || disposed) return;
       const idx = Number(e.key) - 1;
       if (idx >= 0 && idx < ROOMS.length) {
         switchRoom(ROOMS[idx].id);
       }
-    });
+    };
+    if (reg && typeof reg.addEventListener === "function") {
+      reg.addEventListener(root, "keydown", onKeydown);
+    } else if (root && typeof root.addEventListener === "function") {
+      root.addEventListener("keydown", onKeydown);
+    }
+
+    function pause() {
+      paused = true;
+    }
+
+    function resume() {
+      if (disposed) return false;
+      paused = false;
+      return true;
+    }
+
+    function dispose() {
+      if (disposed) return false;
+      disposed = true;
+      paused = true;
+      if (inside) leave();
+      if (reg && typeof reg.dispose === "function") {
+        reg.dispose();
+      } else if (root && typeof root.removeEventListener === "function") {
+        root.removeEventListener("keydown", onKeydown);
+      }
+      if (core && typeof core.disposeObjectGpu === "function") {
+        // disposeSharedChildren: true — lodge owns all child meshes and procedural textures.
+        core.disposeObjectGpu(master, { disposeSharedChildren: true });
+      }
+      if (master.parent) master.parent.remove(master);
+      if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
+      if (root.HarborLodgeInterior) root.HarborLodgeInterior._installed = false;
+      return true;
+    }
 
     root.HarborLodgeInterior = {
       _installed: true,
@@ -1005,22 +1109,31 @@
       CAM_LOOK,
       enter,
       leave,
+      pause,
+      resume,
+      dispose,
       switchRoom,
       near,
       prompt,
       actLabel,
       act,
       frame,
+      isReducedMotion,
+      isMotionPaused,
+      isMuted,
+      usesCACore: () => !!core,
       active() { return inside; },
       currentRoom() { return currentRoom; }
     };
   }
 
+  let bootTimer = null;
   function boot() {
     if (root.CaptainAdventure && root.CaptainAdventure.scene && root.CaptainAdventure.gfxKit) {
+      bootTimer = null;
       install();
     } else {
-      setTimeout(boot, 50);
+      bootTimer = setTimeout(boot, 50);
     }
   }
   boot();

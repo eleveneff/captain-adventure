@@ -19,18 +19,126 @@
     let toastEl = null;
     let toastTimer = 0;
     let rafId = 0;
+    let lastTs = 0;
+    let paused = false;
+    let booted = false;
     let disposed = false;
     let actListener = null;
     let speaking = false;
     let savedFog = null;
     let savedExposure = null;
     let savedLights = [];
+    let dustMotes = null;
+    let dustBaseY = null;
     const spots = [];
     const lights = [];
     let animHook = null;
 
-    function isMotionPaused() {
-      if (window.__videoPause) return true;
+    function getCACore() {
+      if (deps && deps.CACore && typeof deps.CACore === "object") return deps.CACore;
+      if (window.CACore && typeof window.CACore === "object") return window.CACore;
+      return null;
+    }
+    const core = getCACore();
+
+    function makeFallbackRegistry() {
+      const listeners = [];
+      const timeouts = new Set();
+      const intervals = new Set();
+      const rafs = new Set();
+      const cleanups = [];
+      let dead = false;
+      return {
+        addEventListener(target, type, handler, options) {
+          if (dead || !target || typeof target.addEventListener !== "function") return () => {};
+          target.addEventListener(type, handler, options);
+          const rec = { target, type, handler, options, active: true };
+          listeners.push(rec);
+          return () => {
+            if (!rec.active) return;
+            rec.active = false;
+            if (typeof rec.target.removeEventListener === "function") rec.target.removeEventListener(rec.type, rec.handler, rec.options);
+          };
+        },
+        setTimeout(fn, ms) {
+          if (dead || typeof fn !== "function") return 0;
+          const id = setTimeout(() => { timeouts.delete(id); if (!dead) fn(); }, ms);
+          timeouts.add(id);
+          return id;
+        },
+        clearTimeout(id) {
+          if (!id) return;
+          timeouts.delete(id);
+          clearTimeout(id);
+        },
+        setInterval(fn, ms) {
+          if (dead || typeof fn !== "function") return 0;
+          const id = setInterval(() => { if (!dead) fn(); }, ms);
+          intervals.add(id);
+          return id;
+        },
+        clearInterval(id) {
+          if (!id) return;
+          intervals.delete(id);
+          clearInterval(id);
+        },
+        requestAnimationFrame(fn) {
+          if (dead || typeof fn !== "function" || typeof requestAnimationFrame !== "function") return 0;
+          const id = requestAnimationFrame((ts) => { rafs.delete(id); if (!dead) fn(ts); });
+          rafs.add(id);
+          return id;
+        },
+        cancelAnimationFrame(id) {
+          if (!id) return;
+          rafs.delete(id);
+          if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(id);
+        },
+        trackObject(obj) { return obj; },
+        track(fn) { if (!dead && typeof fn === "function") cleanups.push(fn); },
+        dispose() {
+          if (dead) return false;
+          dead = true;
+          for (let i = listeners.length - 1; i >= 0; i--) {
+            const rec = listeners[i];
+            if (!rec.active) continue;
+            rec.active = false;
+            if (typeof rec.target.removeEventListener === "function") rec.target.removeEventListener(rec.type, rec.handler, rec.options);
+          }
+          listeners.length = 0;
+          timeouts.forEach((id) => clearTimeout(id));
+          timeouts.clear();
+          intervals.forEach((id) => clearInterval(id));
+          intervals.clear();
+          if (typeof cancelAnimationFrame === "function") rafs.forEach((id) => cancelAnimationFrame(id));
+          rafs.clear();
+          for (let j = cleanups.length - 1; j >= 0; j--) {
+            try { cleanups[j](); } catch (err) {
+              if (typeof console !== "undefined" && console.warn) console.warn("room-runtime:cleanup", err);
+            }
+          }
+          cleanups.length = 0;
+          return true;
+        }
+      };
+    }
+
+    // disposeSharedChildren: true — this room exclusively owns its child exhibit/prop meshes
+    // and procedural textures even when nested inside a group flagged userData.shared = true.
+    const reg = (core && typeof core.createRegistry === "function")
+      ? core.createRegistry({ window, document, disposeSharedChildren: true })
+      : makeFallbackRegistry();
+
+    function clampDt(dt, maxDt) {
+      if (core && typeof core.clampDt === "function") return core.clampDt(dt, maxDt);
+      const limit = typeof maxDt === "number" && Number.isFinite(maxDt) && maxDt >= 0 ? maxDt : 0.05;
+      if (typeof dt !== "number" || !Number.isFinite(dt) || dt <= 0) return 0;
+      return dt > limit ? limit : dt;
+    }
+
+    function isReducedMotion() {
+      if (core && typeof core.reducedMotion === "function") {
+        return core.reducedMotion({ window, document });
+      }
       if (window.CAReduceMotion) return true;
       if (document.body && document.body.classList && document.body.classList.contains("ca-reduce-motion")) return true;
       try {
@@ -41,7 +149,19 @@
       return false;
     }
 
+    function isMotionPaused() {
+      if (core && typeof core.motionPaused === "function") {
+        return core.motionPaused({ window, document });
+      }
+      if (document && document.hidden === true) return true;
+      if (window.__videoPause) return true;
+      return isReducedMotion();
+    }
+
     function isMuted() {
+      if (core && typeof core.isMuted === "function") {
+        return core.isMuted({ window });
+      }
       try {
         if (window.CASfx && typeof window.CASfx.muted === "function" && window.CASfx.muted()) return true;
       } catch (err) {
@@ -69,8 +189,8 @@
       if (!toastEl) return;
       toastEl.textContent = msg;
       toastEl.style.display = "block";
-      if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => {
+      if (toastTimer) reg.clearTimeout(toastTimer);
+      toastTimer = reg.setTimeout(() => {
         toastTimer = 0;
         if (toastEl) toastEl.style.display = "none";
       }, 2600);
@@ -146,12 +266,12 @@
         o.intensity = o.intensity * 0.35;
       });
       if (room && !room.getObjectByName(cfg.id + "-p4-hemi") && window.THREE && window.THREE.HemisphereLight) {
-        const p4Hemi = new window.THREE.HemisphereLight(0xeaf6ff, 0xd8c3a5, 0);
+        const p4Hemi = new window.THREE.HemisphereLight(0xfff3dc, 0xe2c79f, 0);
         p4Hemi.name = cfg.id + "-p4-hemi";
         room.add(p4Hemi);
       }
       if (room && !room.getObjectByName(cfg.id + "-p4-key") && window.THREE && window.THREE.DirectionalLight) {
-        const p4Key = new window.THREE.DirectionalLight(0xffe7c4, 0);
+        const p4Key = new window.THREE.DirectionalLight(0xffebd0, 0);
         p4Key.position.set(7, 13, 8);
         p4Key.name = cfg.id + "-p4-key";
         p4Key.target.position.set(0, 0, 0); // room-local center = world (OX, 0, OZ)
@@ -160,14 +280,14 @@
       }
       if (room) {
         const p4Hemi = room.getObjectByName(cfg.id + "-p4-hemi");
-        if (p4Hemi) p4Hemi.intensity = 0.85;
+        if (p4Hemi) p4Hemi.intensity = 0.95;
         const p4Key = room.getObjectByName(cfg.id + "-p4-key");
-        if (p4Key) p4Key.intensity = 0.95;
+        if (p4Key) p4Key.intensity = 1.05;
       }
       if (CA.renderer) {
         savedExposure = CA.renderer.toneMappingExposure;
         CA.renderer.toneMapping = 4;
-        CA.renderer.toneMappingExposure = 1.12;
+        CA.renderer.toneMappingExposure = 1.18;
         if ("outputColorSpace" in CA.renderer) CA.renderer.outputColorSpace = "srgb";
       }
       lights.forEach((l) => { l.light.intensity = l.on; });
@@ -478,9 +598,20 @@
       act();
     }
 
-    function frame() {
+    function frame(dt) {
+      const now = (typeof performance !== "undefined" && typeof performance.now === "function") ? performance.now() : Date.now();
+      const stepDt = clampDt(dt != null ? dt : (lastTs ? (now - lastTs) / 1000 : 0.016));
+      lastTs = now;
       const quiet = isMotionPaused();
-      if (animHook) animHook(performance.now(), quiet);
+      if (animHook) animHook(now, quiet, stepDt);
+      if (inside && !quiet && dustMotes && dustBaseY && dustMotes.geometry && dustMotes.geometry.attributes && dustMotes.geometry.attributes.position) {
+        const posAttr = dustMotes.geometry.attributes.position;
+        const arr = posAttr.array;
+        for (let i = 0; i < dustBaseY.length; i++) {
+          arr[i * 3 + 1] = dustBaseY[i] + Math.sin(now * 0.0011 + i * 1.37) * 0.14;
+        }
+        posAttr.needsUpdate = true;
+      }
       if (inside && CA.captain && room && Array.isArray(room.userData.propColliders)) {
         const cp = CA.captain.position;
         const pad = 0.42;
@@ -509,11 +640,10 @@
           if (ch.visible) ch.visible = false;
         });
       }
-      if (inside && !quiet && window.InteriorRoom && window.InteriorRoom.pulseMarker) {
-        const now = performance.now();
+      if (inside && window.InteriorRoom && window.InteriorRoom.pulseMarker) {
         spots.forEach((st) => {
           if (st.clueId && st.marker) {
-            window.InteriorRoom.pulseMarker(st.marker, now, window.InteriorRoom.hasClue(cfg.monumentId, st.clueId));
+            window.InteriorRoom.pulseMarker(st.marker, now, window.InteriorRoom.hasClue(cfg.monumentId, st.clueId), { CACore: core });
           }
         });
       }
@@ -560,22 +690,66 @@
         lights.push({ light: l, on });
       };
       const addSpot = (id, lx, lz, label, onAct, clueId) => {
-        const m = window.InteriorRoom ? window.InteriorRoom.marker(K, room, lx, 0.06, lz, id === "out" ? 0x7dff9b : 0xffd23f) : null;
+        const m = window.InteriorRoom ? window.InteriorRoom.marker(K, room, lx, 0.06, lz, id === "out" ? 0x7dff9b : 0xffd23f, { kind: id }) : null;
         const st = { id, x: OX + lx, z: OZ + lz, label, onAct, clueId: clueId || null, marker: m };
         spots.push(st);
       };
       animHook = cfg.build({ room, solid, flush, addLight, addSpot, OX, OZ, W, D, H });
       flush();
+      // Single optional draw call for warm floating lantern dust motes (reduced-motion-safe).
+      if (window.THREE && window.THREE.Points && window.THREE.BufferGeometry && window.THREE.Float32BufferAttribute && window.THREE.PointsMaterial) {
+        const moteCount = 16;
+        const motePos = new Float32Array(moteCount * 3);
+        dustBaseY = new Float32Array(moteCount);
+        for (let i = 0; i < moteCount; i++) {
+          const u = ((i * 73) % moteCount) / moteCount - 0.5;
+          const v = ((i * 37) % moteCount) / moteCount - 0.5;
+          motePos[i * 3] = u * (W * 0.72);
+          dustBaseY[i] = 1.4 + ((i * 29) % 10) * Math.min(0.28, Math.max(0.12, (H - 2.0) * 0.08));
+          motePos[i * 3 + 1] = dustBaseY[i];
+          motePos[i * 3 + 2] = v * (D * 0.72);
+        }
+        const moteGeo = new window.THREE.BufferGeometry();
+        moteGeo.setAttribute("position", new window.THREE.Float32BufferAttribute(motePos, 3));
+        const moteMat = new window.THREE.PointsMaterial({ color: 0xffe9b5, size: 0.09, transparent: true, opacity: 0.30, depthWrite: false });
+        dustMotes = new window.THREE.Points(moteGeo, moteMat);
+        dustMotes.name = cfg.id + "-warm-motes";
+        dustMotes.userData.packKeep = 1;
+        room.add(dustMotes);
+      }
       findDoor();
-      if (disposed) return;
-      rafId = requestAnimationFrame(function loop() {
-        if (disposed) return;
+      booted = true;
+      if (disposed || paused) return;
+      startLoop();
+    }
+
+    function startLoop() {
+      if (disposed || paused || rafId) return;
+      rafId = reg.requestAnimationFrame(function loop() {
+        rafId = 0;
+        if (disposed || paused) return;
         try { frame(); } catch (err) {
           window["__" + cfg.id + "FrameErr"] = String(err && err.stack || err);
           window["__" + cfg.id + "Err"] = String(err && err.message || err);
         }
-        if (!disposed) rafId = requestAnimationFrame(loop);
+        if (!disposed && !paused) startLoop();
       });
+    }
+
+    function pause() {
+      paused = true;
+      if (rafId) {
+        reg.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    }
+
+    function resume() {
+      if (disposed) return false;
+      paused = false;
+      lastTs = 0;
+      if (booted) startLoop();
+      return true;
     }
 
     const actBtn = document.getElementById("act");
@@ -586,9 +760,9 @@
         e.stopPropagation();
         act();
       };
-      actBtn.addEventListener("click", actListener, true);
+      reg.addEventListener(actBtn, "click", actListener, true);
     }
-    document.addEventListener("keydown", onKey, true);
+    reg.addEventListener(document, "keydown", onKey, true);
 
     const prevGround = window.__monumentGround;
     const ourGround = function (x, z) {
@@ -608,14 +782,15 @@
     };
     CA.scene.onBeforeRender = ourBefore;
 
-    let waitReady = setInterval(() => {
+    let waitReady = reg.setInterval(() => {
       if (disposed) {
-        clearInterval(waitReady);
+        reg.clearInterval(waitReady);
         waitReady = 0;
         return;
       }
+      if (typeof document !== "undefined" && document.hidden) return;
       if (CA.captain && CA.scene && CA.renderer && CA.walkCircles) {
-        clearInterval(waitReady);
+        reg.clearInterval(waitReady);
         waitReady = 0;
         boot();
       }
@@ -634,33 +809,34 @@
     }
 
     function dispose() {
-      if (disposed) return;
+      if (disposed) return false;
       disposed = true;
+      paused = true;
       stopSpeech();
       if (rafId) {
-        cancelAnimationFrame(rafId);
+        reg.cancelAnimationFrame(rafId);
         rafId = 0;
       }
       if (waitReady) {
-        clearInterval(waitReady);
+        reg.clearInterval(waitReady);
         waitReady = 0;
       }
       if (toastTimer) {
-        clearTimeout(toastTimer);
+        reg.clearTimeout(toastTimer);
         toastTimer = 0;
       }
       if (inside) {
         inside = false;
-        if (window.InteriorRoom) window.InteriorRoom.rest();
+        if (window.InteriorRoom) {
+          window.InteriorRoom.rest();
+          if (window.InteriorRoom.stopHoldTimer) window.InteriorRoom.stopHoldTimer();
+        }
         dropDisk();
         showWorld();
       }
       session = null;
-      document.removeEventListener("keydown", onKey, true);
-      if (actBtn && actListener) {
-        actBtn.removeEventListener("click", actListener, true);
-        actListener = null;
-      }
+      actListener = null;
+      reg.dispose();
       if (typeof cfg.onDispose === "function") {
         try {
           cfg.onDispose();
@@ -669,20 +845,27 @@
         }
       }
       if (room) {
-        const seenMats = new Set();
-        const seenTex = new Set();
-        room.traverse((o) => {
-          if (o.geometry && typeof o.geometry.dispose === "function") o.geometry.dispose();
-          if (Array.isArray(o.material)) {
-            o.material.forEach((m) => { if (m && !seenMats.has(m)) { seenMats.add(m); disposeMaterial(m, seenTex); } });
-          } else if (o.material && !seenMats.has(o.material)) {
-            seenMats.add(o.material);
-            disposeMaterial(o.material, seenTex);
-          }
-        });
+        if (core && typeof core.disposeObjectGpu === "function") {
+          // disposeSharedChildren: true — room owns child exhibit/prop meshes even under userData.shared groups.
+          core.disposeObjectGpu(room, { disposeSharedChildren: true });
+        } else {
+          const seenMats = new Set();
+          const seenTex = new Set();
+          room.traverse((o) => {
+            if (o.geometry && typeof o.geometry.dispose === "function") o.geometry.dispose();
+            if (Array.isArray(o.material)) {
+              o.material.forEach((m) => { if (m && !seenMats.has(m)) { seenMats.add(m); disposeMaterial(m, seenTex); } });
+            } else if (o.material && !seenMats.has(o.material)) {
+              seenMats.add(o.material);
+              disposeMaterial(o.material, seenTex);
+            }
+          });
+        }
         if (room.parent) room.parent.remove(room);
         room = null;
       }
+      dustMotes = null;
+      dustBaseY = null;
       if (window.__monumentGround === ourGround) window.__monumentGround = prevGround || null;
       if (CA.scene && CA.scene.onBeforeRender === ourBefore) CA.scene.onBeforeRender = prevBefore || null;
       if (card && card.parentNode) card.parentNode.removeChild(card);
@@ -690,17 +873,24 @@
       if (promptEl && promptEl.parentNode) promptEl.parentNode.removeChild(promptEl);
       if (toastEl && toastEl.parentNode) toastEl.parentNode.removeChild(toastEl);
       card = null; cardStyle = null; promptEl = null; toastEl = null;
+      return true;
     }
 
     return {
       door: findDoor,
       enter,
       exit,
+      pause,
+      resume,
+      update: frame,
       inside: () => inside,
       ownsPrompt: () => inside || nearDoor(),
       spots,
       openReading,
+      isReducedMotion,
       isMotionPaused,
+      isMuted,
+      usesCACore: () => !!core,
       dispose,
       goSpot: (id) => {
         const st = spots.find((s) => s.id === id);

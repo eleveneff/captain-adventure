@@ -75,6 +75,9 @@
   let dustMotes = null;
   let dustBaseY = null;
   let dustTime = 0;
+  let spawnCamT = 1;
+  let spawnCamShot = false;
+  let monErrCount = 0;
   let actListener = null;
   let speaking = false;
   let washLight = null;
@@ -1964,14 +1967,14 @@
       for (let i = 0; i < moteCount; i++) {
         const u = ((i * 73) % moteCount) / moteCount - 0.5;
         const v = ((i * 37) % moteCount) / moteCount - 0.5;
-        motePos[i * 3] = u * 18;
-        dustBaseY[i] = 1.6 + ((i * 29) % 10) * 0.28;
+        motePos[i * 3] = u * 16;
+        dustBaseY[i] = 1.9 + ((i * 29) % 10) * 0.30;
         motePos[i * 3 + 1] = dustBaseY[i];
-        motePos[i * 3 + 2] = v * 26;
+        motePos[i * 3 + 2] = v * 22;
       }
       const moteGeo = new window.THREE.BufferGeometry();
       moteGeo.setAttribute("position", new window.THREE.Float32BufferAttribute(motePos, 3));
-      const moteMat = new window.THREE.PointsMaterial({ color: 0xffe9b5, size: 0.09, transparent: true, opacity: 0.30, depthWrite: false });
+      const moteMat = new window.THREE.PointsMaterial({ color: 0xffd98a, size: 0.14, transparent: true, opacity: 0.42, depthWrite: false });
       dustMotes = new window.THREE.Points(moteGeo, moteMat);
       dustMotes.name = "mon-warm-motes";
       dustMotes.userData.packKeep = 1;
@@ -2366,6 +2369,16 @@
     inside = true;
     setDeck(false);
     stand(IX, 0, IZ + 9, Math.PI);
+    spawnCamT = isMotionPaused() ? 1 : 0;
+    if (spawnCamT === 0) {
+      // Apply the spawn offset before the first interior render so the ease starts without a pop.
+      const cap = CA.captain ? CA.captain.position : null;
+      const tx = cap ? cap.x : IX;
+      const tz = cap ? cap.z : IZ + 9;
+      const ty = cap ? cap.y : 0;
+      window.__libertyCam = { spawn: 1, x: tx, y: ty + 7.4 + 1.35, z: tz - 10 - 1.20, lx: tx, ly: ty + 1.2, lz: tz };
+      spawnCamShot = true;
+    }
     pin();
     return true;
   }
@@ -2378,6 +2391,10 @@
     if ((!inside && !inVolume()) || !doorWorld) return false;
     const back = doorWorld;
     inside = false;
+    if (spawnCamShot) {
+      if (window.__libertyCam && window.__libertyCam.spawn) window.__libertyCam = null;
+      spawnCamShot = false;
+    }
     if (window.InteriorRoom) {
       if (window.InteriorRoom.stopHoldTimer) window.InteriorRoom.stopHoldTimer();
       window.InteriorRoom.rest();
@@ -2749,6 +2766,35 @@
         lz: IZ - 45
       };
     }
+    if (inside && spawnCamT < 1 && !onDeck) {
+      if (quiet) {
+        spawnCamT = 1;
+      } else {
+        spawnCamT = Math.min(1, spawnCamT + stepDt / 0.8);
+      }
+      const ease = 1 - Math.pow(1 - spawnCamT, 3);
+      // Drive the ease through window.__libertyCam so v51 aimCamera applies it at render time
+      // (direct camera writes were overwritten / fought), and land exactly on the resting
+      // follow pose (captain + (0, 7.4, -10), looking at the captain) so there is no snap.
+      const cap = CA.captain ? CA.captain.position : null;
+      const tx = cap ? cap.x : IX;
+      const tz = cap ? cap.z : IZ + 9;
+      const ty = cap ? cap.y : 0;
+      const k = 1 - ease;
+      window.__libertyCam = {
+        spawn: 1,
+        x: tx,
+        y: ty + 7.4 + k * 1.35,
+        z: tz - 10 - k * 1.20,
+        lx: tx,
+        ly: ty + 1.2,
+        lz: tz
+      };
+      spawnCamShot = true;
+    } else if (spawnCamShot) {
+      if (window.__libertyCam && window.__libertyCam.spawn) window.__libertyCam = null;
+      spawnCamShot = false;
+    }
     if (inside && window.InteriorRoom) {
       pin();
       window.InteriorRoom.soften(CA.camera, interior);
@@ -2788,7 +2834,12 @@
     const loop = () => {
       rafId = 0;
       if (disposed || paused) return;
-      try { frame(); } catch (err) { window.__monErr = String(err && err.message || err); }
+      try { frame(); } catch (err) {
+        monErrCount += 1;
+        window.__monErrCount = monErrCount;
+        window.__monErr = String(err && err.message || err);
+        if (typeof console !== "undefined" && console.warn) console.warn("monuments:frame", err);
+      }
       if (!disposed && !paused) startLoop();
     };
     rafId = (reg && typeof reg.requestAnimationFrame === "function")
@@ -2970,6 +3021,19 @@
     isMotionPaused: isMotionPaused,
     clampDt: clampDt,
     MAX_DT: MAX_DT,
+    getDebugState: () => ({
+      inside,
+      onDeck,
+      paused,
+      pageHiddenPaused,
+      disposed,
+      dustTime,
+      moteY0: (dustMotes && dustMotes.geometry && dustMotes.geometry.attributes && dustMotes.geometry.attributes.position && dustMotes.geometry.attributes.position.array)
+        ? dustMotes.geometry.attributes.position.array[1]
+        : null,
+      spawnCamT,
+      monErrCount
+    }),
     usesCACore: () => !!core,
     dispose: dispose
   };

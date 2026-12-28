@@ -62,12 +62,12 @@
   }
 
   const ROOMS = [
-    { id: "greatroom", label: "1. Great Room",           short: "1. Great",    req: "greatroom", accent: "#1e7f9e" },
-    { id: "quarters",  label: "2. Captain's Quarters",   short: "2. Quarters", req: "quarters",  accent: "#d95d39" },
-    { id: "guestbunk", label: "3. Guest & Bunk Rooms",   short: "3. Bunk",     req: "guestbunk", accent: "#29b6f6" },
-    { id: "gameroom",  label: "4. Harbor Game Room",     short: "4. Games",    req: "gameroom",  accent: "#7b1fa2" },
-    { id: "crowsnest", label: "5. Crow's-Nest Playroom", short: "5. Nest",     req: "crowsnest", accent: "#e53935" },
-    { id: "pool",      label: "6. Pool & Sun Lounge",    short: "6. Pool",     req: "pool",      accent: "#00acc1" }
+    { id: "greatroom", icon: "⚓", label: "1. Great Room",           short: "1. Great",    req: "greatroom", accent: "#1e7f9e" },
+    { id: "quarters",  icon: "🧭", label: "2. Captain's Quarters",   short: "2. Quarters", req: "quarters",  accent: "#d95d39" },
+    { id: "guestbunk", icon: "🛏", label: "3. Guest & Bunk Rooms",   short: "3. Bunk",     req: "guestbunk", accent: "#29b6f6" },
+    { id: "gameroom",  icon: "🎮", label: "4. Harbor Game Room",     short: "4. Games",    req: "gameroom",  accent: "#7b1fa2" },
+    { id: "crowsnest", icon: "🔭", label: "5. Crow's-Nest Playroom", short: "5. Nest",     req: "crowsnest", accent: "#e53935" },
+    { id: "pool",      icon: "🏊", label: "6. Pool & Sun Lounge",    short: "6. Pool",     req: "pool",      accent: "#00acc1" }
   ];
 
   const ORIGIN = { x: 4200, y: 0, z: 4200 };
@@ -907,26 +907,34 @@
 
     function renderBar() {
       const narrow = isNarrowViewport();
+      const reduce = isReducedMotion();
       bar.style.bottom = narrow ? "12px" : "52px";
       bar.style.padding = narrow ? "6px 8px" : "8px 10px";
       bar.style.width = narrow ? "calc(100vw - 12px)" : "max-content";
+      bar.style.gap = narrow ? "6px" : "4px";
       bar.style.maxWidth = narrow ? "calc(100vw - 12px)" : "96vw";
       bar.innerHTML = "";
       ROOMS.forEach((r) => {
         const btn = document.createElement("button");
         const active = r.id === currentRoom;
         btn.type = "button";
-        btn.textContent = narrow ? r.short : r.label;
+        btn.textContent = r.icon + " " + (narrow ? r.short : r.label);
         btn.setAttribute("aria-label", r.label);
-        btn.style.cssText = "box-sizing:border-box;min-height:44px;min-width:44px;padding:" + (narrow ? "8px 10px" : "8px 12px") + ";border-radius:8px;border:none;font-weight:700;font-size:" + (narrow ? "12px" : "12.5px") + ";cursor:pointer;white-space:nowrap;flex:" + (narrow ? "1 1 auto" : "0 0 auto") + ";" +
-          (active ? `background:${r.accent};color:#fff;` : "background:#e4eef2;color:#163847;");
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+        const motionCss = reduce
+          ? ""
+          : "transition:transform 160ms cubic-bezier(0.22,1,0.36,1),box-shadow 160ms ease;";
+        const activeCss = active
+          ? `background:${r.accent};color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,0.88),0 3px 10px rgba(0,0,0,0.28);` + (reduce ? "" : "transform:translateY(-2px);")
+          : "background:#e4eef2;color:#163847;";
+        btn.style.cssText = "box-sizing:border-box;min-height:44px;min-width:44px;padding:" + (narrow ? "8px 10px" : "8px 7px") + ";border-radius:8px;border:none;font-weight:700;font-size:" + (narrow ? "12px" : "12.5px") + ";cursor:pointer;white-space:nowrap;flex:" + (narrow ? "1 1 auto" : "0 0 auto") + ";" + motionCss + activeCss;
         btn.onclick = () => switchRoom(r.id);
         bar.appendChild(btn);
       });
       const ex = document.createElement("button");
       ex.type = "button";
       ex.textContent = "Exit Lodge";
-      ex.style.cssText = "box-sizing:border-box;min-height:44px;min-width:44px;padding:" + (narrow ? "8px 12px" : "8px 14px") + ";border-radius:8px;border:none;font-weight:700;font-size:" + (narrow ? "12px" : "12.5px") + ";cursor:pointer;background:#e53935;color:#fff;white-space:nowrap;flex:" + (narrow ? "1 1 auto" : "0 0 auto") + ";";
+      ex.style.cssText = "box-sizing:border-box;min-height:44px;min-width:44px;padding:" + (narrow ? "8px 12px" : "8px 8px") + ";border-radius:8px;border:none;font-weight:700;font-size:" + (narrow ? "12px" : "12.5px") + ";cursor:pointer;background:#e53935;color:#fff;white-space:nowrap;flex:" + (narrow ? "1 1 auto" : "0 0 auto") + ";";
       ex.onclick = leave;
       bar.appendChild(ex);
     }
@@ -1228,6 +1236,17 @@
       isMuted,
       clampDt,
       MAX_DT,
+      getDebugState: () => ({
+        inside,
+        paused,
+        pageHiddenPaused,
+        disposed,
+        currentRoom,
+        flameTime,
+        flameUTime: (root.__hlFlameMat && root.__hlFlameMat.uniforms && root.__hlFlameMat.uniforms.uTime)
+          ? root.__hlFlameMat.uniforms.uTime.value
+          : null
+      }),
       usesCACore: () => !!core,
       active() { return inside; },
       currentRoom() { return currentRoom; }

@@ -72,6 +72,12 @@
   let doorWorld = null;
   let inside = false;
   let onCrown = false;
+  let libLanternPool = null;
+  let libDustMotes = null;
+  let libDustBaseY = null;
+  let libDustTime = 0;
+  let libLastTs = 0;
+  const LIB_MAX_DT = 0.1;
   let vault = null;
   let savedExposure = null;
   let savedTone = null;
@@ -1721,6 +1727,31 @@
       interior.add(p4Key);
       interior.add(p4Key.target);
     }
+    libLanternPool = new K.PointLight(0xffcb7a, 0, 14);
+    libLanternPool.position.set(0.0, 3.8, 3.6);
+    libLanternPool.name = "lib-lantern-pool";
+    interior.add(libLanternPool);
+    // Single optional draw call for warm floating Liberty lobby dust motes (reduced-motion-safe).
+    if (window.THREE && window.THREE.Points && window.THREE.PointsMaterial && window.THREE.BufferGeometry && window.THREE.Float32BufferAttribute) {
+      const moteCount = 16;
+      const motePos = new Float32Array(moteCount * 3);
+      libDustBaseY = new Float32Array(moteCount);
+      for (let i = 0; i < moteCount; i++) {
+        const u = ((i * 73) % moteCount) / moteCount - 0.5;
+        const v = ((i * 37) % moteCount) / moteCount - 0.5;
+        motePos[i * 3] = u * 12;
+        libDustBaseY[i] = 1.8 + ((i * 29) % 10) * 0.28;
+        motePos[i * 3 + 1] = libDustBaseY[i];
+        motePos[i * 3 + 2] = v * 20;
+      }
+      const moteGeo = new window.THREE.BufferGeometry();
+      moteGeo.setAttribute("position", new window.THREE.Float32BufferAttribute(motePos, 3));
+      const moteMat = new window.THREE.PointsMaterial({ color: 0xffd98a, size: 0.14, transparent: true, opacity: 0.42, depthWrite: false });
+      libDustMotes = new window.THREE.Points(moteGeo, moteMat);
+      libDustMotes.name = "lib-warm-motes";
+      libDustMotes.userData.packKeep = 1;
+      interior.add(libDustMotes);
+    }
 
     interior.userData.propColliders = [
       { id: "lib-torch", min: [-0.1, 0.03, 5.65], max: [0.8, 1.12, 6.55], matchName: "lib-torch" },
@@ -1836,6 +1867,7 @@
     if (p4Hemi) p4Hemi.intensity = 0.85;
     const p4Key = interior.getObjectByName("lib-p4-key");
     if (p4Key) p4Key.intensity = 0.95;
+    if (libLanternPool) libLanternPool.intensity = 1.25;
   }
 
   function showWorld() {
@@ -1866,6 +1898,7 @@
     if (p4Hemi) p4Hemi.intensity = 0;
     const p4Key = interior.getObjectByName("lib-p4-key");
     if (p4Key) p4Key.intensity = 0;
+    if (libLanternPool) libLanternPool.intensity = 0;
   }
 
   function ensureDisk() {
@@ -2360,7 +2393,20 @@
   }
 
   function frame() {
+    const nowTs = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+    const rawDt = libLastTs > 0 ? (nowTs - libLastTs) * 0.001 : 0.016;
+    libLastTs = nowTs;
+    const stepDt = (typeof rawDt === "number" && Number.isFinite(rawDt) && rawDt > 0) ? Math.min(rawDt, LIB_MAX_DT) : 0;
     const quiet = isMotionPaused();
+    if (inside && !quiet && libDustMotes && libDustBaseY && libDustMotes.geometry && libDustMotes.geometry.attributes && libDustMotes.geometry.attributes.position) {
+      libDustTime += stepDt;
+      const posAttr = libDustMotes.geometry.attributes.position;
+      const arr = posAttr.array;
+      for (let i = 0; i < libDustBaseY.length; i++) {
+        arr[i * 3 + 1] = libDustBaseY[i] + Math.sin(libDustTime * 1.1 + i * 1.37) * 0.14;
+      }
+      posAttr.needsUpdate = true;
+    }
     if (guideBake && guideMesh && !quiet) {
       const t = performance.now() * 0.001;
       const nf = guideBake.nf;
@@ -2760,6 +2806,9 @@
       if (interior.parent) interior.parent.remove(interior);
       interior = null;
     }
+    libDustMotes = null;
+    libDustBaseY = null;
+    libLanternPool = null;
     if (CA.scene) CA.scene.onBeforeRender = prevBefore || null;
     if (CA.renderer) CA.renderer.render = renderScene;
     if (card && card.parentNode) card.parentNode.removeChild(card);
@@ -2796,6 +2845,14 @@
     peopleClear: peopleClear,
     cover: cover,
     isMotionPaused: isMotionPaused,
+    getDebugState: () => ({
+      inside,
+      onCrown,
+      libDustTime,
+      moteY0: (libDustMotes && libDustMotes.geometry && libDustMotes.geometry.attributes && libDustMotes.geometry.attributes.position && libDustMotes.geometry.attributes.position.array)
+        ? libDustMotes.geometry.attributes.position.array[1]
+        : null
+    }),
     dispose: dispose
   };
 })();

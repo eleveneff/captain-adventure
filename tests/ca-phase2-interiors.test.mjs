@@ -572,4 +572,36 @@ test("monuments.js / liberty-interior.js / arch-interior.js: CACore migration, #
   assert.ok(archSrc.includes("HemisphereLight(0xfff3dc"), "Arch hemi warmed to #fff3dc");
 });
 
+test("Phase 2.2: Harbor Lodge max-content landscape guard (<1080px regression), room icons, active indicator & getDebugState", () => {
+  // Landscape #lodge-room-bar must keep width:max-content; max-width:96vw (no fixed cap < 1080px)
+  assert.ok(harborLodgeIntSrc.includes("width:max-content;max-width:96vw"), "initial bar CSS keeps max-content + 96vw");
+  assert.ok(harborLodgeIntSrc.includes('narrow ? "calc(100vw - 12px)" : "max-content"'), "landscape renderBar keeps max-content");
+  const fixedBarCap = harborLodgeIntSrc.match(/lodge-room-bar[\s\S]{0,400}(?:max-width|width)\s*:\s*(\d+)px/i);
+  assert.ok(!fixedBarCap || Number(fixedBarCap[1]) >= 1080, "lodge-room-bar must not have a fixed pixel cap < 1080px");
+  // Room icons + reduced-motion-safe active indicator
+  assert.ok(harborLodgeIntSrc.includes("icon:") && harborLodgeIntSrc.includes("aria-pressed"), "room icons and aria-pressed active indicator present");
+  assert.ok(harborLodgeIntSrc.includes("translateY(-2px)") && harborLodgeIntSrc.includes("isReducedMotion()"), "active-room bounce is gated by isReducedMotion()");
+  // Unified accumulated clock debug getter
+  assert.ok(harborLodgeIntSrc.includes("getDebugState:") && harborLodgeIntSrc.includes("flameUTime"), "HarborLodgeInterior exposes getDebugState() with flameTime/flameUTime");
+});
+
+test("Phase 2.2: Washington spawn ease, warmer motes, __monErr counter & Liberty lantern pool + motes", () => {
+  const monSrc = fs.readFileSync(path.join(rootDir, "monuments.js"), "utf8");
+  const libSrc = fs.readFileSync(path.join(rootDir, "liberty-interior.js"), "utf8");
+
+  // Washington getDebugState, spawn camera ease, error counter, warmer/larger motes
+  assert.ok(monSrc.includes("getDebugState:") && monSrc.includes("moteY0") && monSrc.includes("monErrCount"), "monuments.js exposes getDebugState() with moteY0 and monErrCount");
+  assert.ok(monSrc.includes("spawnCamT") && monSrc.includes("stepDt / 0.8"), "Washington spawn camera eases over ~0.8s");
+  assert.ok(monSrc.includes("spawnCamT = isMotionPaused() ? 1 : 0"), "Washington spawn camera skips straight to final under reduced motion");
+  assert.ok(monSrc.includes("window.__monErrCount = monErrCount"), "monuments.js surfaces error count on window.__monErrCount");
+  assert.ok(monSrc.includes('console.warn("monuments:frame", err)'), "monuments.js logs frame errors instead of swallowing silently");
+  assert.ok(monSrc.includes("0xffd98a") && monSrc.includes("size: 0.14"), "Washington dust motes warmed and enlarged");
+
+  // Liberty warm lantern pool + 1-draw dust motes
+  assert.ok(libSrc.includes("lib-lantern-pool"), "Liberty lobby adds warm lantern accent pool");
+  assert.ok(libSrc.includes("lib-warm-motes"), "Liberty lobby adds 1-draw warm dust motes");
+  assert.ok(libSrc.includes("libDustTime += stepDt"), "Liberty motes driven by accumulated clock");
+  assert.ok(libSrc.includes("getDebugState:") && libSrc.includes("libDustTime"), "LibertyInterior exposes getDebugState()");
+});
+
 console.log(`\nALL ${passed}/${passed} CA PHASE 2 INTERIORS CHECKS PASSED.`);

@@ -37,7 +37,7 @@ export function clampTrackDt(dt) {
   return Math.max(0, Math.min(Number.isFinite(dt) ? dt : 0, 0.05));
 }
 
-function clampAniso(target, CA) {
+export function clampAniso(target, CA) {
   const max = CA && CA.renderer && CA.renderer.capabilities && typeof CA.renderer.capabilities.getMaxAnisotropy === "function"
     ? CA.renderer.capabilities.getMaxAnisotropy()
     : 4;
@@ -191,16 +191,28 @@ function makePostStripeTex(THREE) {
  * Fixes the v8-posts bug in v8.js (which borrowed an arbitrary BoxGeometry from scene.traverse,
  * stretching track posts into giant white vertical horizon rectangles).
  */
-export function fixV8Posts(THREE, CA) {
+function disposePostMesh(mesh) {
+  if (!mesh) return;
+  if (mesh.material) {
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    mats.forEach((m) => {
+      if (m && m.map) releaseTrackTex(m.map);
+      if (m && m.dispose) m.dispose();
+    });
+  }
+  if (mesh.geometry && mesh.geometry.dispose) mesh.geometry.dispose();
+  if (mesh.parent) mesh.parent.remove(mesh);
+}
+
+export function fixV8Posts(THREE, CA, opts = {}) {
   if (!CA || !CA.scene || !CA.TRACK_MID) return null;
   const old = CA.scene.getObjectByName("v8-posts");
-  if (old) {
-    if (old.geometry) old.geometry.dispose();
-    if (old.material) old.material.dispose();
-    if (old.parent) old.parent.remove(old);
-  }
+  if (old) disposePostMesh(old);
   const existing = CA.scene.getObjectByName("v82-posts");
-  if (existing) return existing;
+  if (existing) {
+    if (!opts || !opts.rebuild) return existing;
+    disposePostMesh(existing);
+  }
 
   // Dedicated 1x1x1 BoxGeometry — never borrow an arbitrary BoxGeometry from the scene!
   const geo = new THREE.BoxGeometry(1, 1, 1);
@@ -511,7 +523,7 @@ export function buildBlueFlameTrackScenery(THREE, CA) {
   return handle;
 }
 
-function makeRallyAsphaltTex(THREE) {
+function makeRallyAsphaltTex(THREE, CA) {
   return acquireCanvasTex(THREE, "asphalt:rally", 512, 512, (g) => {
   // Rich dark charcoal asphalt base
   g.fillStyle = "#1d222b";
@@ -548,10 +560,10 @@ function makeRallyAsphaltTex(THREE) {
   for (let y = 0; y < 512; y += 128) {
     g.fillRect(249, y + 14, 14, 72);
   }
-  }, { srgb: false, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4 });
+  }, { srgb: false, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4, CA });
 }
 
-function makeBoostPadTex(THREE) {
+function makeBoostPadTex(THREE, CA) {
   return acquireCanvasTex(THREE, "boost-pad", 256, 512, (g) => {
   g.fillStyle = "#062538";
   g.fillRect(0, 0, 256, 512);
@@ -571,10 +583,10 @@ function makeBoostPadTex(THREE) {
     g.lineJoin = "round";
     g.stroke();
   }
-  }, { srgb: false, anisotropy: 4 });
+  }, { srgb: false, anisotropy: 4, CA });
 }
 
-function makeStageSignTex(THREE, title, accent = "#ffc83d") {
+function makeStageSignTex(THREE, title, accent = "#ffc83d", CA) {
   const key = "stage-sign:" + String(title || "CHECKPOINT").toUpperCase().slice(0, 18) + ":" + accent;
   return acquireCanvasTex(THREE, key, 512, 128, (g) => {
   g.fillStyle = "#0d1b36";
@@ -587,10 +599,10 @@ function makeStageSignTex(THREE, title, accent = "#ffc83d") {
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillText(String(title || "CHECKPOINT").toUpperCase().slice(0, 18), 256, 66);
-  }, { srgb: false, anisotropy: 4 });
+  }, { srgb: false, anisotropy: 4, CA });
 }
 
-function makeCheckerLineTex(THREE) {
+function makeCheckerLineTex(THREE, CA) {
   return acquireCanvasTex(THREE, "checker-line", 512, 128, (g) => {
   const cols = 16;
   const rows = 4;
@@ -602,10 +614,10 @@ function makeCheckerLineTex(THREE) {
       g.fillRect(k * cw, r * rh, cw, rh);
     }
   }
-  }, { srgb: false, anisotropy: 4 });
+  }, { srgb: false, anisotropy: 4, CA });
 }
 
-function makeGantryTex(THREE, title) {
+function makeGantryTex(THREE, title, CA) {
   return acquireCanvasTex(THREE, "gantry:" + String(title || ""), 512, 96, (g) => {
   g.save();
   g.scale(0.5, 0.5);
@@ -638,7 +650,7 @@ function makeGantryTex(THREE, title) {
   g.textBaseline = "middle";
   g.fillText(title, 512, 98, 816);
   g.restore();
-  }, { srgb: false, anisotropy: 4 });
+  }, { srgb: false, anisotropy: 4, CA });
 }
 
 /**
@@ -646,7 +658,7 @@ function makeGantryTex(THREE, title) {
  * Everything lives inside v82-rally-scenery (child of v51-race) so stopRace()
  * disposes every geometry, material, and texture cleanly on exit.
  */
-export function upgradeRallyScenery(THREE, rallyGroup, rallyPad) {
+export function upgradeRallyScenery(THREE, rallyGroup, rallyPad, CA = null) {
   if (!rallyGroup || !rallyPad || !rallyPad.course || !rallyPad.course.length) return null;
   if (rallyGroup.getObjectByName("v82-rally-scenery")) return null;
 
@@ -729,7 +741,7 @@ export function upgradeRallyScenery(THREE, rallyGroup, rallyPad) {
   const roadMesh = new THREE.Mesh(
     roadGeo,
     new THREE.MeshStandardMaterial({
-      map: makeRallyAsphaltTex(THREE),
+      map: makeRallyAsphaltTex(THREE, CA),
       roughness: 0.68,
       metalness: 0.14,
       side: THREE.DoubleSide,
@@ -787,7 +799,7 @@ export function upgradeRallyScenery(THREE, rallyGroup, rallyPad) {
   const s0 = basisAt(0);
   const startLine = new THREE.Mesh(
     new THREE.PlaneGeometry(halfW * 2, 1.8),
-    new THREE.MeshBasicMaterial({ map: makeCheckerLineTex(THREE), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })
+    new THREE.MeshBasicMaterial({ map: makeCheckerLineTex(THREE, CA), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })
   );
   startLine.rotation.x = -Math.PI / 2;
   startLine.rotation.z = -s0.yaw;
@@ -810,14 +822,14 @@ export function upgradeRallyScenery(THREE, rallyGroup, rallyPad) {
   });
   const header = new THREE.Mesh(
     new THREE.BoxGeometry(9.6, 1.65, 0.42),
-    new THREE.MeshBasicMaterial({ map: makeGantryTex(THREE, "TURTLE COVE RALLY") })
+    new THREE.MeshBasicMaterial({ map: makeGantryTex(THREE, "TURTLE COVE RALLY", CA) })
   );
   header.position.set(0, 5.75, 0);
   gantry.add(header);
   extra.add(gantry);
 
   // 5) Glowing Cyan Turbo Boost Pads flush on straights (3 pads)
-  const boostMat = new THREE.MeshBasicMaterial({ map: makeBoostPadTex(THREE), transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
+  const boostMat = new THREE.MeshBasicMaterial({ map: makeBoostPadTex(THREE, CA), transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
   [0.20, 0.52, 0.82].forEach((uPad) => {
     const bi = Math.floor(uPad * N) % N;
     const bp = basisAt(bi);
@@ -848,7 +860,7 @@ export function upgradeRallyScenery(THREE, rallyGroup, rallyPad) {
     });
     const banner = new THREE.Mesh(
       new THREE.BoxGeometry(8.8, 1.15, 0.28),
-      new THREE.MeshBasicMaterial({ map: makeStageSignTex(THREE, chk.name || ("STAGE " + (ci + 1)), ci % 2 ? "#00e5ff" : "#ffc83d") })
+      new THREE.MeshBasicMaterial({ map: makeStageSignTex(THREE, chk.name || ("STAGE " + (ci + 1)), ci % 2 ? "#00e5ff" : "#ffc83d", CA) })
     );
     banner.position.set(0, 4.45, 0);
     gate.add(banner);
@@ -1388,6 +1400,9 @@ function makeRampTex(THREE, accent) {
 
 export function disposeRallyObject(root) {
   if (!root) return;
+  const ud = root.userData || (root.userData = {});
+  if (ud.__v82RallyDisposed) return;
+  ud.__v82RallyDisposed = true;
   const geoms = new Set();
   const mats = new Set();
   const texs = new Set();
@@ -1481,7 +1496,7 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
 
   const halfW = 4.65;
   const curbW = 0.85;
-  const asphaltTex = makeRallyAsphaltTex(THREE);
+  const asphaltTex = makeRallyAsphaltTex(THREE, opts.CA);
   const roadMat = new THREE.MeshStandardMaterial({
     map: asphaltTex,
     roughness: cfg.id === "neon" ? (opts.weather ? 0.16 : 0.32) : 0.66,
@@ -1703,7 +1718,7 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
   const s0 = basisAt(0);
   const startLine = new THREE.Mesh(
     new THREE.PlaneGeometry(halfW * 2, 2.2),
-    new THREE.MeshBasicMaterial({ map: makeCheckerLineTex(THREE), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })
+    new THREE.MeshBasicMaterial({ map: makeCheckerLineTex(THREE, opts.CA), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })
   );
   startLine.rotation.x = -Math.PI / 2;
   startLine.rotation.z = -s0.yaw;
@@ -1725,14 +1740,14 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
   });
   const header = new THREE.Mesh(
     new THREE.BoxGeometry(12.6, 1.9, 0.5),
-    new THREE.MeshBasicMaterial({ map: makeGantryTex(THREE, cfg.name.toUpperCase()) })
+    new THREE.MeshBasicMaterial({ map: makeGantryTex(THREE, cfg.name.toUpperCase(), opts.CA) })
   );
   header.position.set(0, 6.2, 0);
   gantry.add(header);
   trackGroup.add(gantry);
 
   // Turbo Boost Pads
-  const boostMat = new THREE.MeshBasicMaterial({ map: makeBoostPadTex(THREE), transparent: true, opacity: 0.94, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
+  const boostMat = new THREE.MeshBasicMaterial({ map: makeBoostPadTex(THREE, opts.CA), transparent: true, opacity: 0.94, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
   const boostGeo = new THREE.PlaneGeometry(2.6, 5.2);
   cfg.boosts.forEach((uPad) => {
     const bp = basisAt(Math.floor(uPad * N) % N);
@@ -1757,7 +1772,7 @@ export function buildStandaloneRallyWorld(THREE, courseId = "coast", opts = {}) 
     });
     const banner = new THREE.Mesh(
       new THREE.BoxGeometry(11.6, 1.35, 0.32),
-      new THREE.MeshBasicMaterial({ map: makeStageSignTex(THREE, st.name, ci % 2 ? cfg.accent : "#ffc83d") })
+      new THREE.MeshBasicMaterial({ map: makeStageSignTex(THREE, st.name, ci % 2 ? cfg.accent : "#ffc83d", opts.CA) })
     );
     banner.position.set(0, 5.3, 0);
     gate.add(banner);

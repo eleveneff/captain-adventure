@@ -1507,7 +1507,6 @@
       dt = clampDt(dt);
       var st = n.sim;
       if (!st) return;
-      if (S && S.installPhoneHud) S.installPhoneHud();
       step(st, dt, input);
       syncTouchPad(st);
       setTitle(st);

@@ -2658,7 +2658,6 @@
       dt = clampDt(dt);
       var st = n.sim;
       if (!st) return;
-      if (S && S.installPhoneHud) S.installPhoneHud();
       if (root.document && root.document.getElementById("mg")) root.document.getElementById("mg").classList.add("uniform");
       var before = st.score;
       var prevDiff = st.diffName;

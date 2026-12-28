@@ -124,11 +124,23 @@
 
   var PHONE_HUD_STYLE_ID = "ca-sports-phone-hud";
   var PHONE_HUD_CLASS = "ca-sports-hud";
-  function installPhoneHud() {
+  var _phoneHudStyleEl = null;
+  var _phoneHudMgEl = null;
+  function installPhoneHud(force) {
     if (!root.document || !root.document.getElementById || !root.document.createElement) return false;
+    if (!force && _phoneHudStyleEl && _phoneHudStyleEl.isConnected !== false && _phoneHudMgEl && _phoneHudMgEl.isConnected !== false) {
+      if (!_phoneHudMgEl.classList || !_phoneHudMgEl.classList.contains || _phoneHudMgEl.classList.contains(PHONE_HUD_CLASS)) {
+        return true;
+      }
+    }
     var mg = root.document.getElementById("mg");
     if (mg && mg.classList && mg.classList.add) mg.classList.add(PHONE_HUD_CLASS);
-    if (root.document.getElementById(PHONE_HUD_STYLE_ID)) return true;
+    _phoneHudMgEl = mg || null;
+    var existing = root.document.getElementById(PHONE_HUD_STYLE_ID);
+    if (existing) {
+      _phoneHudStyleEl = existing;
+      return true;
+    }
     var parent = root.document.head || root.document.documentElement;
     if (!parent || !parent.appendChild) return false;
     var el = root.document.createElement("style");
@@ -142,6 +154,7 @@
       + "#mg.ca-sports-hud .mg-pad.on button{min-width:54px;padding:8px 10px;font-size:12px}"
       + "}";
     parent.appendChild(el);
+    _phoneHudStyleEl = el;
     return true;
   }
 
@@ -149,6 +162,7 @@
     if (!root.document || !root.document.getElementById) return false;
     var mg = root.document.getElementById("mg");
     if (mg && mg.classList && mg.classList.remove) mg.classList.remove(PHONE_HUD_CLASS);
+    _phoneHudMgEl = null;
     return true;
   }
 

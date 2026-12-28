@@ -489,12 +489,33 @@ function boot(CA) {
     r.__v82 = 1;
   }
   hook();
-  const _v82HookTimer = setInterval(hook, 400);
+  let _v82HookTimer = null;
   let _v82PollTimer = null;
+  let _v82PageHidden = false;
+  function _v82IsManuallyPaused() {
+    return !!(window.__videoPause || (CA && CA.paused) || (window.CAV82 && window.CAV82.paused));
+  }
+  function stopV82Timers() {
+    if (_v82HookTimer !== null) { clearInterval(_v82HookTimer); _v82HookTimer = null; }
+    if (_v82PollTimer !== null) { clearInterval(_v82PollTimer); _v82PollTimer = null; }
+  }
+  function startV82Timers() {
+    if (_v82HookTimer === null) _v82HookTimer = setInterval(hook, 400);
+    if (_v82PollTimer === null) _v82PollTimer = setInterval(pollTick, 500);
+  }
   window.addEventListener("pagehide", () => {
-    clearInterval(_v82HookTimer);
-    if (_v82PollTimer) { clearInterval(_v82PollTimer); _v82PollTimer = null; }
+    _v82PageHidden = true;
+    stopV82Timers();
     if (window.CAV82 && window.CAV82.disposeToboggan) window.CAV82.disposeToboggan();
+  });
+  window.addEventListener("pageshow", (ev) => {
+    if ((ev && ev.persisted) || _v82PageHidden) {
+      _v82PageHidden = false;
+      if (!_v82IsManuallyPaused()) {
+        hook();
+        startV82Timers();
+      }
+    }
   });
   const liberty = window.CaptainLiberty;
   if (liberty && liberty.ready && liberty.ready.then) {
@@ -510,7 +531,7 @@ function boot(CA) {
         const root = CA.scene.getObjectByName("v51-root");
         const group = CA.scene.getObjectByName("v51-race");
         const pad = root && root.userData.rally;
-        if (group && pad && !window.__v82StandaloneRally) Track.upgradeRallyScenery(THREE, group, pad);
+        if (group && pad && !window.__v82StandaloneRally) Track.upgradeRallyScenery(THREE, group, pad, CA);
         return out;
       };
     });
@@ -526,7 +547,7 @@ function boot(CA) {
     window.CAV82.startToboggan();
   }, true);
   let mode = CA.mode;
-  _v82PollTimer = setInterval(() => {
+  function pollTick() {
     if (document.hidden || window.__v82Ride) return;
     if (!window.__v82scenery) return;
     if (CA.mode !== mode) {
@@ -539,7 +560,8 @@ function boot(CA) {
     const home = Math.hypot(CA.camera.position.x, CA.camera.position.z) < 80;
     if (home && CA.mode === "walk") stats.home = { draws: info.calls, tris: info.triangles };
     if (stats.home && stats.home.tris > 315000) console.warn("v82 triangle budget", stats.home.tris);
-  }, 500);
+  }
+  startV82Timers();
 }
 
 wait(boot);

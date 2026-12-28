@@ -1347,12 +1347,21 @@ export function installToboggan(THREE, CA, hooks) {
     } else if (right) {
       steerBuf.dir = 1;
       steerBuf.until = now + 130;
-    } else if (now < steerBuf.until) {
-      if (steerBuf.dir < 0) keys.KeyA = true;
-      if (steerBuf.dir > 0) keys.KeyS = true;
     }
     if (boost) boostBuf.until = now + 130;
-    else if (now < boostBuf.until) keys.Space = true;
+  }
+  function steerLeftOn() {
+    if (keys.KeyA || keys.ArrowLeft) return true;
+    if (keys.KeyS || keys.KeyD || keys.ArrowRight) return false;
+    return steerBuf.dir < 0 && performance.now() < steerBuf.until;
+  }
+  function steerRightOn() {
+    if (keys.KeyS || keys.KeyD || keys.ArrowRight) return true;
+    if (keys.KeyA || keys.ArrowLeft) return false;
+    return steerBuf.dir > 0 && performance.now() < steerBuf.until;
+  }
+  function boostOn() {
+    return !!(keys.Space || keys.ShiftLeft || keys.ShiftRight) || performance.now() < boostBuf.until;
   }
 
   function hud(text) {
@@ -1374,9 +1383,9 @@ export function installToboggan(THREE, CA, hooks) {
     hudRefs.fill.style.width = pct.toFixed(1) + "%";
     hudRefs.dot.style.left = pct.toFixed(1) + "%";
     hudRefs.coins.textContent = "🪙 " + coinsGot;
-    const boostOn = simTime < boostUntil || !!(keys.Space || keys.ShiftLeft || keys.ShiftRight);
-    hudRefs.spd.textContent = Math.round(speed * 1.45) + (boostOn ? " BOOST" : " mph");
-    hudRefs.spd.className = boostOn ? "v82-pill boost" : "v82-pill";
+    const boostLit = simTime < boostUntil || boostOn();
+    hudRefs.spd.textContent = Math.round(speed * 1.45) + (boostLit ? " BOOST" : " mph");
+    hudRefs.spd.className = boostLit ? "v82-pill boost" : "v82-pill";
 
     if (qBannerEl) {
       const nextG = gates.find((g) => !g.hit && g.z > z - 6);
@@ -2073,7 +2082,7 @@ export function installToboggan(THREE, CA, hooks) {
       });
       // Snow spray update
       const p = poseAt(z, lat);
-      const steerAbs = Math.abs((keys.KeyS || keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0));
+      const steerAbs = Math.abs((steerRightOn() ? 1 : 0) - (steerLeftOn() ? 1 : 0));
       if (running && airY < 0.15) emitSpray(p.x, p.y, p.z, p.yaw, 0.55 + steerAbs * 0.75 + (simTime < boostUntil ? 0.65 : 0));
       if (sprayMesh) {
         sprayState.forEach((st, i) => {
@@ -2143,7 +2152,7 @@ export function installToboggan(THREE, CA, hooks) {
     cam.lookAt(centerX(lookZ) + lat * LANE * 0.55, trackY(lookZ) + 1.55, lookZ);
     cam.updateProjectionMatrix();
 
-    const steerDir = (keys.KeyA || keys.ArrowLeft ? -1 : 0) + (keys.KeyS || keys.KeyD || keys.ArrowRight ? 1 : 0);
+    const steerDir = (steerLeftOn() ? -1 : 0) + (steerRightOn() ? 1 : 0);
     let lean = 0;
     if (quiet) {
       roll.x = 0;
@@ -2190,14 +2199,16 @@ export function installToboggan(THREE, CA, hooks) {
 
   function step(dt) {
     if (!running) return;
-    const boost = !!(keys.Space || keys.ShiftLeft || keys.ShiftRight);
+    const boost = typeof boostOn === "function" ? boostOn() : !!(keys.Space || keys.ShiftLeft || keys.ShiftRight);
     const gas = keys.KeyW || keys.ArrowUp || boost;
     const back = keys.KeyZ || keys.ArrowDown;
     let target = gas && !back ? (boost ? BOOST : CRUISE) : back ? 8 : CRUISE * 0.7;
     if (performance.now() < slowUntil) target *= 0.55;
     speed *= Math.exp(-0.18 * dt);
     speed += (target - speed) * (1 - Math.exp(-1.6 * dt));
-    const steer = (keys.KeyS || keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+    const steer = typeof steerRightOn === "function"
+      ? (steerRightOn() ? 1 : 0) - (steerLeftOn() ? 1 : 0)
+      : (keys.KeyS || keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
     lat += steer * dt * 1.8;
     lat *= Math.pow(0.28, dt);
     lat = Math.max(-1.05, Math.min(1.05, lat));
@@ -2266,6 +2277,7 @@ export function installToboggan(THREE, CA, hooks) {
     running = false;
     cancelFrame();
     phase = "done";
+    showTouchPad(false);
     playSfx("right");
     if (!isReducedMotion() && !window.__videoPause) triggerConfetti();
     const after = () => {
@@ -2375,6 +2387,9 @@ export function installToboggan(THREE, CA, hooks) {
     keys.KeyA = false;
     keys.KeyS = false;
     keys.Space = false;
+    steerBuf.dir = 0;
+    steerBuf.until = 0;
+    boostBuf.until = 0;
     entryLeft = ENTRY.slice();
     if (gates.length) gates.forEach((g) => { g.hit = false; });
   }
@@ -2442,7 +2457,7 @@ export function installToboggan(THREE, CA, hooks) {
     applyInputBuffer();
     if (!isReducedMotion() && feel.hitStop > 0) {
       feel.tick(dt);
-      aim(dt, !!(keys.Space || keys.ShiftLeft || keys.ShiftRight));
+      aim(dt, boostOn());
     } else {
       step(dt);
     }

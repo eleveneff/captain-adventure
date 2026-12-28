@@ -1,0 +1,783 @@
+/* Captain Adventure Phase 1A — Standalone SceneManager Lifecycle Core.
+   Greenfield, zero-visual-change lifecycle core for WebGL2 subsystems.
+   - UMD/global window.CACore + CommonJS module.exports (classic <script> safe)
+   - SceneManager: register, mount, pause, resume, update(clampedDt), dispose, disposeAll
+   - Centralized per-scene lifecycle registry: listeners, timers, intervals, rAF, cleanup hooks
+   - bfcache recovery hooks: pagehide / pageshow (only resumes scenes paused by pagehide)
+   - Shared guards: REDUCED_MOTION_MQ, reducedMotion, motionPaused, isMuted, clampDt, disposeObjectGpu
+   Strictly WebGL2 / Three.js compatible (NO WebGPU). */
+(function (root) {
+  "use strict";
+
+  var MAX_DT = 0.05;
+  var TEXTURE_SLOTS = [
+    "map",
+    "alphaMap",
+    "emissiveMap",
+    "bumpMap",
+    "normalMap",
+    "roughnessMap",
+    "metalnessMap",
+    "aoMap",
+    "envMap",
+    "lightMap",
+    "specularMap",
+    "displacementMap"
+  ];
+
+  var _warnTs = {};
+  function _warnOnce(tag, err) {
+    var now = Date.now();
+    if (_warnTs[tag] && now - _warnTs[tag] < 10000) return;
+    _warnTs[tag] = now;
+    if (typeof console !== "undefined" && typeof console.warn === "function") {
+      console.warn(tag, err);
+    }
+  }
+
+  function getWin(opts) {
+    if (opts && opts.window) return opts.window;
+    if (root && typeof root === "object") return root;
+    if (typeof window !== "undefined") return window;
+    if (typeof globalThis !== "undefined") return globalThis;
+    return null;
+  }
+
+  function getDoc(opts) {
+    if (opts && opts.document) return opts.document;
+    var w = getWin(opts);
+    if (w && w.document) return w.document;
+    if (typeof document !== "undefined") return document;
+    return null;
+  }
+
+  function getCAState(w) {
+    try {
+      var CA = w && w.CaptainAdventure;
+      if (CA && typeof CA.state === "function") return CA.state() || null;
+    } catch (err) {
+      _warnOnce("ca-core:state", err);
+    }
+    return null;
+  }
+
+  var _initWin = getWin();
+  var REDUCED_MOTION_MQ = null;
+  if (_initWin && typeof _initWin.matchMedia === "function") {
+    try {
+      REDUCED_MOTION_MQ = _initWin.matchMedia("(prefers-reduced-motion: reduce)");
+    } catch (err) {
+      _warnOnce("ca-core:initMQ", err);
+      REDUCED_MOTION_MQ = null;
+    }
+  }
+
+  function clampDt(dt, maxDt) {
+    var limit = typeof maxDt === "number" && Number.isFinite(maxDt) && maxDt >= 0 ? maxDt : MAX_DT;
+    if (typeof dt !== "number" || !Number.isFinite(dt) || dt <= 0) return 0;
+    return dt > limit ? limit : dt;
+  }
+
+  function reducedMotion(opts) {
+    var o = opts || {};
+    if (o.reduceMotion === true) return true;
+    var w = getWin(o);
+    var d = getDoc(o);
+    if (w && w.CAReduceMotion === true) return true;
+    var st = getCAState(w);
+    if (st && st.reduceMotion === true) return true;
+    if (d && d.body && d.body.classList && typeof d.body.classList.contains === "function") {
+      if (d.body.classList.contains("ca-reduce-motion")) return true;
+    }
+    if (w && typeof w.matchMedia === "function") {
+      try {
+        var mq = w.matchMedia("(prefers-reduced-motion: reduce)");
+        if (mq && mq.matches === true) return true;
+      } catch (err) {
+        _warnOnce("ca-core:matchMedia", err);
+      }
+    } else if (REDUCED_MOTION_MQ && REDUCED_MOTION_MQ.matches === true) {
+      return true;
+    }
+    return false;
+  }
+
+  function motionPaused(opts) {
+    var o = opts || {};
+    var w = getWin(o);
+    var d = getDoc(o);
+    if (d && d.hidden === true) return true;
+    if (w && w.__videoPause) return true;
+    return reducedMotion(o);
+  }
+
+  function isMuted(opts) {
+    var o = opts || {};
+    if (typeof o.muted === "boolean") return o.muted;
+    var w = getWin(o);
+    if (w && w.CASfx && typeof w.CASfx.muted === "function") {
+      try {
+        if (w.CASfx.muted() === true) return true;
+        return false;
+      } catch (err) {
+        _warnOnce("ca-core:sfxMuted", err);
+      }
+    }
+    var st = getCAState(w);
+    if (st && st.sound === false) return true;
+    return false;
+  }
+
+  function _isShared(obj) {
+    return !!(obj && obj.userData && obj.userData.shared === true);
+  }
+
+  function _isDisposed(obj) {
+    return !!(obj && obj.userData && obj.userData.__caDisposed === true);
+  }
+
+  function _markDisposed(obj) {
+    if (!obj || typeof obj !== "object") return;
+    if (!obj.userData || typeof obj.userData !== "object") {
+      obj.userData = {};
+    }
+    obj.userData.__caDisposed = true;
+  }
+
+  function _disposeTexture(tex, stats, seenRes) {
+    if (!tex || typeof tex !== "object" || seenRes.has(tex)) return;
+    seenRes.add(tex);
+    if (_isShared(tex)) {
+      stats.skippedShared++;
+      return;
+    }
+    if (_isDisposed(tex)) {
+      stats.skippedDisposed++;
+      return;
+    }
+    if (typeof tex.dispose === "function") {
+      try {
+        tex.dispose();
+        _markDisposed(tex);
+        stats.textures++;
+      } catch (err) {
+        _warnOnce("ca-core:disposeTex", err);
+      }
+    }
+  }
+
+  function _disposeMaterial(mat, stats, seenRes) {
+    if (!mat || typeof mat !== "object" || seenRes.has(mat)) return;
+    seenRes.add(mat);
+    if (_isShared(mat)) {
+      stats.skippedShared++;
+      return;
+    }
+    if (_isDisposed(mat)) {
+      stats.skippedDisposed++;
+      return;
+    }
+    for (var i = 0; i < TEXTURE_SLOTS.length; i++) {
+      var slot = TEXTURE_SLOTS[i];
+      if (mat[slot]) _disposeTexture(mat[slot], stats, seenRes);
+    }
+    if (mat.uniforms && typeof mat.uniforms === "object") {
+      var uKeys = Object.keys(mat.uniforms);
+      for (var j = 0; j < uKeys.length; j++) {
+        var u = mat.uniforms[uKeys[j]];
+        var val = u && u.value;
+        if (val && typeof val === "object" && (val.isTexture === true || typeof val.dispose === "function")) {
+          _disposeTexture(val, stats, seenRes);
+        }
+      }
+    }
+    if (typeof mat.dispose === "function") {
+      try {
+        mat.dispose();
+        _markDisposed(mat);
+        stats.materials++;
+      } catch (err) {
+        _warnOnce("ca-core:disposeMat", err);
+      }
+    }
+  }
+
+  function disposeObjectGpu(obj) {
+    var stats = {
+      geometries: 0,
+      materials: 0,
+      textures: 0,
+      skippedShared: 0,
+      skippedDisposed: 0
+    };
+    if (!obj || typeof obj !== "object") return stats;
+
+    var seenNodes = new Set();
+    var seenRes = new Set();
+
+    function visit(node) {
+      if (!node || typeof node !== "object" || seenNodes.has(node)) return;
+      seenNodes.add(node);
+
+      if (_isShared(node)) {
+        stats.skippedShared++;
+        return;
+      }
+      if (_isDisposed(node)) {
+        stats.skippedDisposed++;
+        return;
+      }
+
+      var touched = false;
+      var geo = node.geometry;
+      if (geo && typeof geo === "object" && !seenRes.has(geo)) {
+        seenRes.add(geo);
+        if (_isShared(geo)) {
+          stats.skippedShared++;
+        } else if (_isDisposed(geo)) {
+          stats.skippedDisposed++;
+        } else if (typeof geo.dispose === "function") {
+          try {
+            geo.dispose();
+            _markDisposed(geo);
+            stats.geometries++;
+            touched = true;
+          } catch (err) {
+            _warnOnce("ca-core:disposeGeo", err);
+          }
+        }
+      }
+
+      var mat = node.material;
+      if (Array.isArray(mat)) {
+        for (var i = 0; i < mat.length; i++) {
+          _disposeMaterial(mat[i], stats, seenRes);
+        }
+        touched = true;
+      } else if (mat) {
+        _disposeMaterial(mat, stats, seenRes);
+        touched = true;
+      }
+
+      if (touched || node.isMesh || node.isPoints || node.isLine || node.isInstancedMesh) {
+        _markDisposed(node);
+      }
+    }
+
+    if (typeof obj.traverse === "function") {
+      obj.traverse(visit);
+    } else {
+      var walk = function (node) {
+        if (!node || typeof node !== "object" || seenNodes.has(node)) return;
+        visit(node);
+        if (Array.isArray(node.children)) {
+          for (var i = 0; i < node.children.length; i++) {
+            walk(node.children[i]);
+          }
+        }
+      };
+      walk(obj);
+    }
+
+    return stats;
+  }
+
+  function createRegistry(opts) {
+    var o = opts || {};
+    var w = getWin(o);
+    var listeners = [];
+    var timeouts = new Set();
+    var intervals = new Set();
+    var rafs = new Set();
+    var objects = [];
+    var cleanups = [];
+    var disposed = false;
+
+    function _setTimeoutFn() {
+      if (w && typeof w.setTimeout === "function") return w.setTimeout.bind(w);
+      return setTimeout;
+    }
+    function _clearTimeoutFn() {
+      if (w && typeof w.clearTimeout === "function") return w.clearTimeout.bind(w);
+      return clearTimeout;
+    }
+    function _setIntervalFn() {
+      if (w && typeof w.setInterval === "function") return w.setInterval.bind(w);
+      return setInterval;
+    }
+    function _clearIntervalFn() {
+      if (w && typeof w.clearInterval === "function") return w.clearInterval.bind(w);
+      return clearInterval;
+    }
+    function _rafFn() {
+      if (w && typeof w.requestAnimationFrame === "function") return w.requestAnimationFrame.bind(w);
+      if (typeof requestAnimationFrame === "function") return requestAnimationFrame;
+      return null;
+    }
+    function _cafFn() {
+      if (w && typeof w.cancelAnimationFrame === "function") return w.cancelAnimationFrame.bind(w);
+      if (typeof cancelAnimationFrame === "function") return cancelAnimationFrame;
+      return null;
+    }
+
+    function addEventListener(target, type, handler, options) {
+      if (disposed || !target || typeof target.addEventListener !== "function" || !type || typeof handler !== "function") {
+        return function noop() {};
+      }
+      target.addEventListener(type, handler, options);
+      var rec = { target: target, type: type, handler: handler, options: options, active: true };
+      listeners.push(rec);
+      return function unlisten() {
+        if (!rec.active) return;
+        rec.active = false;
+        if (typeof rec.target.removeEventListener === "function") {
+          try {
+            rec.target.removeEventListener(rec.type, rec.handler, rec.options);
+          } catch (err) {
+            _warnOnce("ca-core:removeListener", err);
+          }
+        }
+      };
+    }
+
+    function trackTimeout(fn, ms) {
+      if (disposed || typeof fn !== "function") return null;
+      var id;
+      var st = _setTimeoutFn();
+      id = st(function () {
+        timeouts.delete(id);
+        if (!disposed) fn();
+      }, ms);
+      timeouts.add(id);
+      return id;
+    }
+
+    function clearTrackedTimeout(id) {
+      if (id == null) return;
+      timeouts.delete(id);
+      var ct = _clearTimeoutFn();
+      try {
+        ct(id);
+      } catch (err) {
+        _warnOnce("ca-core:clearTimeout", err);
+      }
+    }
+
+    function trackInterval(fn, ms) {
+      if (disposed || typeof fn !== "function") return null;
+      var si = _setIntervalFn();
+      var id = si(function () {
+        if (!disposed) fn();
+      }, ms);
+      intervals.add(id);
+      return id;
+    }
+
+    function clearTrackedInterval(id) {
+      if (id == null) return;
+      intervals.delete(id);
+      var ci = _clearIntervalFn();
+      try {
+        ci(id);
+      } catch (err) {
+        _warnOnce("ca-core:clearInterval", err);
+      }
+    }
+
+    function trackRaf(fn) {
+      if (disposed || typeof fn !== "function") return null;
+      var raf = _rafFn();
+      if (!raf) return null;
+      var id;
+      id = raf(function (ts) {
+        rafs.delete(id);
+        if (!disposed) fn(ts);
+      });
+      rafs.add(id);
+      return id;
+    }
+
+    function cancelTrackedRaf(id) {
+      if (id == null) return;
+      rafs.delete(id);
+      var caf = _cafFn();
+      if (!caf) return;
+      try {
+        caf(id);
+      } catch (err) {
+        _warnOnce("ca-core:cancelRaf", err);
+      }
+    }
+
+    function trackObject(obj) {
+      if (disposed || !obj) return obj;
+      objects.push(obj);
+      return obj;
+    }
+
+    function track(fn) {
+      if (disposed || typeof fn !== "function") return;
+      cleanups.push(fn);
+    }
+
+    function stats() {
+      var activeListeners = 0;
+      for (var i = 0; i < listeners.length; i++) {
+        if (listeners[i].active) activeListeners++;
+      }
+      return {
+        listeners: activeListeners,
+        timeouts: timeouts.size,
+        intervals: intervals.size,
+        rafs: rafs.size,
+        objects: objects.length,
+        cleanups: cleanups.length,
+        disposed: disposed
+      };
+    }
+
+    function dispose() {
+      if (disposed) return false;
+      disposed = true;
+
+      for (var i = listeners.length - 1; i >= 0; i--) {
+        var rec = listeners[i];
+        if (!rec.active) continue;
+        rec.active = false;
+        if (typeof rec.target.removeEventListener === "function") {
+          try {
+            rec.target.removeEventListener(rec.type, rec.handler, rec.options);
+          } catch (err) {
+            _warnOnce("ca-core:disposeListener", err);
+          }
+        }
+      }
+      listeners.length = 0;
+
+      var ct = _clearTimeoutFn();
+      timeouts.forEach(function (id) {
+        try {
+          ct(id);
+        } catch (err) {
+          _warnOnce("ca-core:disposeTimeout", err);
+        }
+      });
+      timeouts.clear();
+
+      var ci = _clearIntervalFn();
+      intervals.forEach(function (id) {
+        try {
+          ci(id);
+        } catch (err) {
+          _warnOnce("ca-core:disposeInterval", err);
+        }
+      });
+      intervals.clear();
+
+      var caf = _cafFn();
+      if (caf) {
+        rafs.forEach(function (id) {
+          try {
+            caf(id);
+          } catch (err) {
+            _warnOnce("ca-core:disposeRaf", err);
+          }
+        });
+      }
+      rafs.clear();
+
+      for (var k = objects.length - 1; k >= 0; k--) {
+        disposeObjectGpu(objects[k]);
+      }
+      objects.length = 0;
+
+      for (var c = cleanups.length - 1; c >= 0; c--) {
+        try {
+          cleanups[c]();
+        } catch (err) {
+          _warnOnce("ca-core:disposeCleanup", err);
+        }
+      }
+      cleanups.length = 0;
+      return true;
+    }
+
+    return {
+      addEventListener: addEventListener,
+      on: addEventListener,
+      setTimeout: trackTimeout,
+      clearTimeout: clearTrackedTimeout,
+      setInterval: trackInterval,
+      clearInterval: clearTrackedInterval,
+      requestAnimationFrame: trackRaf,
+      cancelAnimationFrame: cancelTrackedRaf,
+      trackObject: trackObject,
+      track: track,
+      stats: stats,
+      dispose: dispose,
+      isDisposed: function () { return disposed; }
+    };
+  }
+
+  function SceneManager(opts) {
+    var o = opts || {};
+    var w = getWin(o);
+    var d = getDoc(o);
+    var maxDt = typeof o.maxDt === "number" && Number.isFinite(o.maxDt) && o.maxDt >= 0 ? o.maxDt : MAX_DT;
+    var scenes = new Map();
+    var activeId = null;
+    var bfcacheAttached = false;
+
+    function _onPageHide() {
+      scenes.forEach(function (entry, id) {
+        if (entry.mounted && !entry.disposed && !entry.paused) {
+          entry.bfcachePaused = true;
+          pause(id);
+        }
+      });
+    }
+
+    function _onPageShow() {
+      scenes.forEach(function (entry, id) {
+        if (entry.mounted && !entry.disposed && entry.bfcachePaused) {
+          entry.bfcachePaused = false;
+          resume(id);
+        }
+      });
+    }
+
+    function _attachBfcache() {
+      if (bfcacheAttached || !w || typeof w.addEventListener !== "function") return;
+      w.addEventListener("pagehide", _onPageHide);
+      w.addEventListener("pageshow", _onPageShow);
+      bfcacheAttached = true;
+    }
+
+    function _detachBfcache() {
+      if (!bfcacheAttached || !w || typeof w.removeEventListener !== "function") return;
+      try {
+        w.removeEventListener("pagehide", _onPageHide);
+        w.removeEventListener("pageshow", _onPageShow);
+      } catch (err) {
+        _warnOnce("ca-core:detachBfcache", err);
+      }
+      bfcacheAttached = false;
+    }
+
+    function _resolveId(id) {
+      return id !== undefined && id !== null ? String(id) : activeId;
+    }
+
+    function register(id, scene) {
+      if (typeof id !== "string" || !id.trim()) {
+        throw new Error("SceneManager.register: scene id must be a non-empty string");
+      }
+      if (!scene || typeof scene !== "object") {
+        throw new Error("SceneManager.register: scene '" + id + "' must be an object");
+      }
+      var existing = scenes.get(id);
+      if (existing && existing.mounted && !existing.disposed) {
+        dispose(id);
+      }
+      var entry = {
+        id: id,
+        scene: scene,
+        registry: null,
+        ctx: null,
+        mounted: false,
+        paused: false,
+        disposed: false,
+        bfcachePaused: false
+      };
+      scenes.set(id, entry);
+      return entry;
+    }
+
+    function mount(id, ctx) {
+      var entry = scenes.get(id);
+      if (!entry) {
+        throw new Error("SceneManager.mount: unknown scene '" + id + "'");
+      }
+      if (entry.mounted && !entry.disposed && !(ctx && ctx.force === true)) {
+        activeId = id;
+        return entry.ctx;
+      }
+      if (entry.mounted && !entry.disposed) {
+        dispose(id);
+      }
+
+      _attachBfcache();
+      var registry = createRegistry({ window: w, document: d });
+      var mountCtx = Object.assign({}, ctx || {}, {
+        id: id,
+        manager: api,
+        registry: registry,
+        lifecycle: registry
+      });
+
+      entry.registry = registry;
+      entry.ctx = mountCtx;
+      entry.mounted = true;
+      entry.paused = false;
+      entry.disposed = false;
+      entry.bfcachePaused = false;
+      activeId = id;
+
+      if (typeof entry.scene.mount === "function") {
+        entry.scene.mount(mountCtx);
+      }
+      return mountCtx;
+    }
+
+    function pause(id) {
+      var targetId = _resolveId(id);
+      if (!targetId) return false;
+      var entry = scenes.get(targetId);
+      if (!entry || !entry.mounted || entry.disposed || entry.paused) return false;
+      entry.paused = true;
+      var fn = typeof entry.scene.onPause === "function"
+        ? entry.scene.onPause
+        : (typeof entry.scene.pause === "function" ? entry.scene.pause : null);
+      if (fn) {
+        try {
+          fn.call(entry.scene, entry.ctx);
+        } catch (err) {
+          _warnOnce("ca-core:onPause:" + targetId, err);
+        }
+      }
+      return true;
+    }
+
+    function resume(id) {
+      var targetId = _resolveId(id);
+      if (!targetId) return false;
+      var entry = scenes.get(targetId);
+      if (!entry || !entry.mounted || entry.disposed || !entry.paused) return false;
+      entry.paused = false;
+      entry.bfcachePaused = false;
+      var fn = typeof entry.scene.onResume === "function"
+        ? entry.scene.onResume
+        : (typeof entry.scene.resume === "function" ? entry.scene.resume : null);
+      if (fn) {
+        try {
+          fn.call(entry.scene, entry.ctx);
+        } catch (err) {
+          _warnOnce("ca-core:onResume:" + targetId, err);
+        }
+      }
+      return true;
+    }
+
+    function update(rawDt, id) {
+      var targetId = _resolveId(id);
+      if (!targetId) return 0;
+      var entry = scenes.get(targetId);
+      if (!entry || !entry.mounted || entry.disposed || entry.paused) return 0;
+      var dt = clampDt(rawDt, maxDt);
+      if (typeof entry.scene.update === "function") {
+        entry.scene.update(dt, entry.ctx);
+      }
+      return dt;
+    }
+
+    function dispose(id) {
+      var targetId = _resolveId(id);
+      if (!targetId) return false;
+      var entry = scenes.get(targetId);
+      if (!entry || !entry.mounted || entry.disposed) return false;
+
+      entry.disposed = true;
+      entry.mounted = false;
+      entry.paused = false;
+      entry.bfcachePaused = false;
+
+      var fn = typeof entry.scene.dispose === "function"
+        ? entry.scene.dispose
+        : (typeof entry.scene.onDispose === "function" ? entry.scene.onDispose : null);
+      if (fn) {
+        try {
+          fn.call(entry.scene, entry.ctx);
+        } catch (err) {
+          _warnOnce("ca-core:dispose:" + targetId, err);
+        }
+      }
+      if (entry.registry) {
+        entry.registry.dispose();
+        entry.registry = null;
+      }
+      if (activeId === targetId) {
+        activeId = null;
+      }
+      return true;
+    }
+
+    function disposeAll() {
+      var count = 0;
+      scenes.forEach(function (entry, id) {
+        if (entry.mounted && !entry.disposed) {
+          if (dispose(id)) count++;
+        }
+      });
+      activeId = null;
+      _detachBfcache();
+      return count;
+    }
+
+    var api = {
+      register: register,
+      mount: mount,
+      pause: pause,
+      resume: resume,
+      update: update,
+      dispose: dispose,
+      disposeAll: disposeAll,
+      getActiveId: function () { return activeId; },
+      isMounted: function (id) {
+        var e = scenes.get(id);
+        return !!(e && e.mounted && !e.disposed);
+      },
+      isPaused: function (id) {
+        var e = scenes.get(id);
+        return !!(e && e.mounted && !e.disposed && e.paused);
+      },
+      isDisposed: function (id) {
+        var e = scenes.get(id);
+        return !!(e && e.disposed);
+      },
+      hasBfcacheHooks: function () { return bfcacheAttached; },
+      getStats: function (id) {
+        var targetId = _resolveId(id);
+        var e = targetId ? scenes.get(targetId) : null;
+        return e && e.registry ? e.registry.stats() : null;
+      },
+      list: function () { return Array.from(scenes.keys()); }
+    };
+
+    return api;
+  }
+
+  function createSceneManager(opts) {
+    return SceneManager(opts);
+  }
+
+  var API = {
+    VERSION: "1.0.0-phase1a",
+    MAX_DT: MAX_DT,
+    REDUCED_MOTION_MQ: REDUCED_MOTION_MQ,
+    SceneManager: SceneManager,
+    createSceneManager: createSceneManager,
+    createRegistry: createRegistry,
+    clampDt: clampDt,
+    reducedMotion: reducedMotion,
+    motionPaused: motionPaused,
+    isMuted: isMuted,
+    disposeObjectGpu: disposeObjectGpu
+  };
+
+  if (root && typeof root === "object") {
+    root.CACore = API;
+  }
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = API;
+  }
+})(typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : this));

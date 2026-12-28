@@ -41,6 +41,11 @@
     "#mg .mg-pad.on .pad-side.left button[data-k=right]{grid-column:3;grid-row:2}",
     "#mg .mg-pad.on .pad-side.left button[data-k=down]{grid-column:2;grid-row:3}",
     "#mg .mg-pad.on.call button,#mg .mg-pad.on.call button.wide{flex:1 1 18% !important;width:auto !important;min-width:120px !important;height:84px !important;font-size:22px !important}",
+    "}",
+    "@media (min-width:900px) and (max-width:1366px){",
+    "#sport-pill{top:62px;min-height:56px;padding:8px 20px 8px 14px;border-width:3px;font-size:22px;gap:10px}",
+    "#sport-pill .ico{font-size:24px;line-height:24px;width:30px}",
+    "#settings{width:288px}",
     "}"
   ].join("");
   document.head.appendChild(style);

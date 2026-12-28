@@ -308,88 +308,89 @@ export function buildRallyCar(THREE, color = 0xc62828, cabinColor = 0xffe082, ki
   root.add(bodyTilt);
 
   const parts = [
-    // Low wide lower body & side skirts
-    { geo: new THREE.BoxGeometry(1.24, 0.24, 2.38), y: 0.02, z: 0.0, color: trimCol },
-    // Sculpted main body tub
-    { geo: new THREE.BoxGeometry(1.18, 0.28, 2.26), y: 0.16, z: -0.02, color },
-    // Sleek tapered front nose / hood wedge
-    { geo: new THREE.BoxGeometry(1.06, 0.18, 0.72), y: 0.15, z: 0.98, rx: 0.18, color },
-    // Front splitter lip
-    { geo: new THREE.BoxGeometry(1.28, 0.06, 0.28), y: -0.06, z: 1.24, color: trimCol },
-    // Flared wheel arches (4)
-    { geo: new THREE.BoxGeometry(0.18, 0.24, 0.66), x: -0.58, y: 0.14, z: 0.74, color },
-    { geo: new THREE.BoxGeometry(0.18, 0.24, 0.66), x: 0.58, y: 0.14, z: 0.74, color },
-    { geo: new THREE.BoxGeometry(0.2, 0.26, 0.72), x: -0.6, y: 0.16, z: -0.7, color },
-    { geo: new THREE.BoxGeometry(0.2, 0.26, 0.72), x: 0.6, y: 0.16, z: -0.7, color },
-    // Rear sculpted deck & diffuser
-    { geo: new THREE.BoxGeometry(1.14, 0.2, 0.54), y: 0.22, z: -0.96, color },
-    { geo: new THREE.BoxGeometry(0.96, 0.14, 0.16), y: -0.02, z: -1.24, color: trimCol },
+    // Low rounded lower rocker tub & side skirts (chamfered low-poly silhouette matching BlueFlame)
+    { geo: new THREE.SphereGeometry(1, 10, 5), sx: 0.63, sy: 0.13, sz: 1.24, y: 0.02, z: 0.0, color: trimCol },
+    // Rounded sculpted main fuselage body
+    { geo: new THREE.SphereGeometry(1, 12, 6), sx: 0.60, sy: 0.22, sz: 1.20, y: 0.17, z: -0.02, color },
+    // Rounded tapered front nose cone / hood
+    { geo: new THREE.SphereGeometry(1, 10, 5), sx: 0.49, sy: 0.15, sz: 0.64, y: 0.13, z: 0.68, color },
+    // Chamfered front splitter lip
+    { geo: new THREE.SphereGeometry(1, 8, 4), sx: 0.62, sy: 0.045, sz: 0.22, y: -0.04, z: 1.13, color: trimCol },
+    // 4 flared rounded N64 wheel-arch fenders matching BlueFlame haunches
+    { geo: new THREE.SphereGeometry(0.27, 8, 5), sx: 0.66, sy: 0.72, sz: 1.38, x: -0.56, y: 0.13, z: 0.74, color },
+    { geo: new THREE.SphereGeometry(0.27, 8, 5), sx: 0.66, sy: 0.72, sz: 1.38, x: 0.56, y: 0.13, z: 0.74, color },
+    { geo: new THREE.SphereGeometry(0.29, 8, 5), sx: 0.70, sy: 0.76, sz: 1.44, x: -0.58, y: 0.15, z: -0.7, color },
+    { geo: new THREE.SphereGeometry(0.29, 8, 5), sx: 0.70, sy: 0.76, sz: 1.44, x: 0.58, y: 0.15, z: -0.7, color },
+    // Rounded rear deck & chamfered diffuser bar
+    { geo: new THREE.SphereGeometry(1, 10, 5), sx: 0.54, sy: 0.14, sz: 0.44, y: 0.22, z: -0.88, color },
+    { geo: new THREE.CylinderGeometry(0.09, 0.11, 0.94, 6), rz: Math.PI / 2, y: -0.02, z: -1.19, color: trimCol },
     // Dual chrome exhaust tips
-    { geo: new THREE.CylinderGeometry(0.065, 0.07, 0.18, 8), rx: Math.PI / 2, x: -0.26, y: 0.02, z: -1.3, color: 0xb0bec5 },
-    { geo: new THREE.CylinderGeometry(0.065, 0.07, 0.18, 8), rx: Math.PI / 2, x: 0.26, y: 0.02, z: -1.3, color: 0xb0bec5 },
-    // Fastback roof cap
-    { geo: new THREE.BoxGeometry(0.84, 0.1, 0.72), y: 0.52, z: -0.14, color },
-    // Side mirrors
-    { geo: new THREE.BoxGeometry(0.14, 0.07, 0.12), x: -0.62, y: 0.34, z: 0.26, color },
-    { geo: new THREE.BoxGeometry(0.14, 0.07, 0.12), x: 0.62, y: 0.34, z: 0.26, color },
-    // Twin center racing stripes (player & rivals)
+    { geo: new THREE.CylinderGeometry(0.065, 0.072, 0.19, 8), rx: Math.PI / 2, x: -0.26, y: 0.02, z: -1.3, color: 0xcfd8dc },
+    { geo: new THREE.CylinderGeometry(0.065, 0.072, 0.19, 8), rx: Math.PI / 2, x: 0.26, y: 0.02, z: -1.3, color: 0xcfd8dc },
+    // Rounded fastback roof crown
+    { geo: new THREE.SphereGeometry(1, 10, 5), sx: 0.44, sy: 0.10, sz: 0.42, y: 0.49, z: -0.14, color },
+    // Rounded aerodynamic side mirror pods
+    { geo: new THREE.SphereGeometry(0.075, 6, 4), sx: 1.15, sy: 0.65, sz: 0.95, x: -0.61, y: 0.34, z: 0.26, color },
+    { geo: new THREE.SphereGeometry(0.075, 6, 4), sx: 1.15, sy: 0.65, sz: 0.95, x: 0.61, y: 0.34, z: 0.26, color },
+    // Twin center racing stripes (player & rivals) contoured along hood, roof & rear deck
     ...(isTraffic ? [] : [
-      { geo: new THREE.BoxGeometry(0.11, 0.02, 2.15), x: -0.1, y: 0.31, z: 0.04, color: stripeCol },
-      { geo: new THREE.BoxGeometry(0.11, 0.02, 2.15), x: 0.1, y: 0.31, z: 0.04, color: stripeCol },
-      { geo: new THREE.BoxGeometry(0.11, 0.02, 0.72), x: -0.1, y: 0.575, z: -0.14, color: stripeCol },
-      { geo: new THREE.BoxGeometry(0.11, 0.02, 0.72), x: 0.1, y: 0.575, z: -0.14, color: stripeCol },
+      { geo: new THREE.BoxGeometry(0.10, 0.025, 0.88), x: -0.1, y: 0.31, z: 0.64, rx: 0.20, color: stripeCol },
+      { geo: new THREE.BoxGeometry(0.10, 0.025, 0.88), x: 0.1, y: 0.31, z: 0.64, rx: 0.20, color: stripeCol },
+      { geo: new THREE.BoxGeometry(0.10, 0.025, 0.56), x: -0.1, y: 0.35, z: -0.88, rx: -0.16, color: stripeCol },
+      { geo: new THREE.BoxGeometry(0.10, 0.025, 0.56), x: 0.1, y: 0.35, z: -0.88, rx: -0.16, color: stripeCol },
+      { geo: new THREE.BoxGeometry(0.10, 0.025, 0.52), x: -0.1, y: 0.585, z: -0.14, color: stripeCol },
+      { geo: new THREE.BoxGeometry(0.10, 0.025, 0.52), x: 0.1, y: 0.585, z: -0.14, color: stripeCol },
     ]),
     // GT rear wing with side endplates (player & rivals)
     ...(isTraffic ? [] : [
-      { geo: new THREE.BoxGeometry(1.36, 0.05, 0.28), y: 0.56, z: -1.16, rx: -0.12, color },
+      { geo: new THREE.BoxGeometry(1.36, 0.055, 0.28), y: 0.56, z: -1.16, rx: -0.12, color },
       { geo: new THREE.BoxGeometry(0.05, 0.18, 0.32), x: -0.68, y: 0.56, z: -1.16, color: trimCol },
       { geo: new THREE.BoxGeometry(0.05, 0.18, 0.32), x: 0.68, y: 0.56, z: -1.16, color: trimCol },
       { geo: new THREE.BoxGeometry(0.06, 0.28, 0.16), x: -0.34, y: 0.41, z: -1.1, color: trimCol },
       { geo: new THREE.BoxGeometry(0.06, 0.28, 0.16), x: 0.34, y: 0.41, z: -1.1, color: trimCol },
-      // Subtle roof scoop on player car
-      ...(isPlayer ? [{ geo: new THREE.BoxGeometry(0.24, 0.09, 0.34), y: 0.6, z: -0.1, color: cabinColor }] : []),
+      // Rounded roof scoop on player car
+      ...(isPlayer ? [{ geo: new THREE.CylinderGeometry(0.085, 0.11, 0.34, 6), rx: Math.PI / 2, y: 0.59, z: -0.1, color: cabinColor }] : []),
     ]),
   ];
 
   const bodyGeo = mergeGeos(THREE, parts);
   const bodyMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.22,
-    metalness: 0.48,
-    envMapIntensity: 0.85,
+    roughness: 0.28,
+    metalness: 0.38,
+    envMapIntensity: 0.75,
   });
   const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
   bodyMesh.castShadow = true;
   bodyMesh.receiveShadow = true;
   bodyTilt.add(bodyMesh);
 
-  // Glossy tinted wrap-around canopy / windshield (separate sleek reflective material)
+  // Glossy bright wrap-around bubble canopy (matching BlueFlame sky-tinted glass)
   const canopyParts = [
-    { geo: new THREE.BoxGeometry(0.88, 0.22, 0.88), y: 0.4, z: -0.1, color: 0x0f2540 },
-    { geo: new THREE.BoxGeometry(0.84, 0.22, 0.42), y: 0.38, z: 0.36, rx: -0.62, color: 0x1a3e68 },
-    { geo: new THREE.BoxGeometry(0.82, 0.2, 0.38), y: 0.39, z: -0.56, rx: 0.66, color: 0x102845 },
+    { geo: new THREE.SphereGeometry(1, 10, 5), sx: 0.47, sy: 0.12, sz: 0.74, y: 0.29, z: -0.06, color: 0x16385c },
+    { geo: new THREE.SphereGeometry(1, 12, 7), sx: 0.44, sy: 0.25, sz: 0.68, y: 0.35, z: -0.05, color: 0x4aa8e0 },
   ];
   const canopyGeo = mergeGeos(THREE, canopyParts);
   const canopyMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.05,
-    metalness: 0.86,
-    envMapIntensity: 1.0,
+    roughness: 0.12,
+    metalness: 0.58,
+    envMapIntensity: 0.85,
   });
   bodyTilt.add(new THREE.Mesh(canopyGeo, canopyMat));
 
-  // Emissive LED headlights + full-width arcade tail-light bar
+  // Emissive rounded LED headlights + full-width arcade tail-light bar
   const headGeo = mergeGeos(THREE, [
-    { geo: new THREE.BoxGeometry(0.28, 0.08, 0.06), x: -0.38, y: 0.16, z: 1.3, color: 0xfffde7 },
-    { geo: new THREE.BoxGeometry(0.28, 0.08, 0.06), x: 0.38, y: 0.16, z: 1.3, color: 0xfffde7 },
+    { geo: new THREE.SphereGeometry(0.11, 8, 4), sx: 1.25, sy: 0.55, sz: 0.55, x: -0.38, y: 0.16, z: 1.25, color: 0xfffde7 },
+    { geo: new THREE.SphereGeometry(0.11, 8, 4), sx: 1.25, sy: 0.55, sz: 0.55, x: 0.38, y: 0.16, z: 1.25, color: 0xfffde7 },
   ]);
   const headMat = new THREE.MeshBasicMaterial({ color: 0xfffde7 });
   bodyTilt.add(new THREE.Mesh(headGeo, headMat));
 
   const tailGeo = mergeGeos(THREE, [
-    { geo: new THREE.BoxGeometry(0.32, 0.085, 0.06), x: -0.4, y: 0.2, z: -1.25, color: 0xff2a2a },
-    { geo: new THREE.BoxGeometry(0.32, 0.085, 0.06), x: 0.4, y: 0.2, z: -1.25, color: 0xff2a2a },
-    { geo: new THREE.BoxGeometry(0.42, 0.045, 0.05), x: 0, y: 0.2, z: -1.245, color: 0xff5252 },
+    { geo: new THREE.SphereGeometry(0.10, 8, 4), sx: 1.4, sy: 0.52, sz: 0.45, x: -0.4, y: 0.2, z: -1.24, color: 0xff2a2a },
+    { geo: new THREE.SphereGeometry(0.10, 8, 4), sx: 1.4, sy: 0.52, sz: 0.45, x: 0.4, y: 0.2, z: -1.24, color: 0xff2a2a },
+    { geo: new THREE.BoxGeometry(0.46, 0.045, 0.05), x: 0, y: 0.2, z: -1.24, color: 0xff5252 },
   ]);
   const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2d2d });
   const tailMesh = new THREE.Mesh(tailGeo, tailMat);

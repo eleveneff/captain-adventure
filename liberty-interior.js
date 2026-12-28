@@ -222,8 +222,8 @@
     c.height = img ? img.height : 512;
     const g = c.getContext("2d");
     if (img) g.drawImage(img, 0, 0);
-    else { g.fillStyle = "#d9d0c4"; g.fillRect(0, 0, c.width, c.height); }
-    g.fillStyle = "rgba(255, 246, 232, 0.12)";
+    else { g.fillStyle = "#eadbc4"; g.fillRect(0, 0, c.width, c.height); }
+    g.fillStyle = "rgba(255, 242, 214, 0.34)";
     g.fillRect(0, 0, c.width, c.height);
     const tex = new K.CanvasTex(c);
     tex.colorSpace = "srgb";
@@ -1111,13 +1111,13 @@
     floorCanvas.width = 512;
     floorCanvas.height = 512;
     const floorG = floorCanvas.getContext("2d");
-    floorG.fillStyle = "#cfc6ba";
+    floorG.fillStyle = "#d8cbb8";
     floorG.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 2400; i++) {
       const x = (i * 73) % 512;
       const y = (i * 131) % 512;
       const s = 1 + (i % 3);
-      floorG.fillStyle = (i % 4 === 0) ? "#f4efe6" : (i % 4 === 1) ? "#a79e92" : "#ddd4c8";
+      floorG.fillStyle = (i % 4 === 0) ? "#f7f0e2" : (i % 4 === 1) ? "#b5a48e" : "#e6d8c3";
       floorG.fillRect(x, y, s, s);
     }
     const floorMap = new K.CanvasTex(floorCanvas);
@@ -1130,15 +1130,15 @@
     floorMap.minFilter = 1008;
     floorMap.generateMipmaps = true;
     floorMap.needsUpdate = true;
-    const floorMat = std({ map: floorMap, color: 0xe4d4c0, roughness: 0.7, metalness: 0.02 });
-    const granite = std({ map: graniteMap, color: 0xe7d7c4, roughness: 0.78, metalness: 0.04 });
-    const plaster = std({ map: plasterMap, color: 0xd9c4a6, roughness: 0.62, metalness: 0.02 });
-    const ceiling = std({ map: plasterMap, color: 0xe6d3b8, roughness: 0.55, metalness: 0.01 });
+    const floorMat = std({ map: floorMap, color: 0xf0dec4, roughness: 0.62, metalness: 0.04 });
+    const granite = std({ map: graniteMap, color: 0xead6bc, roughness: 0.58, metalness: 0.05 });
+    const plaster = std({ map: plasterMap, color: 0xf5e3c6, roughness: 0.5, metalness: 0.05 });
+    const ceiling = std({ map: plasterMap, color: 0xfbf0db, roughness: 0.46, metalness: 0.04 });
     const stone = plaster;
     const stoneDark = granite;
-    const brass = std({ color: 0xf0c36a, roughness: 0.28, metalness: 0.82, emissive: 0x8a5a12, emissiveIntensity: 0.22 });
+    const brass = std({ color: 0xf2be5c, roughness: 0.28, metalness: 0.72, emissive: 0x9c6414, emissiveIntensity: 0.26 });
     const iron = std({ color: 0x3c4148, roughness: 0.46, metalness: 0.62 });
-    const wood = std({ map: maps.wood, roughnessMap: maps.woodRough, color: 0xffe6c4, roughness: 0.48, metalness: 0.04 });
+    const wood = std({ map: maps.wood, roughnessMap: maps.woodRough, color: 0xffe7c4, roughness: 0.42, metalness: 0.04 });
     const trunk = std({ color: 0x6a4324, roughness: 0.62, metalness: 0.04 });
 
     const solids = [];
@@ -1528,9 +1528,9 @@
       geo.computeVertexNormals();
       return geo;
     }
-    const vaultTex = paintTiles("#f0e2c8", "#e4d3b4", "#c3b190", 10);
+    const vaultTex = paintTiles("#f7e7cb", "#ecd7b2", "#caa97d", 10);
     vaultTex.repeat.set(1, 1);
-    const vault = add(vaultGeo(), new K.Lambert({ map: vaultTex, side: 2 }), 0, 2.55, -24.8, hall, "lib-registry-vault");
+    const vault = add(vaultGeo(), new K.Lambert({ map: vaultTex, emissive: 0x5c3e18, emissiveIntensity: 0.06, side: 2 }), 0, 2.55, -24.8, hall, "lib-registry-vault");
     function flagGeo() {
       const pos = [];
       const col = [];
@@ -1650,13 +1650,13 @@
     rug.rotation.x = -Math.PI / 2;
     paintHanging();
     if (bins.chandelier) {
-      const lamps = instances(geoFromBake(bins.chandelier), new K.Lambert({ vertexColors: true }), 3, hall, "lib-lamp");
+      const lamps = instances(geoFromBake(bins.chandelier), new K.Lambert({ vertexColors: true, color: 0xffe8c2, emissive: 0xc47d24, emissiveIntensity: 0.34 }), 3, hall, "lib-lamp");
       placeInstance(lamps, 0, 2.15, 3.85, 7.7, 1.15, 1.15, 1.15);
       placeInstance(lamps, 1, -1.5, 2.25, -25.5, 0.62, 0.62, 0.62);
       placeInstance(lamps, 2, 1.7, 2.2, -25.7, 0.62, 0.62, 0.62);
       lamps.instanceMatrix.needsUpdate = true;
     }
-    const shaftMat = new K.Basic({ color: 0xffc56a, transparent: true, opacity: 0.16, depthWrite: false, side: 2 });
+    const shaftMat = new K.Basic({ color: 0xffc56a, transparent: true, opacity: 0.2, depthWrite: false, side: 2 });
     const shafts = instances(new K.Cone(0.45, 3.6, 8, 1, true), shaftMat, 4, hall, "lib-shaft");
     shafts.rotation.z = 1.15;
     [[10.2, 8.4], [10.2, -6.4], [10.2, -16.2], [10.2, -24.8]].forEach((p, i) => {
@@ -1694,19 +1694,19 @@
 
     flushSolids();
 
-    fillLight = new K.PointLight(0xfff1dc, 0, 18);
+    fillLight = new K.PointLight(0xffe0b2, 0, 18);
     fillLight.position.set(0, 4.2, 2);
     fillLight.name = "lib-fill";
     interior.add(fillLight);
-    warmLight = new K.PointLight(0xffb060, 0, 9);
+    warmLight = new K.PointLight(0xffad52, 0, 12);
     warmLight.position.set(0.35, 0.85, 6.1);
     warmLight.name = "lib-warm";
     interior.add(warmLight);
-    faceLight = new K.PointLight(0xfff6ea, 0, 7);
+    faceLight = new K.PointLight(0xffebd0, 0, 7);
     faceLight.position.set(PEOPLE[0].x + 1.2, 1.65, PEOPLE[0].z + 1.1);
     faceLight.name = "lib-face";
     interior.add(faceLight);
-    ironLight = new K.PointLight(0xffc090, 0, 8);
+    ironLight = new K.PointLight(0xffb97a, 0, 8);
     ironLight.position.set(0, 0.6, -6.6);
     ironLight.name = "lib-iron-light";
     interior.add(ironLight);
@@ -1715,19 +1715,19 @@
     crownLight.name = "lib-crown-light";
     interior.add(crownLight);
     if (window.THREE && window.THREE.HemisphereLight) {
-      const p4Hemi = new window.THREE.HemisphereLight(0xfff3dc, 0xd8c3a5, 0);
+      const p4Hemi = new window.THREE.HemisphereLight(0xfff3dc, 0xc9a374, 0);
       p4Hemi.name = "lib-p4-hemi";
       interior.add(p4Hemi);
     }
     if (window.THREE && window.THREE.DirectionalLight) {
-      const p4Key = new window.THREE.DirectionalLight(0xffe7c4, 0);
+      const p4Key = new window.THREE.DirectionalLight(0xffe2b5, 0);
       p4Key.position.set(7, 13, 8);
       p4Key.name = "lib-p4-key";
       p4Key.target.position.set(0.35, 1.0, 2.0); // room-local focal bias toward hero torch exhibit
       interior.add(p4Key);
       interior.add(p4Key.target);
     }
-    libLanternPool = new K.PointLight(0xffcb7a, 0, 14);
+    libLanternPool = new K.PointLight(0xffc062, 0, 18);
     libLanternPool.position.set(0.0, 3.8, 3.6);
     libLanternPool.name = "lib-lantern-pool";
     interior.add(libLanternPool);
@@ -1849,7 +1849,7 @@
     CA.scene.children.forEach((o) => {
       if (!o.isLight) return;
       savedLights.push({ o: o, i: o.intensity });
-      o.intensity = o.intensity * 0.35;
+      o.intensity = o.intensity * 0.25;
     });
     if (CA.renderer) {
       savedExposure = CA.renderer.toneMappingExposure;
@@ -1858,16 +1858,16 @@
       CA.renderer.toneMappingExposure = 1.12;
       if ("outputColorSpace" in CA.renderer) CA.renderer.outputColorSpace = "srgb";
     }
-    if (fillLight) fillLight.intensity = 1.35;
-    if (warmLight) warmLight.intensity = 1.65;
+    if (fillLight) fillLight.intensity = 0.82;
+    if (warmLight) warmLight.intensity = 1.75;
     if (faceLight) faceLight.intensity = 1.1;
     if (ironLight) ironLight.intensity = 2.8;
     if (crownLight) crownLight.intensity = 0;
     const p4Hemi = interior.getObjectByName("lib-p4-hemi");
-    if (p4Hemi) p4Hemi.intensity = 0.85;
+    if (p4Hemi) p4Hemi.intensity = 0.68;
     const p4Key = interior.getObjectByName("lib-p4-key");
-    if (p4Key) p4Key.intensity = 0.95;
-    if (libLanternPool) libLanternPool.intensity = 1.25;
+    if (p4Key) p4Key.intensity = 0.88;
+    if (libLanternPool) libLanternPool.intensity = 1.45;
   }
 
   function showWorld() {
@@ -2088,9 +2088,9 @@
       if (hall) hall.visible = true;
       if (crown) crown.visible = false;
       if (crownLight) crownLight.intensity = inside ? 0 : 0;
-      if (warmLight && inside) warmLight.intensity = 1.8;
-      if (faceLight && inside) faceLight.intensity = 1.15;
-      if (ironLight && inside) ironLight.intensity = 3.2;
+      if (warmLight && inside) warmLight.intensity = 1.75;
+      if (faceLight && inside) faceLight.intensity = 1.1;
+      if (ironLight && inside) ironLight.intensity = 2.8;
     }
     pin();
   }

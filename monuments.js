@@ -2363,17 +2363,18 @@
 
   function hallCamShot(tx, ty, tz, easeK) {
     const k = Math.max(0, Math.min(1, easeK || 0));
-    // Rest behind the captain (+Z) looking toward the map table at IZ-16 so captain and mon-map share the frame.
-    const restZ = Math.min(IZ + 24.2, tz + 11.2);
-    const restY = ty + 5.15;
+    // JOH-116: rest slightly lower and closer behind the captain (+Z) so mon-map reads
+    // larger on iPad landscape (1194x834) and desktop (1440x900) while clearing coffer beams.
+    const restZ = Math.min(IZ + 24.2, tz + 8.0);
+    const restY = ty + 4.25;
     return {
       spawn: k > 0 ? 1 : 0,
       hall: 1,
       x: tx,
-      y: restY + k * 0.85,
-      z: restZ + k * 1.15,
+      y: restY + k * 0.65,
+      z: restZ + k * 0.90,
       lx: tx,
-      ly: ty + 1.28,
+      ly: ty + 1.15,
       lz: IZ - 5.4
     };
   }

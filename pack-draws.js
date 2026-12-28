@@ -187,7 +187,7 @@
         p = p.parent;
       }
       n = n.toLowerCase();
-      if (/terrain|water|monument|massif|captain|arch|road|salt|pack|hall|interior|rushmore|palm|flower|petal|wreath|rope|rail|v82-bf-scenery/.test(n)) return;
+      if (/terrain|water|monument|massif|captain|arch|road|salt|pack|hall|interior|rushmore|palm|flower|petal|wreath|rope|rail|v82-bf-scenery|hub-beach-/.test(n)) return;
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
       const tris = o.geometry.index ? o.geometry.index.count / 3 : o.geometry.attributes.position.count / 3;
       const wc = worldCenter(o);

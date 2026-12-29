@@ -87,6 +87,86 @@
     return dt > limit ? limit : dt;
   }
 
+  function expDrag(value, rate, dt, maxDt) {
+    var v = typeof value === "number" && Number.isFinite(value) ? value : 0;
+    var r = typeof rate === "number" && Number.isFinite(rate) && rate > 0 ? rate : 0;
+    var d = clampDt(dt, maxDt);
+    return v * Math.exp(-r * d);
+  }
+
+  function steerRamp(current, target, dt, attack, release, maxDt) {
+    var c = typeof current === "number" && Number.isFinite(current) ? current : 0;
+    var t = typeof target === "number" && Number.isFinite(target) ? target : 0;
+    var atk = typeof attack === "number" && Number.isFinite(attack) && attack > 0 ? attack : 14;
+    var rel = typeof release === "number" && Number.isFinite(release) && release > 0 ? release : 20;
+    var d = clampDt(dt, maxDt);
+    var k = Math.abs(t) > Math.abs(c) ? atk : rel;
+    return c + (t - c) * (1 - Math.exp(-k * d));
+  }
+
+  var _burstTimer = null;
+  function rewardBurst(label, opts) {
+    var text = typeof label === "string" ? label.trim() : "";
+    if (!text) return false;
+    var o = opts || {};
+    var d = getDoc(o);
+    if (!d || !d.body || typeof d.createElement !== "function") return false;
+    var rm = reducedMotion(o);
+    var tone = o.tone === "check" ? "check" : o.tone === "quiz" ? "quiz" : "boost";
+    var bg = tone === "check" ? "rgba(12,74,110,0.92)" : tone === "quiz" ? "rgba(20,83,45,0.92)" : "rgba(14,34,70,0.92)";
+    var border = tone === "check" ? "#38bdf8" : tone === "quiz" ? "#4ade80" : "#ffcb42";
+    var color = tone === "check" ? "#e0f2fe" : tone === "quiz" ? "#dcfce7" : "#fff8e8";
+    var el = typeof d.getElementById === "function" ? d.getElementById("ca-reward-burst") : null;
+    if (!el) {
+      el = d.createElement("div");
+      el.id = "ca-reward-burst";
+      if (el.setAttribute) {
+        el.setAttribute("role", "status");
+        el.setAttribute("aria-live", "polite");
+      }
+      el.style.cssText = [
+        "position:fixed",
+        "top:286px",
+        "left:50%",
+        "z-index:60",
+        "pointer-events:none",
+        "font:900 18px/1.2 'Trebuchet MS',system-ui,sans-serif",
+        "letter-spacing:0.04em",
+        "padding:8px 18px",
+        "border-radius:999px",
+        "border:3px solid #ffcb42",
+        "box-shadow:0 8px 22px rgba(6,16,36,0.38)",
+        "white-space:nowrap",
+        "opacity:0",
+        "transform:translateX(-50%)"
+      ].join(";");
+      d.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.style.background = bg;
+    el.style.borderColor = border;
+    el.style.color = color;
+    el.style.transition = rm ? "none" : "opacity 160ms ease, transform 160ms ease";
+    el.style.opacity = "1";
+    el.style.transform = rm ? "translateX(-50%)" : "translateX(-50%) scale(1.06)";
+    var w = getWin(o);
+    var ct = w && typeof w.clearTimeout === "function" ? w.clearTimeout.bind(w) : clearTimeout;
+    var st = w && typeof w.setTimeout === "function" ? w.setTimeout.bind(w) : setTimeout;
+    if (_burstTimer != null) {
+      try { ct(_burstTimer); } catch (err) { _warnOnce("ca-core:burstClear", err); }
+      _burstTimer = null;
+    }
+    var ms = typeof o.duration === "number" && Number.isFinite(o.duration) && o.duration > 0 ? o.duration : 780;
+    _burstTimer = st(function () {
+      _burstTimer = null;
+      if (el && el.style) {
+        el.style.opacity = "0";
+        el.style.transform = "translateX(-50%)";
+      }
+    }, ms);
+    return true;
+  }
+
   function reducedMotion(opts) {
     var o = opts || {};
     if (o.reduceMotion === true) return true;
@@ -890,6 +970,9 @@
     createSceneManager: createSceneManager,
     createRegistry: createRegistry,
     clampDt: clampDt,
+    expDrag: expDrag,
+    steerRamp: steerRamp,
+    rewardBurst: rewardBurst,
     reducedMotion: reducedMotion,
     motionPaused: motionPaused,
     isMuted: isMuted,

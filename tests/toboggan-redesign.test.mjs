@@ -21,7 +21,7 @@ check("syntax-level contracts stay intact", () => {
   assert.match(src, /function step\(dt\)/);
   assert.match(src, /function onKey\(e\)/);
   assert.match(src, /lat \+= steer \* dt \* 1\.8;/);
-  assert.match(src, /lat \*= Math\.pow\(0\.28, dt\);/);
+  assert.match(src, /expDrag\(lat,\s*-Math\.log\(0\.28\),\s*dt\)|lat \*= Math\.pow\(0\.28, dt\);/);
   assert.equal(src.split("/KeyW|KeyZ|KeyA|KeyS|KeyD|Arrow|Space|Shift/").length - 1, 2);
   assert.match(src, /Math\.max\(0\.001,\s*Math\.min\(0\.05,\s*\(now - last\) \/ 1000\)\)/);
 });

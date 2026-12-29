@@ -1075,6 +1075,8 @@ body.v51-racing #v51-race{display:block}
     session.phase = "fact";
     session.pendingRegion = regionDone;
     persist();
+    raceSfx("check");
+    raceBurst(gain > 0 ? "+" + gain + " coins!" : "Correct!", "quiz");
     renderFact(regionDone ? regionDone + " flag is up." : "");
     return { ok: true, right: true, gain, score: coins(), fact: session.lastFact, region: regionDone };
   }
@@ -3293,9 +3295,24 @@ body.v51-racing #v51-race{display:block}
     };
   }
   let raceAudioCtx = null;
+  function raceBurst(label, tone) {
+    try {
+      if (window.CACore && typeof window.CACore.rewardBurst === "function") {
+        window.CACore.rewardBurst(label, { tone: tone || "boost" });
+      }
+    } catch (e) { _warnOnce("v51:race-burst", e); }
+  }
+  function raceIsMuted() {
+    if (typeof window !== "undefined" && window.CACore && typeof window.CACore.isMuted === "function" && window.CACore.isMuted()) return true;
+    if (typeof window !== "undefined" && window.CASfx && typeof window.CASfx.muted === "function" && window.CASfx.muted()) return true;
+    const s = typeof state === "function" ? state() : null;
+    if (s && s.sound === false) return true;
+    return false;
+  }
   function raceSfx(kind) {
     try {
       if (new URLSearchParams(location.search).get("quiet") === "1") return;
+      if (raceIsMuted()) return;
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       if (!raceAudioCtx) raceAudioCtx = new AC();
@@ -3999,6 +4016,7 @@ body.v51-racing #v51-race{display:block}
       race.toastTimer = 1.1;
       race.shake = Math.max(race.shake, 0.35);
       raceSfx("boost");
+      if (typeof raceBurst === "function") raceBurst(race.banner, "boost");
     }
     // Drift mini-turbo charge (Blue Tier 1 >= 0.7s, Gold Tier 2 >= 1.5s)
     race.driftBoost = Math.max(0, (race.driftBoost || 0) - dt);
@@ -4027,6 +4045,7 @@ body.v51-racing #v51-race{display:block}
           race.toastTimer = 0.95;
         }
         if (!cue.sfxPlayed) raceSfx("boost");
+        if (typeof raceBurst === "function") raceBurst(race.banner, "boost");
       } else if (race.driftTier === 2) {
         race.driftBoost = 1.15;
         race.nitro = Math.min(1.2, race.nitro + 0.55);
@@ -4035,12 +4054,14 @@ body.v51-racing #v51-race{display:block}
         race.toastTimer = 1.15;
         race.shake = Math.max(race.shake, 0.35);
         raceSfx("boost");
+        if (typeof raceBurst === "function") raceBurst("SUPER-TURBO!", "boost");
       } else if (race.driftTier === 1) {
         race.driftBoost = 0.65;
         race.nitro = Math.min(1.2, race.nitro + 0.32);
         race.banner = "MINI-TURBO!";
         race.toastTimer = 0.95;
         raceSfx("boost");
+        if (typeof raceBurst === "function") raceBurst("MINI-TURBO!", "boost");
       }
       race.driftTime = 0;
       race.driftTier = 0;
@@ -4060,6 +4081,7 @@ body.v51-racing #v51-race{display:block}
     if (isBoosting && !wasBoosting && boostPressed && !onPad && !(race.driftBoost > 0)) {
       race.shake = Math.max(race.shake || 0, 0.16);
       raceSfx("boost");
+      if (typeof raceBurst === "function") raceBurst("BOOST!", "boost");
     }
     const targetBoost = isBoosting ? 1 : 0;
     const boostK = isBoosting ? 10 : 6;
@@ -4075,7 +4097,10 @@ body.v51-racing #v51-race{display:block}
       race.nitro = Math.min(1.2, race.nitro + dt * 0.28);
       race.lines = Math.max(0, race.lines - dt * 1.8);
     }
-    player.lat += ((right ? 1 : 0) - (left ? 1 : 0)) * dt * 1.7;
+    const steerTarget = (right ? 1 : 0) - (left ? 1 : 0);
+    const core = typeof window !== "undefined" ? window.CACore : null;
+    race.steerSmooth = core && core.steerRamp ? core.steerRamp(race.steerSmooth || 0, steerTarget, dt, 14, 20) : (race.steerSmooth || 0) + (steerTarget - (race.steerSmooth || 0)) * (1 - Math.exp(-(Math.abs(steerTarget) > Math.abs(race.steerSmooth || 0) ? 14 : 20) * dt));
+    player.lat += race.steerSmooth * dt * 1.7;
     // Branching fork detection & safe steering blend
     let forkExtraLat = 0;
     let onFork = false;
@@ -4084,7 +4109,7 @@ body.v51-racing #v51-race{display:block}
       const ft = (player.u - f.u0) / Math.max(0.001, f.u1 - f.u0);
       const ease = Math.sin(ft * Math.PI);
       const wantFork = (player.lat * f.side > 0.32) || (race.forkBlend > 0.35 && ((f.side > 0 && !left) || (f.side < 0 && !right)));
-      race.forkBlend += ((wantFork ? 1 : 0) - (race.forkBlend || 0)) * Math.min(1, dt * 4.5);
+      race.forkBlend += ((wantFork ? 1 : 0) - (race.forkBlend || 0)) * (1 - Math.exp(-4.5 * dt));
       forkExtraLat = f.side * f.offset * ease * race.forkBlend;
       onFork = race.forkBlend > 0.25;
       if (onFork && !race.forkToastSent) {
@@ -4097,7 +4122,7 @@ body.v51-racing #v51-race{display:block}
       if (race.forkBlend < 0.02) race.forkBlend = 0;
       race.forkToastSent = false;
     }
-    player.lat *= Math.pow(0.22, dt);
+    player.lat = core && core.expDrag ? core.expDrag(player.lat, -Math.log(0.22), dt) : player.lat * Math.exp(Math.log(0.22) * dt);
     if (Math.abs(player.lat) > 1) {
       if (!onFork) rate *= 0.62;
       player.lat = Math.max(-1.15, Math.min(1.15, player.lat));
@@ -4201,6 +4226,7 @@ body.v51-racing #v51-race{display:block}
       race.toastTimer = 1.65;
       race.shake = 0.42;
       raceSfx("check");
+      if (typeof raceBurst === "function") raceBurst(race.banner, "check");
     });
     race.speed = Math.abs(rate) / (race.baseRate || 0.034);
     const curMph = Math.round(race.speed * 120);

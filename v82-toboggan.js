@@ -1105,6 +1105,7 @@ export function installToboggan(THREE, CA, hooks) {
   let touchEl = null;
   let hintTimer = null;
   const steerBuf = { dir: 0, until: 0 };
+  let steerSmooth = 0;
   const boostBuf = { until: 0 };
   let lodgeMesh = null;
   let lodgeZs = [];
@@ -1174,6 +1175,12 @@ export function installToboggan(THREE, CA, hooks) {
       return !!window.CASfx.play(name);
     }
     return false;
+  }
+  function rewardBurst(label, tone) {
+    const core = typeof window !== "undefined" ? window.CACore : null;
+    if (core && typeof core.rewardBurst === "function") {
+      core.rewardBurst(label, { tone: tone || "boost" });
+    }
   }
   function trackMeshTree(obj) {
     if (!obj || typeof obj.traverse !== "function") return obj;
@@ -2002,6 +2009,7 @@ export function installToboggan(THREE, CA, hooks) {
         boostUntil = simTime + 1.8;
         speed = Math.max(speed, BOOST * 1.06);
         playSfx("coin");
+        rewardBurst("BOOST!", "boost");
         if (!quiet) {
           feel.startHitStop(3 / 60);
           emitSpray(centerX(z) + lat * LANE, trackY(z), z, trailYaw(z), 2.2);
@@ -2204,13 +2212,16 @@ export function installToboggan(THREE, CA, hooks) {
     const back = keys.KeyZ || keys.ArrowDown;
     let target = gas && !back ? (boost ? BOOST : CRUISE) : back ? 8 : CRUISE * 0.7;
     if (performance.now() < slowUntil) target *= 0.55;
-    speed *= Math.exp(-0.18 * dt);
+    const core = typeof window !== "undefined" ? window.CACore : null;
+    speed = core && core.expDrag ? core.expDrag(speed, 0.18, dt) : speed * Math.exp(-0.18 * dt);
     speed += (target - speed) * (1 - Math.exp(-1.6 * dt));
-    const steer = typeof steerRightOn === "function"
+    const steerTarget = typeof steerRightOn === "function"
       ? (steerRightOn() ? 1 : 0) - (steerLeftOn() ? 1 : 0)
       : (keys.KeyS || keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+    steerSmooth = core && core.steerRamp ? core.steerRamp(steerSmooth || 0, steerTarget, dt, 14, 20) : (steerSmooth || 0) + (steerTarget - (steerSmooth || 0)) * (1 - Math.exp(-(Math.abs(steerTarget) > Math.abs(steerSmooth || 0) ? 14 : 20) * dt));
+    const steer = steerSmooth;
     lat += steer * dt * 1.8;
-    lat *= Math.pow(0.28, dt);
+    lat = core && core.expDrag ? core.expDrag(lat, -Math.log(0.28), dt) : lat * Math.exp(Math.log(0.28) * dt);
     lat = Math.max(-1.05, Math.min(1.05, lat));
     z += speed * dt;
     const lane = laneNow();
@@ -2219,7 +2230,8 @@ export function installToboggan(THREE, CA, hooks) {
       if (g.hit || z < g.z) return;
       g.hit = true;
       const ok = lane === g.correct || feel.inCoyote();
-      if (!ok) {
+      if (ok) { playSfx("right"); rewardBurst("NICE!", "check"); }
+      else {
         slowUntil = performance.now() + 1400;
         hud(g.fact);
         pending = g;
@@ -2270,6 +2282,7 @@ export function installToboggan(THREE, CA, hooks) {
       if (CA.save) CA.save();
       if (CA.renderHUD) CA.renderHUD();
     }
+    rewardBurst(gain ? `+${gain} coins!` : "Fort Clatsop!", "quiz");
     hud(gain ? `Fort Clatsop! +${gain} coins · ${coinsGot} trail coins` : `Fort Clatsop! ${coinsGot} trail coins collected`);
   }
 
@@ -2302,6 +2315,7 @@ export function installToboggan(THREE, CA, hooks) {
       if (!Number.isFinite(i)) return;
       if (i === item.a) {
         playSfx("right");
+        rewardBurst("Correct!", "quiz");
         entryLeft.shift();
         askEntry();
         return;
@@ -2390,6 +2404,7 @@ export function installToboggan(THREE, CA, hooks) {
     steerBuf.dir = 0;
     steerBuf.until = 0;
     boostBuf.until = 0;
+    steerSmooth = 0;
     entryLeft = ENTRY.slice();
     if (gates.length) gates.forEach((g) => { g.hit = false; });
   }

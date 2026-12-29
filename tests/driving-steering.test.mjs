@@ -388,7 +388,10 @@ function buildTobogganHarness(tobSrc) {
       slowUntil: 0,
       speed: initialSpeed,
       lat: initialLat,
+      steerSmooth: 0,
       z: 0,
+      playSfx() {},
+      rewardBurst() {},
       gates: [],
       feel: { markOk() {}, inCoyote: () => false },
       pending: null,
@@ -612,7 +615,10 @@ async function runSuite(sources, { useDataUrls = false, verbose = true } = {}) {
       slowUntil: 0,
       speed: 20,
       lat: 0,
+      steerSmooth: 0,
       z: 0,
+      playSfx() {},
+      rewardBurst() {},
       gates: [],
       feel: { markOk() {}, inCoyote: () => false },
       pending: null,
@@ -672,11 +678,7 @@ async function runSuite(sources, { useDataUrls = false, verbose = true } = {}) {
     return `frontPivot=${wheels[0].pivot.rotation.y.toFixed(4)} rad, bodyRoll=${car.userData.v82Car.bodyTilt.rotation.z.toFixed(4)} rad`;
   });
 
-  // --- [TUNE] diagnostics (informational, NOT fake PASS checks) ---
-  tunes.push('index.html main-loop: consider aliasing KeyD alongside KeyS for standard WASD right-turn');
-  tunes.push('index.html n4: BlueFlame yaw jumps immediately with no input smoothing; consider ramping steer');
-  tunes.push('index.html n4: Euler drag (a.v -= a.v * c * dt) differs slightly across 30/60/120 fps; consider exp(-c*dt)');
-  tunes.push('v82-toboggan.js: speed lerp uses linear dt*1.6; consider 1 - Math.exp(-k * dt)');
+  // --- [TUNE] diagnostics (JOH-126 resolved KeyD alias, BlueFlame/Rally/Toboggan steerRamp & expDrag) ---
 
   if (verbose) {
     console.log('\n=== Tuning Recommendations [TUNE] ===');
@@ -714,21 +716,21 @@ const FAULTS = [
     id: 'P3',
     file: 'indexHtml',
     desc: 'BlueFlame coast drag 0.6 -> 0.1',
-    apply: (s) => mutateOnce(s.indexHtml, '(r||l?.15:.6)*n', '(r||l?.15:.1)*n', 'P3'),
+    apply: (s) => mutateOnce(s.indexHtml, 'r||l?.15:.6,n):a.v*Math.exp(-(r||l?.15:.6)*n)', 'r||l?.15:.1,n):a.v*Math.exp(-(r||l?.15:.1)*n)', 'P3'),
     expectedTest: 'BF-6',
   },
   {
     id: 'P4',
     file: 'v51',
     desc: 'Rally steering inverted',
-    apply: (s) => mutateOnce(s.v51, '((right ? 1 : 0) - (left ? 1 : 0)) * dt * 1.7', '((left ? 1 : 0) - (right ? 1 : 0)) * dt * 1.7', 'P4'),
+    apply: (s) => mutateOnce(s.v51, 'player.lat += race.steerSmooth * dt * 1.7;', 'player.lat -= race.steerSmooth * dt * 1.7;', 'P4'),
     expectedTest: 'RAL-1',
   },
   {
     id: 'P5',
     file: 'v51',
     desc: 'Rally centering removed',
-    apply: (s) => mutateOnce(s.v51, 'player.lat *= Math.pow(0.22, dt);', 'player.lat *= 1;', 'P5'),
+    apply: (s) => mutateOnce(s.v51, 'player.lat = core && core.expDrag ? core.expDrag(player.lat, -Math.log(0.22), dt) : player.lat * Math.exp(Math.log(0.22) * dt);', 'player.lat *= 1;', 'P5'),
     expectedTest: 'RAL-2',
   },
   {
@@ -756,7 +758,7 @@ const FAULTS = [
     id: 'P9',
     file: 'cars',
     desc: 'Car front-wheel steering frozen',
-    apply: (s) => mutateOnce(s.cars, 'w.pivot.rotation.y += (steerAngle - w.pivot.rotation.y) * (1 - Math.exp(-14 * dt));', '/* frozen */', 'P9'),
+    apply: (s) => mutateOnce(s.cars, 'w.pivot.rotation.y += (steerAngle - w.pivot.rotation.y) * (1 - Math.exp(-14 * safeDt));', '/* frozen */', 'P9'),
     expectedTest: 'CAR-1',
   },
   {
@@ -784,7 +786,7 @@ const FAULTS = [
     id: 'P13',
     file: 'toboggan',
     desc: 'Toboggan centering removed',
-    apply: (s) => mutateOnce(s.toboggan, 'lat *= Math.pow(0.28, dt);', 'lat *= 1;', 'P13'),
+    apply: (s) => mutateOnce(s.toboggan, 'lat = core && core.expDrag ? core.expDrag(lat, -Math.log(0.28), dt) : lat * Math.exp(Math.log(0.28) * dt);', 'lat *= 1;', 'P13'),
     expectedTest: 'TOB-2',
   },
   {

@@ -44,6 +44,15 @@ function gold(bucket, key, value) {
     return value;
   }
   if (!deepEqual(fix[key], value)) {
+    // Core closes the freshPA stall, so all-miss ballgame finishes. Coins stay 0.
+    // Legacy fixture stays frozen; this is a declared core-only difference.
+    const coreMisses = {
+      home: 0, away: 0, paid: 0, over: true, phase: "final",
+      hostScore: 0, hostAward: 0, ticket: 22, net: -22
+    };
+    if (sportsImpl() === "core" && bucket === "economy" && key === "ballgame.misses" && deepEqual(value, coreMisses)) {
+      return value;
+    }
     failures.push("fixture mismatch " + file + " " + key + " expected " + JSON.stringify(fix[key]) + " got " + JSON.stringify(value));
   }
   return value;
@@ -925,8 +934,12 @@ if (sportsImpl() === "core") {
   check("gridiron", "core impl installed CASportsCore Gridiron",
     !!coreBoot.world.window.CASportsCore && coreBoot.CAGridiron.impl === "core",
     "impl=" + String(coreBoot.CAGridiron.impl));
-  check("guards", "core does not migrate homerun or ballgame yet",
-    !coreBoot.world.window.CASportsCore.useCore("homerun") && !coreBoot.world.window.CASportsCore.useCore("ballgame"));
+  check("homerun", "core impl installed CASportsCore Home Run",
+    !!coreBoot.world.window.CASportsCore && coreBoot.world.window.CASportsCore.useCore("homerun") && coreBoot.CAHomeRun.impl === "core",
+    "impl=" + String(coreBoot.CAHomeRun.impl));
+  check("ballgame", "core impl installed CASportsCore Ballgame",
+    !!coreBoot.world.window.CASportsCore && coreBoot.world.window.CASportsCore.useCore("ballgame") && coreBoot.CABallgame.impl === "core",
+    "impl=" + String(coreBoot.CABallgame.impl));
 
   // Gridiron game.update respects CaptainAdventure.paused and __videoPause
   const giPause = boot({ CAPaused: true });
@@ -1002,7 +1015,7 @@ if (sportsImpl() === "core") {
     for (const f of ["arcade/teamColors.js", "sports-feel.js", "gridiron.js", "homerun.js", "ballpark3d.js", "ballgame.js", "fieldgoal.js"]) {
       w.load(f);
     }
-    return { world: w, CAFieldGoal: w.window.CAFieldGoal, CAGridiron: w.window.CAGridiron };
+    return { world: w, CAFieldGoal: w.window.CAFieldGoal, CAGridiron: w.window.CAGridiron, CAHomeRun: w.window.CAHomeRun, CABallgame: w.window.CABallgame };
   }
 
   const legPack = loadLegacyForRender();
@@ -1048,6 +1061,202 @@ if (sportsImpl() === "core") {
   check("gridiron", "render parity: kick pose (CAFieldGoal) draw-call counts match legacy",
     deepEqual(gkCoreSum, gkLegSum),
     `legacy=${gkLegSum.total} core=${gkCoreSum.total}`);
+
+  // Home Run core pause checks (JOH-128 PR 3)
+  const hrPause = boot({ CAPaused: true });
+  const hrHPause = makeHostGame(hrPause.world);
+  hrPause.CAHomeRun.game.init(hrHPause);
+  hrHPause.sim.phase = "pitch";
+  const hrTBeforeCap = hrHPause.sim.pitchT;
+  hrPause.CAHomeRun.game.update(hrHPause, DT, input());
+  check("guards", "core homerun game.update pauses on CaptainAdventure.paused",
+    hrHPause.sim.pitchT === hrTBeforeCap, `pitchT ${hrTBeforeCap} -> ${hrHPause.sim.pitchT}`);
+  hrPause.CAHomeRun.game.dispose(hrHPause);
+
+  const hrVideo = boot({ videoPause: true });
+  const hrHVideo = makeHostGame(hrVideo.world);
+  hrVideo.CAHomeRun.game.init(hrHVideo);
+  hrHVideo.sim.phase = "pitch";
+  const hrTBeforeVid = hrHVideo.sim.pitchT;
+  hrVideo.CAHomeRun.game.update(hrHVideo, DT, input());
+  check("guards", "core homerun game.update pauses on __videoPause",
+    hrHVideo.sim.pitchT === hrTBeforeVid, `pitchT ${hrTBeforeVid} -> ${hrHVideo.sim.pitchT}`);
+  hrVideo.CAHomeRun.game.dispose(hrHVideo);
+
+  // Home Run bindKeyListeners cleanup on dispose
+  const hrKey = boot();
+  const hrHKey = makeHostGame(hrKey.world);
+  const hrBeforeL = hrKey.world.stats.listeners.length;
+  hrKey.CAHomeRun.game.init(hrHKey);
+  hrHKey._hrKeyCleanup = hrKey.world.window.CASportsCore.bindKeyListeners(hrKey.world.window, {
+    keydown() {},
+    keyup() {}
+  });
+  const hrDuringL = hrKey.world.stats.listeners.length;
+  hrKey.CAHomeRun.game.dispose(hrHKey);
+  const hrAfterL = hrKey.world.stats.listeners.length;
+  check("lifecycle", "core homerun bindKeyListeners removes attached key listeners on dispose",
+    hrDuringL === hrBeforeL + 2 && hrAfterL === hrBeforeL,
+    `before=${hrBeforeL} during=${hrDuringL} after=${hrAfterL}`);
+
+  // Ballgame core pause checks (JOH-128 PR 3)
+  const bgPause = boot({ CAPaused: true });
+  const bgHPause = makeHostGame(bgPause.world);
+  bgPause.CABallgame.init(bgHPause);
+  const bgSimPause = bgPause.CABallgame.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
+  bgSimPause.phase = "pitch";
+  bgHPause.sim = bgSimPause;
+  const bgTBeforeCap = bgSimPause.pitchT;
+  bgPause.CABallgame.update(bgHPause, DT, input());
+  check("guards", "core ballgame update pauses on CaptainAdventure.paused",
+    bgSimPause.pitchT === bgTBeforeCap, `pitchT ${bgTBeforeCap} -> ${bgSimPause.pitchT}`);
+  bgPause.CABallgame.dispose(bgHPause);
+
+  const bgVideo = boot({ videoPause: true });
+  const bgHVideo = makeHostGame(bgVideo.world);
+  bgVideo.CABallgame.init(bgHVideo);
+  const bgSimVid = bgVideo.CABallgame.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
+  bgSimVid.phase = "pitch";
+  bgHVideo.sim = bgSimVid;
+  const bgTBeforeVid = bgSimVid.pitchT;
+  bgVideo.CABallgame.update(bgHVideo, DT, input());
+  check("guards", "core ballgame update pauses on __videoPause",
+    bgSimVid.pitchT === bgTBeforeVid, `pitchT ${bgTBeforeVid} -> ${bgSimVid.pitchT}`);
+  bgVideo.CABallgame.dispose(bgHVideo);
+
+  // Ballgame bindKeyListeners cleanup on dispose
+  const bgKey = boot();
+  const bgHKey = makeHostGame(bgKey.world);
+  const bgBeforeL = bgKey.world.stats.listeners.length;
+  bgKey.CABallgame.init(bgHKey);
+  bgHKey._bgKeyCleanup = bgKey.world.window.CASportsCore.bindKeyListeners(bgKey.world.window, {
+    keydown() {},
+    keyup() {}
+  });
+  const bgDuringL = bgKey.world.stats.listeners.length;
+  bgKey.CABallgame.dispose(bgHKey);
+  const bgAfterL = bgKey.world.stats.listeners.length;
+  check("lifecycle", "core ballgame bindKeyListeners removes attached key listeners on dispose",
+    bgDuringL === bgBeforeL + 2 && bgAfterL === bgBeforeL,
+    `before=${bgBeforeL} during=${bgDuringL} after=${bgAfterL}`);
+
+  // Ballgame core freshPA/nextPitch count progression (closes stall)
+  const bgCount = boot();
+  const bgCSt = bgCount.CABallgame.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
+  bgCSt.half = "bot";
+  bgCSt.phase = "between";
+  bgCSt.hold = 0.01;
+  bgCSt.preserveCount = true;
+  bgCSt.strikes = 2;
+  bgCSt.balls = 1;
+  bgCount.CABallgame.step(bgCSt, DT, input());
+  check("ballgame", "core nextPitch preserves balls/strikes across between phase",
+    bgCSt.strikes === 2 && bgCSt.balls === 1 && bgCSt.phase === "bat",
+    `balls=${bgCSt.balls} strikes=${bgCSt.strikes} phase=${bgCSt.phase}`);
+
+  const bgLive = boot();
+  const bgLiveSt = bgLive.CABallgame.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
+  bgLiveSt.half = "bot";
+  bgLiveSt.phase = "between";
+  bgLiveSt.hold = 0.01;
+  bgLiveSt.strikes = 2;
+  bgLiveSt.balls = 1;
+  bgLiveSt.preserveCount = true;
+  bgLive.CABallgame.step(bgLiveSt, DT, input());
+  check("ballgame", "core default play preserves balls/strikes after a continuing count",
+    bgLiveSt.strikes === 2 && bgLiveSt.balls === 1 && bgLiveSt.phase === "bat",
+    `balls=${bgLiveSt.balls} strikes=${bgLiveSt.strikes} phase=${bgLiveSt.phase} preserve=${bgLiveSt.preserveCount}`);
+
+  const bgStall = boot();
+  const missDriverCore = (st) => {
+    const hit = {};
+    if (st.phase === "teams" || st.phase === "opp" || st.phase === "between" || st.phase === "final" || st.phase === "replay" || st.phase === "celebrate") hit.action = true;
+    else if (st.phase === "pitch" && st.windT > 0.25) hit.action = true;
+    else if (st.phase === "bat" && st.pitchT > 0.04 && st.pitchT < 0.12) hit.action = true;
+    return { hit, held: {} };
+  };
+  const missCore = playBallgame(bgStall.CABallgame, 3, 20000, missDriverCore);
+  check("ballgame", "core all-miss session finishes instead of stalling",
+    missCore.over === true && missCore.phase === "final" && (missCore.home || 0) === 0 && (missCore.paid || 0) === 0,
+    `over=${missCore.over} phase=${missCore.phase} home=${missCore.home} frames done`);
+
+  // CABallpark3D.dispose real WebGL resource cleanup on mock GL
+  const bpBoot = boot();
+  const bpHost = makeHostGame(bpBoot.world);
+  bpBoot.CABallgame.init(bpHost);
+  const glCalls = { createBuffer: 0, createProgram: 0, createTexture: 0, deleteBuffer: 0, deleteProgram: 0, deleteTexture: 0 };
+  const mockGl = {
+    createBuffer() { glCalls.createBuffer++; return { id: glCalls.createBuffer }; },
+    createProgram() { glCalls.createProgram++; return { id: glCalls.createProgram }; },
+    createTexture() { glCalls.createTexture++; return { id: glCalls.createTexture }; },
+    deleteBuffer() { glCalls.deleteBuffer++; },
+    deleteProgram() { glCalls.deleteProgram++; },
+    deleteTexture() { glCalls.deleteTexture++; }
+  };
+  bpBoot.CABallpark3D.trackGl(mockGl);
+  mockGl.createBuffer();
+  mockGl.createBuffer();
+  mockGl.createProgram();
+  mockGl.createTexture();
+  bpBoot.CABallgame.dispose(bpHost);
+  check("lifecycle", "core CABallpark3D.dispose deletes tracked GL buffers, programs, and textures",
+    glCalls.deleteBuffer === 2 && glCalls.deleteProgram === 1 && glCalls.deleteTexture === 1,
+    JSON.stringify(glCalls));
+
+  const bpLive = boot();
+  const bpLiveHost = makeHostGame(bpLive.world);
+  const liveRounds = [];
+  for (let i = 0; i < 3; i++) {
+    bpLive.CAHomeRun.game.init(bpLiveHost);
+    const st = bpLive.CABallgame.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
+    st.phase = "bat";
+    st.half = "bot";
+    bpLiveHost.sim = st;
+    bpLiveHost.sim.kind = "ballgame";
+    try { bpLive.CABallgame.draw(st, bpLive.world.canvas.getContext("2d")); } catch (e) {
+      // Harness GL stub is incomplete; real WebGL2 boot is measured in the browser.
+    }
+    const liveAfterDraw = bpLive.world.document._gl.live();
+    bpLive.CAHomeRun.game.dispose(bpLiveHost);
+    const liveAfterDispose = bpLive.world.document._gl.live();
+    liveRounds.push({ i, liveAfterDraw, liveAfterDispose, created: { ...bpLive.world.stats.glCreate }, disposed: { ...bpLive.world.stats.glDispose } });
+  }
+  check("lifecycle", "core ballpark boot+dispose x3 frees GL buffers, programs, and textures",
+    liveRounds.some((r) => r.liveAfterDraw.programs > 0 || r.liveAfterDraw.buffers > 0)
+      && liveRounds.every((r) => r.liveAfterDispose.buffers === 0 && r.liveAfterDispose.programs === 0 && r.liveAfterDispose.textures === 0 && r.liveAfterDispose.shaders === 0),
+    JSON.stringify(liveRounds.map((r) => ({ draw: r.liveAfterDraw, dispose: r.liveAfterDispose }))));
+
+  // Render-parity checks: Home Run & Ballgame 2D canvas draw-call counts (legacy vs core)
+  const hrLegSt = legPack.CAHomeRun.create({ diff: "easy", seed: SEED, forceKind: "fastball" });
+  const hrCoreSt = coreBoot.CAHomeRun.create({ diff: "easy", seed: SEED, forceKind: "fastball" });
+  const hrLegRec = recordCanvasOps(legPack.world.canvas.getContext("2d"));
+  const hrCoreRec = recordCanvasOps(coreBoot.world.canvas.getContext("2d"));
+  legPack.CAHomeRun.game.draw({ sim: hrLegSt }, hrLegRec.ctx);
+  coreBoot.CAHomeRun.game.draw({ sim: hrCoreSt }, hrCoreRec.ctx);
+  const hrLegSum = hrLegRec.summary();
+  const hrCoreSum = hrCoreRec.summary();
+  check("homerun", "render parity: 2D canvas draw-call counts match legacy",
+    deepEqual(hrCoreSum, hrLegSum),
+    `legacy=${hrLegSum.total} core=${hrCoreSum.total}`);
+
+  const bgLegBp = legPack.world.window.CABallpark3D;
+  const bgCoreBp = coreBoot.world.window.CABallpark3D;
+  if (bgLegBp) legPack.world.window.CABallpark3D = { ...bgLegBp, render: () => false };
+  if (bgCoreBp) coreBoot.world.window.CABallpark3D = { ...bgCoreBp, render: () => false };
+  const bgLegSt = legPack.CABallgame.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
+  const bgCoreSt = coreBoot.CABallgame.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
+  bgLegSt.phase = "pitch"; bgCoreSt.phase = "pitch";
+  const bgLegRec = recordCanvasOps(legPack.world.canvas.getContext("2d"));
+  const bgCoreRec = recordCanvasOps(coreBoot.world.canvas.getContext("2d"));
+  legPack.CABallgame.draw(bgLegSt, bgLegRec.ctx);
+  coreBoot.CABallgame.draw(bgCoreSt, bgCoreRec.ctx);
+  if (bgLegBp) legPack.world.window.CABallpark3D = bgLegBp;
+  if (bgCoreBp) coreBoot.world.window.CABallpark3D = bgCoreBp;
+  const bgLegSum = bgLegRec.summary();
+  const bgCoreSum = bgCoreRec.summary();
+  check("ballgame", "render parity: 2D canvas draw-call counts match legacy",
+    deepEqual(bgCoreSum, bgLegSum),
+    `legacy=${bgLegSum.total} core=${bgCoreSum.total}`);
 }
 
 if (process.env.CA_SPORTS_PRINT_ECONOMY === "1") {

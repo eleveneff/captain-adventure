@@ -1,5 +1,9 @@
 /* Home Run Derby — batter's eye, four pitches, aim, and a timing window. */
 (function (root) {
+  if (root.CASportsCore && root.CASportsCore.useCore && root.CASportsCore.useCore("homerun")) {
+    root.CASportsCore.installHomeRun();
+    return;
+  }
   var S = root.CASports;
   var WINDOWS = {
     easy: { perfect: 5 / 60, good: 12 / 60, foul: 16 / 60 },

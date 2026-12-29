@@ -1,0 +1,38 @@
+[
+  {
+    "id": "sports-feel-ignores-CA.paused",
+    "detail": "CASports.motionPaused() reads __videoPause and reduced motion, not CaptainAdventure.paused."
+  },
+  {
+    "id": "host-close-keeps-window-listeners",
+    "detail": "The mini-game host adds keydown/keyup/blur once and re() does not remove them; the host object lives for the page."
+  },
+  {
+    "id": "mg-loop-ignores-videoPause",
+    "detail": "World frame loop f2 returns on __videoPause; the mini-game loop bt only honors #mg.dataset.mgpause."
+  },
+  {
+    "id": "gridiron-never-sets-host-over",
+    "detail": "gridiron.js sets st.over at FINAL but game.update never writes n.over. The host ends the session only when g.left hits 0 (time 480) or the player Leaves."
+  },
+  {
+    "id": "gridiron-kick-points-not-host-score",
+    "detail": "A made XP or FG calls addPoints then subtracts those points from st.score, so host coins ignore kick points."
+  },
+  {
+    "id": "ballgame-host-score-stays-zero",
+    "detail": "CABallgame.update sets n.over but never copies runs onto n.score, so the shared baseball host award is 0."
+  },
+  {
+    "id": "ballgame-freshPA-resets-count",
+    "detail": "After a strike, ball, or foul the sim enters between, then freshPA() zeros balls and strikes before the next pitch. A take-only or whiff-only half never reaches three strikes, so an all-miss batting session can stall in phase bat."
+  },
+  {
+    "id": "ballpark3d-dispose-nulls-gl-only",
+    "detail": "CABallpark3D.dispose sets gl=null and bootError=null. It never calls deleteBuffer/deleteTexture/deleteProgram. Homerun/ballgame dispose never call CABallpark3D.dispose."
+  },
+  {
+    "id": "games-ignore-CA.paused",
+    "detail": "Sports sims step whenever the mini-game host calls update. They do not read CaptainAdventure.paused."
+  }
+]

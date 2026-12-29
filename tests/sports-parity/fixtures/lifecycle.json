@@ -1,0 +1,25 @@
+{
+  "triple": {
+    "timeouts": 0,
+    "hud": false,
+    "listeners": 0,
+    "canvasesCreated": 0,
+    "three": {
+      "create": {
+        "geometries": 0,
+        "materials": 0,
+        "textures": 0
+      },
+      "dispose": {
+        "geometries": 0,
+        "materials": 0,
+        "textures": 0
+      }
+    }
+  },
+  "ballpark3d": {
+    "createBufferCalls": 19,
+    "deleteBufferCalls": 0,
+    "disposeNullsGl": true
+  }
+}

@@ -1,0 +1,311 @@
+{
+  "clubs": [
+    {
+      "id": "gulls",
+      "speed": 3,
+      "power": 3,
+      "pass": 3,
+      "def": 3,
+      "kick": 3
+    },
+    {
+      "id": "gladiators",
+      "speed": 3,
+      "power": 5,
+      "pass": 3,
+      "def": 5,
+      "kick": 3
+    },
+    {
+      "id": "rockets",
+      "speed": 5,
+      "power": 3,
+      "pass": 3,
+      "def": 3,
+      "kick": 3
+    },
+    {
+      "id": "outlaws",
+      "speed": 3,
+      "power": 4,
+      "pass": 2,
+      "def": 3,
+      "kick": 2
+    },
+    {
+      "id": "explorers",
+      "speed": 2,
+      "power": 2,
+      "pass": 5,
+      "def": 2,
+      "kick": 5
+    },
+    {
+      "id": "minutemen",
+      "speed": 3,
+      "power": 3,
+      "pass": 4,
+      "def": 5,
+      "kick": 3
+    },
+    {
+      "id": "torches",
+      "speed": 4,
+      "power": 3,
+      "pass": 4,
+      "def": 2,
+      "kick": 3
+    },
+    {
+      "id": "coconuts",
+      "speed": 5,
+      "power": 2,
+      "pass": 2,
+      "def": 2,
+      "kick": 4
+    }
+  ],
+  "envelope": {
+    "clampDtCap": 0.05,
+    "gridiron": {
+      "QUARTER": 90,
+      "SCALE": 1.17,
+      "DIFF": {
+        "easy": {
+          "reactMin": 0.25,
+          "reactMax": 0.4,
+          "openAt": 0.85,
+          "read": 0,
+          "speed": 0.78,
+          "intercept": 0,
+          "broken": 0.25
+        },
+        "normal": {
+          "reactMin": 0.2,
+          "reactMax": 0.2,
+          "openAt": 1.25,
+          "read": 0.24,
+          "speed": 1,
+          "intercept": 0.02,
+          "broken": 0.25
+        },
+        "hard": {
+          "reactMin": 0.1,
+          "reactMax": 0.2,
+          "openAt": 1.65,
+          "read": 0.36,
+          "speed": 1.05,
+          "intercept": 0.07,
+          "broken": 0.12
+        }
+      },
+      "plays": [
+        {
+          "id": "sweep",
+          "kind": "run",
+          "speed": 7.4,
+          "delay": 0
+        },
+        {
+          "id": "dive",
+          "kind": "run",
+          "speed": 6.5,
+          "delay": 0
+        },
+        {
+          "id": "off",
+          "kind": "run",
+          "speed": 6.9,
+          "delay": 0
+        },
+        {
+          "id": "pitch",
+          "kind": "run",
+          "speed": 7.1,
+          "delay": 0.32
+        },
+        {
+          "id": "slant",
+          "kind": "pass",
+          "speed": null,
+          "delay": 0
+        },
+        {
+          "id": "out",
+          "kind": "pass",
+          "speed": null,
+          "delay": 0
+        },
+        {
+          "id": "screen",
+          "kind": "pass",
+          "speed": null,
+          "delay": 0.4
+        },
+        {
+          "id": "bomb",
+          "kind": "pass",
+          "speed": null,
+          "delay": 0
+        }
+      ],
+      "schemes": [
+        "blitz",
+        "man",
+        "zone",
+        "prevent"
+      ],
+      "bonus21": 7,
+      "bonus6": 2,
+      "time": 480,
+      "great": 21
+    },
+    "fieldgoal": {
+      "DIFF": {
+        "easy": {
+          "aim": 1.7,
+          "power": 1.05,
+          "window": 0.48,
+          "wind": 0.22
+        },
+        "normal": {
+          "aim": 2.6,
+          "power": 1.45,
+          "window": 0.36,
+          "wind": 0.35
+        },
+        "hard": {
+          "aim": 3.3,
+          "power": 1.85,
+          "window": 0.26,
+          "wind": 0.5
+        }
+      },
+      "bonus24": 8,
+      "bonus3": 1,
+      "time": 60,
+      "great": 25,
+      "distStart": 20,
+      "distStep": 5,
+      "distMax": 55,
+      "flight": 1.15,
+      "replay": 2,
+      "hitStop": 0.07,
+      "lastSecondClock": 8
+    },
+    "homerun": {
+      "WINDOWS": {
+        "easy": {
+          "perfect": 0.08333333333333333,
+          "good": 0.2,
+          "foul": 0.26666666666666666
+        },
+        "normal": {
+          "perfect": 0.07,
+          "good": 0.13,
+          "foul": 0.2
+        },
+        "hard": {
+          "perfect": 0.05,
+          "good": 0.13333333333333333,
+          "foul": 0.16666666666666666
+        }
+      },
+      "DURS": {
+        "fastball": 0.75,
+        "changeup": 0.92,
+        "curve": 0.9,
+        "slider": 0.86
+      },
+      "KINDS": [
+        "fastball",
+        "changeup",
+        "curve",
+        "slider"
+      ],
+      "WIND": 0.9,
+      "bonus10": 4,
+      "bonus4": 1.6,
+      "time": 75,
+      "great": 10
+    },
+    "ballgame": {
+      "INNINGS": 3,
+      "ratings": {
+        "gulls": {
+          "power": 3,
+          "contact": 3,
+          "speed": 3,
+          "pitch": 3,
+          "def": 3
+        },
+        "gladiators": {
+          "power": 5,
+          "contact": 3,
+          "speed": 2,
+          "pitch": 4,
+          "def": 5
+        },
+        "rockets": {
+          "power": 3,
+          "contact": 3,
+          "speed": 5,
+          "pitch": 3,
+          "def": 3
+        },
+        "outlaws": {
+          "power": 4,
+          "contact": 3,
+          "speed": 2,
+          "pitch": 2,
+          "def": 3
+        },
+        "explorers": {
+          "power": 2,
+          "contact": 5,
+          "speed": 4,
+          "pitch": 2,
+          "def": 2
+        },
+        "minutemen": {
+          "power": 3,
+          "contact": 3,
+          "speed": 3,
+          "pitch": 4,
+          "def": 5
+        },
+        "torches": {
+          "power": 3,
+          "contact": 4,
+          "speed": 4,
+          "pitch": 3,
+          "def": 2
+        },
+        "coconuts": {
+          "power": 2,
+          "contact": 4,
+          "speed": 2,
+          "pitch": 4,
+          "def": 2
+        }
+      },
+      "paidAlways": 0
+    },
+    "skill": {
+      "speed": [
+        0.9,
+        0.95,
+        1,
+        1.06,
+        1.12
+      ],
+      "kick": [
+        0.92,
+        0.96,
+        1,
+        1.06,
+        1.12
+      ]
+    }
+  }
+}

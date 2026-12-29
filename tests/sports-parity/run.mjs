@@ -6,7 +6,7 @@
  */
 import fs from "node:fs";
 import {
-  DT, HOST, SEED, deepEqual, fixturePath, hostAward, loadFixture, makeHostGame,
+  DT, HOST, SEED, createWorld, deepEqual, fixturePath, hostAward, loadFixture, makeHostGame,
   near, read, resultTier, starsFor, writeFixture
 } from "./harness.mjs";
 import { loadSports, sportsImpl } from "./adapter.mjs";
@@ -920,6 +920,134 @@ if (sportsImpl() === "core") {
   check("lifecycle", "core bindKeyListeners removes all attached key listeners on dispose",
     duringListeners === beforeListeners + 2 && afterListeners === beforeListeners,
     `before=${beforeListeners} during=${duringListeners} after=${afterListeners}`);
+
+  // Gridiron core slice checks (JOH-128 PR 2)
+  check("gridiron", "core impl installed CASportsCore Gridiron",
+    !!coreBoot.world.window.CASportsCore && coreBoot.CAGridiron.impl === "core",
+    "impl=" + String(coreBoot.CAGridiron.impl));
+  check("guards", "core does not migrate homerun or ballgame yet",
+    !coreBoot.world.window.CASportsCore.useCore("homerun") && !coreBoot.world.window.CASportsCore.useCore("ballgame"));
+
+  // Gridiron game.update respects CaptainAdventure.paused and __videoPause
+  const giPause = boot({ CAPaused: true });
+  const giHPause = makeHostGame(giPause.world);
+  giPause.CAGridiron.game.init(giHPause);
+  const giSimPause = giPause.CAGridiron.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
+  giSimPause.phase = "play";
+  giHPause.sim = giSimPause;
+  giPause.CAGridiron.select(giSimPause, "dive");
+  giPause.CAGridiron.hike(giSimPause);
+  const giClockBeforeCap = giSimPause.qclock;
+  giPause.CAGridiron.game.update(giHPause, DT, input({}, { right: true }));
+  check("guards", "core gridiron game.update pauses on CaptainAdventure.paused",
+    giSimPause.qclock === giClockBeforeCap, `qclock ${giClockBeforeCap} -> ${giSimPause.qclock}`);
+  giPause.CAGridiron.game.dispose(giHPause);
+
+  const giVideo = boot({ videoPause: true });
+  const giHVideo = makeHostGame(giVideo.world);
+  giVideo.CAGridiron.game.init(giHVideo);
+  const giSimVid = giVideo.CAGridiron.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
+  giHVideo.sim = giSimVid;
+  giVideo.CAGridiron.select(giSimVid, "dive");
+  giVideo.CAGridiron.hike(giSimVid);
+  const giClockBeforeVid = giSimVid.qclock;
+  giVideo.CAGridiron.game.update(giHVideo, DT, input({}, { right: true }));
+  check("guards", "core gridiron game.update pauses on __videoPause",
+    giSimVid.qclock === giClockBeforeVid, `qclock ${giClockBeforeVid} -> ${giSimVid.qclock}`);
+  giVideo.CAGridiron.game.dispose(giHVideo);
+
+  // Gridiron bindKeyListeners cleans up on dispose
+  const giKey = boot();
+  const giHKey = makeHostGame(giKey.world);
+  const giBeforeL = giKey.world.stats.listeners.length;
+  giKey.CAGridiron.game.init(giHKey);
+  giHKey._giKeyCleanup = giKey.world.window.CASportsCore.bindKeyListeners(giKey.world.window, {
+    keydown() {},
+    keyup() {}
+  });
+  const giDuringL = giKey.world.stats.listeners.length;
+  giKey.CAGridiron.game.dispose(giHKey);
+  const giAfterL = giKey.world.stats.listeners.length;
+  check("lifecycle", "core gridiron bindKeyListeners removes attached key listeners on dispose",
+    giDuringL === giBeforeL + 2 && giAfterL === giBeforeL,
+    `before=${giBeforeL} during=${giDuringL} after=${giAfterL}`);
+
+  // Render-parity check: compare recorded 2D canvas draw-call counts (legacy vs core)
+  function recordCanvasOps(baseCtx) {
+    const ops = [
+      "fill", "stroke", "fillRect", "strokeRect", "clearRect",
+      "fillText", "strokeText", "drawImage", "beginPath", "closePath",
+      "moveTo", "lineTo", "arc", "ellipse", "roundRect",
+      "quadraticCurveTo", "bezierCurveTo", "save", "restore",
+      "translate", "rotate", "scale", "createPattern"
+    ];
+    const countsByOp = {};
+    let totalOps = 0;
+    const proxy = Object.create(baseCtx);
+    for (const op of ops) {
+      countsByOp[op] = 0;
+      const orig = typeof baseCtx[op] === "function" ? baseCtx[op].bind(baseCtx) : (op === "createPattern" ? () => null : null);
+      proxy[op] = function (...args) {
+        countsByOp[op]++;
+        totalOps++;
+        return orig ? orig(...args) : undefined;
+      };
+    }
+    return { ctx: proxy, summary: () => ({ total: totalOps, ops: countsByOp }) };
+  }
+
+  function loadLegacyForRender() {
+    const w = createWorld({ seed: SEED });
+    w.window.CA_SPORTS_IMPL = "legacy";
+    for (const f of ["arcade/teamColors.js", "sports-feel.js", "gridiron.js", "homerun.js", "ballpark3d.js", "ballgame.js", "fieldgoal.js"]) {
+      w.load(f);
+    }
+    return { world: w, CAFieldGoal: w.window.CAFieldGoal, CAGridiron: w.window.CAGridiron };
+  }
+
+  const legPack = loadLegacyForRender();
+  const fgLegSt = legPack.CAFieldGoal.create({ diff: "easy", seed: SEED });
+  legPack.CAFieldGoal.freshWind(fgLegSt);
+  const fgCoreSt = coreBoot.CAFieldGoal.create({ diff: "easy", seed: SEED });
+  coreBoot.CAFieldGoal.freshWind(fgCoreSt);
+  const fgLegRec = recordCanvasOps(legPack.world.canvas.getContext("2d"));
+  const fgCoreRec = recordCanvasOps(coreBoot.world.canvas.getContext("2d"));
+  legPack.CAFieldGoal.game.draw({ sim: fgLegSt }, fgLegRec.ctx);
+  coreBoot.CAFieldGoal.game.draw({ sim: fgCoreSt }, fgCoreRec.ctx);
+  const fgLegSum = fgLegRec.summary();
+  const fgCoreSum = fgCoreRec.summary();
+  check("fieldgoal", "render parity: 2D canvas draw-call counts match legacy",
+    deepEqual(fgCoreSum, fgLegSum),
+    `legacy=${fgLegSum.total} core=${fgCoreSum.total}`);
+
+  const giLegSt = legPack.CAGridiron.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
+  const giCoreSt = coreBoot.CAGridiron.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
+  legPack.CAGridiron.select(giLegSt, "dive"); legPack.CAGridiron.hike(giLegSt);
+  coreBoot.CAGridiron.select(giCoreSt, "dive"); coreBoot.CAGridiron.hike(giCoreSt);
+  const giLegRec = recordCanvasOps(legPack.world.canvas.getContext("2d"));
+  const giCoreRec = recordCanvasOps(coreBoot.world.canvas.getContext("2d"));
+  legPack.CAGridiron.game.draw({ sim: giLegSt }, giLegRec.ctx);
+  coreBoot.CAGridiron.game.draw({ sim: giCoreSt }, giCoreRec.ctx);
+  const giLegSum = giLegRec.summary();
+  const giCoreSum = giCoreRec.summary();
+  check("gridiron", "render parity: 2D canvas draw-call counts match legacy",
+    deepEqual(giCoreSum, giLegSum),
+    `legacy=${giLegSum.total} core=${giCoreSum.total}`);
+
+  // Also verify same-seed kick parity via CAFieldGoal
+  const gkLeg = legPack.CAGridiron.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
+  const gkCore = coreBoot.CAGridiron.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
+  legPack.CAGridiron.pose({ sim: gkLeg }, "kick");
+  coreBoot.CAGridiron.pose({ sim: gkCore }, "kick");
+  const gkLegRec = recordCanvasOps(legPack.world.canvas.getContext("2d"));
+  const gkCoreRec = recordCanvasOps(coreBoot.world.canvas.getContext("2d"));
+  legPack.CAGridiron.game.draw({ sim: gkLeg }, gkLegRec.ctx);
+  coreBoot.CAGridiron.game.draw({ sim: gkCore }, gkCoreRec.ctx);
+  const gkLegSum = gkLegRec.summary();
+  const gkCoreSum = gkCoreRec.summary();
+  check("gridiron", "render parity: kick pose (CAFieldGoal) draw-call counts match legacy",
+    deepEqual(gkCoreSum, gkLegSum),
+    `legacy=${gkLegSum.total} core=${gkCoreSum.total}`);
 }
 
 if (process.env.CA_SPORTS_PRINT_ECONOMY === "1") {

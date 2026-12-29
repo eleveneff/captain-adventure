@@ -2595,7 +2595,7 @@
   function practiceFor(item) {
     return {
       question: "Practice, for 0 coins. Which choice matches the fact?",
-      choices: [item.explanation, "The opposite is true", "Skip the count", "The sea writes the answer"],
+      choices: [item.explanation, "It was built in less than one month", "Its height was kept shorter than a tree", "No stone blocks were stacked to make it"],
       answer: 0
     };
   }

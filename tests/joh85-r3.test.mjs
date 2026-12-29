@@ -138,6 +138,17 @@ check("stepRace nitro hysteresis and rising-edge boost SFX", () => {
     touch: { up: false, down: false, left: false, right: false, boost: false },
     document: { hidden: false },
     console,
+    CA: { scene: null },
+    coursePose: () => ({ x: 0, y: 0, z: 0, heading: 0, tx: 1, tz: 0 }),
+    parkCar: () => {},
+    placeCar: () => {},
+    updateRaceCamera: () => {},
+    updateRaceParticles: () => {},
+    updateRaceHud: () => {},
+    paintRaceHud: () => {},
+    finishRace: () => {},
+    updateRaceAudio: () => {},
+    drawMinimap: () => {},
   });
   ctx.race.cars = [race.car];
   ctx.keys = keys;
@@ -146,14 +157,7 @@ check("stepRace nitro hysteresis and rising-edge boost SFX", () => {
   vm.runInContext(stepRaceSrc, ctx);
   const runTick = (dtMs) => {
     const now = race.last + dtMs;
-    try {
-      ctx.stepRace(now);
-    } catch (e) {
-      // Tight regex: NEVER ignore generic "undefined"/"null" errors — only named trailing 3D helpers.
-      if (!/(coursePose|placeCar|updateRaceCamera|updateRaceParticles|updateRaceHud|updateRaceAudio|drawMinimap|raceGroup|trackMesh)\b/i.test(String(e && e.message))) {
-        throw e;
-      }
-    }
+    ctx.stepRace(now);
     race.last = now;
     race.clock = now;
   };

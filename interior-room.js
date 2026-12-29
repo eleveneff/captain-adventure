@@ -147,9 +147,12 @@
       mats.forEach((m) => {
         if (!m || !m.userData) return;
         if (m.userData.keepVertexColors === 1 && m.vertexColors !== true) {
-          console.error("interior-room: vertexColors unexpectedly cleared on hero material", o.name || m.name || "(unnamed)");
-          m.vertexColors = true;
-          m.needsUpdate = true;
+          const hasColorAttr = !!(o.geometry && typeof o.geometry.getAttribute === "function" && o.geometry.getAttribute("color"));
+          if (hasColorAttr) {
+            console.error("interior-room: vertexColors unexpectedly cleared on hero material", o.name || m.name || "(unnamed)");
+            m.vertexColors = true;
+            m.needsUpdate = true;
+          }
         }
         if (m.userData.roomOrigOpaque === true && o.name !== "room-marker") {
           const flipped = m.transparent !== false;

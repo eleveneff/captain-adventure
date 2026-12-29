@@ -4982,10 +4982,10 @@ body.v51-racing #v51-race{display:block}
     g.position.set((ends.ax + ends.bx) / 2, 0, (ends.az + ends.bz) / 2);
     g.rotation.y = Math.atan2(-dz, dx);
     const orange = lamb(0xc0362c);      // Authentic Golden Gate International Orange
-    const dark = lamb(0x8e241d);        // Recessed Art Deco panel bays & stiffening truss
+    const dark = lamb(0x6e1a15);        // Deepened Art Deco recessed panel bays & stiffening truss contrast
     const concrete = lamb(0xc8c2b8);    // Chamfered pier fenders & flared anchorages
-    const beaconMat = new K.Basic({ color: 0xff3b30 });
-    const lampMat = new K.Basic({ color: 0xffe4a0 });
+    const beaconMat = new K.Basic({ color: 0xff453a, fog: false });
+    const lampMat = new K.Basic({ color: 0xfff0b8, fog: false });
     const deckPos = [];
     const deckIdx = [];
     const segs = 28;

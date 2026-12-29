@@ -226,13 +226,27 @@
       geo.dispose();
       throw new TypeError("PropKit.createLinerMesh: material arrays are not supported");
     }
-    const mat = options.material || new T.MeshLambertMaterial({
-      color: PALETTE.linerDark,
-      vertexColors: false,
-      polygonOffset: true,
-      polygonOffsetFactor: 1,
-      polygonOffsetUnits: 1
-    });
+    let mat;
+    if (options.material) {
+      if (options.material.polygonOffset !== true) {
+        mat = typeof options.material.clone === "function"
+          ? options.material.clone()
+          : Object.assign({}, options.material);
+        mat.polygonOffset = true;
+        mat.polygonOffsetFactor = 1;
+        mat.polygonOffsetUnits = 1;
+      } else {
+        mat = options.material;
+      }
+    } else {
+      mat = new T.MeshLambertMaterial({
+        color: PALETTE.linerDark,
+        vertexColors: false,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1
+      });
+    }
     const mesh = new T.Mesh(geo, mat);
     mesh.name = options.name || "prop-liner";
     mesh.castShadow = false;
@@ -402,6 +416,7 @@
     const cellSize = typeof options.cellSize === "number" && options.cellSize > 0 ? options.cellSize : 0;
     const buckets = new Map();
     const builtRefs = [];
+    const sharedMats = new Set();
     let inputParts = 0;
     let skippedZeroArea = 0;
 
@@ -596,6 +611,7 @@
           meshes.length = 0;
           throw new TypeError("PropKit.createMerger.build: materialFactory must return a single Material (arrays rejected)");
         }
+        if (mat && mat.userData && mat.userData.propKitShared) sharedMats.add(mat);
         const mesh = new T.Mesh(merged, mat);
         mesh.name = "prop-merged-" + key;
         mesh.castShadow = !!options.castShadow;
@@ -634,8 +650,11 @@
       if (disposeBuilt) {
         for (const m of builtRefs) {
           if (m.geometry && typeof m.geometry.dispose === "function") m.geometry.dispose();
-          if (m.material && typeof m.material.dispose === "function") m.material.dispose();
+          if (m.material && !sharedMats.has(m.material) && typeof m.material.dispose === "function") {
+            m.material.dispose();
+          }
         }
+        sharedMats.clear();
       }
       builtRefs.length = 0;
       inputParts = 0;

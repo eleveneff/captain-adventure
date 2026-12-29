@@ -394,21 +394,34 @@ function loadHostContract() {
 }
 
 const HOST_CONTRACT = loadHostContract();
-let _cachedBonusFns = null;
+const _cachedBonusByImpl = new Map();
 
-function realBonusMap() {
-  if (_cachedBonusFns) return _cachedBonusFns;
+function activeSportsImpl() {
+  const raw = String(process.env.CA_SPORTS_IMPL || "legacy").toLowerCase();
+  if (raw !== "legacy" && raw !== "core") {
+    throw new Error("CA_SPORTS_IMPL must be legacy or core, got " + raw);
+  }
+  return raw;
+}
+
+function realBonusMap(implOverride) {
+  const impl = implOverride || activeSportsImpl();
+  if (_cachedBonusByImpl.has(impl)) return _cachedBonusByImpl.get(impl);
   const world = createWorld({ seed: SEED });
+  world.window.CA_SPORTS_IMPL = impl;
+  world.load("arcade/teamColors.js");
   world.load("sports-feel.js");
-  world.load("fieldgoal.js");
+  if (impl === "core") world.load(process.env.CA_SPORTS_CORE || "sports-core.js");
   world.load("gridiron.js");
   world.load("homerun.js");
-  _cachedBonusFns = {
+  world.load("fieldgoal.js");
+  const map = {
     football: world.window.CAFieldGoal.game.bonus,
     baseball: world.window.CAHomeRun.game.bonus,
     tecmo: world.window.CAGridiron.game.bonus
   };
-  return _cachedBonusFns;
+  _cachedBonusByImpl.set(impl, map);
+  return map;
 }
 
 export const HOST = {

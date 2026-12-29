@@ -869,6 +869,63 @@ if (RECORD) {
     "expected " + JSON.stringify(expectedIds) + " got " + JSON.stringify(actualIds));
 }
 
+if (sportsImpl() === "core") {
+  const coreBoot = boot();
+  check("fieldgoal", "core impl installed CASportsCore Field Goal",
+    !!coreBoot.world.window.CASportsCore && coreBoot.CAFieldGoal.impl === "core",
+    "impl=" + String(coreBoot.CAFieldGoal.impl));
+
+  // Verify ?sports=core query param and default legacy resolution
+  const qCoreWorld = boot();
+  delete qCoreWorld.world.window.CA_SPORTS_IMPL;
+  qCoreWorld.world.window.location = { search: "?sports=core" };
+  check("guards", "query param ?sports=core enables core impl",
+    qCoreWorld.world.window.CASportsCore.impl() === "core");
+  qCoreWorld.world.window.location = { search: "" };
+  check("guards", "absent ?sports flag defaults to legacy",
+    qCoreWorld.world.window.CASportsCore.impl() === "legacy");
+
+  // Verify game.update respects CaptainAdventure.paused and __videoPause
+  const fgPause = boot({ CAPaused: true });
+  const hPause = makeHostGame(fgPause.world);
+  fgPause.CAFieldGoal.game.init(hPause);
+  const tBeforeCap = hPause.sim.t;
+  fgPause.CAFieldGoal.game.update(hPause, DT, input());
+  check("guards", "core field-goal game.update pauses on CaptainAdventure.paused",
+    hPause.sim.t === tBeforeCap, `t ${tBeforeCap} -> ${hPause.sim.t}`);
+  fgPause.CAFieldGoal.game.dispose(hPause);
+
+  const fgVideo = boot({ videoPause: true });
+  const hVideo = makeHostGame(fgVideo.world);
+  fgVideo.CAFieldGoal.game.init(hVideo);
+  const tBeforeVid = hVideo.sim.t;
+  fgVideo.CAFieldGoal.game.update(hVideo, DT, input());
+  check("guards", "core field-goal game.update pauses on __videoPause",
+    hVideo.sim.t === tBeforeVid, `t ${tBeforeVid} -> ${hVideo.sim.t}`);
+  fgVideo.CAFieldGoal.game.dispose(hVideo);
+
+  // Verify bindKeyListeners cleans up cleanly on dispose
+  const fgKey = boot();
+  const hKey = makeHostGame(fgKey.world);
+  const beforeListeners = fgKey.world.stats.listeners.length;
+  fgKey.CAFieldGoal.game.init(hKey);
+  const cleanup = fgKey.world.window.CASportsCore.bindKeyListeners(fgKey.world.window, {
+    keydown() {},
+    keyup() {}
+  });
+  hKey._fgKeyCleanup = cleanup;
+  const duringListeners = fgKey.world.stats.listeners.length;
+  fgKey.CAFieldGoal.game.dispose(hKey);
+  const afterListeners = fgKey.world.stats.listeners.length;
+  check("lifecycle", "core bindKeyListeners removes all attached key listeners on dispose",
+    duringListeners === beforeListeners + 2 && afterListeners === beforeListeners,
+    `before=${beforeListeners} during=${duringListeners} after=${afterListeners}`);
+}
+
+if (process.env.CA_SPORTS_PRINT_ECONOMY === "1") {
+  console.log("ECONOMY_JSON " + JSON.stringify(recorded.economy));
+}
+
 const total = Object.values(counts).reduce((a, b) => a + b, 0);
 const ms = performance.now() - t0;
 console.log("\nCOUNTS " + JSON.stringify(counts) + " total " + total);

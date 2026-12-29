@@ -604,4 +604,34 @@ test("Phase 2.2: Washington spawn ease, warmer motes, __monErr counter & Liberty
   assert.ok(libSrc.includes("getDebugState:") && libSrc.includes("libDustTime"), "LibertyInterior exposes getDebugState()");
 });
 
+test("room-runtime.js: Rushmore key light uses the actual Rushmore room configuration", () => {
+  const landmarks = fs.readFileSync(path.join(rootDir, "landmarks-v2.js"), "utf8");
+  const block = landmarks.slice(landmarks.indexOf("window.RushmoreInterior = makeRoomModule("));
+  const id = block.match(/\bid: "([^"]+)"/)[1];
+  const monumentId = block.match(/\bmonumentId: "([^"]+)"/)[1];
+  assert.equal(id, "rush");
+  assert.equal(monumentId, "rushmore");
+  for (const [roomId, mon, expected] of [
+    [id, monumentId, [10, 11, 5]],
+    ["alias", "rushmore", [10, 11, 5]],
+    ["rush", "test-mon", [10, 11, 5]],
+    ["bell", "bell", [7, 13, 8]]
+  ]) {
+    const env = makeTestEnv({ withCACore: true, reduceMotion: true, muted: true });
+    env.scene.getObjectByName("monument-door-host").userData.monumentId = mon;
+    const mod = env.win.makeRoomModule(
+      { id: roomId, monumentId: mon, title: "Test Hall", guideName: "Guide", passage: "Test",
+        ox: 5000, oz: 5000, width: 12, depth: 12, height: 6, questions: [], build() { return null; } },
+      { CA: env.win.CaptainAdventure, K: env.K, PAY_PERFECT: 10, PAY_RETRY: 5, state: env.win.CaptainAdventure.state, award() {}, esc: (s) => s }
+    );
+    for (const fn of env.timers.intervals.values()) fn();
+    assert.equal(mod.enter(), true);
+    const key = env.scene.getObjectByName(roomId + "-p4-key");
+    assert.ok(key, roomId + " key light exists");
+    assert.deepEqual([key.position.x, key.position.y, key.position.z], expected, roomId + " key light position");
+    mod.exit();
+    mod.dispose();
+  }
+});
+
 console.log(`\nALL ${passed}/${passed} CA PHASE 2 INTERIORS CHECKS PASSED.`);

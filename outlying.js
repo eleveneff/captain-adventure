@@ -244,7 +244,7 @@
   function q(fact, question, choices, answer, explanation) {
     const practice = {
       question: "Practice, for 0 coins. " + explanation + " Which choice matches that fact?",
-      choices: [explanation, "The opposite is true", "Skip the count", "The sea writes the answer"],
+      choices: [explanation, "Turn away from the markers and guess", "Ignore the buoy colors in open water", "Sail straight without checking the chart"],
       answer: 0,
       explanation: explanation
     };

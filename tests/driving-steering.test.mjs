@@ -547,9 +547,12 @@ async function runSuite(sources, { useDataUrls = false, verbose = true } = {}) {
     const p30 = runAt(30);
     const p60 = runAt(60);
     const p120 = runAt(120);
+    const p0 = v82Chase.run({ yawSteps: [0], dt: 1 / 60 }).cam.position;
+    const moved = p60.distanceTo(p0);
+    assert.ok(moved > 0.1, `chase() appears frozen/uncalled (moved=${moved.toFixed(4)}m)`);
     const spread = Math.max(p30.distanceTo(p60), p60.distanceTo(p120), p30.distanceTo(p120));
     assert.ok(spread < 0.05, `chase() dt-variance too high: ${spread.toFixed(4)}m`);
-    return `spread=${spread.toFixed(5)}m across 30/60/120 fps`;
+    return `moved=${moved.toFixed(3)}m, spread=${spread.toFixed(5)}m across 30/60/120 fps`;
   });
 
   // --- Rally (v51.js stepRace) ---

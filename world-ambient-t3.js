@@ -483,6 +483,23 @@
       color: 0xffffff,
       fog: false
     });
+    if (typeof buoyMat.onBeforeCompile === "function") {
+      buoyMat.customProgramCacheKey = () => "ca-buoy-fresnel-glint-v3";
+      buoyMat.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader
+          .replace("#include <common>", "#include <common>\nvarying vec3 vBuoyViewNormal;\nvarying vec3 vBuoyViewDir;\nvarying vec3 vBuoyWorldNormal;")
+          .replace(
+            "#include <project_vertex>",
+            "#include <project_vertex>\nvec3 bObjN = normal;\n#ifdef USE_INSTANCING\nbObjN = mat3(instanceMatrix) * bObjN;\n#endif\nvec3 bViewN = normalMatrix * bObjN;\nvBuoyViewNormal = bViewN / max(length(bViewN), 1e-5);\nvec3 bViewV = -mvPosition.xyz;\nvBuoyWorldNormal = mat3(modelMatrix) * bObjN;\nvBuoyViewDir = bViewV / max(length(bViewV), 1e-5);"
+          );
+        shader.fragmentShader = shader.fragmentShader
+          .replace("#include <common>", "#include <common>\nvarying vec3 vBuoyViewNormal;\nvarying vec3 vBuoyViewDir;\nvarying vec3 vBuoyWorldNormal;")
+          .replace(
+            "#include <color_fragment>",
+            "#include <color_fragment>\nvec3 bN = vBuoyViewNormal / max(length(vBuoyViewNormal), 1e-5);\nvec3 bV = vBuoyViewDir / max(length(vBuoyViewDir), 1e-5);\nfloat bF = pow(1.0 - clamp(abs(dot(bN, bV)), 0.0, 1.0), 2.4);\nvec3 bWN = vBuoyWorldNormal / max(length(vBuoyWorldNormal), 1e-5);\nfloat bLight = max(dot(bWN, normalize(vec3(-0.45, 0.8, 0.4))), 0.0);\ndiffuseColor.rgb *= 0.48 + 0.52 * bLight;\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.96, 0.82), bF * 0.20);"
+          );
+      };
+    }
     const buoyLanterns = new THREE.InstancedMesh(buoyGeo, buoyMat, buoyCount);
     buoyLanterns.name = "ca-t3-buoy-lanterns";
     buoyLanterns.frustumCulled = false;

@@ -1813,7 +1813,7 @@
   function practiceFor(item) {
     return {
       question: "Practice, for 0 coins. Which choice matches the fact?",
-      choices: [item.explanation, "The opposite is true", "Skip the count", "The river pays a coin"],
+      choices: [item.explanation, "The keelboat sailed east to the Atlantic coast", "The expedition finished in a single afternoon", "No maps or journals were kept on the trip"],
       answer: 0
     };
   }
@@ -2129,7 +2129,7 @@
           .replace("#include <common>", "#include <common>\nuniform float uRippleTime;\nuniform float uRapids;\nuniform float uBoatSpeed;\nvarying vec2 vArchWaterUv;")
           .replace(
             "#include <map_fragment>",
-            "#include <map_fragment>\nfloat nx = clamp(vArchWaterUv.x / 0.55, 0.0, 1.0);\nfloat shore = smoothstep(0.24, 0.0, nx) + smoothstep(0.76, 1.0, nx);\nfloat flowSpd = 1.9 + uBoatSpeed * 0.07 + uRapids * 2.0;\nfloat ripA = 0.5 + 0.5 * sin(vArchWaterUv.y * 14.0 - uRippleTime * flowSpd + sin(nx * 9.0) * 1.2);\nfloat ripB = 0.5 + 0.5 * sin(nx * 11.0 + vArchWaterUv.y * 10.5 - uRippleTime * (flowSpd * 0.72));\nfloat rip = mix(ripA, ripB, 0.45);\nfloat foamBand = smoothstep(0.58, 0.92, rip) * (0.08 + 0.15 * uRapids);\nfloat crest = uRapids * smoothstep(0.62, 0.95, 0.5 + 0.5 * sin(vArchWaterUv.y * 12.0 - uRippleTime * 4.2 + sin(nx * 7.0 + vArchWaterUv.y * 5.0) * 1.4)) * 0.30;\nfloat centerGlint = max(0.0, 1.0 - abs(nx - 0.5) * 1.8) * smoothstep(0.72, 0.98, 0.5 + 0.5 * sin(vArchWaterUv.y * 16.0 - uRippleTime * 2.8 + nx * 6.5)) * 0.14;\nfloat foamMix = clamp(shore * rip * 0.22 + foamBand + crest + centerGlint, 0.0, 0.56);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.98, 1.0), foamMix);"
+            "#include <map_fragment>\nfloat nx = clamp(vArchWaterUv.x / 0.55, 0.0, 1.0);\nfloat shore = smoothstep(0.24, 0.0, nx) + smoothstep(0.76, 1.0, nx);\nfloat flowSpd = 1.9 + uBoatSpeed * 0.07 + uRapids * 2.0;\nfloat ripA = 0.5 + 0.5 * sin(vArchWaterUv.y * 14.0 - uRippleTime * flowSpd + sin(nx * 9.0) * 1.2);\nfloat ripB = 0.5 + 0.5 * sin(nx * 11.0 + vArchWaterUv.y * 10.5 - uRippleTime * (flowSpd * 0.72));\nfloat rip = mix(ripA, ripB, 0.45);\nfloat foamBand = smoothstep(0.58, 0.92, rip) * (0.08 + 0.15 * uRapids);\nfloat crest = uRapids * smoothstep(0.62, 0.95, 0.5 + 0.5 * sin(vArchWaterUv.y * 12.0 - uRippleTime * 4.2 + sin(nx * 7.0 + vArchWaterUv.y * 5.0) * 1.4)) * 0.30;\nfloat centerGlint = max(0.0, 1.0 - abs(nx - 0.5) * 1.8) * smoothstep(0.72, 0.98, 0.5 + 0.5 * sin(vArchWaterUv.y * 16.0 - uRippleTime * 2.8 + nx * 6.5)) * 0.14;\nfloat bankRim = shore * smoothstep(0.45, 0.85, rip);\nfloat foamMix = clamp(shore * rip * 0.34 + bankRim * 0.14 + foamBand + crest + centerGlint, 0.0, 0.64);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.99, 1.0), foamMix);"
           );
       };
     }
@@ -2275,6 +2275,18 @@
       placeInstance(reeds, i, f.x + f.rx * s, 0.35, f.z + f.rz * s, 1, 1 + (i % 3) * 0.3, 1, 0);
     }
     reeds.instanceMatrix.needsUpdate = true;
+    const driftwood = new K.Instanced(new K.Box(1.35, 0.18, 0.22), new K.Basic({ color: 0x7c6042 }), 10);
+    driftwood.name = "arch-driftwood";
+    driftwood.frustumCulled = false;
+    scene.add(driftwood);
+    for (let i = 0; i < 10; i++) {
+      const u = 18 + i * 31;
+      const f = riverFrame(u);
+      const s = (i % 2 ? 1 : -1) * (6.2 + (i % 3) * 0.35);
+      const yaw = Math.atan2(f.fx, f.fz) + (i % 2 ? 0.35 : -0.35);
+      placeYaw(driftwood, i, f.x + f.rx * s, 0.09, f.z + f.rz * s, 0.85 + (i % 3) * 0.22, 1, 0.9 + (i % 2) * 0.2, yaw);
+    }
+    driftwood.instanceMatrix.needsUpdate = true;
     function plantGrove(oak, count, spread, scaleBase, name) {
       const mesh = new K.Instanced(groveGeo(), new K.Basic({ map: groveTex(oak), transparent: true, depthWrite: false, side: 2 }), count);
       mesh.name = name;
@@ -2729,6 +2741,18 @@
     sign.name = "arch-portage-sign";
     sign.add(signPost);
     sign.add(signBoard);
+    const chevronMat = new K.Basic({ color: 0xffe042, side: 2 });
+    const chevronL = new K.Mesh(new K.Box(0.55, 0.12, 0.08), chevronMat);
+    chevronL.position.set(-0.18, 1.72, 0.06);
+    chevronL.rotation.z = 0.6;
+    const chevronR = new K.Mesh(new K.Box(0.55, 0.12, 0.08), chevronMat);
+    chevronR.position.set(0.18, 1.72, 0.06);
+    chevronR.rotation.z = -0.6;
+    const portChevron = new K.Group();
+    portChevron.name = "arch-portage-chevron";
+    portChevron.add(chevronL);
+    portChevron.add(chevronR);
+    sign.add(portChevron);
     const sf = riverFrame(PORT_U);
     sign.position.set(sf.x + sf.rx * 5.6, 0.2, sf.z + sf.rz * 5.6);
     scene.add(sign);
@@ -3237,7 +3261,10 @@
         canoe.boost = 1.5;
         canoe.combo = canoe.u - canoe.lastEddy < 55 ? canoe.combo + 1 : 1;
         canoe.lastEddy = canoe.u;
-        if (canoe.sfx) canoe.sfx.play("ok");
+        if (canoe.sfx) {
+          canoe.sfx.play("splash");
+          canoe.sfx.play("ok");
+        }
         if (canoe.feel) canoe.feel.markOk(0.2);
       }
     });
@@ -3310,7 +3337,8 @@
       }
     }
     if (canoe.wake && window.CAKit && CAKit.look) {
-      const moving = Math.max(0.2, Math.min(1, Math.abs(canoe.speed) / 14));
+      const overCruise = Math.max(0, Math.abs(canoe.speed) - CRUISE) / 8;
+      const moving = Math.max(0.2, Math.min(1.45, Math.abs(canoe.speed) / 14 + overCruise * 0.35));
       for (let i = 0; i < 16; i++) {
         const p = CAKit.look.wakePuff(i, canoe.u);
         const sc = p.s * moving;

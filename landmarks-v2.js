@@ -1215,6 +1215,14 @@
         part.position.set(0, py, 0);
         dCase.add(part);
       });
+      const declRim = new K.Mesh(
+        new K.Torus(0.84, 0.035, 8, 24),
+        new K.Basic({ color: 0xffe09a, transparent: true, opacity: 0.72, depthWrite: false })
+      );
+      declRim.name = "bell-declaration-rim";
+      declRim.rotation.x = Math.PI / 2;
+      declRim.position.set(0, 1.13, 0);
+      dCase.add(declRim);
       room.add(dCase);
 
       // Delegate Assembly Tables (Center + 2 Flanking Tables) with Green Baize, Parchment, Candlesticks & Windsor Chairs

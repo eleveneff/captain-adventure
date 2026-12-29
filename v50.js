@@ -1914,6 +1914,12 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
         }
         const stripe = lamb(0xf7f7f2);
         const top = lamb(0xe53935);
+        [stripe, top].forEach((bm) => {
+          if (!bm) return;
+          bm.fog = false;
+          bm.emissive = bm.color ? bm.color.clone() : null;
+          bm.emissiveIntensity = 0.22;
+        });
         centers.filter((c) => c[3] > 1).slice(0, 16).forEach((c) => {
           const band = new K.Mesh(new K.Cyl(0.22, 0.22, 0.12, 8), stripe);
           band.position.set(c[0], Math.max(0.35, c[1]), c[2]);

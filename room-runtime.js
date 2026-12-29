@@ -273,7 +273,8 @@
       }
       if (room && !room.getObjectByName(cfg.id + "-p4-key") && window.THREE && window.THREE.DirectionalLight) {
         const p4Key = new window.THREE.DirectionalLight(0xffebd0, 0);
-        p4Key.position.set(7, 13, 8);
+        const kp = Array.isArray(cfg.p4KeyPos) ? cfg.p4KeyPos : ((cfg.id === "rush" || cfg.monumentId === "rushmore") ? [10, 11, 5] : [7, 13, 8]);
+        p4Key.position.set(kp[0], kp[1], kp[2]);
         p4Key.name = cfg.id + "-p4-key";
         p4Key.target.position.set(0, 0, 0); // room-local center = world (OX, 0, OZ)
         room.add(p4Key);

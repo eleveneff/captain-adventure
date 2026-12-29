@@ -1,5 +1,9 @@
 /* Three-inning baseball. Derby stays in homerun.js. Runs feed host score. */
 (function (root) {
+  if (root.CASportsCore && root.CASportsCore.useCore && root.CASportsCore.useCore("ballgame")) {
+    root.CASportsCore.installBallgame();
+    return;
+  }
   var S = root.CASports;
   var HR = function () { return root.CAHomeRun; };
   var RATINGS = {

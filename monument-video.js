@@ -290,10 +290,16 @@
     return Math.floor(Number(CA.state().score) || 0);
   }
 
+  function inVehicleOrRace() {
+    const cls = document.body && document.body.classList;
+    return !!(cls && (cls.contains("v51-racing") || cls.contains("driving") || cls.contains("v82-riding")));
+  }
+
   function refresh() {
     ensure();
-    if (window.__shotMute || openId) {
+    if (window.__shotMute || openId || inVehicleOrRace()) {
       btn.style.display = "none";
+      btn.removeAttribute("data-monument");
       return;
     }
     const id = current();

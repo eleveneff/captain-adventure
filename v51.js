@@ -146,7 +146,7 @@ body.liberty-open #shop-btn,body.liberty-open #prompt,body.liberty-open #liberty
 #liberty-prompt.show{display:block}
 #liberty-prompt button{font:800 18px Trebuchet MS,sans-serif;background:#14336b;color:#fff;border:3px solid #ffc83d;border-radius:14px;padding:8px 14px}
 body.v51-racing #prize-bar,body.v51-racing #badges,body.v51-racing #winter-banner,body.v51-racing .hud-row,body.v51-racing .hud-goal,body.v51-racing #hud-goal,body.v51-racing #hud-dock,body.v51-racing .hud-dock,body.v51-racing #winter-watch,body.v51-racing #v50-season{opacity:0!important;pointer-events:none!important}
-body.v51-racing #joy,body.v51-racing #act,body.v51-racing #boost,body.v51-racing #hint,body.v51-racing #prompt{display:none!important;pointer-events:none!important}
+body.v51-racing #joy,body.v51-racing #act,body.v51-racing #boost,body.v51-racing #hint,body.v51-racing #prompt,body.v51-racing #vid-watch{display:none!important;pointer-events:none!important}
 body.v51-racing .ca-hud-bottom,body.v51-racing #hud-hint{opacity:0!important;pointer-events:none!important}
 
 #v51-course-select{position:fixed;inset:0;z-index:25;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 35%,rgba(16,42,88,.86),rgba(5,12,28,.95));backdrop-filter:blur(8px);font-family:Trebuchet MS,system-ui,sans-serif;color:#fff;padding:16px}

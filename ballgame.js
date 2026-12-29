@@ -1,4 +1,4 @@
-/* Three-inning baseball. Derby stays in homerun.js. Runs are not coins. */
+/* Three-inning baseball. Derby stays in homerun.js. Runs feed host score. */
 (function (root) {
   var S = root.CASports;
   var HR = function () { return root.CAHomeRun; };
@@ -1051,7 +1051,7 @@
       }
       ctx.fillStyle = "#ffd23f";
       ctx.font = "900 36px Trebuchet MS, monospace";
-      ctx.fillText("★ FINAL  ·  0 COINS ★", 480, 238);
+      ctx.fillText("FINAL", 480, 238);
       ctx.fillStyle = "rgba(255,255,255,0.22)";
       ctx.fillRect(210, 270, 540, 2);
       ctx.fillStyle = "#fff";
@@ -1315,7 +1315,7 @@
         ctx.fillStyle = "#ffd23f";
         ctx.font = "800 36px Trebuchet MS, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("FINAL  ·  0 COINS", 480, 280);
+        ctx.fillText("FINAL", 480, 280);
         ctx.fillStyle = "#fff";
         ctx.font = "700 24px Trebuchet MS, sans-serif";
         var finalLine = S.clubName(clubOf(st.clubId)) + " " + st.home + "    " + S.clubName(clubOf(st.oppId)) + " " + st.away;
@@ -1507,10 +1507,16 @@
       dt = clampDt(dt);
       var st = n.sim;
       if (!st) return;
+      var before = st.home || 0;
       step(st, dt, input);
+      var after = st.home || 0;
+      if (after > before && n.add) n.add(after - before, 480, 150, st.msg, "#ffd23f");
       syncTouchPad(st);
       setTitle(st);
-      if (st.over) n.over = true;
+      if (st.over) {
+        if ((n.score || 0) < after && n.add) n.add(after - (n.score || 0));
+        n.over = true;
+      }
     }
   };
 })(typeof window !== "undefined" ? window : globalThis);

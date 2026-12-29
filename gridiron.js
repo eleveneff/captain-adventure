@@ -918,7 +918,6 @@
       if (good) {
         var pts = st.kickKind === "xp" ? 1 : 3;
         addPoints(st, side, pts, st.kickKind === "xp" ? "EXTRA POINT" : "FIELD GOAL");
-        if (side === "player") st.score -= pts;
       }
       st.kickSim = null;
       if (st.kickKind === "fg" && !good) {
@@ -2607,7 +2606,7 @@
     great: 21,
     time: 480,
     bonus: function (n) { return Math.min(10, Math.floor(n / 3)); },
-    how: "Pick a club, then a play, and hike. W and Z steer. S dashes. C or F dives. After a catch you keep steering. On defense, call Blitz, Man, Zone, or Prevent, then switch to the nearest defender and tackle. Touchdowns are 6, kicks are 1 or 3, and those points are not coins.",
+    how: "Pick a club, then a play, and hike. W and Z steer. S dashes. C or F dives. After a catch you keep steering. On defense, call Blitz, Man, Zone, or Prevent, then switch to the nearest defender and tackle. Touchdowns are 6 points, extra points are 1, and field goals are 3. All of your points count toward bonus coins.",
     keys: "<kbd>1</kbd>-<kbd>4</kbd> play \u00b7 <kbd>6</kbd> run/pass \u00b7 <kbd>5</kbd> level \u00b7 <kbd>Space</kbd> hike/throw \u00b7 <kbd>W</kbd>/<kbd>Z</kbd> steer \u00b7 <kbd>S</kbd> dash \u00b7 <kbd>C</kbd> dive \u00b7 <kbd>X</kbd> switch",
     pad: [["n5", "Level"], ["n6", "Plays"], ["up", "\u25B2"], ["down", "\u25BC"], ["right", "Dash"], ["dive", "Dive"], ["b", "Switch"], ["action", "Hike / Throw", 1]],
     endTitle: function (n) { return n >= 21 ? "Gridiron legend!" : n >= 7 ? "Touchdown, Captain!" : "Great hustle, Captain!"; },
@@ -2693,6 +2692,13 @@
       if (st.why === "td" && !st._noted) {
         st._noted = true;
         S.noteFinish("tecmo", st.tds >= 1, st.score >= 21);
+      }
+      if (st.over) {
+        n.over = true;
+        if (!st._noted) {
+          st._noted = true;
+          S.noteFinish("tecmo", st.tds >= 1, st.score >= 21);
+        }
       }
     },
     draw: function (n, ctx) { if (n.sim) draw(n.sim, ctx); },

@@ -1,0 +1,223 @@
+{
+  "cup": {
+    "first": 20,
+    "replaySameDay": 0
+  },
+  "hostCaps": {
+    "perPlayCap": 10,
+    "dailyCap": 30,
+    "tickets": {
+      "football": 8,
+      "baseball": 22,
+      "tecmo": 22
+    }
+  },
+  "fieldgoal.perfect": {
+    "score": 33,
+    "stars": 3,
+    "tier": "allpro",
+    "hostAward": 10,
+    "ticket": 8,
+    "net": 2,
+    "paidCoins": 0,
+    "replayAward": 10,
+    "made": 9,
+    "dist": 55,
+    "over": true
+  },
+  "fieldgoal.misses": {
+    "score": 0,
+    "stars": 0,
+    "tier": "kicker",
+    "hostAward": 0,
+    "ticket": 8,
+    "net": -8,
+    "paidCoins": 0,
+    "replayAward": 0,
+    "made": 0,
+    "over": true
+  },
+  "fieldgoal.mixed": {
+    "score": 16,
+    "stars": 2,
+    "tier": "kicker",
+    "hostAward": 5,
+    "ticket": 8,
+    "net": -3,
+    "paidCoins": 0,
+    "replayAward": 5,
+    "made": 5,
+    "over": true
+  },
+  "fieldgoal.quit": {
+    "score": 0,
+    "stars": 0,
+    "tier": "kicker",
+    "hostAward": 0,
+    "ticket": 8,
+    "net": -8,
+    "paidCoins": 0,
+    "replayAward": 0,
+    "made": 1,
+    "leftEarly": true,
+    "hostWouldAward": 0
+  },
+  "gridiron.perfect": {
+    "score": 12,
+    "stars": 2,
+    "tier": "touchdown",
+    "hostAward": 4,
+    "ticket": 22,
+    "net": -18,
+    "paidCoins": 0,
+    "replayAward": 4,
+    "playerPts": 12,
+    "tds": 2,
+    "phase": "final",
+    "hostOver": false
+  },
+  "gridiron.misses": {
+    "score": 0,
+    "stars": 0,
+    "tier": "hustle",
+    "hostAward": 0,
+    "ticket": 22,
+    "net": -22,
+    "paidCoins": 0,
+    "replayAward": 0,
+    "playerPts": 0,
+    "tds": 0,
+    "phase": "final"
+  },
+  "gridiron.mixed": {
+    "score": 6,
+    "stars": 1,
+    "tier": "hustle",
+    "hostAward": 2,
+    "ticket": 22,
+    "net": -20,
+    "paidCoins": 0,
+    "replayAward": 2,
+    "playerPts": 6,
+    "tds": 1,
+    "phase": "final"
+  },
+  "gridiron.quit": {
+    "score": 0,
+    "stars": 0,
+    "tier": "hustle",
+    "hostAward": 0,
+    "ticket": 22,
+    "net": -22,
+    "paidCoins": 0,
+    "replayAward": 0,
+    "simScore": 6,
+    "leftEarly": true,
+    "hostWouldAward": 0
+  },
+  "gridiron.halftime": {
+    "unpaidGateClean": 20,
+    "paidGateClean": 0
+  },
+  "homerun.perfect": {
+    "score": 12,
+    "stars": 3,
+    "tier": "king",
+    "hostAward": 5,
+    "ticket": 22,
+    "net": -17,
+    "paidCoins": 0,
+    "replayAward": 5,
+    "hr": 3,
+    "outs": 3,
+    "over": true
+  },
+  "homerun.misses": {
+    "score": 0,
+    "stars": 0,
+    "tier": "swings",
+    "hostAward": 0,
+    "ticket": 22,
+    "net": -22,
+    "paidCoins": 0,
+    "replayAward": 0,
+    "hr": 0,
+    "outs": 3,
+    "over": true
+  },
+  "homerun.mixed": {
+    "score": 5,
+    "stars": 2,
+    "tier": "swings",
+    "hostAward": 2,
+    "ticket": 22,
+    "net": -20,
+    "paidCoins": 0,
+    "replayAward": 2,
+    "hr": 1,
+    "outs": 3,
+    "over": true
+  },
+  "homerun.takesThenPerfect": {
+    "score": 12,
+    "stars": 3,
+    "tier": "king",
+    "hostAward": 5,
+    "ticket": 22,
+    "net": -17,
+    "paidCoins": 0,
+    "replayAward": 5,
+    "hr": 3,
+    "outs": 0
+  },
+  "homerun.quit": {
+    "score": 0,
+    "stars": 0,
+    "tier": "swings",
+    "hostAward": 0,
+    "ticket": 22,
+    "net": -22,
+    "paidCoins": 0,
+    "replayAward": 0,
+    "simScore": 4,
+    "leftEarly": true,
+    "hostWouldAward": 0
+  },
+  "ballgame.driven": {
+    "home": 0,
+    "away": 0,
+    "paid": 0,
+    "over": true,
+    "phase": "final",
+    "hostScore": 0,
+    "hostAward": 0,
+    "ticket": 22,
+    "net": -22
+  },
+  "ballgame.misses": {
+    "home": 0,
+    "away": 0,
+    "paid": 0,
+    "over": false,
+    "phase": "bat",
+    "hostScore": 0,
+    "hostAward": 0,
+    "ticket": 22,
+    "net": -22
+  },
+  "ballgame.mixed": {
+    "home": 0,
+    "away": 0,
+    "paid": 0,
+    "over": true,
+    "phase": "final",
+    "hostScore": 0,
+    "hostAward": 0
+  },
+  "ballgame.quit": {
+    "phase": "opp",
+    "over": false,
+    "paid": 0,
+    "hostAward": 0
+  }
+}

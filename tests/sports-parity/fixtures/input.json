@@ -1,0 +1,116 @@
+{
+  "maps": {
+    "hostKeys": {
+      "ArrowLeft": "left",
+      "KeyA": "left",
+      "ArrowRight": "right",
+      "KeyS": "right",
+      "ArrowUp": "up",
+      "KeyW": "up",
+      "ArrowDown": "down",
+      "KeyZ": "down",
+      "Space": "action",
+      "Enter": "action",
+      "KeyJ": "action",
+      "KeyK": "b",
+      "KeyX": "b",
+      "KeyC": "dive",
+      "KeyF": "dive",
+      "Digit1": "n1",
+      "Digit5": "n5",
+      "Digit6": "n6"
+    },
+    "fieldgoal": {
+      "pad": [
+        [
+          "n5",
+          "Level"
+        ],
+        [
+          "action",
+          "Kick",
+          1
+        ]
+      ],
+      "keys": "<kbd>Space</kbd> lock aim, then lock power · kick again skips the replay · <kbd>5</kbd> level · 10 kicks",
+      "tapAction": true
+    },
+    "gridiron": {
+      "pad": [
+        [
+          "n5",
+          "Level"
+        ],
+        [
+          "n6",
+          "Plays"
+        ],
+        [
+          "up",
+          "▲"
+        ],
+        [
+          "down",
+          "▼"
+        ],
+        [
+          "right",
+          "Dash"
+        ],
+        [
+          "dive",
+          "Dive"
+        ],
+        [
+          "b",
+          "Switch"
+        ],
+        [
+          "action",
+          "Hike / Throw",
+          1
+        ]
+      ],
+      "keys": "<kbd>1</kbd>-<kbd>4</kbd> play · <kbd>6</kbd> run/pass · <kbd>5</kbd> level · <kbd>Space</kbd> hike/throw · <kbd>W</kbd>/<kbd>Z</kbd> steer · <kbd>S</kbd> dash · <kbd>C</kbd> dive · <kbd>X</kbd> switch"
+    },
+    "homerun": {
+      "pad": [
+        [
+          "up",
+          "High"
+        ],
+        [
+          "down",
+          "Low"
+        ],
+        [
+          "left",
+          "In"
+        ],
+        [
+          "right",
+          "Out"
+        ],
+        [
+          "n6",
+          "Power"
+        ],
+        [
+          "n5",
+          "Level"
+        ],
+        [
+          "action",
+          "Swing",
+          1
+        ]
+      ],
+      "keys": "<kbd>Space</kbd> swing · <kbd>6</kbd> power · <kbd>W</kbd>/<kbd>Z</kbd> high/low · <kbd>A</kbd>/<kbd>S</kbd> in/out · <kbd>5</kbd> level"
+    },
+    "ballgameTouch": [
+      "pitch:Pitch",
+      "bat:Power|Swing",
+      "live:Switch|Throw"
+    ]
+  }
+}

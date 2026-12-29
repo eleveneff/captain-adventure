@@ -43,7 +43,7 @@ export function loadSports(opts = {}) {
         " (or CA_SPORTS_CORE) exporting the same CASports / CAGridiron / CAHomeRun / CAFieldGoal / CABallgame surface"
       );
     }
-    // PR 1 migrates Field Goal onto CASportsCore; Gridiron/HomeRun/Ballgame remain legacy until PR 2/3.
+    // PR 2 migrates Field Goal + Gridiron onto CASportsCore; HomeRun/Ballgame remain legacy until PR 3.
     world.load("arcade/teamColors.js");
     world.load("sports-feel.js");
     world.load(path.relative(ROOT, abs));

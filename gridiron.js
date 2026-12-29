@@ -1,5 +1,9 @@
 /* Gridiron Blitz — original arcade football. Side view, about 22 yards wide. */
 (function (root) {
+  if (root.CASportsCore && root.CASportsCore.useCore && root.CASportsCore.useCore("gridiron")) {
+    root.CASportsCore.installGridiron();
+    return;
+  }
   var _warnTs = {};
   function _warnOnce(tag, err) {
     var now = Date.now();

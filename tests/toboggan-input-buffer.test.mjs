@@ -108,6 +108,8 @@ function createHarness() {
     .replace(/^import\s+.*$/gm, "")
     .replace(/\bexport\s+function\s+makeToboggan\b/, "function makeToboggan")
     .replace(/\bexport\s+function\s+installToboggan\b/, "function installToboggan")
+    .replace("function buildWorld() {", "function buildWorld() { return; } function _unusedBuildWorld() {")
+    .replace("function askEntry() {", "function askEntry() { phase = 'ride'; running = true; return; } function _unusedAskEntry() {")
     .replace(
       /return\s*\{\s*start,\s*stop,\s*dispose,/,
       `return {
@@ -316,6 +318,43 @@ check("stop() clears steerBuf, boostBuf, and keys with no carry-over", () => {
   assert.equal(api.steerLeftOn(), false, "no carried-over left after stop()");
   assert.equal(api.steerRightOn(), false, "no carried-over right after stop()");
   assert.equal(api.boostOn(), false, "no carried-over boost after stop()");
+});
+
+// 3b. stop() -> start() carries no queued steer or boost into the new ride
+check("stop() then start() carries no steer or boost into the new ride", () => {
+  const h = createHarness();
+  const { api } = h;
+
+  // Queue both a steer and a boost on the first ride
+  api.onKey({ type: "keydown", code: "KeyA", preventDefault() {} });
+  api.onKey({ type: "keydown", code: "Space", preventDefault() {} });
+  api.applyInputBuffer();
+  assert.equal(api.steerLeftOn(), true, "left steer active before stop()");
+  assert.equal(api.boostOn(), true, "boost active before stop()");
+
+  // End ride and immediately start a new ride inside the 130ms buffer window
+  api.stop();
+  h.advance(16);
+  const res = api.start();
+  assert.equal(res.ok, true, "start() should succeed after stop()");
+
+  // Simulate the first few frames of the new ride
+  for (let i = 0; i < 3; i++) {
+    h.advance(16);
+    api.applyInputBuffer();
+    const sb = api._getSteerBuf();
+    const bb = api._getBoostBuf();
+    const keys = api._getKeys();
+    assert.equal(sb.dir, 0, `steerBuf.dir must be 0 on frame ${i + 1}`);
+    assert.equal(sb.until, 0, `steerBuf.until must be 0 on frame ${i + 1}`);
+    assert.equal(bb.until, 0, `boostBuf.until must be 0 on frame ${i + 1}`);
+    assert.equal(keys.KeyA, false, `keys.KeyA must be false on frame ${i + 1}`);
+    assert.equal(keys.KeyS, false, `keys.KeyS must be false on frame ${i + 1}`);
+    assert.equal(keys.Space, false, `keys.Space must be false on frame ${i + 1}`);
+    assert.equal(api.steerLeftOn(), false, `steerLeftOn() must be false on frame ${i + 1}`);
+    assert.equal(api.steerRightOn(), false, `steerRightOn() must be false on frame ${i + 1}`);
+    assert.equal(api.boostOn(), false, `boostOn() must be false on frame ${i + 1}`);
+  }
 });
 
 // 4. finish() hides #v82-touch

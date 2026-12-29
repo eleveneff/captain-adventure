@@ -264,7 +264,7 @@ function windingCheck() {
 
 // ---------- 4. pure-Node tests ----------
 const NODE_TESTS = {
-  captain: ["tests/ca-core.test.mjs", "tests/ca-phase2-interiors.test.mjs", "tests/ca-phase1b-pearl-harbor.test.mjs", "tests/pearl-harbor-island.test.mjs", "tests/ca-w8-plumbing.test.mjs", "tests/prop-kit.test.mjs", "tests/monument-data.test.mjs", "tests/driving-steering.test.mjs", "tests/import-exists.mjs", "tests/script-tags-exist.mjs", "tests/version-guard.mjs", "tests/joh90-audit-fixes.test.mjs", "tests/rally-nitro-tier1.test.mjs", "tests/ca-pr1-rally-atlas-feel.test.mjs", "tests/explorer-features.test.mjs", "tests/joh85-cleanups-polish.test.mjs", "tests/joh85-r3.test.mjs", "tests/joh100-104-audit-fixes.test.mjs", "tests/joh115-beach-density.test.mjs", "tests/joh116-wash-cam.test.mjs", "tests/joh119-ipad-hud.test.mjs", "tests/joh120-rally-video-pill.test.mjs", "tests/joh126-driving-feel-cues.test.mjs", "tests/arcade.mjs", "tests/sports-parity/run.mjs", "tests/toboggan-input-buffer.test.mjs"],
+  captain: ["tests/ca-core.test.mjs", "tests/ca-phase2-interiors.test.mjs", "tests/ca-phase1b-pearl-harbor.test.mjs", "tests/pearl-harbor-island.test.mjs", "tests/ca-w8-plumbing.test.mjs", "tests/prop-kit.test.mjs", "tests/monument-data.test.mjs", "tests/driving-steering.test.mjs", "tests/import-exists.mjs", "tests/script-tags-exist.mjs", "tests/version-guard.mjs", "tests/joh90-audit-fixes.test.mjs", "tests/rally-nitro-tier1.test.mjs", "tests/ca-pr1-rally-atlas-feel.test.mjs", "tests/explorer-features.test.mjs", "tests/joh85-cleanups-polish.test.mjs", "tests/joh85-r3.test.mjs", "tests/joh100-104-audit-fixes.test.mjs", "tests/joh115-beach-density.test.mjs", "tests/joh116-wash-cam.test.mjs", "tests/joh119-ipad-hud.test.mjs", "tests/joh120-rally-video-pill.test.mjs", "tests/joh126-driving-feel-cues.test.mjs", "tests/arcade.mjs", "tests/toboggan-input-buffer.test.mjs"],
   princess: ["tests/prop-kit.mjs", "tests/joh-53-propkit-slice.mjs", "tests/joh-65-cam-bob.mjs", "tests/joh-83-stable-sunridge-prompt.mjs", "tests/joh-adaptive-questions.mjs", "tests/joh-builder-stars.mjs", "tests/joh-care-ui-frostmere-cost.mjs", "tests/joh-exit-fountain-cam.mjs", "tests/joh-sir-biscuit-stuck.mjs"],
 };
 const BROWSER_RE = /(?:from|require\(|import\()\s*["'][^"']*(?:puppeteer|playwright|chromium)|process\.env\.CHROME_PATH/i;
@@ -463,8 +463,54 @@ promptCheck();
 windingCheck();
 silentCatchCheck();
 hashesCheck();
+function runSportsParityImpl(impl) {
+  return new Promise((resolve) => {
+    const s = performance.now();
+    const env = Object.assign({}, process.env, { CA_SPORTS_IMPL: impl, CA_SPORTS_PRINT_ECONOMY: "1" });
+    const c = spawn(process.execPath, [path.join(root, "tests/sports-parity/run.mjs")], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    c.stdout.on("data", (d) => { out += d; });
+    c.stderr.on("data", (d) => { out += d; });
+    const timer = setTimeout(() => c.kill("SIGKILL"), 20000);
+    c.on("close", (code) => {
+      clearTimeout(timer);
+      let economy = null;
+      const ecoLine = out.split("\n").find((l) => l.startsWith("ECONOMY_JSON "));
+      if (ecoLine) {
+        try { economy = JSON.parse(ecoLine.slice("ECONOMY_JSON ".length)); } catch (err) {
+          console.warn("precheck:sports-parity-json", err);
+        }
+      }
+      const countsLine = out.split("\n").find((l) => l.startsWith("COUNTS ")) || "";
+      resolve({ impl, code, ms: performance.now() - s, economy, countsLine, tail: out.trim().split("\n").slice(-3).join(" / ").slice(0, 220) });
+    });
+  });
+}
+
+async function sportsParityDualCheck() {
+  const s = performance.now();
+  const isCaptain = exists("harbor-lodge.js") || exists("layout.js");
+  if (!isCaptain || !exists("tests/sports-parity/run.mjs")) return;
+  const [leg, core] = await Promise.all([runSportsParityImpl("legacy"), runSportsParityImpl("core")]);
+  const fails = [];
+  if (leg.code !== 0) fails.push("legacy exit " + leg.code + ": " + leg.tail);
+  if (core.code !== 0) fails.push("core exit " + core.code + ": " + core.tail);
+  if (!leg.economy || !core.economy) {
+    fails.push("missing ECONOMY_JSON from legacy or core parity run");
+  } else {
+    const keys = Array.from(new Set([...Object.keys(leg.economy), ...Object.keys(core.economy)])).sort();
+    for (const k of keys) {
+      const a = JSON.stringify(leg.economy[k]);
+      const b = JSON.stringify(core.economy[k]);
+      if (a !== b) fails.push("economy mismatch at " + k + ": legacy=" + a + " core=" + b);
+    }
+  }
+  record("8 sports parity (legacy+core)", fails.length === 0, fails.length ? fails.join(" | ") : `legacy(${leg.ms.toFixed(0)}ms) & core(${core.ms.toFixed(0)}ms) economy identical`, performance.now() - s);
+}
+
 replayPayoutCheck();
 await nodeTests();
+await sportsParityDualCheck();
 const failed = results.filter((r) => !r.ok);
 console.log((failed.length ? "PRECHECK FAIL" : "PRECHECK PASS") + ": " + (results.length - failed.length) + "/" + results.length + " checks passed in " + (performance.now() - t0).toFixed(0) + " ms");
 process.exit(failed.length ? 1 : 0);

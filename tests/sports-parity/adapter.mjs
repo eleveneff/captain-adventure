@@ -31,6 +31,7 @@ const LEGACY_FILES = [
 export function loadSports(opts = {}) {
   const impl = sportsImpl();
   const world = createWorld(opts);
+  world.window.CA_SPORTS_IMPL = impl;
   if (impl === "legacy") {
     for (const file of LEGACY_FILES) world.load(file);
   } else {
@@ -42,10 +43,17 @@ export function loadSports(opts = {}) {
         " (or CA_SPORTS_CORE) exporting the same CASports / CAGridiron / CAHomeRun / CAFieldGoal / CABallgame surface"
       );
     }
+    // PR 1 migrates Field Goal onto CASportsCore; Gridiron/HomeRun/Ballgame remain legacy until PR 2/3.
     world.load("arcade/teamColors.js");
+    world.load("sports-feel.js");
     world.load(path.relative(ROOT, abs));
-    if (!world.window.CASportsCore && !world.window.CASports) {
-      throw new Error("core impl did not install CASportsCore or CASports");
+    world.load("gridiron.js");
+    world.load("homerun.js");
+    world.load("ballpark3d.js");
+    world.load("ballgame.js");
+    world.load("fieldgoal.js");
+    if (!world.window.CASportsCore) {
+      throw new Error("core impl did not install CASportsCore");
     }
   }
   const w = world.window;

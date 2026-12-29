@@ -29,7 +29,8 @@ if (missing.length) {
 }
 const orderChecks = [
   ["room-runtime.js", "landmarks-v2.js"],
-  ["monument-data.js", "monuments.js"]
+  ["monument-data.js", "monuments.js"],
+  ["sports-core.js", "fieldgoal.js"]
 ];
 for (const [before, after] of orderChecks) {
   const bi = checked.indexOf(before);

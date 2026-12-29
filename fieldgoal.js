@@ -1,5 +1,9 @@
 /* Field Goal Kicker — aim, power, wind, difficulty, and a last-second kick. */
 (function (root) {
+  if (root.CASportsCore && root.CASportsCore.useCore && root.CASportsCore.useCore("fieldgoal")) {
+    root.CASportsCore.installFieldGoal();
+    return;
+  }
   var S = root.CASports;
   var REDUCED_MOTION_MQ = (S && S.REDUCED_MOTION_MQ) || null;
   function clampDt(dt) {

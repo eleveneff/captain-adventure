@@ -346,3 +346,7 @@
 - **Wrap animated SVG glyphs separately from transitioned wrappers:** Put idle bob/flutter keyframes (`eoMarkerBob`) on an inner `<g class="eo-marker-glyph">` so they never collide with the outer `.eo-marker`'s `transform` transition.
 - **Keep route map progress truthful across welcome and finish states:** Advance the marker when each question is answered so the route reaches `5/5` (`"Arrived!"` + coin total on the round-complete card). Omit `"(0 of 5 complete)"` on welcome cards, showing rounds completed for returning players instead.
 - **Cache `window.matchMedia` once at module load:** Calling `window.matchMedia("(prefers-reduced-motion: reduce)")` inside `draw()` runs every animation frame. Store the `MediaQueryList` once at module init (`REDUCED_MOTION_MQ`) and read `.matches` in `draw()`.
+
+### 2026-12-29 — `JOH-128`: Host Payout Execution & Isolating Mutation Checks
+- **Execute real host payout code and assert mid-play scores:** Sports parity tests should read `bonus` functions and payout caps from the active implementation (`CA_SPORTS_IMPL=legacy|core`) and real host code (`index.html`), checking live host score updates during play as well as final awards at end-of-game.
+- **Keep mutation proofs surgical:** When validating a test with a mutation check, remove or alter only the single behavior under test (e.g., the transfer call on `ballgame.js:1513`, not surrounding lines), confirm the suite fails for the right reason, and revert cleanly.

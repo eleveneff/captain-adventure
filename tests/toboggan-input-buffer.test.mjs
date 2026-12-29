@@ -104,12 +104,16 @@ function createHarness() {
   };
 
   // Strip ES module imports/exports and expose internal input-buffer & lifecycle hooks for testing
+  const BUILD_WORLD_SIG = "function buildWorld() {";
+  const ASK_ENTRY_SIG = "function askEntry() {";
+  assert.ok(src.includes(BUILD_WORLD_SIG), "v82-toboggan.js stub target missing: " + BUILD_WORLD_SIG);
+  assert.ok(src.includes(ASK_ENTRY_SIG), "v82-toboggan.js stub target missing: " + ASK_ENTRY_SIG);
   const instrumented = src
     .replace(/^import\s+.*$/gm, "")
     .replace(/\bexport\s+function\s+makeToboggan\b/, "function makeToboggan")
     .replace(/\bexport\s+function\s+installToboggan\b/, "function installToboggan")
-    .replace("function buildWorld() {", "function buildWorld() { return; } function _unusedBuildWorld() {")
-    .replace("function askEntry() {", "function askEntry() { phase = 'ride'; running = true; return; } function _unusedAskEntry() {")
+    .replace(BUILD_WORLD_SIG, "function buildWorld() { return; } function _unusedBuildWorld() {")
+    .replace(ASK_ENTRY_SIG, "function askEntry() { phase = 'ride'; running = true; return; } function _unusedAskEntry() {")
     .replace(
       /return\s*\{\s*start,\s*stop,\s*dispose,/,
       `return {
@@ -122,6 +126,9 @@ function createHarness() {
         _getBoostBuf: () => boostBuf,
         _getTouchEl: () => touchEl,`
     );
+
+  assert.ok(instrumented.includes("function _unusedBuildWorld() {"), "buildWorld() stub failed to apply");
+  assert.ok(instrumented.includes("function _unusedAskEntry() {"), "askEntry() stub failed to apply");
 
   // Also neutralize browser-only calls inside start()/buildWorld()/finish() for pure Node
   const sandbox = {

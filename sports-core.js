@@ -3778,12 +3778,13 @@
    * Tracks WebGL2 buffers, shader programs, and textures created on a GL
    * context and deletes them cleanly inside CABallpark3D.dispose().
    * -------------------------------------------------------------------- */
-  var _bpTracked = { gl: null, buffers: [], programs: [], textures: [], deletedBuffers: 0, deletedPrograms: 0, deletedTextures: 0 };
+  var _bpTracked = { gl: null, buffers: [], programs: [], textures: [], shaders: [], deletedBuffers: 0, deletedPrograms: 0, deletedTextures: 0, deletedShaders: 0 };
 
   function trackBallparkGl(gl) {
-    if (!gl || gl._caBpTracked) return gl;
-    gl._caBpTracked = true;
+    if (!gl) return gl;
     _bpTracked.gl = gl;
+    if (gl._caBpTracked) return gl;
+    gl._caBpTracked = true;
     if (typeof gl.createBuffer === "function") {
       var origCB = gl.createBuffer.bind(gl);
       gl.createBuffer = function () {
@@ -3808,10 +3809,40 @@
         return t;
       };
     }
+    if (typeof gl.createShader === "function") {
+      var origCS = gl.createShader.bind(gl);
+      gl.createShader = function (kind) {
+        var s = origCS(kind);
+        if (s) _bpTracked.shaders.push(s);
+        return s;
+      };
+    }
     return gl;
   }
 
+  function hookBallparkCanvases() {
+    var doc = root.document;
+    if (!doc || typeof doc.createElement !== "function" || doc._caBpCanvasHooked) return;
+    doc._caBpCanvasHooked = true;
+    var origCreate = doc.createElement.bind(doc);
+    doc.createElement = function (tag) {
+      var el = origCreate(tag);
+      if (String(tag || "").toLowerCase() === "canvas" && el && typeof el.getContext === "function" && !el._caBpCtxHooked) {
+        el._caBpCtxHooked = true;
+        var origGet = el.getContext.bind(el);
+        el.getContext = function (kind) {
+          var ctx = origGet.apply(el, arguments);
+          var k = String(kind || "").toLowerCase();
+          if (ctx && (k === "webgl" || k === "webgl2" || k === "experimental-webgl")) trackBallparkGl(ctx);
+          return ctx;
+        };
+      }
+      return el;
+    };
+  }
+
   function installBallparkDispose() {
+    hookBallparkCanvases();
     var bp = root.CABallpark3D;
     if (!bp || bp._caCoreDisposeInstalled) return;
     bp._caCoreDisposeInstalled = true;
@@ -3822,9 +3853,11 @@
         buffers: _bpTracked.buffers.length,
         programs: _bpTracked.programs.length,
         textures: _bpTracked.textures.length,
+        shaders: _bpTracked.shaders.length,
         deletedBuffers: _bpTracked.deletedBuffers,
         deletedPrograms: _bpTracked.deletedPrograms,
-        deletedTextures: _bpTracked.deletedTextures
+        deletedTextures: _bpTracked.deletedTextures,
+        deletedShaders: _bpTracked.deletedShaders
       };
     };
     bp.dispose = function () {
@@ -3848,10 +3881,17 @@
             _bpTracked.deletedTextures++;
           }
         }
+        if (typeof gl.deleteShader === "function") {
+          for (var s = 0; s < _bpTracked.shaders.length; s++) {
+            gl.deleteShader(_bpTracked.shaders[s]);
+            _bpTracked.deletedShaders++;
+          }
+        }
       }
       _bpTracked.buffers.length = 0;
       _bpTracked.programs.length = 0;
       _bpTracked.textures.length = 0;
+      _bpTracked.shaders.length = 0;
       _bpTracked.gl = null;
       if (origDispose) origDispose();
     };
@@ -5988,7 +6028,8 @@
         anim: 0,
         liveT: 0,
         samples: [],
-        cam: "pitch"
+        cam: "pitch",
+        preserveCount: false
       };
       st.fielders.forEach(function (f, i) { f.homeX = f.x; f.homeY = f.y; f.react = 0; f.i = i; });
       return st;
@@ -6034,6 +6075,7 @@
 
     function nextPitch(st) {
       st.hold = 0;
+      st.preserveCount = false;
       startPitch(st);
     }
 
@@ -6041,6 +6083,7 @@
       st.balls = 0;
       st.strikes = 0;
       st.hold = 0;
+      st.preserveCount = false;
       startPitch(st);
     }
 
@@ -6058,7 +6101,7 @@
       st.msg = "OUT";
       st.msgT = 0.7;
       if (st.outs >= 3) endHalf(st);
-      else { st.hold = 0.45; st.phase = "between"; }
+      else { st.hold = 0.45; st.phase = "between"; st.preserveCount = false; }
     }
 
     function scoreRun(st, n) {
@@ -6096,6 +6139,7 @@
       if (st.half === "top") {
         st.half = "bot";
         st.phase = "between";
+        st.preserveCount = false;
         st.msg = "YOUR TURN TO BAT";
         st.msgT = 0.8;
         st.hold = 0.4;
@@ -6111,6 +6155,7 @@
       st.inning++;
       st.half = "top";
       st.phase = "between";
+      st.preserveCount = false;
       st.msg = "INNING " + st.inning;
       st.msgT = 0.8;
       st.hold = 0.4;
@@ -6190,6 +6235,7 @@
       if (st.balls >= 4) { walk(st); return; }
       st.hold = 0.25;
       st.phase = "between";
+      st.preserveCount = true;
     }
 
     function foul(st) {
@@ -6199,6 +6245,7 @@
       blip(st, "strike");
       st.hold = 0.25;
       st.phase = "between";
+      st.preserveCount = true;
     }
 
     function walk(st) {
@@ -6213,6 +6260,7 @@
       st.strikes = 0;
       st.hold = 0.35;
       st.phase = "between";
+      st.preserveCount = false;
     }
 
     function finishLive(st, out) {
@@ -6239,6 +6287,7 @@
         st.msgT = 0.5;
         st.hold = 0.4;
         st.phase = "between";
+        st.preserveCount = false;
       }
     }
 
@@ -6338,6 +6387,7 @@
           st.replay = null;
           st.hold = 0.2;
           st.phase = "between";
+          st.preserveCount = false;
           st.msg = "NEXT";
         }
         return;
@@ -6405,7 +6455,7 @@
       if (st.phase === "live") {
         st.liveT += dt;
         var ball = st.ball;
-        if (!ball) { st.phase = "between"; return; }
+        if (!ball) { st.phase = "between"; st.preserveCount = false; return; }
         st.preBases = st.preBases || st.bases.slice();
         ball.t += dt;
         var u = Math.min(1, ball.t / ball.ft);
@@ -6462,6 +6512,7 @@
           } else {
             st.hold = 0.45;
             st.phase = "between";
+            st.preserveCount = false;
             st.msg = "HOME RUN";
             st.msgT = 0.8;
           }
@@ -7460,4 +7511,5 @@
     installHomeRun: installHomeRun,
     installBallgame: installBallgame
   };
+  if (isCore()) hookBallparkCanvases();
 })(typeof window !== "undefined" ? window : globalThis);

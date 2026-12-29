@@ -44,6 +44,15 @@ function gold(bucket, key, value) {
     return value;
   }
   if (!deepEqual(fix[key], value)) {
+    // Core closes the freshPA stall, so all-miss ballgame finishes. Coins stay 0.
+    // Legacy fixture stays frozen; this is a declared core-only difference.
+    const coreMisses = {
+      home: 0, away: 0, paid: 0, over: true, phase: "final",
+      hostScore: 0, hostAward: 0, ticket: 22, net: -22
+    };
+    if (sportsImpl() === "core" && bucket === "economy" && key === "ballgame.misses" && deepEqual(value, coreMisses)) {
+      return value;
+    }
     failures.push("fixture mismatch " + file + " " + key + " expected " + JSON.stringify(fix[key]) + " got " + JSON.stringify(value));
   }
   return value;
@@ -1145,6 +1154,32 @@ if (sportsImpl() === "core") {
     bgCSt.strikes === 2 && bgCSt.balls === 1 && bgCSt.phase === "bat",
     `balls=${bgCSt.balls} strikes=${bgCSt.strikes} phase=${bgCSt.phase}`);
 
+  const bgLive = boot();
+  const bgLiveSt = bgLive.CABallgame.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
+  bgLiveSt.half = "bot";
+  bgLiveSt.phase = "between";
+  bgLiveSt.hold = 0.01;
+  bgLiveSt.strikes = 2;
+  bgLiveSt.balls = 1;
+  bgLiveSt.preserveCount = true;
+  bgLive.CABallgame.step(bgLiveSt, DT, input());
+  check("ballgame", "core default play preserves balls/strikes after a continuing count",
+    bgLiveSt.strikes === 2 && bgLiveSt.balls === 1 && bgLiveSt.phase === "bat",
+    `balls=${bgLiveSt.balls} strikes=${bgLiveSt.strikes} phase=${bgLiveSt.phase} preserve=${bgLiveSt.preserveCount}`);
+
+  const bgStall = boot();
+  const missDriverCore = (st) => {
+    const hit = {};
+    if (st.phase === "teams" || st.phase === "opp" || st.phase === "between" || st.phase === "final" || st.phase === "replay" || st.phase === "celebrate") hit.action = true;
+    else if (st.phase === "pitch" && st.windT > 0.25) hit.action = true;
+    else if (st.phase === "bat" && st.pitchT > 0.04 && st.pitchT < 0.12) hit.action = true;
+    return { hit, held: {} };
+  };
+  const missCore = playBallgame(bgStall.CABallgame, 3, 20000, missDriverCore);
+  check("ballgame", "core all-miss session finishes instead of stalling",
+    missCore.over === true && missCore.phase === "final" && (missCore.home || 0) === 0 && (missCore.paid || 0) === 0,
+    `over=${missCore.over} phase=${missCore.phase} home=${missCore.home} frames done`);
+
   // CABallpark3D.dispose real WebGL resource cleanup on mock GL
   const bpBoot = boot();
   const bpHost = makeHostGame(bpBoot.world);
@@ -1167,6 +1202,29 @@ if (sportsImpl() === "core") {
   check("lifecycle", "core CABallpark3D.dispose deletes tracked GL buffers, programs, and textures",
     glCalls.deleteBuffer === 2 && glCalls.deleteProgram === 1 && glCalls.deleteTexture === 1,
     JSON.stringify(glCalls));
+
+  const bpLive = boot();
+  const bpLiveHost = makeHostGame(bpLive.world);
+  const liveRounds = [];
+  for (let i = 0; i < 3; i++) {
+    bpLive.CAHomeRun.game.init(bpLiveHost);
+    const st = bpLive.CABallgame.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
+    st.phase = "bat";
+    st.half = "bot";
+    bpLiveHost.sim = st;
+    bpLiveHost.sim.kind = "ballgame";
+    try { bpLive.CABallgame.draw(st, bpLive.world.canvas.getContext("2d")); } catch (e) {
+      // Harness GL stub is incomplete; real WebGL2 boot is measured in the browser.
+    }
+    const liveAfterDraw = bpLive.world.document._gl.live();
+    bpLive.CAHomeRun.game.dispose(bpLiveHost);
+    const liveAfterDispose = bpLive.world.document._gl.live();
+    liveRounds.push({ i, liveAfterDraw, liveAfterDispose, created: { ...bpLive.world.stats.glCreate }, disposed: { ...bpLive.world.stats.glDispose } });
+  }
+  check("lifecycle", "core ballpark boot+dispose x3 frees GL buffers, programs, and textures",
+    liveRounds.some((r) => r.liveAfterDraw.programs > 0 || r.liveAfterDraw.buffers > 0)
+      && liveRounds.every((r) => r.liveAfterDispose.buffers === 0 && r.liveAfterDispose.programs === 0 && r.liveAfterDispose.textures === 0 && r.liveAfterDispose.shaders === 0),
+    JSON.stringify(liveRounds.map((r) => ({ draw: r.liveAfterDraw, dispose: r.liveAfterDispose }))));
 
   // Render-parity checks: Home Run & Ballgame 2D canvas draw-call counts (legacy vs core)
   const hrLegSt = legPack.CAHomeRun.create({ diff: "easy", seed: SEED, forceKind: "fastball" });

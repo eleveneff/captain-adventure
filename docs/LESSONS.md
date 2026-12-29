@@ -350,3 +350,7 @@
 ### 2026-12-29 — `JOH-128`: Host Payout Execution & Isolating Mutation Checks
 - **Execute real host payout code and assert mid-play scores:** Sports parity tests should read `bonus` functions and payout caps from the active implementation (`CA_SPORTS_IMPL=legacy|core`) and real host code (`index.html`), checking live host score updates during play as well as final awards at end-of-game.
 - **Keep mutation proofs surgical:** When validating a test with a mutation check, remove or alter only the single behavior under test (e.g., the transfer call on `ballgame.js:1513`, not surrounding lines), confirm the suite fails for the right reason, and revert cleanly.
+
+### 2026-12-29 — `JOH-128` PR 3: Core stall close and real ballpark dispose
+- **A gated fix is not closed:** Core `nextPitch()` only ran when `st.preserveCount` was set, and nothing in normal play set that flag, so all-miss ballgame still stalled like legacy. Enable the count preserve on continuing balls/strikes/fouls in core only, and reset it when the plate appearance ends.
+- **Dispose must see the real context:** Wrapping `CABallpark3D.dispose` does nothing unless core tracks the WebGL context `ballpark3d.js` actually creates. Hook later canvas `getContext("webgl")` calls from core, without editing `ballpark3d.js`, and measure live buffers/programs/textures across enter/exit, not only a mock that the test itself tracks.

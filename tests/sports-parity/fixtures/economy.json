@@ -74,7 +74,7 @@
     "playerPts": 12,
     "tds": 2,
     "phase": "final",
-    "hostOver": false
+    "hostOver": true
   },
   "gridiron.misses": {
     "score": 0,
@@ -219,5 +219,32 @@
     "over": false,
     "paid": 0,
     "hostAward": 0
+  },
+  "gridiron.kicks": {
+    "score": 10,
+    "stars": 2,
+    "tier": "touchdown",
+    "hostAward": 3,
+    "ticket": 22,
+    "net": -19,
+    "paidCoins": 0,
+    "replayAward": 3,
+    "playerPts": 10,
+    "tds": 1,
+    "phase": "final",
+    "hostScore": 10,
+    "hostOver": true
+  },
+  "ballgame.runsScored": {
+    "home": 4,
+    "away": 0,
+    "paid": 0,
+    "over": true,
+    "phase": "final",
+    "hostScore": 4,
+    "hostOver": true,
+    "hostAward": 2,
+    "ticket": 22,
+    "net": -20
   }
 }

@@ -506,33 +506,71 @@ function economyRow(gameId, st, extra = {}) {
   halfPaid.phase = "half";
   for (let i = 0; i < 3; i++) CAGridiron.answerHalf(halfPaid, CAGridiron.HALF[Math.min(i, 2)].answer);
 
+  const perfectHost = makeHostGame(world);
+  perfectHost.sim = perfect;
+  CAGridiron.game.update(perfectHost, DT, input());
   const hostScorePerfect = perfect.score;
-  const rowP = economyRow("tecmo", perfect, { score: hostScorePerfect, paidCoins: 0, more: { playerPts: perfect.playerPts, tds: perfect.tds, phase: perfect.phase, hostOver: false } });
+  const rowP = economyRow("tecmo", perfect, { score: hostScorePerfect, paidCoins: 0, more: { playerPts: perfect.playerPts, tds: perfect.tds, phase: perfect.phase, hostOver: !!perfectHost.over } });
   const rowM = economyRow("tecmo", misses, { more: { playerPts: misses.playerPts, tds: misses.tds, phase: misses.phase } });
   const rowX = economyRow("tecmo", mixed, { more: { playerPts: mixed.playerPts, tds: mixed.tds, phase: mixed.phase } });
   const rowQ = economyRow("tecmo", quit, { score: 0, more: { simScore: quit.score, leftEarly: true, hostWouldAward: 0 } });
+
+  function driveGridironKick(host) {
+    const gs = host.sim;
+    let gi = 0;
+    while (gs.phase === "kick" && gs.kickSim && gs.kickSim.phase === "aim" && gi++ < 240) {
+      const fx = gs.kickSim.aim + gs.kickSim.wind * 0.55;
+      CAGridiron.game.update(host, DT, input(Math.abs(fx) < 0.04 ? { action: true } : {}));
+    }
+    const need = gs.kickSim ? (0.35 + (gs.kickSim.dist - 20) / 35 * 0.5) : 0.6;
+    gi = 0;
+    while (gs.phase === "kick" && gs.kickSim && gs.kickSim.phase === "power" && gi++ < 240) {
+      CAGridiron.game.update(host, DT, input(gs.kickSim.pow >= Math.min(0.98, Math.max(0.35, need) + 0.04) ? { action: true } : {}));
+    }
+    gi = 0;
+    while (gs.phase === "kick" && gi++ < 180) CAGridiron.game.update(host, DT, input());
+  }
+
+  const kicksSim = CAGridiron.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators", gatePaid: true });
+  const kicksHost = makeHostGame(world);
+  kicksHost.sim = kicksSim;
+  CAGridiron.select(kicksSim, "dive");
+  CAGridiron.hike(kicksSim);
+  const krb = kicksSim.players.find((pl) => pl.role === "rb") || kicksSim.ball.carrier;
+  krb.x = 100; krb.y = 0; kicksSim.ball.carrier = krb; kicksSim.ball.x = 100; kicksSim.ball.y = 0; kicksSim.ball.air = false;
+  CAGridiron.game.update(kicksHost, DT, input({}, { right: true }));
+  for (let ki = 0; (kicksSim.phase === "celebrate" || kicksSim.phase === "replay" || kicksSim.phase === "dead") && ki < 200; ki++) {
+    CAGridiron.game.update(kicksHost, DT, input(kicksSim.phase === "celebrate" || kicksSim.phase === "replay" ? { action: true } : {}));
+  }
+  driveGridironKick(kicksHost);
+  const afterXpPts = kicksSim.playerPts;
+  kicksSim.offense = "player"; kicksSim.phase = "fourth"; kicksSim.cursor = 2; kicksSim.los = 75; kicksSim.down = 4; kicksSim.yd = 10;
+  CAGridiron.game.update(kicksHost, DT, input({ action: true }));
+  driveGridironKick(kicksHost);
+  kicksSim.quarter = 4; kicksSim.qclock = 0; kicksSim.clockOn = true; kicksSim.phase = "pick";
+  CAGridiron.game.update(kicksHost, DT, input());
+  const rowK = economyRow("tecmo", kicksSim, {
+    score: kicksHost.score,
+    paidCoins: 0,
+    more: { playerPts: kicksSim.playerPts, tds: kicksSim.tds, phase: kicksSim.phase, hostScore: kicksHost.score, hostOver: !!kicksHost.over }
+  });
+
   gold("economy", "gridiron.perfect", rowP);
   gold("economy", "gridiron.misses", rowM);
   gold("economy", "gridiron.mixed", rowX);
   gold("economy", "gridiron.quit", rowQ);
   gold("economy", "gridiron.halftime", { unpaidGateClean: half.paidCoins, paidGateClean: halfPaid.paidCoins });
+  gold("economy", "gridiron.kicks", rowK);
 
-  check("gridiron", "perfect reaches FINAL", perfect.phase === "final" && perfect.over === true, perfect.phase + " score " + perfect.score);
+  check("gridiron", "perfect reaches FINAL and sets host.over", perfect.phase === "final" && perfect.over === true && perfectHost.over === true, perfect.phase + " hostOver " + perfectHost.over);
   check("gridiron", "two player TDs score 12 on the host meter", perfect.score === 12 && perfect.tds >= 2, "score " + perfect.score + " tds " + perfect.tds + " pts " + perfect.playerPts);
-  check("gridiron", "kick points stay off host score (legacy)", perfect.playerPts >= perfect.score, "playerPts " + perfect.playerPts + " score " + perfect.score);
+  check("gridiron", "made XP and FG count toward host score and payout", afterXpPts === 7 && kicksSim.playerPts === 10 && kicksSim.score === 10 && kicksHost.score === 10 && rowK.hostAward > hostAward("tecmo", 6, 0), "xp " + afterXpPts + " total " + kicksSim.score + " host " + kicksHost.score + " award " + rowK.hostAward);
+  check("gridiron", "kicks game sets host.over at FINAL", kicksSim.phase === "final" && kicksHost.over === true, kicksSim.phase + " hostOver " + kicksHost.over);
   check("gridiron", "all misses score 0", misses.score === 0 && misses.tds === 0);
   check("gridiron", "mixed is one TD", mixed.tds >= 1 && mixed.score >= 6, "score " + mixed.score);
   check("gridiron", "quit early leaves sim live", quit.phase !== "final");
   check("gridiron", "clean halftime pays 20 only when the gate has not", half.paidCoins === 20 && halfPaid.paidCoins === 0);
   check("gridiron", "host award for score 12 is 4", hostAward("tecmo", 12, 0) === 4);
-  recorded.knownLegacy.push({
-    id: "gridiron-never-sets-host-over",
-    detail: "gridiron.js sets st.over at FINAL but game.update never writes n.over. The host ends the session only when g.left hits 0 (time 480) or the player Leaves."
-  });
-  recorded.knownLegacy.push({
-    id: "gridiron-kick-points-not-host-score",
-    detail: "A made XP or FG calls addPoints then subtracts those points from st.score, so host coins ignore kick points."
-  });
   void world;
 }
 
@@ -560,7 +598,7 @@ function economyRow(gameId, st, extra = {}) {
 
 // ---------- ballgame outcomes ----------
 {
-  const { CABallgame } = boot();
+  const { CABallgame, world: bgWorld } = boot();
   const driven = playBallgame(CABallgame, 3, 20000, driveBall);
   const missDriver = (st) => {
     const hit = {};
@@ -585,16 +623,42 @@ function economyRow(gameId, st, extra = {}) {
     home: mixed.home, away: mixed.away, paid: mixed.paid, over: mixed.over, phase: mixed.phase,
     hostScore: 0, hostAward: 0
   });
+  const runsSim = CABallgame.create({ diff: "easy", seed: 3, team: "gulls", visitor: "gladiators" });
+  const runsHost = makeHostGame(bgWorld);
+  runsHost.sim = runsSim;
+  runsSim.phase = "bat"; runsSim.half = "bot"; runsSim.inning = 3; runsSim.outs = 2; runsSim.bases = [true, true, true];
+  CABallgame.scriptHit(runsSim, "hr");
+  runsSim.phase = "final"; runsSim.over = true;
+  CABallgame.update(runsHost, DT, input());
+  const runsAward = hostAward("baseball", runsHost.score, 0);
   gold("economy", "ballgame.quit", { phase: quit.phase, over: !!quit.over, paid: quit.paid || 0, hostAward: 0 });
+  gold("economy", "ballgame.runsScored", {
+    home: runsSim.home, away: runsSim.away, paid: runsSim.paid, over: runsSim.over, phase: runsSim.phase,
+    hostScore: runsHost.score, hostOver: !!runsHost.over, hostAward: runsAward, ticket: HOST.tickets.baseball, net: runsAward - HOST.tickets.baseball
+  });
   check("ballgame", "driven game reaches FINAL", driven.phase === "final" || driven.over === true, driven.phase);
   check("ballgame", "all-miss session finishes or stays unpaid", misses.paid === 0);
-  check("ballgame", "runs never become coins", driven.paid === 0 && misses.paid === 0);
+  check("ballgame", "runs feed host score and pay at derby rate", runsSim.home === 4 && runsHost.score === 4 && runsHost.over === true && runsAward === hostAward("baseball", 4, 0) && runsAward > 0, "home " + runsSim.home + " host " + runsHost.score + " award " + runsAward);
+  for (const renderer of ["3d", "2d"]) {
+    const p = boot({ seed: 3 });
+    const st = p.CABallgame.create({ diff: "easy", seed: 3, team: "gulls", visitor: "gladiators" });
+    st.phase = "final"; st.home = 4; st.away = 0;
+    p.world.window.CABallpark3D = { ...p.CABallpark3D, render: () => renderer === "3d" };
+    const texts = [];
+    const base = p.world.document.createElement("canvas").getContext("2d");
+    base.fillText = (t) => texts.push(String(t));
+    base.strokeText = (t) => texts.push(String(t));
+    const ctx = new Proxy(base, {
+      get(target, key) { return key in target ? target[key] : () => {}; },
+      set(target, key, value) { target[key] = value; return true; }
+    });
+    p.CABallgame.draw(st, ctx);
+    check("ballgame", "final text (" + renderer + ") does not claim 0 COINS",
+      texts.some((t) => /FINAL/.test(t)) && !texts.some((t) => /(^|[^0-9])0[ ]*COINS/i.test(t)),
+      texts.filter((t) => /FINAL|COIN/i.test(t)).join(" | "));
+  }
   check("ballgame", "host award for a 0-score baseball session is 0", hostAward("baseball", 0, 0) === 0);
   check("ballgame", "quit early stays unpaid", !quit.over && (quit.paid || 0) === 0);
-  recorded.knownLegacy.push({
-    id: "ballgame-host-score-stays-zero",
-    detail: "CABallgame.update sets n.over but never copies runs onto n.score, so the shared baseball host award is 0."
-  });
   recorded.knownLegacy.push({
     id: "ballgame-freshPA-resets-count",
     detail: "After a strike, ball, or foul the sim enters between, then freshPA() zeros balls and strikes before the next pitch. A take-only or whiff-only half never reaches three strikes, so an all-miss batting session can stall in phase bat."
@@ -715,7 +779,7 @@ if (RECORD) {
   console.log("RECORD wrote fixtures");
 } else {
   const legacy = loadFixture("known-legacy.json");
-  check("host", "known-legacy fixture lists recorded bugs", Array.isArray(legacy) && legacy.length >= 8, String(legacy.length));
+  check("host", "known-legacy fixture lists recorded bugs", Array.isArray(legacy) && legacy.length >= 6, String(legacy.length));
 }
 
 const total = Object.values(counts).reduce((a, b) => a + b, 0);

@@ -639,6 +639,89 @@ function economyRow(gameId, st, extra = {}) {
   check("ballgame", "driven game reaches FINAL", driven.phase === "final" || driven.over === true, driven.phase);
   check("ballgame", "all-miss session finishes or stays unpaid", misses.paid === 0);
   check("ballgame", "runs feed host score and pay at derby rate", runsSim.home === 4 && runsHost.score === 4 && runsHost.over === true && runsAward === hostAward("baseball", 4, 0) && runsAward > 0, "home " + runsSim.home + " host " + runsHost.score + " award " + runsAward);
+
+  // Live baseball transfer checks (mid-game, final flush, CPU-only, no double counting)
+  {
+    const makeTrackedHost = () => {
+      const h = makeHostGame(bgWorld);
+      const adds = [];
+      const origAdd = h.add;
+      h.add = function (se) {
+        adds.push(se);
+        return origAdd.apply(this, arguments);
+      };
+      return { host: h, adds };
+    };
+
+    const resolveLivePlay = (st, half, bases, preBases) => {
+      st.half = half;
+      st.phase = "live";
+      st.playKind = "single";
+      st.land = { x: 300, y: 300 };
+      st.ball = { x: 300, y: 300, t: 1.2, ft: 1.15, air: false, kind: "single" };
+      st.hitStop = 0;
+      st.liveT = 2.5;
+      st.throwTo = 0;
+      st.bases = bases.slice();
+      st.preBases = preBases.slice();
+      st.fielders = [];
+      st.you = 0;
+      st.over = false;
+    };
+
+    // a) Mid-game run updates host score live before st.over
+    const live = makeTrackedHost();
+    const liveSim = CABallgame.create({ diff: "easy", seed: 3, team: "gulls", visitor: "gladiators" });
+    live.host.sim = liveSim;
+    resolveLivePlay(liveSim, "bot", [false, false, true], [false, false, true]);
+    CABallgame.update(live.host, DT, input());
+    const afterFirst = live.host.score;
+    const midSum = live.adds.reduce((a, b) => a + b, 0);
+    resolveLivePlay(liveSim, "bot", [false, true, true], [false, true, true]);
+    CABallgame.update(live.host, DT, input());
+    const afterSecond = live.host.score;
+    const midSum2 = live.adds.reduce((a, b) => a + b, 0);
+    check("ballgame", "mid-game runs update host score live",
+      !liveSim.over && !live.host.over && liveSim.home > 0 && afterFirst === 1 && midSum === 1 && afterSecond === liveSim.home && midSum2 === liveSim.home && afterSecond > afterFirst,
+      "first " + afterFirst + " second " + afterSecond + " home " + liveSim.home + " adds " + JSON.stringify(live.adds));
+
+    // b) No double counting when both mid-game and final-flush paths run
+    const countBeforeFlush = live.adds.length;
+    liveSim.phase = "final";
+    liveSim.over = true;
+    CABallgame.update(live.host, DT, input());
+    const totalAdded = live.adds.reduce((a, b) => a + b, 0);
+    check("ballgame", "no double counting across mid-game and final flush",
+      live.host.over === true && live.host.score === liveSim.home && totalAdded === liveSim.home && live.adds.length === countBeforeFlush,
+      "home " + liveSim.home + " host " + live.host.score + " added " + totalAdded + " adds " + JSON.stringify(live.adds));
+
+    // c) Final flush on st.over catches runs not yet seen by update()
+    const flush = makeTrackedHost();
+    const flushSim = CABallgame.create({ diff: "easy", seed: 3, team: "gulls", visitor: "gladiators" });
+    flush.host.sim = flushSim;
+    flushSim.half = "bot";
+    flushSim.home = 3;
+    flushSim.phase = "final";
+    flushSim.over = true;
+    CABallgame.update(flush.host, DT, input());
+    check("ballgame", "final flush transfers unseen runs on st.over",
+      flush.host.over === true && flush.host.score === 3 && flush.adds.reduce((a, b) => a + b, 0) === 3,
+      "host " + flush.host.score + " adds " + JSON.stringify(flush.adds));
+
+    // d) CPU-only runs pay 0
+    const cpu = makeTrackedHost();
+    const cpuSim = CABallgame.create({ diff: "easy", seed: 3, team: "gulls", visitor: "gladiators" });
+    cpu.host.sim = cpuSim;
+    resolveLivePlay(cpuSim, "top", [false, false, true], [false, false, true]);
+    CABallgame.update(cpu.host, DT, input());
+    cpuSim.phase = "final";
+    cpuSim.over = true;
+    CABallgame.update(cpu.host, DT, input());
+    const cpuAward = hostAward("baseball", cpu.host.score, 0);
+    check("ballgame", "CPU-only runs pay 0",
+      cpuSim.away > 0 && cpuSim.home === 0 && cpu.host.score === 0 && cpuAward === 0 && cpu.adds.length === 0,
+      "away " + cpuSim.away + " home " + cpuSim.home + " host " + cpu.host.score + " award " + cpuAward);
+  }
   for (const renderer of ["3d", "2d"]) {
     const p = boot({ seed: 3 });
     const st = p.CABallgame.create({ diff: "easy", seed: 3, team: "gulls", visitor: "gladiators" });
@@ -779,7 +862,11 @@ if (RECORD) {
   console.log("RECORD wrote fixtures");
 } else {
   const legacy = loadFixture("known-legacy.json");
-  check("host", "known-legacy fixture lists recorded bugs", Array.isArray(legacy) && legacy.length >= 6, String(legacy.length));
+  const expectedIds = Array.isArray(legacy) ? legacy.map((x) => x.id).sort() : [];
+  const actualIds = recorded.knownLegacy.map((x) => x.id).sort();
+  check("host", "known-legacy fixture matches exact sorted IDs",
+    Array.isArray(legacy) && deepEqual(actualIds, expectedIds),
+    "expected " + JSON.stringify(expectedIds) + " got " + JSON.stringify(actualIds));
 }
 
 const total = Object.values(counts).reduce((a, b) => a + b, 0);

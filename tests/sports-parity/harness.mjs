@@ -358,25 +358,74 @@ export function makeHostGame(world) {
   return g;
 }
 
-/** Host end-card payout from index.html Uv/X. Coin values must not change. */
+/**
+ * Real host payout extracted and evaluated directly from index.html (Uv/X).
+ * Coin values, caps, and bonus curves are read from live source, never duplicated.
+ */
+function loadHostContract() {
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const capsMatch = html.match(/perPlayCap\s*:\s*(\d+)\s*,\s*dailyCap\s*:\s*(\d+)/);
+  if (!capsMatch) throw new Error("Could not extract perPlayCap/dailyCap from index.html");
+  const perPlayCap = Number(capsMatch[1]);
+  const dailyCap = Number(capsMatch[2]);
+
+  const ticketDefMatch = html.match(/\bZ_\s*=\s*(\d+)\s*,\s*J_\s*=\s*(\{[^}]+\})/);
+  if (!ticketDefMatch) throw new Error("Could not extract ticket prices (Z_/J_) from index.html");
+  const defaultTicket = Number(ticketDefMatch[1]);
+  const ticketMap = vm.runInNewContext("(" + ticketDefMatch[2] + ")");
+  const tickets = {
+    football: ticketMap.football != null ? ticketMap.football : defaultTicket,
+    baseball: ticketMap.baseball != null ? ticketMap.baseball : defaultTicket,
+    tecmo: ticketMap.tecmo != null ? ticketMap.tecmo : defaultTicket
+  };
+
+  const uvIdx = html.indexOf("function Uv(");
+  if (uvIdx < 0) throw new Error("Could not locate function Uv( in index.html");
+  const xMatch = html.slice(uvIdx, uvIdx + 30000).match(
+    /function X\(\)\{[^}]*?(let H=Math\.max\(0,Math\.round\(y\.bonus\?y\.bonus\(ye\):ye\/5\)\);ye>0&&\(H=Math\.max\(1,H\)\);let Te=Math\.max\(0,s-\(q\.today\[se\]\|\|0\)\),Le=Math\.min\(i,H,Te\);q\.today\[se\]=\(q\.today\[se\]\|\|0\)\+Le,n\.save\(\),Le>0&&n\.award\(Le,se\))/
+  );
+  if (!xMatch) throw new Error("Could not extract payout formula from Uv/X in index.html");
+  const payoutScript = new vm.Script(
+    "(function(ye, y, q, se, i, s, n){" + xMatch[1] + ";return Le;})"
+  );
+  const runHostPayout = payoutScript.runInNewContext({ Math });
+
+  return { perPlayCap, dailyCap, tickets, runHostPayout };
+}
+
+const HOST_CONTRACT = loadHostContract();
+let _cachedBonusFns = null;
+
+function realBonusMap() {
+  if (_cachedBonusFns) return _cachedBonusFns;
+  const world = createWorld({ seed: SEED });
+  world.load("sports-feel.js");
+  world.load("fieldgoal.js");
+  world.load("gridiron.js");
+  world.load("homerun.js");
+  _cachedBonusFns = {
+    football: world.window.CAFieldGoal.game.bonus,
+    baseball: world.window.CAHomeRun.game.bonus,
+    tecmo: world.window.CAGridiron.game.bonus
+  };
+  return _cachedBonusFns;
+}
+
 export const HOST = {
-  perPlayCap: 10,
-  dailyCap: 30,
-  tickets: { football: 8, baseball: 22, tecmo: 22 },
-  bonus: {
-    football: (n) => n / 3,
-    baseball: (n) => n / 2.5,
-    tecmo: (n) => Math.min(10, Math.floor(n / 3))
-  }
+  perPlayCap: HOST_CONTRACT.perPlayCap,
+  dailyCap: HOST_CONTRACT.dailyCap,
+  tickets: HOST_CONTRACT.tickets,
+  get bonus() { return realBonusMap(); }
 };
 
-export function hostAward(gameId, score, todayUsed) {
+export function hostAward(gameId, score, todayUsed, bonusFn) {
   const ye = Math.floor(score);
-  const bonusFn = HOST.bonus[gameId];
-  let H = Math.max(0, Math.round(bonusFn ? bonusFn(ye) : ye / 5));
-  if (ye > 0) H = Math.max(1, H);
-  const Te = Math.max(0, HOST.dailyCap - (todayUsed || 0));
-  return Math.min(HOST.perPlayCap, H, Te);
+  const fn = bonusFn !== undefined ? bonusFn : realBonusMap()[gameId];
+  const q = { today: { [gameId]: todayUsed || 0 } };
+  let awarded = 0;
+  const n = { save() {}, award(amount) { awarded = amount; } };
+  const le = HOST_CONTRACT.runHostPayout(ye, { bonus: fn }, q, gameId, HOST_CONTRACT.perPlayCap, HOST_CONTRACT.dailyCap, n);
+  return le > 0 ? awarded : 0;
 }
 
 export function resultTier(gameId, score) {

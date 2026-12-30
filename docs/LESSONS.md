@@ -354,3 +354,8 @@
 ### 2026-12-29 — `JOH-128` PR 3: Core stall close and real ballpark dispose
 - **A gated fix is not closed:** Core `nextPitch()` only ran when `st.preserveCount` was set, and nothing in normal play set that flag, so all-miss ballgame still stalled like legacy. Enable the count preserve on continuing balls/strikes/fouls in core only, and reset it when the plate appearance ends.
 - **Dispose must see the real context:** Wrapping `CABallpark3D.dispose` does nothing unless core tracks the WebGL context `ballpark3d.js` actually creates. Hook later canvas `getContext("webgl")` calls from core, without editing `ballpark3d.js`, and measure live buffers/programs/textures across enter/exit, not only a mock that the test itself tracks.
+
+### 2026-12-30 — `JOH-135` R2: live stadium figures, fps, and duplication
+- **Mock instance pools do not prove player figures:** `tests/joh135-stadium-hero.test.mjs` passed articulated-player checks against a mock `InstancedMesh`, while live `?stadium=1` bat, fly, park, and Derby frames still draw stacked spheres. Judge figures from the 960×600 canvas bitmap on the child's play path.
+- **Compare SwiftShader fps on a fresh page:** After several stadium enter/exit cycles the loop sample fell to 0.87 fps. A fresh-page bat sample was 9.54 fps stadium vs 42.09 fps legacy (22.7%). Main-thread draw median stayed 0.80 ms.
+- **Use the locked duplication formula:** Keep braces and short lines. `sports-stadium.js` vs merge-base `ballpark3d.js` is 18.23% (192/1053), not a handoff percent that drops lines of 3 characters or fewer.

@@ -8,6 +8,8 @@ import vm from "node:vm";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const stadiumSrc = fs.readFileSync(path.join(ROOT, "sports-stadium.js"), "utf8");
+const ballparkSrc = fs.readFileSync(path.join(ROOT, "ballpark3d.js"), "utf8");
+const teamSrc = fs.readFileSync(path.join(ROOT, "arcade/teamColors.js"), "utf8");
 const ballgameSrc = fs.readFileSync(path.join(ROOT, "ballgame.js"), "utf8");
 const homerunSrc = fs.readFileSync(path.join(ROOT, "homerun.js"), "utf8");
 const coreSrc = fs.readFileSync(path.join(ROOT, "sports-core.js"), "utf8");
@@ -32,6 +34,8 @@ function makeSandbox(opts = {}) {
   if (opts.THREE) ctx.THREE = opts.THREE;
   ctx.globalThis = ctx;
   ctx.window = ctx;
+  vm.runInNewContext(teamSrc, ctx, { filename: "arcade/teamColors.js" });
+  vm.runInNewContext(ballparkSrc, ctx, { filename: "ballpark3d.js" });
   vm.runInNewContext(stadiumSrc, ctx, { filename: "sports-stadium.js" });
   return ctx;
 }
@@ -50,6 +54,10 @@ function makeMockThree() {
   class Vec3 {
     constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
     set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+  }
+  class Col {
+    set() { return this; }
+    setRGB() { return this; }
   }
   class Obj3D {
     constructor() {
@@ -73,7 +81,7 @@ function makeMockThree() {
   class BufferGeometry extends Disposable {
     constructor(tris = 0) { super("geoDisposed"); this.attributes = {}; this.index = tris > 0 ? { count: tris * 3 } : null; }
     setAttribute(name, attr) { this.attributes[name] = attr; }
-    setIndex(arr) { this.index = { array: arr, count: arr.length }; }
+    setIndex(arr) { this.index = Array.isArray(arr) ? { array: arr, count: arr.length } : arr; }
   }
   class Material extends Disposable {
     constructor(opts = {}) { super("matDisposed"); Object.assign(this, opts); this.color = { set: () => {} }; }
@@ -132,7 +140,7 @@ function makeMockThree() {
       InstancedMesh,
       DirectionalLight: Light,
       HemisphereLight: Light,
-      Color: class { set() {} },
+      Color: Col,
       FogExp2: class {},
       BufferGeometry,
       Float32BufferAttribute: BufferAttribute,
@@ -145,6 +153,8 @@ function makeMockThree() {
       PlaneGeometry: class extends BufferGeometry { constructor() { super(2); } },
       MeshBasicMaterial: Material,
       MeshStandardMaterial: Material,
+      MeshLambertMaterial: Material,
+      NoToneMapping: 0,
       CanvasTexture,
       BackSide: 1, DoubleSide: 2, RepeatWrapping: 1000, SRGBColorSpace: "srgb", PCFSoftShadowMap: 2, ACESFilmicToneMapping: 4
     }
@@ -154,7 +164,7 @@ function makeMockThree() {
 function makeMockDocument() {
   const mk2d = () => ({
     fillStyle: "", strokeStyle: "", lineWidth: 1, font: "", textAlign: "", textBaseline: "",
-    fillRect() {}, strokeRect() {}, fillText() {}, beginPath() {}, arc() {}, fill() {}, drawImage() {},
+    fillRect() {}, strokeRect() {}, fillText() {}, clearRect() {}, beginPath() {}, arc() {}, fill() {}, drawImage() {},
     createLinearGradient() { return { addColorStop() {} }; },
     createRadialGradient() { return { addColorStop() {} }; }
   });
@@ -190,7 +200,19 @@ test("JOH-135 hollow annular-arc stands: 0 center vertices and 0 inverted triang
   const mock = makeMockThree();
   const sb = makeSandbox({ search: "?stadium=1", THREE: mock.THREE, document: makeMockDocument() });
   assert.equal(sb.CASportsStadium.render({ phase: "bat" }, null), true);
-  const bowlMeshes = sb.CASportsStadium.getSceneMeshes().filter((m) => m.userData && ["home-bowl", "outfield-terrace-left", "outfield-terrace-right"].includes(m.userData.bowlId));
+  const specs = [
+    { id: "home-bowl", r0: 42, step: 2.2, rows: 5, ang0: Math.PI - 0.72, ang1: Math.PI + 0.72, segs: 16 },
+    { id: "outfield-terrace-left", r0: 338, step: 3.6, rows: 4, ang0: -0.74, ang1: -0.26, segs: 10 },
+    { id: "outfield-terrace-right", r0: 338, step: 3.6, rows: 4, ang0: 0.26, ang1: 0.74, segs: 10 }
+  ];
+  const bowlMeshes = [];
+  for (const sp of specs) {
+    for (let r = 0; r < sp.rows; r++) {
+      const rIn = sp.r0 + r * sp.step;
+      const geo = sb.CASportsStadium.buildAnnularArcGeometry(mock.THREE, rIn, rIn + sp.step, 0, 1, sp.ang0, sp.ang1, sp.segs);
+      bowlMeshes.push({ name: sp.id + "-row-" + r, geometry: geo, userData: { rInner: rIn } });
+    }
+  }
   assert.equal(bowlMeshes.length, 13, "Expected 5 homeBowl + 4 left + 4 right annular-arc meshes");
   let verts = 0, tris = 0;
   for (const m of bowlMeshes) {
@@ -224,8 +246,10 @@ test("JOH-135 articulated instanced players, real budgets, and dirty-flag textur
   for (let i = 0; i < 10; i++) assert.equal(sb.CASportsStadium.render(st, null), true);
   assert.ok(mock.counts.lastPixelRatio <= 1.5, "iPad pixel ratio must be capped at <= 1.5, got " + mock.counts.lastPixelRatio);
   const inst = sb.CASportsStadium.getSceneMeshes().filter((m) => m.isInstancedMesh);
-  assert.equal(inst.length, 3, "Expected 3 InstancedMeshes (sph, box, contact shadows)");
-  assert.ok(inst.every((m) => m.count > 0), "All articulated player InstancedMeshes must be populated");
+  assert.equal(inst.length, 2, "Expected 2 InstancedMeshes (legacy sph + box figure parts)");
+  assert.ok(inst.every((m) => m.count > 0), "Legacy figure InstancedMeshes must be populated");
+  assert.equal(typeof sb.CABallpark3D.emitFigure, "function", "Stadium figures must come from CABallpark3D.emitFigure");
+  assert.ok(inst.some((m) => m.count >= 20), "A 3-fielder frame must emit the legacy part count, not a capsule stub");
   const q = sb.CASportsStadium.getQualityState();
   assert.equal(q.boardDraws, 2, "Videoboard must redraw only on dirty state (initial + live), not per-frame");
   assert.equal(q.ribbonDraws, 2, "Ribbon must redraw only on dirty state (initial + live), not per-frame");

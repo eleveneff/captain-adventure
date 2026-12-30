@@ -359,3 +359,8 @@
 - **Mock instance pools do not prove player figures:** `tests/joh135-stadium-hero.test.mjs` passed articulated-player checks against a mock `InstancedMesh`, while live `?stadium=1` bat, fly, park, and Derby frames still draw stacked spheres. Judge figures from the 960×600 canvas bitmap on the child's play path.
 - **Compare SwiftShader fps on a fresh page:** After several stadium enter/exit cycles the loop sample fell to 0.87 fps. A fresh-page bat sample was 9.54 fps stadium vs 42.09 fps legacy (22.7%). Main-thread draw median stayed 0.80 ms.
 - **Use the locked duplication formula:** Keep braces and short lines. `sports-stadium.js` vs merge-base `ballpark3d.js` is 18.23% (192/1053), not a handoff percent that drops lines of 3 characters or fewer.
+
+### 2026-12-30 — `JOH-135` R3: live figures, fill cost, and fly fielders
+- **Call the legacy figure builder:** Stadium players have to come from `CABallpark3D.emitFigure`, the same parts `player()` draws. A second capsule builder passed the mock test and still drew blobs on the live canvas.
+- **SwiftShader stadium cost was fill, and the sky sphere was a large part of it:** Dropping the full-screen sky sphere and the shadow/PBR path moved fresh-page bat fps from about 10 to the legacy range. Judge speed on a fresh page, not after leak cycles.
+- **Live phase must draw fielders:** Fly pose is `phase: "live"` with `st.fielders` set. Drawing plate figures for every non-field phase left the fly frame empty.

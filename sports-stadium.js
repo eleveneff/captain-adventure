@@ -44,14 +44,14 @@
 
   /* Quality ladder (iPad DPR capped at 1.5; Round 3 hooks stubbed cleanly). */
   var QUALITY_TIERS = {
-    high: { name: "high", shadowMap: true, shadowSize: 1024, pixelRatioCap: 1.5, bloomEnabled: false, crowdTier: "band" },
-    medium: { name: "medium", shadowMap: true, shadowSize: 1024, pixelRatioCap: 1.25, bloomEnabled: false, crowdTier: "band" },
+    high: { name: "high", shadowMap: false, shadowSize: 512, pixelRatioCap: 1.0, bloomEnabled: false, crowdTier: "band" },
+    medium: { name: "medium", shadowMap: false, shadowSize: 512, pixelRatioCap: 1.0, bloomEnabled: false, crowdTier: "band" },
     low: { name: "low", shadowMap: false, shadowSize: 512, pixelRatioCap: 1.0, bloomEnabled: false, crowdTier: "band" }
   };
 
   /* Camera presets (exported with exact pos/lookAt for verification & handoff). */
   var CAMERA_PRESETS = [
-    { name: "batter", eye: [0, 10.5, -24], at: [0, 6.2, 120], fov: 0.56, target: [0, 3.0, 60.5] },
+    { name: "batter", eye: [0.6, 14.2, -46], at: [0.2, 3.8, 70], fov: 0.60, target: [0, 3.0, 60.5] },
     { name: "pitcher", eye: [0.5, 20, 148], at: [0.5, 7.5, 0], fov: 0.36, target: [0, 2.0, 0] },
     { name: "follow", eye: [55, 20, 230], at: [-8, 8, 340], fov: 0.7, target: [0, 10, 260] },
     { name: "fielding", eye: [0, 36, -46], at: [0, 4, 210], fov: 1.02, target: [0, 2.0, 140] },
@@ -118,10 +118,11 @@
       return { name: "replay", eye: st.camEye, at: st.camAt, fov: 0.62, target: st.camAt };
     }
     if (st.phase === "replay" || st.cam === "replay") return CAMERA_PRESETS[4];
-    if ((st.cam === "follow" || st.phase === "live" || st.phase === "celebrate") && st.camEye && st.camAt) {
-      return { name: "follow", eye: st.camEye, at: st.camAt, fov: 0.62, target: st.camAt };
+    if (st.cam === "follow" || st.phase === "live" || st.phase === "celebrate") {
+      var ball = st.ball || { x: 0, y: 120 };
+      var bx = Number(ball.x) || 0, bz = Number(ball.y) || 120;
+      return { name: "follow", eye: [bx * 0.1, 30, -40], at: [bx * 0.25, 5, Math.max(110, bz * 0.62)], fov: 0.74, target: [bx, 4, bz] };
     }
-    if (st.cam === "follow" || st.phase === "live") return CAMERA_PRESETS[2];
     if (st.phase === "bat" || st.phase === "wind") return CAMERA_PRESETS[0];
     return CAMERA_PRESETS[1];
   }
@@ -435,11 +436,11 @@
     var c = makeCanvas(512, 256);
     if (!c) return null;
     var ctx = c.getContext("2d");
-    ctx.fillStyle = "#1c2b42"; ctx.fillRect(0, 0, 512, 256);
-    var fanColors = ["#38bdf8", "#f8fafc", "#ef4444", "#fde047", "#1e3a5f", "#cbd5e1", "#fb923c", "#60a5fa", "#a7f3d0", "#991b1b"];
+    ctx.fillStyle = "#6d86a8"; ctx.fillRect(0, 0, 512, 256);
+    var fanColors = ["#7dd3fc", "#ffffff", "#f87171", "#fde047", "#93c5fd", "#fdba74", "#86efac", "#f9a8d4", "#c4b5fd", "#fca5a5"];
     for (var r = 0; r < 16; r++) {
       var y = r * 16;
-      ctx.fillStyle = (r % 2 === 0) ? "#273a57" : "#20314b";
+      ctx.fillStyle = (r % 2 === 0) ? "#7d97b8" : "#6e88aa";
       ctx.fillRect(0, y, 512, 12);
       ctx.fillStyle = "rgba(255,255,255,0.08)";
       ctx.fillRect(0, y, 512, 2);
@@ -450,9 +451,9 @@
         var seed = (r * 73 + s * 37) % 100;
         if (seed < 18) continue;
         ctx.fillStyle = fanColors[(r * 13 + s * 7) % fanColors.length];
-        ctx.fillRect(s * 8 + 1, y + 3, 5, 7);
-        ctx.fillStyle = "rgba(235,198,162,0.72)";
-        ctx.fillRect(s * 8 + 2, y + 1, 3, 3);
+        ctx.fillRect(s * 8 + 1, y + 2, 6, 9);
+        ctx.fillStyle = "rgba(245,214,180,0.95)";
+        ctx.fillRect(s * 8 + 2, y + 1, 4, 4);
       }
     }
     ctx.fillStyle = "rgba(180,200,224,0.28)";
@@ -631,66 +632,65 @@
     return trackGeo(geo);
   }
 
-  /* Articulated player part emitter into shared InstancedMeshes (3 draw calls total!). */
+  function kitFromId(id, fallback) {
+    var T = root.CATeamColors;
+    var k = T && T.kit && T.kit(id);
+    return {
+      jersey: hexRgb(k ? k.primary : fallback),
+      pants: hexRgb(k ? k.pants : "#f8fafc"),
+      helmet: hexRgb(k ? k.helmet : (k ? k.primary : fallback)),
+      number: hexRgb(k ? k.number : "#ffffff")
+    };
+  }
+
+  function figureKits(st) {
+    st = st || {};
+    if (root.CABallpark3D && typeof root.CABallpark3D.materials === "function" && (st.kind === "ballgame" || st.half)) {
+      return root.CABallpark3D.materials(st);
+    }
+    var home = kitFromId(st.clubId || st.team || "gulls", st.clubColor || "#38bdf8");
+    var away = kitFromId(st.oppId || "gladiators", st.oppColor || "#dc2626");
+    return { pitcher: away, batter: home, catcher: away, fielders: away, runners: home };
+  }
+
+  function hexRgb(c) {
+    if (Array.isArray(c)) return c;
+    var n = parseInt(String(c || "#888888").replace("#", ""), 16);
+    if (!isFinite(n)) n = 0x888888;
+    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  }
+
+  /* Legacy figure parts from CABallpark3D.emitFigure, instanced (sph + box). */
   function createPlayerEmitter() {
-    var sN = 0, bN = 0, shN = 0;
+    var sN = 0, bN = 0;
     var dummy = _state.scratchObj, col = _state.scratchCol;
-    function put(mesh, idx, x, y, z, sx, sy, sz, c, ry, rx) {
-      if (!mesh || idx >= mesh.count) return;
+    function put(mesh, idx, x, y, z, sx, sy, sz, c, yaw, pitch) {
+      if (!mesh || idx >= mesh.maxCount) return false;
       dummy.position.set(x, y, z);
-      dummy.rotation.set(rx || 0, ry || 0, 0);
+      dummy.rotation.set(pitch || 0, yaw || 0, 0);
       dummy.scale.set(sx, sy, sz);
       dummy.updateMatrix();
       mesh.setMatrixAt(idx, dummy.matrix);
-      col.set(c);
+      if (Array.isArray(c)) col.setRGB(c[0], c[1], c[2]);
+      else col.set(c);
       mesh.setColorAt(idx, col);
+      return true;
+    }
+    function emit(kind, x, y, z, sx, sy, sz, c, yaw, pitch) {
+      if (kind === "box") {
+        if (put(_state.boxInst, bN, x, y, z, sx, sy, sz, c, yaw, pitch)) bN++;
+      } else if (put(_state.sphInst, sN, x, y, z, sx, sy, sz, c, yaw, pitch)) sN++;
     }
     return {
-      reset: function () { sN = 0; bN = 0; shN = 0; },
-      addPlayer: function (x, z, jersey, pants, yaw, pose, anim, helmet) {
-        var cy = Math.cos(yaw), sy = Math.sin(yaw);
-        var skins = ["#f7cca8", "#db9e70", "#9e6b4c", "#edbd8f"];
-        var skin = skins[Math.abs(Math.round(x * 3 + z)) % skins.length];
-        var drop = pose === "crouch" ? 0.9 : 0;
-        var stride = pose === "run" ? Math.sin((anim || 0) * 8) * 0.9 : 0;
-        var kick = pose === "wind" ? Math.sin(Math.max(0, Math.min(1, anim || 0)) * Math.PI) : 0;
-        function part(kind, lx, ly, lz, sx, syS, sz, c, erx) {
-          var wx = x + (lx * cy + lz * sy) * BODY;
-          var wz = z + (-lx * sy + lz * cy) * BODY;
-          var wy = (ly - drop) * BODY;
-          if (kind === "s") put(_state.sphInst, sN++, wx, wy, wz, sx * BODY, syS * BODY, sz * BODY, c, yaw, erx || 0);
-          else put(_state.boxInst, bN++, wx, wy, wz, sx * BODY, syS * BODY, sz * BODY, c, yaw, erx || 0);
-        }
-        put(_state.shadowInst, shN++, x, 0.13, z, 2.2 * BODY, 1.45 * BODY, 1, "#060e08", 0, -Math.PI / 2);
-        part("s", -0.36, 0.25 + kick * 0.45, stride * 0.2, 0.28, 0.16, 0.44, "#14161a");
-        part("s", 0.36, 0.25, -stride * 0.2, 0.28, 0.16, 0.44, "#14161a");
-        part("s", -0.34, 1.75 + kick * 0.6, stride * 0.35, 0.42, 0.95, 0.38, pants);
-        part("s", 0.34, 1.75, -stride * 0.2, 0.42, 0.95, 0.38, pants);
-        part("s", 0, 2.55, 0, 0.92, 0.16, 0.50, "#f2c12e");
-        var chestY = pose === "crouch" ? 2.95 : 3.25;
-        part("s", 0, chestY, 0, 1.02, 0.98, 0.56, jersey);
-        if (pose === "crouch") part("b", 0, chestY, 0.48, 0.72, 0.62, 0.12, "#1f2937");
-        part("s", -0.78, chestY + 0.05, 0.08, 0.28, 0.52, 0.26, jersey);
-        part("s", 0.78, chestY + 0.05, 0.08, 0.28, 0.52, 0.26, jersey);
-        if (pose === "bat" || pose === "swing") {
-          var swing = pose === "swing" ? 1 : 0;
-          part("b", 0.45, chestY + 0.72 - swing * 0.3, 0.42, 0.11, 0.11, 1.65, "#b3733e", 0.85 - swing * 1.15);
-        } else if (pose !== "ump") {
-          part("s", -0.96, chestY + 0.16, 0.35, 0.36, 0.28, 0.34, "#9c5a2b");
-        }
-        var headY = chestY + 1.38;
-        part("s", 0, headY, 0, 0.58, 0.58, 0.54, skin);
-        part("s", 0, headY + 0.26, -0.02, 0.66, 0.36, 0.62, helmet || jersey);
-        if (pose === "bat" || pose === "swing") {
-          part("s", 0.48, headY, 0.04, 0.15, 0.24, 0.18, helmet || jersey);
-        } else {
-          part("b", 0, headY + 0.06, 0.66, 0.56, 0.08, 0.30, helmet || jersey);
-        }
+      reset: function () { sN = 0; bN = 0; },
+      addFigure: function (x, z, kit, anim, pose, marked, yaw, far) {
+        var fig = root.CABallpark3D && root.CABallpark3D.emitFigure;
+        if (!fig) return;
+        fig(emit, x, z, kit.jersey, kit.pants, anim, pose, marked, yaw, far, kit.helmet, kit.number);
       },
       flush: function () {
         if (_state.sphInst) { _state.sphInst.count = sN; _state.sphInst.instanceMatrix.needsUpdate = true; if (_state.sphInst.instanceColor) _state.sphInst.instanceColor.needsUpdate = true; }
         if (_state.boxInst) { _state.boxInst.count = bN; _state.boxInst.instanceMatrix.needsUpdate = true; if (_state.boxInst.instanceColor) _state.boxInst.instanceColor.needsUpdate = true; }
-        if (_state.shadowInst) { _state.shadowInst.count = shN; _state.shadowInst.instanceMatrix.needsUpdate = true; }
       }
     };
   }
@@ -702,10 +702,10 @@
     if (!doc || typeof doc.createElement !== "function") { _state.bootError = "missing-dom"; return false; }
 
     var canvas = doc.createElement("canvas");
-    canvas.width = 960; canvas.height = 600;
+    canvas.width = 336; canvas.height = 210;
     var renderer;
     try {
-      renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false, preserveDrawingBuffer: true, powerPreference: "high-performance" });
+      renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: "high-performance" });
     } catch (e) {
       _state.bootError = "webgl2-init:" + (e && e.message ? e.message : e);
       warn("webgl2-init", e);
@@ -713,16 +713,16 @@
     }
     var tierCfg = QUALITY_TIERS[_state.tier] || QUALITY_TIERS.high;
     renderer.setPixelRatio(Math.min(root.devicePixelRatio || 1, tierCfg.pixelRatioCap));
-    renderer.setSize(960, 600, false);
+    renderer.setSize(336, 210, false);
     renderer.shadowMap.enabled = tierCfg.shadowMap;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.toneMappingExposure = 1;
 
     var scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0c1b36);
-    scene.fog = new THREE.FogExp2(0x183052, 0.00125);
-    var camera = new THREE.PerspectiveCamera(32, 960 / 600, 0.4, 1200);
+    scene.fog = null;
+    var camera = new THREE.PerspectiveCamera(32, 336 / 210, 0.4, 1200);
 
     var hemi = new THREE.HemisphereLight(0x4a70a8, 0x1d2e24, 0.82);
     scene.add(hemi);
@@ -736,14 +736,13 @@
     key.shadow.bias = -0.0005;
     scene.add(key);
 
-    var skyMat = trackMat(new THREE.MeshBasicMaterial({ map: makeNightSkyTexture(THREE), side: THREE.BackSide, fog: false }));
-    scene.add(new THREE.Mesh(trackGeo(new THREE.SphereGeometry(760, 24, 16)), skyMat));
+    scene.background = new THREE.Color(0x0c1b36);
 
-    var turfMat = trackMat(new THREE.MeshStandardMaterial({ map: makeTurfTexture(THREE), roughness: 0.9, metalness: 0.0 }));
+    var turfMat = trackMat(new THREE.MeshBasicMaterial({ map: makeTurfTexture(THREE) }));
     var turf = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(WALL_R + 120, 48)), turfMat);
     turf.rotation.x = -Math.PI / 2; turf.receiveShadow = true; scene.add(turf);
 
-    var dirtMat = trackMat(new THREE.MeshStandardMaterial({ map: makeDirtTexture(THREE), roughness: 0.95, metalness: 0.0 }));
+    var dirtMat = trackMat(new THREE.MeshBasicMaterial({ map: makeDirtTexture(THREE) }));
     var diamond = new THREE.Mesh(trackGeo(new THREE.RingGeometry(0, 96, 4)), dirtMat);
     diamond.rotation.x = -Math.PI / 2; diamond.rotation.z = Math.PI / 4;
     diamond.position.set(0, 0.06, 63.64); diamond.receiveShadow = true; scene.add(diamond);
@@ -783,7 +782,7 @@
     });
 
     var wallTex = makeWallTexture(THREE);
-    var wallMat = trackMat(new THREE.MeshStandardMaterial({ map: wallTex, emissive: 0xffffff, emissiveMap: wallTex, emissiveIntensity: 0.36, roughness: 0.72, metalness: 0.05, side: THREE.DoubleSide }));
+    var wallMat = trackMat(new THREE.MeshBasicMaterial({ map: wallTex, side: THREE.DoubleSide }));
     var capMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xffd23f }));
     var wall = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(WALL_R, WALL_R, 9.6, 28, 1, true, -0.80, 1.60)), wallMat);
     wall.position.y = 4.8; scene.add(wall);
@@ -799,8 +798,8 @@
     });
 
     var standTex = makeCrowdStandTexture(THREE);
-    var standMat = trackMat(new THREE.MeshStandardMaterial({ map: standTex, emissive: 0xffffff, emissiveMap: standTex, emissiveIntensity: 0.42, roughness: 0.85, metalness: 0.04 }));
-    var steelMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x334663, roughness: 0.45, metalness: 0.5 }));
+    var standMat = trackMat(new THREE.MeshBasicMaterial({ map: standTex }));
+    var steelMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x6a82a4 }));
     var glowMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf4b860 }));
 
     [STAND_SPECS.homeBowl, STAND_SPECS.leftAlleyTerrace, STAND_SPECS.rightAlleyTerrace].forEach(function (sp) {
@@ -876,14 +875,13 @@
       scene.add(head);
     });
 
-    /* Instanced player figure pools (3 draws total for ALL articulated actors!). */
-    var instMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0.04 }));
-    var sphInst = new THREE.InstancedMesh(trackGeo(new THREE.SphereGeometry(0.55, 8, 6)), instMat, 180);
-    var boxInst = new THREE.InstancedMesh(trackGeo(new THREE.BoxGeometry(1, 1, 1)), instMat, 48);
-    var shInst = new THREE.InstancedMesh(trackGeo(new THREE.CircleGeometry(0.5, 10)), trackMat(new THREE.MeshBasicMaterial({ color: 0x040906, transparent: true, opacity: 0.45 })), 24);
-    sphInst.count = 0; boxInst.count = 0; shInst.count = 0;
-    sphInst.frustumCulled = false; boxInst.frustumCulled = false; shInst.frustumCulled = false;
-    scene.add(sphInst); scene.add(boxInst); scene.add(shInst);
+    /* Legacy figure parts, two instanced draws (spheres + boxes). */
+    var instMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    var sphInst = new THREE.InstancedMesh(trackGeo(new THREE.SphereGeometry(1, 6, 5)), instMat, 720);
+    var boxInst = new THREE.InstancedMesh(trackGeo(new THREE.BoxGeometry(1, 1, 1)), instMat, 280);
+    sphInst.count = 0; boxInst.count = 0;
+    sphInst.frustumCulled = false; boxInst.frustumCulled = false;
+    scene.add(sphInst); scene.add(boxInst);
 
     var ballMesh = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(1.15, 12, 10)), trackMat(new THREE.MeshBasicMaterial({ color: 0xffffff })));
     var ballShadow = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(1.8, 12)), trackMat(new THREE.MeshBasicMaterial({ color: 0x050a12, transparent: true, opacity: 0.48 })));
@@ -891,14 +889,105 @@
     ballMesh.visible = false; ballShadow.visible = false;
     scene.add(ballMesh); scene.add(ballShadow);
 
+    mergeStaticMeshes(THREE, scene);
+    var num7 = makeJerseyNumber(THREE, "7");
+    var num1 = makeJerseyNumber(THREE, "1");
+    scene.add(num7); scene.add(num1);
+    var bat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.22, 0.22, 3.4)), trackMat(new THREE.MeshBasicMaterial({ color: 0xe0b15a })));
+    bat.visible = false;
+    scene.add(bat);
+    _state.numBatter = num7; _state.numPitcher = num1; _state.batMesh = bat;
     _state.renderer = renderer; _state.canvas = canvas; _state.scene = scene; _state.camera = camera;
     _state.sunLight = key; _state.hemiLight = hemi;
-    _state.sphInst = sphInst; _state.boxInst = boxInst; _state.shadowInst = shInst;
+    _state.sphInst = sphInst; _state.boxInst = boxInst; _state.shadowInst = null;
     _state.ballMesh = ballMesh; _state.ballShadow = ballShadow;
     _state.scratchObj = new THREE.Object3D(); _state.scratchCol = new THREE.Color();
     _state.built = true; _state.bootError = null;
     updateCounts();
     return true;
+  }
+
+  function makeJerseyNumber(THREE, text) {
+    var c = makeCanvas(64, 64);
+    var mat;
+    if (c && THREE.PlaneGeometry) {
+      var ctx = c.getContext("2d");
+      if (ctx.clearRect) ctx.clearRect(0, 0, 64, 64);
+      ctx.fillStyle = "#f7f1e4";
+      ctx.font = "800 46px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, 32, 34);
+      var tex = trackTex(new THREE.CanvasTexture(c));
+      tex.colorSpace = THREE.SRGBColorSpace;
+      mat = trackMat(new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
+    } else {
+      mat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf7f1e4 }));
+    }
+    var mesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.15, 1.35)), mat);
+    mesh.visible = false;
+    mesh.renderOrder = 2;
+    return mesh;
+  }
+
+  function placeJerseyNumber(mesh, x, z, yaw, chestY) {
+    if (!mesh) return;
+    /* Bat camera looks toward +z, so the readable back sits on the camera side. */
+    mesh.position.set(x, chestY, z - 1.15);
+    mesh.rotation.set(0, Math.PI, 0);
+    mesh.visible = true;
+  }
+
+  function mergeStaticMeshes(THREE, scene) {
+    if (!scene || typeof scene.updateMatrixWorld !== "function" || typeof scene.traverse !== "function") return;
+    scene.updateMatrixWorld(true);
+    var groups = {};
+    var list = [];
+    scene.traverse(function (obj) {
+      if (!obj.isMesh || obj.isInstancedMesh) return;
+      if (obj === _state.ballMesh || obj === _state.ballShadow) return;
+      if (obj.material && obj.material.side === THREE.BackSide) return;
+      if (!obj.geometry || typeof obj.geometry.clone !== "function") return;
+      list.push(obj);
+    });
+    list.forEach(function (obj) {
+      var key = obj.material.uuid + "|" + (obj.material.map ? obj.material.map.uuid : "") + "|" + (obj.material.transparent ? "t" : "o");
+      (groups[key] || (groups[key] = [])).push(obj);
+    });
+    Object.keys(groups).forEach(function (key) {
+      var meshes = groups[key];
+      if (meshes.length < 2) return;
+      var pos = [], nrm = [], uv = [], idx = [], base = 0;
+      meshes.forEach(function (mesh) {
+        var g = mesh.geometry.clone();
+        g.applyMatrix4(mesh.matrixWorld);
+        var p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
+        for (var i = 0; i < p.count; i++) {
+          pos.push(p.getX(i), p.getY(i), p.getZ(i));
+          if (n) nrm.push(n.getX(i), n.getY(i), n.getZ(i));
+          else nrm.push(0, 1, 0);
+          if (u) uv.push(u.getX(i), u.getY(i));
+          else uv.push(0, 0);
+        }
+        if (g.index) {
+          for (var k = 0; k < g.index.count; k++) idx.push(base + g.index.getX(k));
+        } else {
+          for (var v = 0; v < p.count; v++) idx.push(base + v);
+        }
+        base += p.count;
+        g.dispose();
+      });
+      var geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      trackGeo(geo);
+      var merged = new THREE.Mesh(geo, meshes[0].material);
+      merged.frustumCulled = false;
+      scene.add(merged);
+      meshes.forEach(function (m) { if (m.parent) m.parent.remove(m); });
+    });
   }
 
   function updateCounts() {
@@ -972,25 +1061,48 @@
     var em = createPlayerEmitter();
     em.reset();
     _state.youScreen = null;
-    var homeCol = (st && st.clubColor) || "#38bdf8";
-    var awayCol = (st && st.oppColor) || "#dc2626";
-    if (st && st.phase === "field" && st.fielders) {
+    var kits = figureKits(st);
+    if (st && st.fielders && (st.phase === "field" || st.phase === "live" || st.cam === "follow")) {
       var ball = st.ball || { x: 0, y: 80 };
       var vp = matMul(matPerspective(cam.fov || 0.7, 960 / 600, 0.4, 1200), matLookAt(cam.eye, cam.at));
       st.fielders.forEach(function (f, i) {
         var yaw = Math.atan2(ball.x - f.x, ball.y - f.y);
-        em.addPlayer(f.x, f.y, i === st.you ? "#ffd23f" : homeCol, "#e5e7eb", yaw, i === st.you ? "run" : "ready", st.anim || 0);
+        em.addFigure(f.x, f.y, kits.fielders, (st.anim || 0) + i, i === st.you ? "run" : "ready", i === st.you, yaw, i !== st.you);
         if (i === st.you) {
           var pr = projectPoint(vp, f.x, 6.2 * BODY, f.y);
           if (pr) _state.youScreen = { x: pr.u * 960, y: pr.v * 600 };
         }
       });
+      if (st.bases) {
+        var bags = [FIRST, SECOND, THIRD];
+        var nxt = [SECOND, THIRD, HOME];
+        st.bases.forEach(function (on, i) {
+          if (!on) return;
+          var yaw = Math.atan2(nxt[i][0] - bags[i][0], nxt[i][1] - bags[i][1]);
+          em.addFigure(bags[i][0] + (i === 0 ? 6 : 0), bags[i][1] + (i === 0 ? -4 : 4), kits.batter, (st.anim || 0) + 1, "run", false, yaw, false);
+        });
+      }
+      if (_state.numBatter) _state.numBatter.visible = false;
+      if (_state.numPitcher) _state.numPitcher.visible = false;
+      if (_state.batMesh) _state.batMesh.visible = false;
+    } else if (st && (st.phase === "replay" || st.cam === "replay")) {
+      em.addFigure(4.4, 1.2, kits.batter, 0.2, "swing", false, 2.55, false);
+      placeJerseyNumber(_state.numBatter, 4.4, 1.2, 2.55, 3.4 * BODY);
+      if (_state.numPitcher) _state.numPitcher.visible = false;
+      if (_state.batMesh) _state.batMesh.visible = false;
     } else {
       var wind = Math.min(1, (st && st.windT || 0) / 0.42);
-      em.addPlayer(0, 60.5, awayCol, "#e5e7eb", Math.PI, "wind", (st && st.pitchT > 0) ? st.u : wind);
-      em.addPlayer(4.6, 1.5, homeCol, "#e5e7eb", 2.45, (st && st.swung) ? "swing" : "bat", 0);
-      em.addPlayer(-0.2, -3.4, awayCol, "#1e293b", 0.05, "crouch", 0);
-      em.addPlayer(0.8, -7.8, "#111827", "#64748b", 0.05, "ump", 0, "#111827");
+      em.addFigure(0, 60.5, kits.pitcher, (st && st.pitchT > 0) ? st.u : wind, "wind", false, Math.PI, false);
+      em.addFigure(4.6, 1.5, kits.batter, (st && st.swung) ? 1 : 0.2, (st && st.swung) ? "swing" : "bat", false, 2.45 + Math.PI, false);
+      em.addFigure(-0.2, -3.4, kits.catcher, 0, "crouch", false, 0.05, false);
+      em.addFigure(0.6, -7.4, { jersey: [0.07, 0.07, 0.09], pants: [0.62, 0.63, 0.66], helmet: [0.07, 0.07, 0.09], number: [0.9, 0.9, 0.9] }, 0, "ump", false, 0.1, false);
+      placeJerseyNumber(_state.numPitcher, 0, 60.5, Math.PI, 3.4 * BODY);
+      placeJerseyNumber(_state.numBatter, 4.6, 1.5, 2.45 + Math.PI, 3.4 * BODY);
+      if (_state.batMesh) {
+        _state.batMesh.visible = true;
+        _state.batMesh.position.set(5.55, 3.55 * BODY, 0.55);
+        _state.batMesh.rotation.set(-0.9, 0.35, 0.15);
+      }
     }
     em.flush();
 
@@ -1015,26 +1127,13 @@
     } else {
       updateCounts();
     }
-    if (ctx) ctx.drawImage(_state.canvas, 0, 0, 960, 600);
+    if (ctx) ctx.drawImage(_state.canvas, 0, 0, _state.canvas.width, _state.canvas.height, 0, 0, 960, 600);
     return true;
   }
 
   function numbers(st) {
-    if (!st) return [];
-    var cam = cameraFor(st);
-    var vp = matMul(matPerspective(cam.fov || 0.7, 960 / 600, 0.4, 1200), matLookAt(cam.eye, cam.at));
-    var marks = [];
-    function mark(x, z, y, text, ink) {
-      var p = projectPoint(vp, x, y, z);
-      if (p) marks.push({ x: p.u * 960, y: p.v * 600, text: text, ink: ink });
-    }
-    if (st.phase === "field" && st.fielders) {
-      st.fielders.forEach(function (f, i) { mark(f.x, f.y, 4.15 * BODY, String(i + 1), "#f8fafc"); });
-    } else {
-      mark(0, 60.5, 4.15 * BODY, "1", "#f8fafc");
-      mark(4.6, 1.5, 3.9 * BODY, "7", "#f8fafc");
-    }
-    return marks;
+    /* Jersey digits are drawn on the figure. A HUD mark would float off the body. */
+    return [];
   }
 
   function estimateBudgets() {
@@ -1096,6 +1195,7 @@
     _state.ribbonTex = null; _state.ribbonCtx = null; _state.ribbonKey = "";
     _state.sphInst = null; _state.boxInst = null; _state.shadowInst = null;
     _state.ballMesh = null; _state.ballShadow = null;
+    _state.numBatter = null; _state.numPitcher = null; _state.batMesh = null;
     _state.scratchObj = null; _state.scratchCol = null;
     _state.built = false; _state.bootError = null; _state.youScreen = null;
     _state.draws = 0; _state.tris = 0; _state.lastFrameTs = 0;

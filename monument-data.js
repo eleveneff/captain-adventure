@@ -64,8 +64,28 @@
     Object.freeze(q);
   });
   Object.freeze(QUESTIONS);
+  const PRACTICE_DISTRACTORS = [
+    [
+      "It celebrates the 1884 opening before the Revolutionary War began",
+      "It lists the Declaration of Independence as ending the war in 1776",
+      "It focuses on how the French navy crossed the Delaware River"
+    ],
+    [
+      "Each inch on the map stands for 10 miles, so 3 inches is 30 miles",
+      "Adding 100 and 3 gives 103 miles between Saratoga and Yorktown",
+      "The distance equals 555 miles, matching the tower's height in feet"
+    ],
+    [
+      "A four-sided flat roof built for watching river crossings",
+      "A tall brick arch that marks the battle site at Bunker Hill",
+      "A round stone bell tower finished in 1781 after Yorktown"
+    ]
+  ];
+
   BATTLES.forEach((b) => Object.freeze(b));
   Object.freeze(BATTLES);
+  PRACTICE_DISTRACTORS.forEach((list) => Object.freeze(list));
+  Object.freeze(PRACTICE_DISTRACTORS);
 
   window.MonumentData = Object.freeze({
     IX,
@@ -77,6 +97,7 @@
     BOAT_ID,
     PASSAGE,
     QUESTIONS,
-    BATTLES
+    BATTLES,
+    PRACTICE_DISTRACTORS
   });
 })();

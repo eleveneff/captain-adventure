@@ -512,4 +512,29 @@ test("17. index.html pageshow guards against nulling live __ambientT3 and passes
   assert.match(idxSrc, /var ph = window\.__pearlHarbor;\s*if \(ph && ph\.getStats && ph\.getStats\(\)\.disposed\) window\.__pearlHarbor = null;/);
 });
 
-console.log(`ALL ${passed}/17 JOH-92 TIER 3 CHECKS PASSED.`);
+test("18. live CaptainAdventure.mode tracks the boat when getMode is absent", () => {
+  const THREE = makeMockTHREE();
+  const scene = new THREE.Group();
+  const env = makeMockEnv();
+  env.win.CaptainAdventure = {
+    scene,
+    mode: "motorboat",
+    VEH: { motorboat: { obj: { position: { x: 360, y: 0.5, z: 180 } } } },
+    captain: { position: { x: 0, y: 1.5, z: 0 } },
+    camera: { position: { x: 360, y: 8, z: 170 } },
+    state: () => ({ v51: { landmarks: { home: true, cartographer: true, chronicle: true, harbor: true, liberty: true, rushmore: true, arch: true } } })
+  };
+  const h = T3.create({ THREE, window: env.win, document: env.doc });
+  h.step(0.032);
+  assert.equal(h.getStats().lastTargetId, "pearl_harbor");
+  let arc = null;
+  h.root.traverse((o) => { if (o.name === "ca-t3-wayfinding-arc") arc = o; });
+  assert.ok(arc, "wayfinding arc exists");
+  const first = arc.instanceMatrix.data[0];
+  assert.ok(first, "arc bead matrix written");
+  const x = first[0], z = first[2];
+  assert.ok(Math.hypot(x - 360, z - 180) < 40, "arc should start near the boat, got " + x + "," + z);
+  h.dispose();
+});
+
+console.log(`ALL ${passed}/18 JOH-92 TIER 3 CHECKS PASSED.`);

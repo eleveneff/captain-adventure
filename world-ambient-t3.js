@@ -64,7 +64,7 @@
 
   function resolvePlayerOrigin(ca, fallback) {
     if (ca) {
-      const mode = typeof ca.getMode === "function" ? ca.getMode() : null;
+      const mode = typeof ca.getMode === "function" ? ca.getMode() : (typeof ca.mode === "string" ? ca.mode : null);
       if (mode && mode !== "walk" && ca.VEH && ca.VEH[mode] && ca.VEH[mode].obj && ca.VEH[mode].obj.position) {
         return ca.VEH[mode].obj.position;
       }

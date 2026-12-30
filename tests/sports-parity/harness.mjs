@@ -397,9 +397,9 @@ const HOST_CONTRACT = loadHostContract();
 const _cachedBonusByImpl = new Map();
 
 function activeSportsImpl() {
-  const raw = String(process.env.CA_SPORTS_IMPL || "legacy").toLowerCase();
-  if (raw !== "legacy" && raw !== "core") {
-    throw new Error("CA_SPORTS_IMPL must be legacy or core, got " + raw);
+  const raw = String(process.env.CA_SPORTS_IMPL || "core").toLowerCase();
+  if (raw !== "core") {
+    throw new Error("CA_SPORTS_IMPL must be core (legacy bodies removed in JOH-128 PR 4), got " + raw);
   }
   return raw;
 }
@@ -411,10 +411,7 @@ function realBonusMap(implOverride) {
   world.window.CA_SPORTS_IMPL = impl;
   world.load("arcade/teamColors.js");
   world.load("sports-feel.js");
-  if (impl === "core") world.load(process.env.CA_SPORTS_CORE || "sports-core.js");
-  world.load("gridiron.js");
-  world.load("homerun.js");
-  world.load("fieldgoal.js");
+  world.load(process.env.CA_SPORTS_CORE || "sports-core.js");
   const map = {
     football: world.window.CAFieldGoal.game.bonus,
     baseball: world.window.CAHomeRun.game.bonus,

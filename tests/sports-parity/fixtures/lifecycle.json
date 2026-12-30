@@ -19,7 +19,7 @@
   },
   "ballpark3d": {
     "createBufferCalls": 19,
-    "deleteBufferCalls": 0,
-    "disposeNullsGl": true
+    "deleteBufferCalls": 1,
+    "explicitDispose": true
   }
 }

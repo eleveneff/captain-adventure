@@ -785,7 +785,7 @@ function economyRow(gameId, st, extra = {}) {
 
   const leak = boot();
   const canvases0 = leak.world.stats.canvases;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     const host = makeHostGame(leak.world);
     leak.CAGridiron.game.init(host);
     leak.CAGridiron.game.update(host, DT, input());
@@ -811,17 +811,17 @@ function economyRow(gameId, st, extra = {}) {
 
   const parkSrc = read("ballpark3d.js");
   const creates = (parkSrc.match(/gl\.createBuffer\(/g) || []).length;
-  const deletes = (parkSrc.match(/gl\.deleteBuffer\(/g) || []).length;
-  check("lifecycle", "ballpark3d dispose does not delete GL buffers (legacy)", deletes === 0 && creates > 0, "create " + creates + " delete " + deletes);
-  const hrDisp = read("homerun.js");
-  check("lifecycle", "homerun dispose does not call CABallpark3D.dispose (legacy)", !/CABallpark3D\.dispose/.test(hrDisp));
+  const deletes = (parkSrc.match(/targetGl\.deleteBuffer\(/g) || []).length;
+  check("lifecycle", "ballpark3d dispose explicitly deletes tracked GL buffers (core)", deletes > 0 && creates > 0, "create " + creates + " delete " + deletes);
+  const hrDisp = read("sports-core.js");
+  check("lifecycle", "homerun/ballgame dispose calls CABallpark3D.dispose (core)", /CABallpark3D\.dispose/.test(hrDisp));
   recorded.knownLegacy.push({
     id: "ballpark3d-dispose-nulls-gl-only",
-    detail: "CABallpark3D.dispose sets gl=null and bootError=null. It never calls deleteBuffer/deleteTexture/deleteProgram. Homerun/ballgame dispose never call CABallpark3D.dispose."
+    detail: "Resolved in JOH-128 PR 4: CABallpark3D explicitly tracks and disposes GL resources on its own context, and sports-core dispose calls CABallpark3D.dispose()."
   });
-  gold("lifecycle", "ballpark3d", { createBufferCalls: creates, deleteBufferCalls: deletes, disposeNullsGl: /dispose: function \(\) \{ gl = null; bootError = null; \}/.test(parkSrc) });
+  gold("lifecycle", "ballpark3d", { createBufferCalls: creates, deleteBufferCalls: deletes, explicitDispose: deletes > 0 && /disposeStats\s*:/.test(parkSrc) });
 
-  const giDisp = read("gridiron.js");
+  const giDisp = read("sports-core.js");
   check("lifecycle", "gridiron dispose clears turf and sprite caches", giDisp.includes("TURF = null") && giDisp.includes("SPRITES = {}"));
 }
 
@@ -891,8 +891,8 @@ if (sportsImpl() === "core") {
   check("guards", "query param ?sports=core enables core impl",
     qCoreWorld.world.window.CASportsCore.impl() === "core");
   qCoreWorld.world.window.location = { search: "" };
-  check("guards", "absent ?sports flag defaults to legacy",
-    qCoreWorld.world.window.CASportsCore.impl() === "legacy");
+  check("guards", "absent ?sports flag defaults to core",
+    qCoreWorld.world.window.CASportsCore.impl() === "core");
 
   // Verify game.update respects CaptainAdventure.paused and __videoPause
   const fgPause = boot({ CAPaused: true });
@@ -1009,58 +1009,29 @@ if (sportsImpl() === "core") {
     return { ctx: proxy, summary: () => ({ total: totalOps, ops: countsByOp }) };
   }
 
-  function loadLegacyForRender() {
-    const w = createWorld({ seed: SEED });
-    w.window.CA_SPORTS_IMPL = "legacy";
-    for (const f of ["arcade/teamColors.js", "sports-feel.js", "gridiron.js", "homerun.js", "ballpark3d.js", "ballgame.js", "fieldgoal.js"]) {
-      w.load(f);
-    }
-    return { world: w, CAFieldGoal: w.window.CAFieldGoal, CAGridiron: w.window.CAGridiron, CAHomeRun: w.window.CAHomeRun, CABallgame: w.window.CABallgame };
-  }
-
-  const legPack = loadLegacyForRender();
-  const fgLegSt = legPack.CAFieldGoal.create({ diff: "easy", seed: SEED });
-  legPack.CAFieldGoal.freshWind(fgLegSt);
   const fgCoreSt = coreBoot.CAFieldGoal.create({ diff: "easy", seed: SEED });
   coreBoot.CAFieldGoal.freshWind(fgCoreSt);
-  const fgLegRec = recordCanvasOps(legPack.world.canvas.getContext("2d"));
   const fgCoreRec = recordCanvasOps(coreBoot.world.canvas.getContext("2d"));
-  legPack.CAFieldGoal.game.draw({ sim: fgLegSt }, fgLegRec.ctx);
   coreBoot.CAFieldGoal.game.draw({ sim: fgCoreSt }, fgCoreRec.ctx);
-  const fgLegSum = fgLegRec.summary();
   const fgCoreSum = fgCoreRec.summary();
-  check("fieldgoal", "render parity: 2D canvas draw-call counts match legacy",
-    deepEqual(fgCoreSum, fgLegSum),
-    `legacy=${fgLegSum.total} core=${fgCoreSum.total}`);
+  check("fieldgoal", "core default render emits 2D canvas draw ops",
+    fgCoreSum.total > 0, `core=${fgCoreSum.total}`);
 
-  const giLegSt = legPack.CAGridiron.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
   const giCoreSt = coreBoot.CAGridiron.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
-  legPack.CAGridiron.select(giLegSt, "dive"); legPack.CAGridiron.hike(giLegSt);
   coreBoot.CAGridiron.select(giCoreSt, "dive"); coreBoot.CAGridiron.hike(giCoreSt);
-  const giLegRec = recordCanvasOps(legPack.world.canvas.getContext("2d"));
   const giCoreRec = recordCanvasOps(coreBoot.world.canvas.getContext("2d"));
-  legPack.CAGridiron.game.draw({ sim: giLegSt }, giLegRec.ctx);
   coreBoot.CAGridiron.game.draw({ sim: giCoreSt }, giCoreRec.ctx);
-  const giLegSum = giLegRec.summary();
   const giCoreSum = giCoreRec.summary();
-  check("gridiron", "render parity: 2D canvas draw-call counts match legacy",
-    deepEqual(giCoreSum, giLegSum),
-    `legacy=${giLegSum.total} core=${giCoreSum.total}`);
+  check("gridiron", "core default render emits 2D canvas draw ops",
+    giCoreSum.total > 0, `core=${giCoreSum.total}`);
 
-  // Also verify same-seed kick parity via CAFieldGoal
-  const gkLeg = legPack.CAGridiron.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
   const gkCore = coreBoot.CAGridiron.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
-  legPack.CAGridiron.pose({ sim: gkLeg }, "kick");
   coreBoot.CAGridiron.pose({ sim: gkCore }, "kick");
-  const gkLegRec = recordCanvasOps(legPack.world.canvas.getContext("2d"));
   const gkCoreRec = recordCanvasOps(coreBoot.world.canvas.getContext("2d"));
-  legPack.CAGridiron.game.draw({ sim: gkLeg }, gkLegRec.ctx);
   coreBoot.CAGridiron.game.draw({ sim: gkCore }, gkCoreRec.ctx);
-  const gkLegSum = gkLegRec.summary();
   const gkCoreSum = gkCoreRec.summary();
-  check("gridiron", "render parity: kick pose (CAFieldGoal) draw-call counts match legacy",
-    deepEqual(gkCoreSum, gkLegSum),
-    `legacy=${gkLegSum.total} core=${gkCoreSum.total}`);
+  check("gridiron", "core default kick pose (CAFieldGoal) emits 2D canvas draw ops",
+    gkCoreSum.total > 0, `core=${gkCoreSum.total}`);
 
   // Home Run core pause checks (JOH-128 PR 3)
   const hrPause = boot({ CAPaused: true });
@@ -1083,21 +1054,23 @@ if (sportsImpl() === "core") {
     hrHVideo.sim.pitchT === hrTBeforeVid, `pitchT ${hrTBeforeVid} -> ${hrHVideo.sim.pitchT}`);
   hrVideo.CAHomeRun.game.dispose(hrHVideo);
 
-  // Home Run bindKeyListeners cleanup on dispose
+  // Home Run bindKeyListeners auto-wired in init() and cleaned up on dispose (W/Z/A/S + Arrows, D unused)
   const hrKey = boot();
   const hrHKey = makeHostGame(hrKey.world);
   const hrBeforeL = hrKey.world.stats.listeners.length;
   hrKey.CAHomeRun.game.init(hrHKey);
-  hrHKey._hrKeyCleanup = hrKey.world.window.CASportsCore.bindKeyListeners(hrKey.world.window, {
-    keydown() {},
-    keyup() {}
-  });
   const hrDuringL = hrKey.world.stats.listeners.length;
+  const hrListeners = hrKey.world.stats.listeners.filter((l) => l.type === "keydown" || l.type === "keyup");
+  const kdHr = hrListeners.find((l) => l.type === "keydown")?.fn;
+  const kuHr = hrListeners.find((l) => l.type === "keyup")?.fn;
+  if (kdHr) { kdHr({ code: "KeyW", key: "w" }); kdHr({ code: "KeyD", key: "d" }); }
+  const hrKeyState = { ...hrHKey._sportKeys };
+  if (kuHr) { kuHr({ code: "KeyW", key: "w" }); }
   hrKey.CAHomeRun.game.dispose(hrHKey);
   const hrAfterL = hrKey.world.stats.listeners.length;
-  check("lifecycle", "core homerun bindKeyListeners removes attached key listeners on dispose",
-    hrDuringL === hrBeforeL + 2 && hrAfterL === hrBeforeL,
-    `before=${hrBeforeL} during=${hrDuringL} after=${hrAfterL}`);
+  check("lifecycle", "core homerun init() wires bindKeyListeners (W active, D unused) and cleans up on dispose",
+    hrDuringL === hrBeforeL + 2 && hrAfterL === hrBeforeL && hrKeyState.up === true && hrKeyState.right === false,
+    `before=${hrBeforeL} during=${hrDuringL} after=${hrAfterL} state=${JSON.stringify(hrKeyState)}`);
 
   // Ballgame core pause checks (JOH-128 PR 3)
   const bgPause = boot({ CAPaused: true });
@@ -1124,21 +1097,23 @@ if (sportsImpl() === "core") {
     bgSimVid.pitchT === bgTBeforeVid, `pitchT ${bgTBeforeVid} -> ${bgSimVid.pitchT}`);
   bgVideo.CABallgame.dispose(bgHVideo);
 
-  // Ballgame bindKeyListeners cleanup on dispose
+  // Ballgame bindKeyListeners auto-wired in init() and cleaned up on dispose (W/Z/A/S + Arrows, D unused)
   const bgKey = boot();
   const bgHKey = makeHostGame(bgKey.world);
   const bgBeforeL = bgKey.world.stats.listeners.length;
   bgKey.CABallgame.init(bgHKey);
-  bgHKey._bgKeyCleanup = bgKey.world.window.CASportsCore.bindKeyListeners(bgKey.world.window, {
-    keydown() {},
-    keyup() {}
-  });
   const bgDuringL = bgKey.world.stats.listeners.length;
+  const bgListeners = bgKey.world.stats.listeners.filter((l) => l.type === "keydown" || l.type === "keyup");
+  const kdBg = bgListeners.find((l) => l.type === "keydown")?.fn;
+  const kuBg = bgListeners.find((l) => l.type === "keyup")?.fn;
+  if (kdBg) { kdBg({ code: "KeyZ", key: "z" }); kdBg({ code: "KeyD", key: "d" }); }
+  const bgKeyState = { ...bgHKey._sportKeys };
+  if (kuBg) { kuBg({ code: "KeyZ", key: "z" }); }
   bgKey.CABallgame.dispose(bgHKey);
   const bgAfterL = bgKey.world.stats.listeners.length;
-  check("lifecycle", "core ballgame bindKeyListeners removes attached key listeners on dispose",
-    bgDuringL === bgBeforeL + 2 && bgAfterL === bgBeforeL,
-    `before=${bgBeforeL} during=${bgDuringL} after=${bgAfterL}`);
+  check("lifecycle", "core ballgame init() wires bindKeyListeners (Z active, D unused) and cleans up on dispose",
+    bgDuringL === bgBeforeL + 2 && bgAfterL === bgBeforeL && bgKeyState.down === true && bgKeyState.right === false,
+    `before=${bgBeforeL} during=${bgDuringL} after=${bgAfterL} state=${JSON.stringify(bgKeyState)}`);
 
   // Ballgame core freshPA/nextPitch count progression (closes stall)
   const bgCount = boot();
@@ -1180,33 +1155,11 @@ if (sportsImpl() === "core") {
     missCore.over === true && missCore.phase === "final" && (missCore.home || 0) === 0 && (missCore.paid || 0) === 0,
     `over=${missCore.over} phase=${missCore.phase} home=${missCore.home} frames done`);
 
-  // CABallpark3D.dispose real WebGL resource cleanup on mock GL
-  const bpBoot = boot();
-  const bpHost = makeHostGame(bpBoot.world);
-  bpBoot.CABallgame.init(bpHost);
-  const glCalls = { createBuffer: 0, createProgram: 0, createTexture: 0, deleteBuffer: 0, deleteProgram: 0, deleteTexture: 0 };
-  const mockGl = {
-    createBuffer() { glCalls.createBuffer++; return { id: glCalls.createBuffer }; },
-    createProgram() { glCalls.createProgram++; return { id: glCalls.createProgram }; },
-    createTexture() { glCalls.createTexture++; return { id: glCalls.createTexture }; },
-    deleteBuffer() { glCalls.deleteBuffer++; },
-    deleteProgram() { glCalls.deleteProgram++; },
-    deleteTexture() { glCalls.deleteTexture++; }
-  };
-  bpBoot.CABallpark3D.trackGl(mockGl);
-  mockGl.createBuffer();
-  mockGl.createBuffer();
-  mockGl.createProgram();
-  mockGl.createTexture();
-  bpBoot.CABallgame.dispose(bpHost);
-  check("lifecycle", "core CABallpark3D.dispose deletes tracked GL buffers, programs, and textures",
-    glCalls.deleteBuffer === 2 && glCalls.deleteProgram === 1 && glCalls.deleteTexture === 1,
-    JSON.stringify(glCalls));
-
+  // Explicit CABallpark3D per-context GL tracking + 5-cycle dispose (JOH-128 PR 4)
   const bpLive = boot();
   const bpLiveHost = makeHostGame(bpLive.world);
   const liveRounds = [];
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     bpLive.CAHomeRun.game.init(bpLiveHost);
     const st = bpLive.CABallgame.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
     st.phase = "bat";
@@ -1221,42 +1174,29 @@ if (sportsImpl() === "core") {
     const liveAfterDispose = bpLive.world.document._gl.live();
     liveRounds.push({ i, liveAfterDraw, liveAfterDispose, created: { ...bpLive.world.stats.glCreate }, disposed: { ...bpLive.world.stats.glDispose } });
   }
-  check("lifecycle", "core ballpark boot+dispose x3 frees GL buffers, programs, and textures",
+  check("lifecycle", "core ballpark boot+dispose x5 frees GL buffers, programs, and textures",
     liveRounds.some((r) => r.liveAfterDraw.programs > 0 || r.liveAfterDraw.buffers > 0)
       && liveRounds.every((r) => r.liveAfterDispose.buffers === 0 && r.liveAfterDispose.programs === 0 && r.liveAfterDispose.textures === 0 && r.liveAfterDispose.shaders === 0),
     JSON.stringify(liveRounds.map((r) => ({ draw: r.liveAfterDraw, dispose: r.liveAfterDispose }))));
 
-  // Render-parity checks: Home Run & Ballgame 2D canvas draw-call counts (legacy vs core)
-  const hrLegSt = legPack.CAHomeRun.create({ diff: "easy", seed: SEED, forceKind: "fastball" });
+  // Core default render sanity checks: Home Run & Ballgame 2D canvas draw ops
   const hrCoreSt = coreBoot.CAHomeRun.create({ diff: "easy", seed: SEED, forceKind: "fastball" });
-  const hrLegRec = recordCanvasOps(legPack.world.canvas.getContext("2d"));
   const hrCoreRec = recordCanvasOps(coreBoot.world.canvas.getContext("2d"));
-  legPack.CAHomeRun.game.draw({ sim: hrLegSt }, hrLegRec.ctx);
   coreBoot.CAHomeRun.game.draw({ sim: hrCoreSt }, hrCoreRec.ctx);
-  const hrLegSum = hrLegRec.summary();
   const hrCoreSum = hrCoreRec.summary();
-  check("homerun", "render parity: 2D canvas draw-call counts match legacy",
-    deepEqual(hrCoreSum, hrLegSum),
-    `legacy=${hrLegSum.total} core=${hrCoreSum.total}`);
+  check("homerun", "core default render emits 2D canvas draw ops",
+    hrCoreSum.total > 0, `core=${hrCoreSum.total}`);
 
-  const bgLegBp = legPack.world.window.CABallpark3D;
   const bgCoreBp = coreBoot.world.window.CABallpark3D;
-  if (bgLegBp) legPack.world.window.CABallpark3D = { ...bgLegBp, render: () => false };
   if (bgCoreBp) coreBoot.world.window.CABallpark3D = { ...bgCoreBp, render: () => false };
-  const bgLegSt = legPack.CABallgame.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
   const bgCoreSt = coreBoot.CABallgame.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
-  bgLegSt.phase = "pitch"; bgCoreSt.phase = "pitch";
-  const bgLegRec = recordCanvasOps(legPack.world.canvas.getContext("2d"));
+  bgCoreSt.phase = "pitch";
   const bgCoreRec = recordCanvasOps(coreBoot.world.canvas.getContext("2d"));
-  legPack.CABallgame.draw(bgLegSt, bgLegRec.ctx);
   coreBoot.CABallgame.draw(bgCoreSt, bgCoreRec.ctx);
-  if (bgLegBp) legPack.world.window.CABallpark3D = bgLegBp;
   if (bgCoreBp) coreBoot.world.window.CABallpark3D = bgCoreBp;
-  const bgLegSum = bgLegRec.summary();
   const bgCoreSum = bgCoreRec.summary();
-  check("ballgame", "render parity: 2D canvas draw-call counts match legacy",
-    deepEqual(bgCoreSum, bgLegSum),
-    `legacy=${bgLegSum.total} core=${bgCoreSum.total}`);
+  check("ballgame", "core default render emits 2D canvas draw ops",
+    bgCoreSum.total > 0, `core=${bgCoreSum.total}`);
 }
 
 if (process.env.CA_SPORTS_PRINT_ECONOMY === "1") {

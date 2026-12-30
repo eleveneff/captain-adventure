@@ -11,36 +11,7 @@
     "disposeCycles": 5
   },
   "duplication": {
-    "pairs": [
-      {
-        "newFile": "ballgame.js",
-        "baseFile": "sports-core.js",
-        "declaredPct": 99.4,
-        "deletionTicket": "JOH-128",
-        "note": "Temporary legacy/core sports pair; legacy body removed in JOH-128 PR 4."
-      },
-      {
-        "newFile": "gridiron.js",
-        "baseFile": "sports-core.js",
-        "declaredPct": 99.32,
-        "deletionTicket": "JOH-128",
-        "note": "Temporary legacy/core sports pair; legacy body removed in JOH-128 PR 4."
-      },
-      {
-        "newFile": "homerun.js",
-        "baseFile": "sports-core.js",
-        "declaredPct": 99.59,
-        "deletionTicket": "JOH-128",
-        "note": "Temporary legacy/core sports pair; legacy body removed in JOH-128 PR 4."
-      },
-      {
-        "newFile": "fieldgoal.js",
-        "baseFile": "sports-core.js",
-        "declaredPct": 95.69,
-        "deletionTicket": "JOH-128",
-        "note": "Temporary legacy/core sports pair; legacy body removed in JOH-128 PR 4."
-      }
-    ]
+    "pairs": []
   },
   "livePath": {
     "declaredSwitches": [

@@ -1,8 +1,7 @@
 /* CASportsCore — shared sports contract skeleton + Field Goal core slice (JOH-128 PR 1).
  *
- * Feature flag (legacy stays default):
- *   - Browser query param: ?sports=core  (or ?sports=legacy)
- *   - Node / runtime env:  CA_SPORTS_IMPL=core  (or window.CA_SPORTS_IMPL = "core")
+ * sports-core is the default for all four sports games.
+ * Legacy query flags and CA_SPORTS_IMPL overrides are accepted but ignored.
  *
  * PR 3 scope: CASportsCore skeleton + Field Goal + Gridiron + Home Run + Ballgame.
  *
@@ -18,34 +17,9 @@
     ballgame: true
   };
 
-  function readQueryFlag() {
-    try {
-      var loc = root.location || (typeof window !== "undefined" ? window.location : null);
-      if (!loc || !loc.search) return "";
-      if (typeof URLSearchParams === "function") {
-        return String(new URLSearchParams(loc.search).get("sports") || "").trim().toLowerCase();
-      }
-      var m = String(loc.search).match(/[?&]sports=([^&]+)/i);
-      return m ? decodeURIComponent(m[1]).trim().toLowerCase() : "";
-    } catch (e) {
-      if (typeof console !== "undefined" && console.warn) console.warn("sports-core:query-flag", e);
-      return "";
-    }
-  }
-
   function resolveImpl() {
-    var explicit = root.CA_SPORTS_IMPL;
-    if (explicit != null && String(explicit).trim() !== "") {
-      var norm = String(explicit).trim().toLowerCase();
-      return norm === "core" ? "core" : "legacy";
-    }
-    if (typeof process !== "undefined" && process.env && process.env.CA_SPORTS_IMPL) {
-      return String(process.env.CA_SPORTS_IMPL).trim().toLowerCase() === "core" ? "core" : "legacy";
-    }
-    var q = readQueryFlag();
-    if (q === "core") return "core";
-    if (q === "legacy") return "legacy";
-    return "legacy";
+    // Legacy bodies were removed; old ?sports=legacy links and overrides use core.
+    return "core";
   }
 
   function isCore() {
@@ -124,6 +98,42 @@
         target.removeEventListener(attached[j][0], attached[j][1]);
       }
       attached.length = 0;
+    };
+  }
+
+  var ALLOWED_SPORT_KEYS = {
+    KeyW: "up", w: "up", W: "up", ArrowUp: "up",
+    KeyZ: "down", z: "down", Z: "down", ArrowDown: "down",
+    KeyA: "left", a: "left", A: "left", ArrowLeft: "left",
+    KeyS: "right", s: "right", S: "right", ArrowRight: "right"
+  };
+
+  function makeSportKeyCleanup(n) {
+    var held = { up: false, down: false, left: false, right: false };
+    function resolveDir(ev) {
+      if (!ev) return "";
+      var code = ev.code || "";
+      var key = ev.key || "";
+      if (code === "KeyD" || key === "d" || key === "D") return "";
+      return ALLOWED_SPORT_KEYS[code] || ALLOWED_SPORT_KEYS[key] || "";
+    }
+    var cleanup = bindKeyListeners(root, {
+      keydown: function (ev) {
+        var dir = resolveDir(ev);
+        if (dir) held[dir] = true;
+      },
+      keyup: function (ev) {
+        var dir = resolveDir(ev);
+        if (dir) held[dir] = false;
+      }
+    });
+    if (n) n._sportKeys = held;
+    return function () {
+      held.up = false;
+      held.down = false;
+      held.left = false;
+      held.right = false;
+      cleanup();
     };
   }
 
@@ -3774,127 +3784,27 @@
   }
 
   /* ----------------------------------------------------------------------
-   * Ballpark 3D disposal wrapper (JOH-128 PR 3 — core only)
-   * Tracks WebGL2 buffers, shader programs, and textures created on a GL
-   * context and deletes them cleanly inside CABallpark3D.dispose().
+   * Ballpark 3D explicit disposal (JOH-128 PR 4)
+   * Global document.createElement hooking removed; CABallpark3D tracks and
+   * disposes its own WebGL context resources directly in ballpark3d.js.
    * -------------------------------------------------------------------- */
-  var _bpTracked = { gl: null, buffers: [], programs: [], textures: [], shaders: [], deletedBuffers: 0, deletedPrograms: 0, deletedTextures: 0, deletedShaders: 0 };
-
-  function trackBallparkGl(gl) {
-    if (!gl) return gl;
-    _bpTracked.gl = gl;
-    if (gl._caBpTracked) return gl;
-    gl._caBpTracked = true;
-    if (typeof gl.createBuffer === "function") {
-      var origCB = gl.createBuffer.bind(gl);
-      gl.createBuffer = function () {
-        var b = origCB();
-        if (b) _bpTracked.buffers.push(b);
-        return b;
-      };
-    }
-    if (typeof gl.createProgram === "function") {
-      var origCP = gl.createProgram.bind(gl);
-      gl.createProgram = function () {
-        var p = origCP();
-        if (p) _bpTracked.programs.push(p);
-        return p;
-      };
-    }
-    if (typeof gl.createTexture === "function") {
-      var origCT = gl.createTexture.bind(gl);
-      gl.createTexture = function () {
-        var t = origCT();
-        if (t) _bpTracked.textures.push(t);
-        return t;
-      };
-    }
-    if (typeof gl.createShader === "function") {
-      var origCS = gl.createShader.bind(gl);
-      gl.createShader = function (kind) {
-        var s = origCS(kind);
-        if (s) _bpTracked.shaders.push(s);
-        return s;
-      };
-    }
-    return gl;
-  }
-
-  function hookBallparkCanvases() {
-    var doc = root.document;
-    if (!doc || typeof doc.createElement !== "function" || doc._caBpCanvasHooked) return;
-    doc._caBpCanvasHooked = true;
-    var origCreate = doc.createElement.bind(doc);
-    doc.createElement = function (tag) {
-      var el = origCreate(tag);
-      if (String(tag || "").toLowerCase() === "canvas" && el && typeof el.getContext === "function" && !el._caBpCtxHooked) {
-        el._caBpCtxHooked = true;
-        var origGet = el.getContext.bind(el);
-        el.getContext = function (kind) {
-          var ctx = origGet.apply(el, arguments);
-          var k = String(kind || "").toLowerCase();
-          if (ctx && (k === "webgl" || k === "webgl2" || k === "experimental-webgl")) trackBallparkGl(ctx);
-          return ctx;
-        };
-      }
-      return el;
-    };
-  }
-
   function installBallparkDispose() {
-    hookBallparkCanvases();
     var bp = root.CABallpark3D;
-    if (!bp || bp._caCoreDisposeInstalled) return;
-    bp._caCoreDisposeInstalled = true;
-    var origDispose = typeof bp.dispose === "function" ? bp.dispose.bind(bp) : null;
-    bp.trackGl = trackBallparkGl;
-    bp.disposeStats = function () {
-      return {
-        buffers: _bpTracked.buffers.length,
-        programs: _bpTracked.programs.length,
-        textures: _bpTracked.textures.length,
-        shaders: _bpTracked.shaders.length,
-        deletedBuffers: _bpTracked.deletedBuffers,
-        deletedPrograms: _bpTracked.deletedPrograms,
-        deletedTextures: _bpTracked.deletedTextures,
-        deletedShaders: _bpTracked.deletedShaders
+    if (!bp) return;
+    if (typeof bp.disposeStats !== "function") {
+      bp.disposeStats = function () {
+        return {
+          buffers: 0,
+          programs: 0,
+          textures: 0,
+          shaders: 0,
+          deletedBuffers: 0,
+          deletedPrograms: 0,
+          deletedTextures: 0,
+          deletedShaders: 0
+        };
       };
-    };
-    bp.dispose = function () {
-      var gl = _bpTracked.gl;
-      if (gl) {
-        if (typeof gl.deleteBuffer === "function") {
-          for (var i = 0; i < _bpTracked.buffers.length; i++) {
-            gl.deleteBuffer(_bpTracked.buffers[i]);
-            _bpTracked.deletedBuffers++;
-          }
-        }
-        if (typeof gl.deleteProgram === "function") {
-          for (var j = 0; j < _bpTracked.programs.length; j++) {
-            gl.deleteProgram(_bpTracked.programs[j]);
-            _bpTracked.deletedPrograms++;
-          }
-        }
-        if (typeof gl.deleteTexture === "function") {
-          for (var k = 0; k < _bpTracked.textures.length; k++) {
-            gl.deleteTexture(_bpTracked.textures[k]);
-            _bpTracked.deletedTextures++;
-          }
-        }
-        if (typeof gl.deleteShader === "function") {
-          for (var s = 0; s < _bpTracked.shaders.length; s++) {
-            gl.deleteShader(_bpTracked.shaders[s]);
-            _bpTracked.deletedShaders++;
-          }
-        }
-      }
-      _bpTracked.buffers.length = 0;
-      _bpTracked.programs.length = 0;
-      _bpTracked.textures.length = 0;
-      _bpTracked.shaders.length = 0;
-      _bpTracked.gl = null;
-      if (origDispose) origDispose();
-    };
+    }
   }
 
   /* ----------------------------------------------------------------------
@@ -5712,6 +5622,8 @@
       init: function (n) {
         installBallparkDispose();
         if (n) {
+          if (typeof n._hrKeyCleanup === "function") { n._hrKeyCleanup(); n._hrKeyCleanup = null; }
+          n._hrKeyCleanup = makeSportKeyCleanup(n);
           n._hrDisposed = false;
           n._bgDisposed = false;
           n._hrLifecycle = createLifecycle(n, {
@@ -7448,6 +7360,8 @@
       init: function (n) {
         installBallparkDispose();
         if (n) {
+          if (typeof n._bgKeyCleanup === "function") { n._bgKeyCleanup(); n._bgKeyCleanup = null; }
+          n._bgKeyCleanup = makeSportKeyCleanup(n);
           n._bgDisposed = false;
           n._bgLifecycle = createLifecycle(n, {
             tag: "ballgame-core",
@@ -7517,5 +7431,10 @@
     installHomeRun: installHomeRun,
     installBallgame: installBallgame
   };
-  if (isCore()) hookBallparkCanvases();
+  if (isCore()) {
+    installFieldGoal();
+    installGridiron();
+    installHomeRun();
+    installBallgame();
+  }
 })(typeof window !== "undefined" ? window : globalThis);

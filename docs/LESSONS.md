@@ -364,3 +364,14 @@
 - **Call the legacy figure builder:** Stadium players have to come from `CABallpark3D.emitFigure`, the same parts `player()` draws. A second capsule builder passed the mock test and still drew blobs on the live canvas.
 - **SwiftShader stadium cost was fill, and the sky sphere was a large part of it:** Dropping the full-screen sky sphere and the shadow/PBR path moved fresh-page bat fps from about 10 to the legacy range. Judge speed on a fresh page, not after leak cycles.
 - **Live phase must draw fielders:** Fly pose is `phase: "live"` with `st.fielders` set. Drawing plate figures for every non-field phase left the fly frame empty.
+
+
+### 2026-12-29 — `JOH-128` PR 1–3 backfill: test-only fixes, the real GL leak, and duplication %
+- **A fix that runs only in tests is not a fix:** The core `freshPA` count-reset was active only under the test harness. Normal play still used the old path. Gate fixes on game state, never on a test flag, and prove each one with a live play-through or a host-code test.
+- **Grok Build caught the real GL dispose leak:** The mock dispose tracking passed while the real `ballpark3d.js` WebGL context still leaked buffers, programs and textures across enter/exit. Measure live `renderer.info.memory` or GL object counts on the real context.
+- **Declare the copy-paste % on every PR:** Core Ballgame and Gridiron were 97–99% copies of the legacy files. Every refactor PR must state its duplication % and the plan to delete the legacy bodies (here, PR 4).
+
+### 2026-12-29 — `JOH-135` R3 gate: render resolution and crowd band
+- **A speed win bought by shrinking the render target shows up as pixelation:** Round 3 set the stadium canvas to 336×210 (`sports-stadium.js:705`, `:716`) and stretched it to the 960×600 game canvas (`:1130`), a 2.86× upscale. The pixel-ratio cap of 1.0 (`:47-49`) is not the cause, and a real iPad at DPR 2 gets the same 336×210 buffer. Record the internal render size next to any fps claim, and compare sharpness against the legacy 960×600 canvas.
+- **A crowd texture cannot pass target 7 if the stands are a thin band:** The crowd texture has varied fan colors, but in bat view the outfield stands cover only about 20 px of height (y≈224–246), so the crowd reads as a dark strip. Judge crowd readability by the on-screen stand height, not by the texture contents.
+- **Check a geometry test still reads the live scene:** The R3 edit to the hollow-arc test rebuilds the annular geometry itself instead of reading `getSceneMeshes()`, so it would still pass if the stands were missing from the scene.

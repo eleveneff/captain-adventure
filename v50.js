@@ -306,7 +306,7 @@
 #learn-card header{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #learn-card h2{margin:0;font-size:24px;display:flex;align-items:center;gap:8px}
 .learn-ico{width:36px;height:36px;border-radius:12px;background:linear-gradient(#fff,#d7e6ff);border:2px solid #ffc83d;display:inline-flex;align-items:center;justify-content:center;font-size:18px;box-shadow:0 3px 0 rgba(20,40,80,.18)}
-#learn-card button{font:800 17px/1.2 Trebuchet MS,sans-serif;border-radius:14px;border:0;background:#14336b;color:#fff;padding:8px 10px;min-height:42px;cursor:pointer}
+#learn-card button{font:800 17px/1.2 Trebuchet MS,sans-serif;border-radius:14px;border:0;background:#14336b;color:#fff;padding:8px 10px;min-height:48px;cursor:pointer}
 #learn-card .ghost{background:#fff;color:#14336b;border:3px solid #00a7a0}
 .learn-prompt{font-size:22px;font-weight:800;margin:8px 0}
 .learn-choices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -385,6 +385,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
   function setPlay(on) {
     document.body.classList.toggle("learn-on", !!on);
     layer().classList.toggle("show", !!on);
+    if (on) clearHeldMove();
   }
   function closePlay() {
     mode = null;
@@ -395,7 +396,8 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
   }
   function orderOf(q) {
     if (!q._perm) {
-      const shift = 1 + ([...String(q.prompt)].reduce((n, c) => n + c.charCodeAt(0), 0) % 3);
+      const key = String(q.prompt || "") + "\n" + ((q.choices || []).join("\n"));
+      const shift = [...key].reduce((n, c) => n + c.charCodeAt(0), 0) % 4;
       q._perm = [0, 1, 2, 3].map((i) => (i + shift) % 4);
     }
     return q._perm;
@@ -693,25 +695,25 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
     const text = LORE[id];
     if (!text) return null;
     const pack = {
-      harbor: ["A careful captain matches the buoys to the chart before leaving the harbor.", "Children on the pier sell cold lemonade.", "Harbors are places where boats come and go.", "The crew left without looking at the buoys."],
-      turtle: ["Turtle Cove is for watching the nests, not for landing on them.", "Mara counted the tracks from the grass to the water.", "People should be kind to animals.", "She carried a nest back to the boat."],
-      parrot: ["Parrot Palms is a place to look and listen, and to leave the shells where they are.", "A blue parrot said the word rope.", "Islands with trees are pleasant to visit.", "Mara fed the birds so they would stay."],
-      pirate: ["Pirate Point is where measuring a rock becomes rooms a captain can walk through.", "Most crews spent what they earned instead of burying it.", "Building takes planning.", "The hidden door was already a finished hall."],
-      lighthouse: ["The lighthouse promise is kept only when someone climbs, lights the lamp, and writes the truth.", "Mara signed that the channel was clear and the wind was gentle.", "Lights help people at night.", "She left the lamp dark because the sky was clear."]
+      harbor: ["Match the buoys to the chart before you leave.", "Children on the pier sell cold lemonade to all.", "Harbors are busy places where boats come and go.", "The crew cast off before checking the channel."],
+      turtle: ["Turtle Cove is for watching nests, not landing.", "Mara counted tracks from the grass to the sea.", "People should always be kind to wild animals.", "She carried a sea turtle nest back on board."],
+      parrot: ["Parrot Palms teaches you to look, listen, and leave shells.", "A blue parrot sat on the chart table and said the word rope.", "Islands filled with tall green trees are fun places to visit.", "Mara brought fruit up the path so the birds would come near."],
+      pirate: ["Measuring rock turns plans into real rooms.", "Most pirate crews spent what they had earned.", "Good building work takes careful planning.", "The hidden door already led to a finished hall."],
+      lighthouse: ["Climb, light the lamp, and write the truth.", "Mara logged a clear channel and calm wind.", "Bright towers help boats stay safe at night.", "She left the lamp dark on a clear evening."]
     }[id];
     const infer = {
-      harbor: ["Skipping the buoy check could send the boat back to the dock.", "A green buoy marks the safe side of the channel.", "Good captains are careful people.", "The red buoy is the one boats should follow."],
-      turtle: ["A bright lamp on that beach could lead hatchlings away from the water.", "Baby turtles follow the brightest path.", "Wildlife needs quiet places.", "Mara took a hatchling aboard to keep it safe."],
-      parrot: ["Feeding the parrots would change how they look for their own fruit.", "Mara counted twelve shells and left every one.", "Wild birds are interesting.", "The shells were a buried chest of coins."],
-      pirate: ["Mara's measurements are notes she can use when the next room is built.", "A pool plan needs length, width, and depth.", "Math is part of construction.", "She dug up a real chest before she left the beach."],
-      lighthouse: ["On a moonless night, the step count would still help her come down.", "The beam pointed down the channel, not into the palms.", "A lighthouse is a tall building.", "The log was still blank when she reached the bottom."]
+      harbor: ["If buoys do not match the chart, the crew waits.", "A green buoy marks the safe side of the channel.", "Good captains are careful when they plan trips.", "The red buoy is the side boats should follow."],
+      turtle: ["Bright pier lights could lead babies off path.", "Baby turtles follow the brightest path to sea.", "Quiet coves give wild sea animals safer homes.", "Mara took a baby turtle aboard in her bucket."],
+      parrot: ["The parrot probably heard the crew say rope before.", "Mara counted twelve shells and left every single one.", "The tall trees rattled when a light wind blew past.", "The blue parrot sailed away with the crew's notebook."],
+      pirate: ["The lookout helps spot boats across the whole bay.", "A pool plan needs length, width, and clear depth.", "Careful counting helps captains plan each room.", "Mara dug up a buried chest beside the dry path."],
+      lighthouse: ["The next keeper can read her dated note later.", "The beam pointed straight down the open bay.", "Striped brick towers stand out in gray skies.", "The log stayed blank when she climbed back."]
     }[id];
     const detail = {
-      harbor: ["A green buoy marks the safe side of the channel.", "The red buoy is the safe side.", "The crew skips the tank check.", "The heading is written after the lemonade, never before."],
-      turtle: ["A low driftwood fence keeps the pier lights off the sand.", "Mara moved a nest above the tide line.", "The cove has no tracks in the evening.", "She started the motor beside the nests."],
-      parrot: ["Mara left all twelve shells under the largest tree.", "She carried a bag of fruit up the path.", "The parrot would not repeat a word.", "The path was still wet from the tide."],
-      pirate: ["Lanterns along the dry path show the way so nobody steps into the pool.", "The X on the map marked a hole she dug that day.", "The lookout glass cannot see the bay.", "The hidden door was a finished hall with windows."],
-      lighthouse: ["Mara signed: lamp lit, channel clear, wind gentle.", "The beam was aimed into the palms.", "She climbed with both hands off the rail.", "A dark lamp is safe on a clear evening."]
+      harbor: ["A green buoy marks the safe side of the channel.", "A red buoy marks the safe side of the channel.", "The crew skips checking the boat tank at dawn.", "The heading is written after buying lemonade."],
+      turtle: ["A low driftwood fence keeps the pier lights off the sand.", "Mara moved a turtle nest above the high tide line.", "The cove showed no turtle tracks in the evening.", "She started the boat motor beside the turtle nests."],
+      parrot: ["Mara left all twelve shells under the largest tree.", "She carried a bag of fruit up the dry island path.", "The blue parrot refused to repeat a single word.", "The path down to the boat was wet from the tide."],
+      pirate: ["Lanterns light the dry path past the pool.", "The X on the map showed a chest she dug up.", "The lookout glass only faces one rock wall.", "The hidden door opened into a bright hall."],
+      lighthouse: ["Mara signed: lamp lit, channel clear, wind gentle.", "The beam was aimed straight into the palm trees.", "She climbed with both of her hands off the rail.", "A dark lamp is still safe on a clear evening."]
     }[id];
     const ask = (prompt, choices) => ({ prompt, choices, answer: 0 });
     return {
@@ -2757,6 +2759,19 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
     else pausedFrom = mode;
     show();
   }
+  const MOVE_CODES = { KeyW: 1, KeyZ: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1 };
+  function clearHeldMove() {
+    if (window.CAInput && typeof window.CAInput.reset === "function") window.CAInput.reset("learn-card");
+    if (CA.keys) {
+      for (const code of Object.keys(MOVE_CODES)) CA.keys[code] = false;
+    }
+  }
+  function onMoveLock(e) {
+    if (!mode || !MOVE_CODES[e.code]) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (CA.keys) CA.keys[e.code] = false;
+  }
   function ui() {
     css();
     layer();
@@ -2835,6 +2850,8 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
   }
 
   document.addEventListener("keydown", onKey, true);
+  document.addEventListener("keydown", onMoveLock, true);
+  document.addEventListener("keyup", onMoveLock, true);
   ui();
   bag();
   try { if (!/(?:\?|&)plain=1(?:&|$)/.test(location.search)) dress(); } catch (err) { gfx = gfx || { error: String(err && err.message || err) }; }

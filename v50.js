@@ -306,7 +306,7 @@
 #learn-card header{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #learn-card h2{margin:0;font-size:24px;display:flex;align-items:center;gap:8px}
 .learn-ico{width:36px;height:36px;border-radius:12px;background:linear-gradient(#fff,#d7e6ff);border:2px solid #ffc83d;display:inline-flex;align-items:center;justify-content:center;font-size:18px;box-shadow:0 3px 0 rgba(20,40,80,.18)}
-#learn-card button{font:800 17px/1.2 Trebuchet MS,sans-serif;border-radius:14px;border:0;background:#14336b;color:#fff;padding:8px 10px;min-height:42px;cursor:pointer}
+#learn-card button{font:800 17px/1.2 Trebuchet MS,sans-serif;border-radius:14px;border:0;background:#14336b;color:#fff;padding:8px 10px;min-height:48px;cursor:pointer}
 #learn-card .ghost{background:#fff;color:#14336b;border:3px solid #00a7a0}
 .learn-prompt{font-size:22px;font-weight:800;margin:8px 0}
 .learn-choices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -385,6 +385,7 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
   function setPlay(on) {
     document.body.classList.toggle("learn-on", !!on);
     layer().classList.toggle("show", !!on);
+    if (on) clearHeldMove();
   }
   function closePlay() {
     mode = null;
@@ -395,7 +396,8 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
   }
   function orderOf(q) {
     if (!q._perm) {
-      const shift = [...String(q.prompt)].reduce((n, c) => n + c.charCodeAt(0), 0) % 4;
+      const key = String(q.prompt || "") + "\n" + ((q.choices || []).join("\n"));
+      const shift = [...key].reduce((n, c) => n + c.charCodeAt(0), 0) % 4;
       q._perm = [0, 1, 2, 3].map((i) => (i + shift) % 4);
     }
     return q._perm;
@@ -708,10 +710,10 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
     }[id];
     const detail = {
       harbor: ["A green buoy marks the safe side of the channel.", "A red buoy marks the safe side of the channel.", "The crew skips checking the boat tank at dawn.", "The heading is written after buying lemonade."],
-      turtle: ["A low driftwood fence keeps the pier lights off the sand.", "Mara moved a nest above the tide line.", "The cove has no tracks in the evening.", "She started the motor beside the nests."],
+      turtle: ["A low driftwood fence keeps the pier lights off the sand.", "Mara moved a turtle nest above the high tide line.", "The cove showed no turtle tracks in the evening.", "She started the boat motor beside the turtle nests."],
       parrot: ["Mara left all twelve shells under the largest tree.", "She carried a bag of fruit up the dry island path.", "The blue parrot refused to repeat a single word.", "The path down to the boat was wet from the tide."],
       pirate: ["Lanterns light the dry path past the pool.", "The X on the map showed a chest she dug up.", "The lookout glass only faces one rock wall.", "The hidden door opened into a bright hall."],
-      lighthouse: ["Mara signed: lamp lit, channel clear, wind gentle.", "The beam was aimed into the palms.", "She climbed with both hands off the rail.", "A dark lamp is safe on a clear evening."]
+      lighthouse: ["Mara signed: lamp lit, channel clear, wind gentle.", "The beam was aimed straight into the palm trees.", "She climbed with both of her hands off the rail.", "A dark lamp is still safe on a clear evening."]
     }[id];
     const ask = (prompt, choices) => ({ prompt, choices, answer: 0 });
     return {
@@ -2757,6 +2759,19 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
     else pausedFrom = mode;
     show();
   }
+  const MOVE_CODES = { KeyW: 1, KeyZ: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1 };
+  function clearHeldMove() {
+    if (window.CAInput && typeof window.CAInput.reset === "function") window.CAInput.reset("learn-card");
+    if (CA.keys) {
+      for (const code of Object.keys(MOVE_CODES)) CA.keys[code] = false;
+    }
+  }
+  function onMoveLock(e) {
+    if (!mode || !MOVE_CODES[e.code]) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (CA.keys) CA.keys[e.code] = false;
+  }
   function ui() {
     css();
     layer();
@@ -2835,6 +2850,8 @@ body.learn-on #hud,body.learn-on #gear,body.learn-on #zoom,body.learn-on #touch-
   }
 
   document.addEventListener("keydown", onKey, true);
+  document.addEventListener("keydown", onMoveLock, true);
+  document.addEventListener("keyup", onMoveLock, true);
   ui();
   bag();
   try { if (!/(?:\?|&)plain=1(?:&|$)/.test(location.search)) dress(); } catch (err) { gfx = gfx || { error: String(err && err.message || err) }; }

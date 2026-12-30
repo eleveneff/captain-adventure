@@ -427,3 +427,9 @@
 ### 2026-12-30 — JOH-61: Washington Monument practice and Read aloud
 - **Match distractors to correct answers in punctuation and length:** In the original JOH-61 Practice choices, only the correct answers ended with a period, and the longest answer was usually correct. `tests/monument-data.test.mjs` now checks both and requires three usable distractors or the fallback.
 - **Measure reading highlights against the card as well as the text:** The pale yellow `#f3d88c` highlight was only 1.24:1 against `#f7f1e6`. A dark `#6d4c2f` highlight with white text gives 6.85:1 against the card and 7.71:1 for the text.
+
+### 2026-12-30 — JOH-155: island quiz cleanup review
+- **A quiz test that is not in `scripts/precheck.mjs` does not run in CI:** Gemini's `tests/parrot-palms-quiz.test.mjs` passed 8/8 when run by hand, while precheck still ran 39 Node tests and never loaded `outlying.js` quiz integrity. Register every new pure-Node quiz test in `NODE_TESTS.captain`.
+- **Scan the displayed correct slot on the real prompts, not synthetic ones:** `choiceOrder()` used `1 + (seed % (n - 1))`, so the correct answer never landed in slot A. `v50.js` `orderOf()` hashed only the shared lore prompts, so slot B never appeared. Assert A–D on the live question objects.
+- **A gated quiz still has to name its answer:** The Talking parrot secret card said parrots learn over 100 words, and `parrot-listen` asked which word the parrot said. Put the word on the secret-card fact and on the quiz fact the child sees while answering.
+- **Outlying and lore cards did not block walk keys:** Holding W while either modal was open moved the captain about 1–2 m. Capture-phase key lock on the card, plus a clear of held keys on open and close, left movement at 0 and restored walking after close.

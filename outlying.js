@@ -47,13 +47,13 @@
       name: "Listen first",
       blurb: "Look closely, take nothing, and listen before you speak.",
       questions: [
-        q("On Parrot Palms, a blue parrot landed on the chart table and repeated one word.",
+        q("On Parrot Palms, a blue parrot landed on the chart table and said the word rope.",
           "Which word did the parrot say?",
           ["rope", "sail", "dock", "wind"], 0, "The blue parrot landed on the chart table and said the word rope."),
         q("Mara brought only a notebook up the path and left food on the boat.",
           "Why did she not feed the parrots by hand?",
           ["Hand-fed birds may stop hunting for fruit", "She wanted to feed them down by the dock", "She saved the snacks for the trip home", "The crew needed the fruit for a trade"], 0, "A parrot fed from a hand may stop hunting for its own fruit."),
-        q("Before leaving Parrot Palms, Mara wrote two facts in her notebook.",
+        q("Mara wrote that the palms were healthy and the path was dry.",
           "Which pair of facts matches what she wrote?",
           ["The palms were healthy and the path was dry", "The palms were leaning and the path was wet", "The shells were buried and the boat was dry", "The birds were silent and the dock was gone"], 0, "She wrote that the palms were healthy and the path was dry.")
       ]
@@ -230,7 +230,7 @@
       questions: [
         q("Home harbor is at the center of the bay. The treasure buoy is outward.",
           "Which way is the bearing back to home?",
-          ["Inward, toward the center", "Farther out to sea", "Along the sandbar", "Up the lighthouse"], 0, "Home is inward from an outward buoy."),
+          ["Inward, toward the center", "Farther out past the buoy", "Along the nearby sandbar", "Up the tall lighthouse"], 0, "Home is inward from an outward buoy."),
         q("A circle has 360 degrees. You turn one quarter of the way around.",
           "How many degrees is a quarter turn?",
           ["90", "180", "45", "360"], 0, "360 ÷ 4 = 90."),
@@ -862,9 +862,10 @@
     session = null;
     showPrompt("");
     card.style.display = "block";
-    card.innerHTML = `<div style="font-weight:800;margin-bottom:6px">Listen first · Find the secret first</div><div style="margin-bottom:10px">Explore Parrot Palms and find the <b>Talking parrot</b> secret card first! Once you find it, come back here to answer these questions.</div><button type="button" id="outlying-gate-ok" style="padding:8px 14px;border-radius:10px;border:2px solid #1e88e5;background:#fff">Okay</button>`;
+    card.innerHTML = `<div style="font-weight:800;margin-bottom:6px">Listen first · Find the secret first</div><div style="margin-bottom:10px">Explore Parrot Palms and find the <b>Talking parrot</b> secret card first! Once you find it, come back here to answer these questions.</div><button type="button" id="outlying-gate-ok" style="min-width:48px;min-height:48px;padding:8px 14px;border-radius:10px;border:2px solid #1e88e5;background:#fff">Okay</button>`;
     const okBtn = document.getElementById("outlying-gate-ok");
     if (okBtn) okBtn.onclick = closeCard;
+    clearHeldMove();
     const tower = CA.scene.getObjectByName("lighthouse");
     if (tower) tower.visible = false;
   }
@@ -874,7 +875,7 @@
     if (n <= 1) return obj.choices.map((_, i) => i);
     if (!obj._perm || obj._perm.length !== n) {
       const seed = [...String(obj.question || obj.fact || "")].reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-      const shift = 1 + (seed % (n - 1));
+      const shift = seed % n;
       obj._perm = Array.from({ length: n }, (_, i) => (i + shift) % n);
     }
     return obj._perm;
@@ -908,13 +909,14 @@
     const title = session.phase === "practice" ? "Practice · 0 coins" : set.name;
     const perm = choiceOrder(shown);
     const buttons = perm.map((src) =>
-      `<button type="button" data-i="${src}" style="display:block;width:100%;margin:6px 0;padding:8px 10px;border-radius:10px;border:2px solid #1e88e5;background:#fff;text-align:left">${shown.choices[src]}</button>`
+      `<button type="button" data-i="${src}" style="display:block;width:100%;min-height:48px;margin:6px 0;padding:8px 10px;border-radius:10px;border:2px solid #1e88e5;background:#fff;text-align:left">${shown.choices[src]}</button>`
     ).join("");
     const hint = session.phase === "practice" && session.practiceHint
       ? `<div style="margin:6px 0 8px;padding:6px 10px;border-radius:8px;background:#fff4d6;color:#5a3b00;font-size:14px">${session.practiceHint}</div>`
       : "";
     card.style.display = "block";
-    card.innerHTML = `<div style="font-weight:800;margin-bottom:6px">${title}</div><div style="margin-bottom:8px">${shown.fact || item.fact}</div><div style="font-weight:700;margin-bottom:6px">${shown.question}</div>${hint}${buttons}<button type="button" data-i="close" style="margin-top:4px;background:none;border:0;color:#1e88e5">Close</button>`;
+    card.innerHTML = `<div style="font-weight:800;margin-bottom:6px">${title}</div><div style="margin-bottom:8px">${shown.fact || item.fact}</div><div style="font-weight:700;margin-bottom:6px">${shown.question}</div>${hint}${buttons}<button type="button" data-i="close" style="margin-top:4px;min-width:48px;min-height:48px;background:none;border:0;color:#1e88e5">Close</button>`;
+    clearHeldMove();
     card.querySelectorAll("button").forEach((btn) => {
       btn.onclick = () => choose(btn.getAttribute("data-i"));
     });
@@ -973,7 +975,7 @@
       : " Replay pays 0 coins. You can practice the lesson again.";
     ensureCard();
     card.style.display = "block";
-    card.innerHTML = `<div style="font-weight:800">${set.name}</div><p>${perfect ? "A perfect first try." : "Round complete."}${paid}</p><button type="button" id="outlying-done" style="padding:8px 12px;border-radius:10px;border:2px solid #1e88e5;background:#fff">Back to the island</button>`;
+    card.innerHTML = `<div style="font-weight:800">${set.name}</div><p>${perfect ? "A perfect first try." : "Round complete."}${paid}</p><button type="button" id="outlying-done" style="min-height:48px;padding:8px 12px;border-radius:10px;border:2px solid #1e88e5;background:#fff">Back to the island</button>`;
     document.getElementById("outlying-done").onclick = closeCard;
     session = null;
   }
@@ -983,6 +985,24 @@
     if (card) card.style.display = "none";
     const tower = CA.scene.getObjectByName("lighthouse");
     if (tower) tower.visible = true;
+    clearHeldMove();
+  }
+
+  const MOVE_CODES = { KeyW: 1, KeyZ: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1 };
+  function cardIsOpen() {
+    return !!(session || (card && card.style.display === "block"));
+  }
+  function clearHeldMove() {
+    if (window.CAInput && typeof window.CAInput.reset === "function") window.CAInput.reset("outlying-card");
+    if (CA.keys) {
+      for (const code of Object.keys(MOVE_CODES)) CA.keys[code] = false;
+    }
+  }
+  function onMoveLock(e) {
+    if (!cardIsOpen() || !MOVE_CODES[e.code]) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (CA.keys) CA.keys[e.code] = false;
   }
 
   function onKey(e) {
@@ -1090,6 +1110,8 @@
 
   build();
   document.addEventListener("keydown", onKey, true);
+  document.addEventListener("keydown", onMoveLock, true);
+  document.addEventListener("keyup", onMoveLock, true);
   requestAnimationFrame(function loop() { try { frame(); } catch (err) { /* keep walking */ } requestAnimationFrame(loop); });
 
   window.Outlying = {

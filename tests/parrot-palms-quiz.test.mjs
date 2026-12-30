@@ -184,7 +184,7 @@ function checkBalancedLengths(choices, label) {
     btns[pos].onclick();
   }
   assert.ok(displayedCorrectPositions.some((p) => p !== 0), `choices must be shuffled, got positions ${displayedCorrectPositions}`);
-  assert.ok(displayedCorrectPositions.every((p) => p !== 0), `deterministic shift keeps correct answer off index 0, got ${displayedCorrectPositions}`);
+  assert.ok(displayedCorrectPositions.every((p) => p >= 0 && p <= 3), `correct answer must land in slots A-D, got ${displayedCorrectPositions}`);
   assert.equal(h.state.score, 70, "first-try perfect parrot-listen should pay +20 coins");
   assert.equal(h.state.v52.cleared["parrot-listen"], 1);
   // Replay pays 0 coins
@@ -346,4 +346,103 @@ function checkBalancedLengths(choices, label) {
   console.log("PASS 8 v50.js orderOf(q) distributes index 0 across all 4 slots including slot A (0)");
 }
 
-console.log("tests/parrot-palms-quiz.test.mjs: ALL 8/8 TESTS PASSED");
+function capPattern(text) {
+  const t = String(text).trim();
+  const trail = (t.match(/[.!?]+$/) || [""])[0];
+  const first = t[0] || "";
+  const cap = /[A-Z]/.test(first) ? "upper" : /[a-z]/.test(first) ? "lower" : "other";
+  return cap + "|" + trail;
+}
+
+function assertNoGiveaway(choices, answerIdx, label) {
+  const trimmed = choices.map((c) => String(c).trim());
+  const lens = trimmed.map((c) => c.length);
+  const correctLen = lens[answerIdx];
+  const maxOther = Math.max(...lens.filter((_, i) => i !== answerIdx));
+  const extra = correctLen - maxOther;
+  const thresh = Math.max(0.15 * maxOther, 4);
+  assert.ok(
+    !(correctLen > maxOther && extra > thresh),
+    `${label}: correct answer is uniquely longest by ${extra} chars (limit ${thresh.toFixed(2)}); lengths ${JSON.stringify(lens)}`
+  );
+  const patterns = trimmed.map(capPattern);
+  const uniquePattern = patterns.filter((_, i) => i !== answerIdx).every((p) => p !== patterns[answerIdx]);
+  assert.ok(!uniquePattern, `${label}: correct answer is the only choice with pattern ${patterns[answerIdx]} (${JSON.stringify(patterns)})`);
+}
+
+function loreBundle() {
+  const loreMatch = v50Src.match(/function loreFor\(id\) \{[\s\S]*?\n  \}/);
+  assert.ok(loreMatch, "could not extract loreFor(id) from v50.js");
+  const loreMapMatch = v50Src.match(/const LORE = \{[\s\S]*?\n  \};/);
+  assert.ok(loreMapMatch, "could not extract LORE from v50.js");
+  return vm.runInNewContext(`${loreMapMatch[0]}; const wordCount = (t) => t.split(/\\s+/).length; (${loreMatch[0]})`);
+}
+
+// 9. Edited questions must not give away the answer by unique length or punctuation
+{
+  const h = makeHarness({ hasParrot: true });
+  const edited = ["parrot-listen", "parrot-tide", "light-log", "light-lamp", "dolphin-count", "treasure-code", "treasure-bearing"];
+  for (const id of edited) {
+    h.Outlying.SETS[id].questions.forEach((q, i) => assertNoGiveaway(q.choices, q.answer, `${id} Q${i + 1}`));
+  }
+  const loreFor = loreBundle();
+  for (const isle of ["harbor", "turtle", "parrot", "pirate", "lighthouse"]) {
+    const entry = loreFor(isle);
+    for (const block of ["main", "infer", "detail"]) {
+      assertNoGiveaway(entry[block].choices, entry[block].answer, `lore ${isle}.${block}`);
+    }
+  }
+  console.log("PASS 9 edited outlying and loreFor choices have no unique-length or unique-punctuation giveaway");
+}
+
+// 10. Displayed correct slot can land on A, B, C, and D for outlying and loreFor
+{
+  const h = makeHarness({ hasParrot: true });
+  const edited = ["parrot-listen", "parrot-tide", "light-log", "light-lamp", "dolphin-count", "treasure-code", "treasure-bearing"];
+  const outSlots = new Set();
+  for (const id of edited) {
+    h.Outlying.openSet(id);
+    const card = h.getCard();
+    const qs = h.Outlying.SETS[id].questions;
+    for (let i = 0; i < qs.length; i++) {
+      const btns = getChoiceButtons(card);
+      const pos = btns.findIndex((b) => Number(b.getAttribute("data-i")) === qs[i].answer);
+      assert.ok(pos >= 0, `${id} Q${i + 1} missing correct button`);
+      outSlots.add(pos);
+      btns[pos].onclick();
+    }
+    const done = h.doc.getElementById("outlying-done");
+    if (done && typeof done.onclick === "function") done.onclick();
+  }
+  assert.deepEqual([...outSlots].sort(), [0, 1, 2, 3], `outlying edited sets must use slots A-D, saw ${[...outSlots].sort()}`);
+
+  const orderMatch = v50Src.match(/function orderOf\(q\) \{[\s\S]*?\n  \}/);
+  const orderOf = vm.runInNewContext(`(${orderMatch[0]})`);
+  const loreFor = loreBundle();
+  const loreSlots = new Set();
+  for (const isle of ["harbor", "turtle", "parrot", "pirate", "lighthouse"]) {
+    const entry = loreFor(isle);
+    for (const block of ["main", "infer", "detail"]) {
+      const q = entry[block];
+      loreSlots.add(orderOf({ prompt: q.prompt, choices: q.choices }).indexOf(q.answer));
+    }
+  }
+  assert.deepEqual([...loreSlots].sort(), [0, 1, 2, 3], `v50 loreFor must use slots A-D, saw ${[...loreSlots].sort()}`);
+  console.log("PASS 10 displayed correct slots cover A, B, C, and D for outlying and loreFor");
+}
+
+// 11. parrot-listen questions are answerable from the fact shown on the card
+{
+  const h = makeHarness({ hasParrot: true });
+  const qs = h.Outlying.SETS["parrot-listen"].questions;
+  assert.match(qs[0].fact, /\brope\b/i, "parrot-listen Q1 fact must name the word the parrot said");
+  assert.match(qs[2].fact, /palms were healthy/i, "parrot-listen Q3 fact must include the notebook facts");
+  assert.match(qs[2].fact, /path was dry/i, "parrot-listen Q3 fact must include the notebook facts");
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const parrotDef = html.match(/id:"parrot"[\s\S]{0,280}fact:"([^"]+)"/);
+  assert.ok(parrotDef, "Parrot Palms secret-card definition must exist in index.html");
+  assert.match(parrotDef[1], /\brope\b/i, "Talking parrot secret-card fact must name the word rope");
+  console.log("PASS 11 parrot-listen facts and Talking parrot secret card name the word rope");
+}
+
+console.log("tests/parrot-palms-quiz.test.mjs: ALL 11/11 TESTS PASSED");

@@ -459,6 +459,17 @@
     const tmpColor = new THREE.Color();
     const tmpArcPt = { x: 0, y: 0, z: 0 };
     const tmpNextPt = { x: 0, y: 0, z: 0 };
+    function markAmbientInstanced(mesh) {
+      mesh.frustumCulled = false;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.userData = Object.assign(mesh.userData || {}, {
+        fxPart: true,
+        keepUnpacked: true,
+        packKeep: true,
+        noTrim: true
+      });
+    }
 
     // 1. Soaring Low-Poly Seagulls (1 instanced draw)
     const gullGeo = buildGullGeometry(THREE);
@@ -469,9 +480,7 @@
     });
     const gulls = new THREE.InstancedMesh(gullGeo, gullMat, gullCount);
     gulls.name = "ca-t3-gulls";
-    gulls.frustumCulled = false;
-    gulls.castShadow = false;
-    gulls.receiveShadow = false;
+    markAmbientInstanced(gulls);
     const gullSeeds = [];
     for (let i = 0; i < gullCount; i++) {
       const anchor = targets[i % targets.length];
@@ -497,9 +506,7 @@
     });
     const butterflies = new THREE.InstancedMesh(bfGeo, bfMat, butterflyCount);
     butterflies.name = "ca-t3-butterflies";
-    butterflies.frustumCulled = false;
-    butterflies.castShadow = false;
-    butterflies.receiveShadow = false;
+    markAmbientInstanced(butterflies);
     const bfSeeds = [];
     for (let i = 0; i < butterflyCount; i++) {
       const anchor = targets[i % Math.min(3, targets.length)];
@@ -546,9 +553,7 @@
     }
     const buoyLanterns = new THREE.InstancedMesh(buoyGeo, buoyMat, buoyCount);
     buoyLanterns.name = "ca-t3-buoy-lanterns";
-    buoyLanterns.frustumCulled = false;
-    buoyLanterns.castShadow = false;
-    buoyLanterns.receiveShadow = false;
+    markAmbientInstanced(buoyLanterns);
     const buoySeeds = [];
     for (let i = 0; i < buoyCount; i++) {
       const b = buoys[i];
@@ -578,9 +583,7 @@
     });
     const seaSpray = new THREE.InstancedMesh(sprayGeo, sprayMat, sprayCount);
     seaSpray.name = "ca-t3-sea-spray";
-    seaSpray.frustumCulled = false;
-    seaSpray.castShadow = false;
-    seaSpray.receiveShadow = false;
+    markAmbientInstanced(seaSpray);
     const spraySeeds = [];
     for (let i = 0; i < sprayCount; i++) {
       const b = buoys[i % buoys.length];
@@ -598,17 +601,16 @@
     // 5. Gentle Wayfinding Beacon Arc (1 instanced draw)
     const arcGeo = buildBeaconBeadGeometry(THREE, propKit);
     const arcMat = new THREE.MeshBasicMaterial({
-      color: 0xffe066,
+      color: 0xff6f00,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.92,
       depthWrite: false,
       fog: false
     });
     const wayfindingArc = new THREE.InstancedMesh(arcGeo, arcMat, arcBeadCount);
     wayfindingArc.name = "ca-t3-wayfinding-arc";
-    wayfindingArc.frustumCulled = false;
-    wayfindingArc.castShadow = false;
-    wayfindingArc.receiveShadow = false;
+    markAmbientInstanced(wayfindingArc);
+    wayfindingArc.renderOrder = 2;
     root.add(wayfindingArc);
     disposables.push(arcGeo, arcMat);
 

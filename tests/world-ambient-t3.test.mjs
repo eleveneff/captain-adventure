@@ -537,4 +537,67 @@ test("18. live CaptainAdventure.mode tracks the boat when getMode is absent", ()
   h.dispose();
 });
 
-console.log(`ALL ${passed}/18 JOH-92 TIER 3 CHECKS PASSED.`);
+test("19. ambient InstancedMeshes opt out of pack-draws.js origin culling and stay visible along boat route to Pearl Harbor", () => {
+  const THREE = makeMockTHREE();
+  const scene = new THREE.Group();
+  const env = makeMockEnv();
+  const boatPos = { x: 27, y: 0.5, z: 11 };
+  const camPos = { x: 27, y: 8, z: 1 };
+  const visited = { home: true, cartographer: true, chronicle: true, harbor: true, liberty: true, rushmore: true, arch: true };
+  env.win.CaptainAdventure = {
+    scene,
+    mode: "motorboat",
+    VEH: { motorboat: { obj: { position: boatPos } } },
+    captain: { position: { x: 0, y: 1.5, z: 0 } },
+    camera: { position: camPos },
+    state: () => ({ v51: { landmarks: visited } })
+  };
+  const h = T3.create({ THREE, window: env.win, document: env.doc });
+
+  // Every ambient InstancedMesh must carry pack-draws.js opt-out flags so
+  // origin-centered farBits/farProps distance culling (>150m from 0,0) cannot hide it.
+  assert.equal(h.root.children.length, 5);
+  for (const child of h.root.children) {
+    assert.equal(child.frustumCulled, false, `${child.name} must disable frustumCulled`);
+    assert.equal(child.userData && child.userData.fxPart, true, `${child.name} must set userData.fxPart=true`);
+    assert.equal(child.userData && child.userData.keepUnpacked, true, `${child.name} must set userData.keepUnpacked=true`);
+    assert.equal(child.userData && child.userData.packKeep, true, `${child.name} must set userData.packKeep=true`);
+    assert.equal(child.userData && child.userData.noTrim, true, `${child.name} must set userData.noTrim=true`);
+  }
+
+  let arc = null;
+  h.root.traverse((o) => { if (o.name === "ca-t3-wayfinding-arc") arc = o; });
+  assert.ok(arc, "wayfinding arc exists");
+  assert.notEqual(arc.material.color, 0xffe066, "wayfinding bead color must not blend into pale yellow sand");
+  assert.ok(arc.material.opacity >= 0.85, "wayfinding bead opacity must stay crisp over sand and water");
+  assert.ok((arc.renderOrder || 0) >= 2, "wayfinding arc should composite after opaque water/terrain");
+
+  // Simulate sailing across near, mid, and far positions toward Pearl Harbor (420, 3.5, 210)
+  // including pack-draws.js farBits culling pass (>150m from world origin).
+  const waypoints = [
+    { name: "near-home-dock", x: 27, y: 0.5, z: 11 },
+    { name: "mid-open-ocean", x: 200, y: 0.5, z: 100 },
+    { name: "far-pearl-approach", x: 360, y: 0.5, z: 180 }
+  ];
+  for (const wp of waypoints) {
+    boatPos.x = wp.x; boatPos.y = wp.y; boatPos.z = wp.z;
+    camPos.x = wp.x; camPos.y = 8; camPos.z = wp.z - 10;
+    assert.equal(h.step(0.032), true, `step should advance at ${wp.name}`);
+    assert.equal(h.getStats().lastTargetId, "pearl_harbor", `target must be pearl_harbor at ${wp.name}`);
+    // Simulate pack-draws.js farBits loop (line 607): skip meshes with userData.fxPart
+    const camDistFromOrigin = Math.hypot(camPos.x, camPos.y, camPos.z);
+    if (!(arc.userData && arc.userData.fxPart) && camDistFromOrigin >= 150) {
+      arc.visible = false;
+    }
+    assert.equal(arc.visible, true, `wayfinding arc must stay visible at ${wp.name} (${camDistFromOrigin.toFixed(1)}m from origin)`);
+    assert.equal(arc.instanceMatrix.data.length, h.getStats().counts.wayfindingBeads);
+    for (let i = 0; i < arc.instanceMatrix.data.length; i++) {
+      const m = arc.instanceMatrix.data[i];
+      assert.ok(isFinite(m[0]) && isFinite(m[1]) && isFinite(m[2]), `bead ${i} finite at ${wp.name}`);
+      assert.ok(m[1] > 0.5, `bead ${i} must sit above ocean surface at ${wp.name}, got y=${m[1]}`);
+    }
+  }
+  h.dispose();
+});
+
+console.log(`ALL ${passed}/19 JOH-92 TIER 3 CHECKS PASSED.`);

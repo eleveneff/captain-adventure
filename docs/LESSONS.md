@@ -418,3 +418,7 @@
 - **The default baseball path still uses the offscreen ballpark blit:** Without `?stadium=1`, Ballgame still calls `CABallpark3D.render`, which keeps `preserveDrawingBuffer: true` and `drawImage(gl.canvas)`. Those JOH-146 sites stay reachable until the stadium renderer is the default.
 - **A dispose check titled x5 must loop five times:** `tests/sports-parity/run.mjs` said “x5” while `for (let i = 0; i < 3; i++)`. Match the loop bound to the claim.
 - **Final gate:** When deleting a flagged implementation, load the retired flag as well as the default. At 615f529, `?sports=legacy` still selected legacy in `resolveImpl()`, so none of the four sports were installed despite the report that the flag was a no-op. Route retired flags to the remaining implementation.
+
+### 2026-12-30 — JOH-61: Washington Monument practice and Read aloud
+- **Match distractors to correct answers in punctuation and length:** In the original JOH-61 Practice choices, only the correct answers ended with a period, and the longest answer was usually correct. `tests/monument-data.test.mjs` now checks both and requires three usable distractors or the fallback.
+- **Measure reading highlights against the card as well as the text:** The pale yellow `#f3d88c` highlight was only 1.24:1 against `#f7f1e6`. A dark `#6d4c2f` highlight with white text gives 6.85:1 against the card and 7.71:1 for the text.

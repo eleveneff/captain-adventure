@@ -2502,7 +2502,7 @@
     card.id = "mon-card";
     card.style.cssText = "display:none;position:fixed;left:50%;top:6vh;transform:translateX(-50%);width:min(560px,94vw);max-height:86vh;overflow:auto;background:#f7f1e6;color:#2b2118;border:4px solid #8d6e63;border-radius:16px;padding:14px 14px 12px;z-index:40;font:16px/1.4 Georgia,serif;box-shadow:0 12px 28px rgba(0,0,0,.28)";
     cardStyle = document.createElement("style");
-    cardStyle.textContent = "#mon-pass{max-height:46vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#mon-card button{display:block;width:100%;margin:6px 0;padding:12px 12px;min-height:48px;border-radius:10px;border:2px solid #6d4c2f;background:#fff;text-align:left;font:16px/1.35 Georgia,serif}#mon-card button:disabled{opacity:.5;cursor:not-allowed}#mon-card .mon-next{width:auto;background:#6d4c2f;color:#fff}#mon-card .mon-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#mon-card .mon-read{width:auto;background:#efe3cb;color:#3e2723}#mon-pass .mon-sent.is-speaking{background:#f3d88c;border-radius:4px;box-shadow:0 0 0 2px #f3d88c}#mon-prompt{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);background:rgba(62,39,35,.9);color:#fff;padding:6px 12px;border-radius:14px;z-index:6;font:600 14px Georgia,serif;display:none}#mon-toast{position:fixed;left:50%;top:12px;transform:translateX(-50%);background:rgba(46,93,52,.94);color:#fff;padding:7px 14px;border-radius:14px;z-index:45;font:600 14px Georgia,serif;display:none;pointer-events:none}@media (max-aspect-ratio:1/1){#mon-card{top:4vh;max-height:78vh;font-size:15px}#mon-pass{max-height:38vh}}";
+    cardStyle.textContent = "#mon-pass{max-height:46vh;overflow-y:auto;padding-right:8px;margin:8px 0 12px}#mon-card button{display:block;width:100%;margin:6px 0;padding:12px 12px;min-height:48px;border-radius:10px;border:2px solid #6d4c2f;background:#fff;text-align:left;font:16px/1.35 Georgia,serif}#mon-card button:disabled{opacity:.5;cursor:not-allowed}#mon-card .mon-next{width:auto;background:#6d4c2f;color:#fff}#mon-card .mon-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#mon-card .mon-read{width:auto;background:#efe3cb;color:#3e2723}#mon-pass .mon-sent.is-speaking{background:#6d4c2f;color:#fff;border-radius:4px;box-shadow:0 0 0 2px #6d4c2f;text-decoration:underline;text-decoration-thickness:2px}#mon-prompt{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);background:rgba(62,39,35,.9);color:#fff;padding:6px 12px;border-radius:14px;z-index:6;font:600 14px Georgia,serif;display:none}#mon-toast{position:fixed;left:50%;top:12px;transform:translateX(-50%);background:rgba(46,93,52,.94);color:#fff;padding:7px 14px;border-radius:14px;z-index:45;font:600 14px Georgia,serif;display:none;pointer-events:none}@media (max-aspect-ratio:1/1){#mon-card{top:4vh;max-height:78vh;font-size:15px}#mon-pass{max-height:38vh}}";
     document.head.appendChild(cardStyle);
     document.body.appendChild(card);
     promptEl = document.createElement("div");
@@ -2623,13 +2623,14 @@
   }
 
   function practiceFor(item, idx) {
-    const distractors = (Array.isArray(PRACTICE_DISTRACTORS) && Array.isArray(PRACTICE_DISTRACTORS[idx]))
-      ? PRACTICE_DISTRACTORS[idx]
-      : [
-          "The monument was completed in 1781 right after Yorktown",
-          "The map uses 1 inch to stand for 10 miles instead of 100 miles",
-          "An obelisk is a flat brick arch built for river crossings"
-        ];
+    const listed = Array.isArray(PRACTICE_DISTRACTORS) ? PRACTICE_DISTRACTORS[idx] : null;
+    const hasThree = Array.isArray(listed) && listed.length >= 3 &&
+      [0, 1, 2].every((i) => typeof listed[i] === "string" && listed[i].trim().length > 0);
+    const distractors = hasThree ? listed : [
+      "The monument was completed in 1781 right after Yorktown.",
+      "The map uses 1 inch to stand for 10 miles instead of 100 miles.",
+      "An obelisk is a flat brick arch built for river crossings."
+    ];
     return {
       question: "Practice, for 0 coins. Which choice matches the fact?",
       choices: [item.explanation, distractors[0], distractors[1], distractors[2]],

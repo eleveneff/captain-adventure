@@ -66,20 +66,20 @@
   Object.freeze(QUESTIONS);
   const PRACTICE_DISTRACTORS = [
     [
-      "It celebrates the 1884 opening before the Revolutionary War began",
-      "It lists the Declaration of Independence as ending the war in 1776",
-      "It focuses on how the French navy crossed the Delaware River"
+      "The passage mainly describes the monument's opening in 1884 as the start of the Revolutionary War.",
+      "The passage mainly describes how the Declaration of Independence ended the Revolutionary War in 1776.",
+      "The passage mainly describes how French sailors carried Washington's army across the Delaware River.",
     ],
     [
-      "Each inch on the map stands for 10 miles, so 3 inches is 30 miles",
-      "Adding 100 and 3 gives 103 miles between Saratoga and Yorktown",
-      "The distance equals 555 miles, matching the tower's height in feet"
+      "Three inches times 10 miles per inch is 30 miles.",
+      "Three inches plus 100 miles per inch is 103 miles.",
+      "The distance is 555 miles, like the tower's height.",
     ],
     [
-      "A four-sided flat roof built for watching river crossings",
-      "A tall brick arch that marks the battle site at Bunker Hill",
-      "A round stone bell tower finished in 1781 after Yorktown"
-    ]
+      "The passage says an obelisk is a four-sided flat roof above a river crossing.",
+      "The passage says an obelisk is a tall brick arch that marks historic Bunker Hill.",
+      "The passage says an obelisk is a round stone bell tower finished after Yorktown.",
+    ],
   ];
 
   BATTLES.forEach((b) => Object.freeze(b));

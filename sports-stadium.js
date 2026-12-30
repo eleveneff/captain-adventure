@@ -1296,8 +1296,20 @@
     _state.textures.length = 0;
     _state.playerMeshes.length = 0;
     _state.trailMeshes.length = 0;
-    if (_state.renderer && typeof _state.renderer.dispose === "function") {
-      _state.renderer.dispose();
+    if (_state.renderer) {
+      if (typeof _state.renderer.dispose === "function") {
+        _state.renderer.dispose();
+      }
+      /* renderer.dispose() leaves the WebGL2 context, shadow-map targets, and
+       * leftover textures alive. Force-lose the context so enter/exit returns
+       * buffers, programs, textures, and framebuffers to the pre-stadium baseline. */
+      if (typeof _state.renderer.forceContextLoss === "function") {
+        try {
+          _state.renderer.forceContextLoss();
+        } catch (e) {
+          warn("dispose-context", e);
+        }
+      }
     }
     _state.renderer = null;
     _state.canvas = null;
@@ -1319,6 +1331,8 @@
     _state.built = false;
     _state.bootError = null;
     _state.youScreen = null;
+    _state.draws = 0;
+    _state.tris = 0;
     _state.lastFrameTs = 0;
     _state.disposedCount++;
     return released;

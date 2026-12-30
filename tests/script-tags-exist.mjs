@@ -30,8 +30,9 @@ if (missing.length) {
 const orderChecks = [
   ["room-runtime.js", "landmarks-v2.js"],
   ["monument-data.js", "monuments.js"],
-  ["sports-core.js", "fieldgoal.js"],
-  ["sports-core.js", "gridiron.js"]
+  ["sports-feel.js", "sports-core.js"],
+  ["sports-core.js", "ballpark3d.js"],
+  ["sports-core.js", "sports-stadium.js"]
 ];
 for (const [before, after] of orderChecks) {
   const bi = checked.indexOf(before);
@@ -40,5 +41,10 @@ for (const [before, after] of orderChecks) {
     console.error(`FAIL script-tags-exist: expected ${before} (idx ${bi}) to load before ${after} (idx ${ai})`);
     process.exit(1);
   }
+}
+const removedLegacy = ["fieldgoal.js", "gridiron.js", "homerun.js", "ballgame.js"].filter((f) => checked.includes(f));
+if (removedLegacy.length) {
+  console.error(`FAIL script-tags-exist: deleted legacy sports script tag(s) still present: ${removedLegacy.join(", ")}`);
+  process.exit(1);
 }
 console.log(`PASS script-tags-exist: ${checked.length} local <script src> tags verified, tags balanced (${openCount}/${closeCount}), load-order checks passed (${orderChecks.map(([a, b]) => `${a}<${b}`).join(", ")})`);

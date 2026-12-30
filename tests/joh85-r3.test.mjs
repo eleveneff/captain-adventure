@@ -296,9 +296,9 @@ check("JOH-63 burst geometry vs .mg-card, animationend cleanup, centered stamp, 
   assert.equal(removed, true, "removes .ca-win-burst after final animationend");
 
   // Execute real fieldgoal.js step() and draw() in vm with a recording 2D canvas context
-  const fgSrc = read("fieldgoal.js");
-  const fgStepSrc = extractBalancedFunction(fgSrc, /function step\(st, dt, input, clock\)\s*\{/, "fieldgoal.js:step");
-  const fgDrawSrc = extractBalancedFunction(fgSrc, /function draw\(st, ctx\)\s*\{/, "fieldgoal.js:draw");
+  const fgSrc = read("sports-core.js").slice(0, read("sports-core.js").indexOf("function installGridiron"));
+  const fgStepSrc = extractBalancedFunction(fgSrc, /function step\(st, dt, input, clock\)\s*\{/, "sports-core.js:fieldgoal:step");
+  const fgDrawSrc = extractBalancedFunction(fgSrc, /function draw\(st, ctx\)\s*\{/, "sports-core.js:fieldgoal:draw");
 
   const texts = [];
   const scales = [];
@@ -387,6 +387,8 @@ check("JOH-63 burst geometry vs .mg-card, animationend cleanup, centered stamp, 
     drawBall: noop,
     alongNow: () => 0,
     REDUCED_MOTION_MQ: { matches: false },
+    reducedMotion: () => false,
+    motionPaused: () => false,
     window: { matchMedia() { throw new Error("matchMedia must not be called per frame inside draw()"); } },
   });
   vm.runInContext(fgStepSrc + "\n" + fgDrawSrc, fgCtx);
@@ -419,7 +421,7 @@ check("JOH-63 burst geometry vs .mg-card, animationend cleanup, centered stamp, 
   fgCtx.step(st, 0.016, { hit: {} }, 5);
   fgCtx.draw(st, canvasCtx);
   assert.ok(texts.some((t) => t.text === "LAST SECOND — Lock POWER!"), "last-second prefix preserved on POWER hint");
-  assert.match(fgSrc, /var REDUCED_MOTION_MQ\s*=/, "fieldgoal.js caches matchMedia once at module load");
+  assert.match(fgSrc, /REDUCED_MOTION_MQ|reducedMotion/, "sports-core.js caches reduced-motion preference");
   assert.doesNotMatch(fgDrawSrc, /matchMedia\(/, "fieldgoal.js draw() never calls matchMedia per frame");
 });
 

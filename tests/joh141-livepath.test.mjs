@@ -81,10 +81,9 @@ test("runtime diff vs merge base has zero banned test/webdriver/headless gates",
 
 test("core sports stall-close host path runs in vm with default state and harness globals unset", () => {
   const coreSrc = fs.readFileSync(path.join(ROOT, "sports-core.js"), "utf8");
-  const ballgameSrc = fs.readFileSync(path.join(ROOT, "ballgame.js"), "utf8");
   assert.equal(verifyHostCallPresent(coreSrc, /st\.preserveCount\s*=\s*true;/, "sports-core.js"), null);
   assert.equal(verifyHostCallPresent(coreSrc, /if\s*\(\s*st\.preserveCount\s*&&\s*\(st\.balls\s*>\s*0\s*\|\|\s*st\.strikes\s*>\s*0\)\s*\)\s*nextPitch\(st\);/, "sports-core.js"), null);
-  assert.equal(verifyHostCallPresent(ballgameSrc, /CASportsCore|S\.ensureArcade|CASportsStadium\.render/, "ballgame.js"), null);
+  assert.equal(verifyHostCallPresent(coreSrc, /S\.ensureArcade|CASportsStadium\.render/, "sports-core.js"), null);
 
   // Verify core switch resolution defaults cleanly with zero test globals
   const ctx = {
@@ -95,9 +94,10 @@ test("core sports stall-close host path runs in vm with default state and harnes
   };
   ctx.window = ctx;
   ctx.globalThis = ctx;
-  ctx.process = { env: { CA_SPORTS_IMPL: "core" } };
+  // No CA_SPORTS_IMPL override: verify default resolves cleanly to core.
   vm.runInNewContext(coreSrc, ctx, { filename: "sports-core.js" });
   assert.equal(typeof ctx.CASportsCore, "object", "CASportsCore must load without harness globals");
+  assert.equal(ctx.CASportsCore.impl(), "core", "CASportsCore must default to core");
   assert.equal(ctx.__test, undefined);
   assert.equal(ctx.navigator, undefined);
 });

@@ -3,6 +3,7 @@
    is one instanced draw for the near mesh and one for the far mesh. */
 (function (root) {
   var gl, ext, prog, bufs, meshes, buckets, draws, youScreen, bootError;
+  var bpTracker = { gl: null, orig: null, buffers: [], programs: [], textures: [], shaders: [], deletedBuffers: 0, deletedPrograms: 0, deletedTextures: 0, deletedShaders: 0 };
   var MAX = 1100;
   var STRIDE = 11;
   var HOME = [0, 0], FIRST = [63.64, 63.64], SECOND = [0, 127.28], THIRD = [-63.64, 63.64];
@@ -445,6 +446,42 @@
     canvas.height = 600;
     gl = canvas.getContext("webgl", { antialias: false, alpha: false, preserveDrawingBuffer: true });
     if (!gl) { bootError = "no webgl"; return false; }
+    if (!bpTracker.gl) {
+      bpTracker.gl = gl;
+      bpTracker.orig = {};
+      if (typeof gl.createBuffer === "function") {
+        bpTracker.orig.createBuffer = gl.createBuffer;
+        gl.createBuffer = function () {
+          var b = bpTracker.orig.createBuffer.call(gl);
+          if (b) bpTracker.buffers.push(b);
+          return b;
+        };
+      }
+      if (typeof gl.createProgram === "function") {
+        bpTracker.orig.createProgram = gl.createProgram;
+        gl.createProgram = function () {
+          var p = bpTracker.orig.createProgram.call(gl);
+          if (p) bpTracker.programs.push(p);
+          return p;
+        };
+      }
+      if (typeof gl.createTexture === "function") {
+        bpTracker.orig.createTexture = gl.createTexture;
+        gl.createTexture = function () {
+          var t = bpTracker.orig.createTexture.call(gl);
+          if (t) bpTracker.textures.push(t);
+          return t;
+        };
+      }
+      if (typeof gl.createShader === "function") {
+        bpTracker.orig.createShader = gl.createShader;
+        gl.createShader = function (kind) {
+          var s = bpTracker.orig.createShader.call(gl, kind);
+          if (s) bpTracker.shaders.push(s);
+          return s;
+        };
+      }
+    }
     ext = gl.getExtension("ANGLE_instanced_arrays");
     var vs = shader(gl.VERTEX_SHADER, [
       "attribute vec3 aPos; attribute vec3 aN; attribute vec3 aC; attribute float aW;",
@@ -1325,6 +1362,61 @@
     numbers: numbers,
     fans: crowdSize,
     error: function () { return bootError || ""; },
-    dispose: function () { gl = null; bootError = null; }
+    disposeStats: function () {
+      return {
+        buffers: bpTracker.buffers.length,
+        programs: bpTracker.programs.length,
+        textures: bpTracker.textures.length,
+        shaders: bpTracker.shaders.length,
+        deletedBuffers: bpTracker.deletedBuffers,
+        deletedPrograms: bpTracker.deletedPrograms,
+        deletedTextures: bpTracker.deletedTextures,
+        deletedShaders: bpTracker.deletedShaders
+      };
+    },
+    dispose: function () {
+      var targetGl = bpTracker.gl || gl;
+      if (targetGl) {
+        if (typeof targetGl.deleteBuffer === "function") {
+          for (var i = 0; i < bpTracker.buffers.length; i++) {
+            targetGl.deleteBuffer(bpTracker.buffers[i]);
+            bpTracker.deletedBuffers++;
+          }
+        }
+        if (typeof targetGl.deleteProgram === "function") {
+          for (var j = 0; j < bpTracker.programs.length; j++) {
+            targetGl.deleteProgram(bpTracker.programs[j]);
+            bpTracker.deletedPrograms++;
+          }
+        }
+        if (typeof targetGl.deleteTexture === "function") {
+          for (var k = 0; k < bpTracker.textures.length; k++) {
+            targetGl.deleteTexture(bpTracker.textures[k]);
+            bpTracker.deletedTextures++;
+          }
+        }
+        if (typeof targetGl.deleteShader === "function") {
+          for (var s = 0; s < bpTracker.shaders.length; s++) {
+            targetGl.deleteShader(bpTracker.shaders[s]);
+            bpTracker.deletedShaders++;
+          }
+        }
+        if (bpTracker.orig) {
+          if (bpTracker.orig.createBuffer) targetGl.createBuffer = bpTracker.orig.createBuffer;
+          if (bpTracker.orig.createProgram) targetGl.createProgram = bpTracker.orig.createProgram;
+          if (bpTracker.orig.createTexture) targetGl.createTexture = bpTracker.orig.createTexture;
+          if (bpTracker.orig.createShader) targetGl.createShader = bpTracker.orig.createShader;
+        }
+      }
+      bpTracker.buffers.length = 0;
+      bpTracker.programs.length = 0;
+      bpTracker.textures.length = 0;
+      bpTracker.shaders.length = 0;
+      bpTracker.orig = null;
+      bpTracker.gl = null;
+      gl = null;
+      ext = null;
+      bootError = null;
+    }
   };
 })(typeof window !== "undefined" ? window : globalThis);

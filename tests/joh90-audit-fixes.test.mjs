@@ -42,7 +42,7 @@ check('v51.js cave curtain has depthWrite: false', () => {
 });
 
 // 2. Zero silent catches remain in all 8 JS target files
-const jsTargets = ['v51.js', 'v50.js', 'gridiron.js', 'harbor-lodge.js', 'input-reset.js', 'monument-video.js', 'sfx.js', 'v82.js'];
+const jsTargets = ['v51.js', 'v50.js', 'sports-core.js', 'harbor-lodge.js', 'input-reset.js', 'monument-video.js', 'sfx.js', 'v82.js'];
 check('zero silent catch blocks remain in all 8 JOH-90 JS files', () => {
   for (const f of jsTargets) {
     const lines = read(f).split('\n');

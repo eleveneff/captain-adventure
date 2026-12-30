@@ -311,13 +311,6 @@ function silentCatchCheck() {
   // insertions above a legacy catch do not turn it into a false "new" hit. Each signature
   // may be consumed at most once, so a duplicated legacy catch still counts as new.
   const LEGACY_BASELINE = [
-    ["ballgame.js", "try { var arc = S.ensureArcade(root.CaptainAdventure.state()); arc.ballclub = st.clubId; arc.ballopp = st.oppId; } catch (e) {}"],
-    ["fieldgoal.js", "state(); if (!save) return; var a = S.ensureArcade(save); if (typeof a.longKick !== \"number\" || yards > a.longKick) a.longKick = yards; } catch (e) {}"],
-    ["fieldgoal.js", "r!\" : \"Nice kicking, Captain!\"; }, init: function (n) { var save = null; try { save = root.CaptainAdventure && root.CaptainAdventure.state(); } catch (e) {}"],
-    ["fieldgoal.js", "e >= 3, st.score >= 25); } } if (prev !== st.diffName) { try { S.ensureArcade(root.CaptainAdventure.state()).diff.football = st.diffName; } catch (e) {}"],
-    ["homerun.js", "g!\" : \"Great swings, Captain!\"; }, init: function (n) { var save = null; try { save = root.CaptainAdventure && root.CaptainAdventure.state(); } catch (e) {}"],
-    ["homerun.js", "var arcSave = S.ensureArcade(root.CaptainAdventure.state()); arcSave.ballclub = st.team; arcSave.ballopp = st.visitor; } catch (e) {}"],
-    ["homerun.js", "r >= 3, st.score >= 10); } } if (prev !== st.diffName) { try { S.ensureArcade(root.CaptainAdventure.state()).diff.baseball = st.diffName; } catch (e) {}"],
     ["pirate-lair.js", "ctx.Ne.v45.owned[id]=1;ctx.Cn();ctx.Vi();try{ctx.Vf(\"-\"+d.price)}catch(e){}"],
     ["sports-feel.js", "function state() { try { if (root.CaptainAdventure && root.CaptainAdventure.state) return root.CaptainAdventure.state(); } catch (e) {}"],
     ["v8.js", "root.setTimeout(function () { el.style.opacity = \"0\"; }, 200); try { if (CA.renderer && CA.renderer.compile) CA.renderer.compile(CA.scene, CA.camera); } catch (err) {}"],
@@ -491,36 +484,42 @@ async function sportsParityDualCheck() {
   const s = performance.now();
   const isCaptain = exists("harbor-lodge.js") || exists("layout.js");
   if (!isCaptain || !exists("tests/sports-parity/run.mjs")) return;
-  const [leg, core] = await Promise.all([runSportsParityImpl("legacy"), runSportsParityImpl("core")]);
+  const core = await runSportsParityImpl("core");
   const fails = [];
-  if (leg.code !== 0) fails.push("legacy exit " + leg.code + ": " + leg.tail);
   if (core.code !== 0) fails.push("core exit " + core.code + ": " + core.tail);
-  if (!leg.economy || !core.economy) {
-    fails.push("missing ECONOMY_JSON from legacy or core parity run");
+  if (!core.economy) {
+    fails.push("missing ECONOMY_JSON from core parity run");
   } else {
-    const keys = Array.from(new Set([...Object.keys(leg.economy), ...Object.keys(core.economy)])).sort();
-    const coreMisses = JSON.stringify({
+    const expectedMisses = JSON.stringify({
       home: 0, away: 0, paid: 0, over: true, phase: "final",
       hostScore: 0, hostAward: 0, ticket: 22, net: -22
     });
-    for (const k of keys) {
-      const a = JSON.stringify(leg.economy[k]);
-      const b = JSON.stringify(core.economy[k]);
-      if (a !== b) {
-        const coinKeys = ["home", "away", "paid", "hostScore", "hostAward", "ticket", "net"];
-        const coinsMatch = k === "ballgame.misses" && leg.economy[k] && core.economy[k]
-          && coinKeys.every((ck) => leg.economy[k][ck] === core.economy[k][ck])
-          && b === coreMisses;
-        if (!coinsMatch) fails.push("economy mismatch at " + k + ": legacy=" + a + " core=" + b);
-      }
+    const actualMisses = JSON.stringify(core.economy["ballgame.misses"]);
+    if (actualMisses !== expectedMisses) {
+      fails.push("ballgame.misses regression: expected=" + expectedMisses + " got=" + actualMisses);
     }
   }
-  record("8 sports parity (legacy+core)", fails.length === 0, fails.length ? fails.join(" | ") : `legacy(${leg.ms.toFixed(0)}ms) & core(${core.ms.toFixed(0)}ms) economy identical except declared core ballgame.misses stall close`, performance.now() - s);
+  record("8 sports parity (core default)", fails.length === 0, fails.length ? fails.join(" | ") : `core(${core.ms.toFixed(0)}ms) passed incl. ballgame.misses FINAL 0-0 / 0 coins`, performance.now() - s);
+}
+
+function noLegacySportsBodiesCheck() {
+  const s = performance.now();
+  const isCaptain = exists("harbor-lodge.js") || exists("layout.js");
+  if (!isCaptain) return;
+  const legacyFiles = ["fieldgoal.js", "gridiron.js", "homerun.js", "ballgame.js"];
+  const foundFiles = legacyFiles.filter((f) => exists(f));
+  const html = exists("index.html") ? read("index.html") : "";
+  const foundTags = legacyFiles.filter((f) => new RegExp("<script\\b[^>]*\\bsrc=[\x22\x27]" + f.replace(".", "\\.") + "[\x22\x27]", "i").test(html));
+  const fails = [];
+  if (foundFiles.length) fails.push("lingering legacy file(s): " + foundFiles.join(", "));
+  if (foundTags.length) fails.push("lingering index.html <script> tag(s): " + foundTags.join(", "));
+  record("9 no legacy sports bodies", fails.length === 0, fails.length ? fails.join(" | ") : "0 lingering legacy sports module files or <script> tags", performance.now() - s);
 }
 
 replayPayoutCheck();
 await nodeTests();
 await sportsParityDualCheck();
+noLegacySportsBodiesCheck();
 const failed = results.filter((r) => !r.ok);
 console.log((failed.length ? "PRECHECK FAIL" : "PRECHECK PASS") + ": " + (results.length - failed.length) + "/" + results.length + " checks passed in " + (performance.now() - t0).toFixed(0) + " ms");
 process.exit(failed.length ? 1 : 0);

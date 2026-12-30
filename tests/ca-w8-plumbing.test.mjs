@@ -221,13 +221,13 @@ await check("sports-feel.js installPhoneHud() avoids per-frame getElementById an
 });
 
 await check("sports update() loops do not call installPhoneHud() every frame", () => {
-  for (const file of ["ballgame.js", "fieldgoal.js", "gridiron.js", "homerun.js"]) {
+  for (const file of ["sports-core.js"]) {
     const src = read(file);
     const updateIdx = src.indexOf("update: function");
     assert.ok(updateIdx !== -1, `${file} has update: function`);
     const updateBlock = src.slice(updateIdx, updateIdx + 500);
     assert.doesNotMatch(updateBlock, /installPhoneHud/, `${file} update() must not call installPhoneHud()`);
-    assert.match(src, /init:\s*function[\s\S]{0,400}installPhoneHud/, `${file} init() calls installPhoneHud()`);
+    assert.match(src, /init:\s*function[\s\S]{0,1200}installPhoneHud/, `${file} init() calls installPhoneHud()`);
   }
 });
 
@@ -619,7 +619,7 @@ await check("disposeRallyObject clears disposal flag on upgradeRallyScenery rebu
 
 // 11. sports update() loops cache #mg lookup for "uniform" class toggling
 await check("fieldgoal/gridiron/homerun cache #mg element lookup for uniform class", () => {
-  for (const file of ["fieldgoal.js", "gridiron.js", "homerun.js"]) {
+  for (const file of ["sports-core.js"]) {
     const src = read(file);
     assert.doesNotMatch(src, /root\.document\.getElementById\("mg"\)\)\s*root\.document\.getElementById\("mg"\)/, `${file} no longer double-queries #mg per frame`);
     assert.match(src, /n\._mgEl/, `${file} caches #mg on n._mgEl`);

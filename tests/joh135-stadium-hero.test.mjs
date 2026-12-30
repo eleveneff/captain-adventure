@@ -10,8 +10,6 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..")
 const stadiumSrc = fs.readFileSync(path.join(ROOT, "sports-stadium.js"), "utf8");
 const ballparkSrc = fs.readFileSync(path.join(ROOT, "ballpark3d.js"), "utf8");
 const teamSrc = fs.readFileSync(path.join(ROOT, "arcade/teamColors.js"), "utf8");
-const ballgameSrc = fs.readFileSync(path.join(ROOT, "ballgame.js"), "utf8");
-const homerunSrc = fs.readFileSync(path.join(ROOT, "homerun.js"), "utf8");
 const coreSrc = fs.readFileSync(path.join(ROOT, "sports-core.js"), "utf8");
 const indexHtml = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
 
@@ -278,12 +276,12 @@ test("JOH-135 3-cycle enter/exit disposal returns 0 retained GPU/context/canvas 
   assert.equal(mock.counts.rendererDisposed, 3, "renderer must be disposed on every cycle");
 });
 
-test("JOH-135 wired in index.html, ballgame.js, homerun.js, and sports-core.js (no empty catch)", () => {
+test("JOH-135 wired in index.html and sports-core.js (no empty catch)", () => {
   const bpIdx = indexHtml.indexOf('<script src="ballpark3d.js"></script>');
   const stIdx = indexHtml.indexOf('<script src="sports-stadium.js"></script>');
-  const bgIdx = indexHtml.indexOf('<script src="ballgame.js"></script>');
-  assert.ok(bpIdx > 0 && stIdx > bpIdx && bgIdx > stIdx);
-  for (const [label, src] of [["ballgame.js", ballgameSrc], ["homerun.js", homerunSrc], ["sports-core.js", coreSrc]]) {
+  const coreIdx = indexHtml.indexOf('<script src="sports-core.js"></script>');
+  assert.ok(coreIdx > 0 && bpIdx > coreIdx && stIdx > bpIdx);
+  for (const [label, src] of [["sports-core.js", coreSrc]]) {
     assert.ok(src.includes("CASportsStadium.render(") || src.includes("_pk.render("), label + " missing stadium render hook");
     assert.ok(src.includes("CASportsStadium.dispose()"), label + " missing stadium dispose hook");
   }

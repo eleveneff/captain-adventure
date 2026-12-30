@@ -74,7 +74,7 @@ check('v51.js Rally nitro refill hysteresis prevents flicker at empty nitro', ()
 
 // 5. Readable _warnOnce tags (no bare file:N numeric tags in touched files)
 check('touched JS files use readable _warnOnce tags instead of bare numeric tags', () => {
-  for (const f of ['harbor-lodge.js', 'v51.js', 'v50.js', 'gridiron.js', 'monument-video.js']) {
+  for (const f of ['harbor-lodge.js', 'v51.js', 'v50.js', 'sports-core.js', 'monument-video.js']) {
     const src = read(f);
     const numeric = src.match(/_warnOnce\("[a-z0-9-]+:\d+"/g) || [];
     assert.deepEqual(numeric, [], `found terse numeric _warnOnce tags in ${f}: ${numeric.join(', ')}`);

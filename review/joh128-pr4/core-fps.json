@@ -1,0 +1,24 @@
+{
+  "tag": "core",
+  "base": "http://127.0.0.1:8765",
+  "fps": {
+    "fieldgoal": {
+      "fps": 4,
+      "calls": 0
+    },
+    "gridiron": {
+      "fps": 4,
+      "calls": 0
+    },
+    "derby": {
+      "fps": 11,
+      "calls": 0
+    },
+    "ballgame": {
+      "fps": 17,
+      "calls": 0
+    }
+  },
+  "shots": [],
+  "errors": []
+}

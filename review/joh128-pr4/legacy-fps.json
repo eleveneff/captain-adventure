@@ -1,0 +1,24 @@
+{
+  "tag": "legacy",
+  "base": "http://127.0.0.1:8766",
+  "fps": {
+    "fieldgoal": {
+      "fps": 4,
+      "calls": 0
+    },
+    "gridiron": {
+      "fps": 21,
+      "calls": 0
+    },
+    "derby": {
+      "fps": 11,
+      "calls": 0
+    },
+    "ballgame": {
+      "fps": 36,
+      "calls": 0
+    }
+  },
+  "shots": [],
+  "errors": []
+}

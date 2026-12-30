@@ -98,7 +98,7 @@ function flatWater(CA) {
     shader.uniforms.uTrack = { value: new THREE.Vector2(inn, out) };
     shader.vertexShader = shader.vertexShader.replace(
       "return h * calmK(x, z);",
-      "float rr = length(vec2(x, z)); float band = smoothstep(uTrack.x - 8.0, uTrack.x, rr) * (1.0 - smoothstep(uTrack.y, uTrack.y + 16.0, rr)); return h * calmK(x, z) * (1.0 - band);"
+      "float rr = length(vec2(x, z)); float seaK = smoothstep(uTrack.y, uTrack.y + 16.0, rr); return h * calmK(x, z) * seaK;"
     );
     if (shader.vertexShader.indexOf("uniform vec2 uTrack") < 0) shader.vertexShader = "uniform vec2 uTrack;\n" + shader.vertexShader;
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -107,7 +107,7 @@ function flatWater(CA) {
     );
   };
   mat.needsUpdate = true;
-  mat.customProgramCacheKey = () => "gpuwater-v82";
+  mat.customProgramCacheKey = () => "gpuwater-v82-joh153";
   const g = water.geometry;
   const p = g.parameters;
   if (p && p.widthSegments > 96) {

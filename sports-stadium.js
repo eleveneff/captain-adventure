@@ -71,7 +71,8 @@
     ribbonCtx: null, ribbonTex: null, ribbonKey: "",
     sphInst: null, boxInst: null, shadowInst: null,
     ballMesh: null, ballShadow: null,
-    scratchObj: null, scratchCol: null,
+    scratchObj: null, scratchCol: null, emitter: null,
+    lastCamFov: -1, lastCamAspect: -1,
     geometries: [], materials: [], textures: [], renderTargets: [],
     built: false, bootError: null, youScreen: null,
     draws: 0, tris: 0,
@@ -398,6 +399,15 @@
     return trackTex(tex);
   }
 
+  function fastTexture(THREE, tex, nearest) {
+    if (!tex) return tex;
+    tex.generateMipmaps = false;
+    tex.anisotropy = 1;
+    var flt = nearest ? THREE.NearestFilter : THREE.LinearFilter;
+    if (flt) { tex.minFilter = flt; tex.magFilter = flt; }
+    return trackTex(tex);
+  }
+
   function makeTurfTexture(THREE) {
     var c = makeCanvas(512, 512);
     if (!c) return null;
@@ -413,7 +423,7 @@
     var tex = new THREE.CanvasTexture(c);
     tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(3, 3); tex.colorSpace = THREE.SRGBColorSpace;
-    return trackTex(tex);
+    return fastTexture(THREE, tex, false);
   }
 
   function makeDirtTexture(THREE) {
@@ -428,7 +438,7 @@
     var tex = new THREE.CanvasTexture(c);
     tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(2, 2); tex.colorSpace = THREE.SRGBColorSpace;
-    return trackTex(tex);
+    return fastTexture(THREE, tex, false);
   }
 
   /* Lively broadcast night crowd texture band (NO empty black slabs!). */
@@ -461,8 +471,7 @@
     var tex = new THREE.CanvasTexture(c);
     tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(3, 1); tex.colorSpace = THREE.SRGBColorSpace;
-    if (THREE.NearestFilter) { tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; }
-    return trackTex(tex);
+    return fastTexture(THREE, tex, true);
   }
 
   /* Padded outfield wall with crisp seams, distance markers & 3 invented sponsor panels. */
@@ -492,7 +501,7 @@
     ctx.fillText("330", 464, 52);
     var tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    return trackTex(tex);
+    return fastTexture(THREE, tex, false);
   }
 
   function makeBoardTexture(THREE) {
@@ -501,7 +510,7 @@
     _state.boardCtx = c.getContext("2d");
     var tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    _state.boardTex = trackTex(tex);
+    _state.boardTex = fastTexture(THREE, tex, false);
     paintVideoboard(null);
     return _state.boardTex;
   }
@@ -564,7 +573,7 @@
     _state.ribbonCtx = c.getContext("2d");
     var tex = new THREE.CanvasTexture(c);
     tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace;
-    _state.ribbonTex = trackTex(tex);
+    _state.ribbonTex = fastTexture(THREE, tex, false);
     paintRibbon(null);
     return _state.ribbonTex;
   }
@@ -600,7 +609,7 @@
     ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
     var tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    return trackTex(tex);
+    return fastTexture(THREE, tex, false);
   }
 
   /* True hollow annular-arc solid (ZERO center-origin pie-wedge vertices, CCW outward winding). */
@@ -715,8 +724,8 @@
     var tierCfg = QUALITY_TIERS[_state.tier] || QUALITY_TIERS.high;
     renderer.setPixelRatio(Math.min(root.devicePixelRatio || 1, tierCfg.pixelRatioCap));
     renderer.setSize(720, 450, false);
-    renderer.shadowMap.enabled = tierCfg.shadowMap;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = false;
+    renderer.shadowMap.autoUpdate = false;
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.toneMappingExposure = 1;
 
@@ -725,38 +734,31 @@
     scene.fog = null;
     var camera = new THREE.PerspectiveCamera(32, 720 / 450, 0.4, 1200);
 
+    /* 100% MeshBasicMaterial scene: keep light refs for quality-ladder API without adding unused per-frame lights/shadows. */
     var hemi = new THREE.HemisphereLight(0x4a70a8, 0x1d2e24, 0.82);
-    scene.add(hemi);
     var key = new THREE.DirectionalLight(0xfff5e4, 2.45);
-    key.position.set(165, 220, 145);
-    key.castShadow = tierCfg.shadowMap;
-    key.shadow.mapSize.set(1024, 1024);
-    key.shadow.camera.near = 20; key.shadow.camera.far = 680;
-    key.shadow.camera.left = -195; key.shadow.camera.right = 195;
-    key.shadow.camera.top = 195; key.shadow.camera.bottom = -195;
-    key.shadow.bias = -0.0005;
-    scene.add(key);
+    key.castShadow = false;
 
     scene.background = new THREE.Color(0x0c1b36);
 
     var turfMat = trackMat(new THREE.MeshBasicMaterial({ map: makeTurfTexture(THREE) }));
     var turf = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(WALL_R + 120, 48)), turfMat);
-    turf.rotation.x = -Math.PI / 2; turf.receiveShadow = true; scene.add(turf);
+    turf.rotation.x = -Math.PI / 2; scene.add(turf);
 
     var dirtMat = trackMat(new THREE.MeshBasicMaterial({ map: makeDirtTexture(THREE) }));
     var diamond = new THREE.Mesh(trackGeo(new THREE.RingGeometry(0, 96, 4)), dirtMat);
     diamond.rotation.x = -Math.PI / 2; diamond.rotation.z = Math.PI / 4;
-    diamond.position.set(0, 0.06, 63.64); diamond.receiveShadow = true; scene.add(diamond);
+    diamond.position.set(0, 0.06, 63.64); scene.add(diamond);
 
     var wt = new THREE.Mesh(trackGeo(new THREE.RingGeometry(WALL_R - 16, WALL_R + 1.5, 42, 1, -0.82, 1.64)), dirtMat);
     wt.rotation.x = -Math.PI / 2; wt.rotation.z = Math.PI / 2;
-    wt.position.y = 0.05; wt.receiveShadow = true; scene.add(wt);
+    wt.position.y = 0.05; scene.add(wt);
 
     var hpDirt = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(13, 20)), dirtMat);
-    hpDirt.rotation.x = -Math.PI / 2; hpDirt.position.set(0, 0.08, 0); hpDirt.receiveShadow = true; scene.add(hpDirt);
+    hpDirt.rotation.x = -Math.PI / 2; hpDirt.position.set(0, 0.08, 0); scene.add(hpDirt);
 
     var mound = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(9.2, 1.15, 20)), dirtMat);
-    mound.position.set(MOUND[0], 0.56, MOUND[1]); mound.receiveShadow = true; scene.add(mound);
+    mound.position.set(MOUND[0], 0.56, MOUND[1]); scene.add(mound);
 
     var chalkMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf6f7f8 }));
     var lineGeo = trackGeo(new THREE.BoxGeometry(0.55, 0.08, WALL_R));
@@ -776,14 +778,14 @@
     /* Subtle radial grass light pools under each perimeter light tower. */
     var poolTex = makeLightPoolTexture(THREE);
     var poolMat = trackMat(new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false }));
-    var poolGeo = trackGeo(new THREE.PlaneGeometry(110, 110));
+    var poolGeo = trackGeo(new THREE.PlaneGeometry(86, 86));
     [[-120, 220], [120, 220], [-90, 95], [90, 95]].forEach(function (pt) {
       var pool = new THREE.Mesh(poolGeo, poolMat);
       pool.rotation.x = -Math.PI / 2; pool.position.set(pt[0], 0.10, pt[1]); scene.add(pool);
     });
 
     var wallTex = makeWallTexture(THREE);
-    var wallMat = trackMat(new THREE.MeshBasicMaterial({ map: wallTex, side: THREE.DoubleSide }));
+    var wallMat = trackMat(new THREE.MeshBasicMaterial({ map: wallTex, side: THREE.BackSide }));
     var capMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xffd23f }));
     var wall = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(WALL_R, WALL_R, 9.6, 28, 1, true, -0.80, 1.60)), wallMat);
     wall.position.y = 4.8; scene.add(wall);
@@ -885,7 +887,7 @@
     scene.add(sphInst); scene.add(boxInst);
 
     var ballMesh = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(1.15, 12, 10)), trackMat(new THREE.MeshBasicMaterial({ color: 0xffffff })));
-    var ballShadow = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(1.8, 12)), trackMat(new THREE.MeshBasicMaterial({ color: 0x050a12, transparent: true, opacity: 0.48 })));
+    var ballShadow = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(1.8, 12)), trackMat(new THREE.MeshBasicMaterial({ color: 0x050a12, transparent: true, opacity: 0.48, depthWrite: false })));
     ballShadow.rotation.x = -Math.PI / 2; ballShadow.position.y = 0.12;
     ballMesh.visible = false; ballShadow.visible = false;
     scene.add(ballMesh); scene.add(ballShadow);
@@ -904,6 +906,8 @@
     _state.sphInst = sphInst; _state.boxInst = boxInst; _state.shadowInst = null;
     _state.ballMesh = ballMesh; _state.ballShadow = ballShadow;
     _state.scratchObj = new THREE.Object3D(); _state.scratchCol = new THREE.Color();
+    _state.emitter = createPlayerEmitter();
+    freezeStaticMatrices(scene);
     _state.built = true; _state.bootError = null;
     updateCounts();
     return true;
@@ -920,7 +924,7 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(text, 32, 34);
-      var tex = trackTex(new THREE.CanvasTexture(c));
+      var tex = fastTexture(THREE, new THREE.CanvasTexture(c), false);
       tex.colorSpace = THREE.SRGBColorSpace;
       mat = trackMat(new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
     } else {
@@ -940,44 +944,62 @@
     mesh.visible = true;
   }
 
+  function freezeStaticMatrices(scene) {
+    if (!scene || typeof scene.traverse !== "function") return;
+    scene.traverse(function (obj) {
+      if (!obj.isMesh || obj.isInstancedMesh) return;
+      if (obj === _state.ballMesh || obj === _state.ballShadow) return;
+      if (obj === _state.numBatter || obj === _state.numPitcher || obj === _state.batMesh) return;
+      obj.matrixAutoUpdate = false;
+      if (typeof obj.updateMatrix === "function") obj.updateMatrix();
+    });
+  }
+
   function mergeBowlMeshes(THREE, scene) {
     if (!scene || typeof scene.traverse !== "function") return;
-    var bowls = [];
+    var byId = {};
     scene.traverse(function (obj) {
-      if (obj.isMesh && obj.userData && obj.userData.bowlId && obj.geometry && obj.geometry.attributes) bowls.push(obj);
-    });
-    if (bowls.length < 2) return;
-    var pos = [], nrm = [], uv = [], idx = [], base = 0;
-    bowls.forEach(function (mesh) {
-      var g = mesh.geometry;
-      var p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
-      if (!p || !p.array) return;
-      for (var i = 0; i < p.count; i++) {
-        pos.push(p.getX ? p.getX(i) : p.array[i * 3], p.getY ? p.getY(i) : p.array[i * 3 + 1], p.getZ ? p.getZ(i) : p.array[i * 3 + 2]);
-        if (n && n.array) nrm.push(n.getX ? n.getX(i) : n.array[i * 3], n.getY ? n.getY(i) : n.array[i * 3 + 1], n.getZ ? n.getZ(i) : n.array[i * 3 + 2]);
-        else nrm.push(0, 1, 0);
-        if (u && u.array) uv.push(u.getX ? u.getX(i) : u.array[i * 2], u.getY ? u.getY(i) : u.array[i * 2 + 1]);
-        else uv.push(0, 0);
+      if (obj.isMesh && obj.userData && obj.userData.bowlId && obj.geometry && obj.geometry.attributes) {
+        var id = obj.userData.bowlId;
+        (byId[id] || (byId[id] = [])).push(obj);
       }
-      if (g.index && g.index.array) {
-        for (var k = 0; k < g.index.count; k++) idx.push(base + (g.index.array[k]));
-      } else {
-        for (var v = 0; v < p.count; v++) idx.push(base + v);
-      }
-      base += p.count;
-      mesh.visible = false;
     });
-    if (!pos.length) return;
-    var geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
-    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-    geo.setIndex(idx);
-    trackGeo(geo);
-    var merged = new THREE.Mesh(geo, bowls[0].material);
-    merged.frustumCulled = false;
-    merged.name = "stands-merged";
-    scene.add(merged);
+    Object.keys(byId).forEach(function (id) {
+      var bowls = byId[id];
+      if (bowls.length < 2) return;
+      var pos = [], nrm = [], uv = [], idx = [], base = 0;
+      bowls.forEach(function (mesh) {
+        var g = mesh.geometry;
+        var p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
+        if (!p || !p.array) return;
+        for (var i = 0; i < p.count; i++) {
+          pos.push(p.getX ? p.getX(i) : p.array[i * 3], p.getY ? p.getY(i) : p.array[i * 3 + 1], p.getZ ? p.getZ(i) : p.array[i * 3 + 2]);
+          if (n && n.array) nrm.push(n.getX ? n.getX(i) : n.array[i * 3], n.getY ? n.getY(i) : n.array[i * 3 + 1], n.getZ ? n.getZ(i) : n.array[i * 3 + 2]);
+          else nrm.push(0, 1, 0);
+          if (u && u.array) uv.push(u.getX ? u.getX(i) : u.array[i * 2], u.getY ? u.getY(i) : u.array[i * 2 + 1]);
+          else uv.push(0, 0);
+        }
+        if (g.index && g.index.array) {
+          for (var k = 0; k < g.index.count; k++) idx.push(base + g.index.array[k]);
+        } else {
+          for (var v = 0; v < p.count; v++) idx.push(base + v);
+        }
+        base += p.count;
+        mesh.visible = false;
+      });
+      if (!pos.length) return;
+      var geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      if (typeof geo.computeBoundingSphere === "function") geo.computeBoundingSphere();
+      trackGeo(geo);
+      var merged = new THREE.Mesh(geo, bowls[0].material);
+      merged.frustumCulled = true;
+      merged.name = "stands-" + id;
+      scene.add(merged);
+    });
   }
 
   function mergeStaticMeshes(THREE, scene) {
@@ -1025,9 +1047,10 @@
       geo.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
       geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
       geo.setIndex(idx);
+      if (typeof geo.computeBoundingSphere === "function") geo.computeBoundingSphere();
       trackGeo(geo);
       var merged = new THREE.Mesh(geo, meshes[0].material);
-      merged.frustumCulled = false;
+      merged.frustumCulled = true;
       scene.add(merged);
       meshes.forEach(function (m) { if (m.parent) m.parent.remove(m); });
     });
@@ -1095,13 +1118,19 @@
     paintRibbon(st);
 
     var cam = cameraFor(st), camera = _state.camera;
-    camera.fov = (cam.fov || 0.7) * 180 / Math.PI;
-    camera.aspect = _state.canvas.width / _state.canvas.height;
+    var nextFov = (cam.fov || 0.7) * 180 / Math.PI;
+    var nextAspect = _state.canvas.width / _state.canvas.height;
+    if (nextFov !== _state.lastCamFov || nextAspect !== _state.lastCamAspect) {
+      camera.fov = nextFov;
+      camera.aspect = nextAspect;
+      camera.updateProjectionMatrix();
+      _state.lastCamFov = nextFov;
+      _state.lastCamAspect = nextAspect;
+    }
     camera.position.set(cam.eye[0], cam.eye[1], cam.eye[2]);
     camera.lookAt(cam.at[0], cam.at[1], cam.at[2]);
-    camera.updateProjectionMatrix();
 
-    var em = createPlayerEmitter();
+    var em = _state.emitter || (_state.emitter = createPlayerEmitter());
     em.reset();
     _state.youScreen = null;
     var kits = figureKits(st);
@@ -1239,7 +1268,8 @@
     _state.sphInst = null; _state.boxInst = null; _state.shadowInst = null;
     _state.ballMesh = null; _state.ballShadow = null;
     _state.numBatter = null; _state.numPitcher = null; _state.batMesh = null;
-    _state.scratchObj = null; _state.scratchCol = null;
+    _state.scratchObj = null; _state.scratchCol = null; _state.emitter = null;
+    _state.lastCamFov = -1; _state.lastCamAspect = -1;
     _state.built = false; _state.bootError = null; _state.youScreen = null;
     _state.draws = 0; _state.tris = 0; _state.lastFrameTs = 0;
     _state.disposedCount++;

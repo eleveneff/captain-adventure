@@ -3551,8 +3551,24 @@ body.v51-racing #v51-race{display:block}
       c.fov = baseFov;
       if (c.updateProjectionMatrix) c.updateProjectionMatrix();
     }
+    const _sh = c.userData && c.userData.__rallyShakeOffset;
+    if (_sh && _sh.active && c.position) {
+      c.position.x -= _sh.x; c.position.y -= _sh.y; c.position.z -= _sh.z;
+      _sh.x = 0; _sh.y = 0; _sh.z = 0; _sh.active = false;
+    }
     if (c.rotation) c.rotation.z = 0;
     rallyFovActive = false;
+  }
+  function clearRallyShake(cam) {
+    const off = cam && cam.userData && cam.userData.__rallyShakeOffset;
+    if (!off || !off.active) return;
+    cam.position.x -= off.x;
+    cam.position.y -= off.y;
+    cam.position.z -= off.z;
+    off.x = 0;
+    off.y = 0;
+    off.z = 0;
+    off.active = false;
   }
   function ensureRallyVisible(on) {
     if (!CA.scene) return;
@@ -6496,6 +6512,7 @@ body.v51-racing #v51-race{display:block}
     if (race && !race.over && race.pose) {
       if (CA.captain) CA.captain.visible = false;
       ensureRallyVisible(true);
+      clearRallyShake(cam);
       const p = race.pose;
       const hx = Math.sin(p.heading);
       const hz = Math.cos(p.heading);
@@ -6508,18 +6525,16 @@ body.v51-racing #v51-race{display:block}
       if (!reduceShake && race.shake) {
         const s = race.shake;
         const t = performance.now() * 0.001;
-        cam.position.x += Math.sin(t * 37.1) * s * 0.18;
-        cam.position.y += Math.cos(t * 29.4) * s * 0.12;
-        cam.position.z += Math.sin(t * 23.7) * s * 0.18;
+        const sx = Math.sin(t * 37.1) * s * 0.18;
+        const sy = Math.cos(t * 29.4) * s * 0.12;
+        const sz = Math.sin(t * 23.7) * s * 0.18;
+        cam.position.x += sx;
+        cam.position.y += sy;
+        cam.position.z += sz;
+        if (!cam.userData) cam.userData = {};
+        cam.userData.__rallyShakeOffset = { x: sx, y: sy, z: sz, active: true };
       }
-      const baseFov = (cam.userData && cam.userData.baseFov != null) ? cam.userData.baseFov : 55;
-      const boostFrac = Math.max(0, Math.min(1, race.boostBlend != null ? race.boostBlend : ((race.speed || 1) - 1) / 0.85));
-      const targetFov = baseFov + boostFrac * 8;
       rallyFovActive = true;
-      if (Math.abs((cam.fov || baseFov) - targetFov) > 0.05) {
-        cam.fov = targetFov;
-        cam.updateProjectionMatrix();
-      }
       if (race.roll) cam.rotation.z += race.roll;
       fadeChase();
       return;
@@ -6770,7 +6785,6 @@ body.v51-racing #v51-race{display:block}
         }
       }
     }
-    prepView();
     if (CA.captain && (!CA.mode || CA.mode === "walk")) {
       const p = CA.captain.position;
       const onIsle = Math.hypot(p.x - isle.cx, p.z - isle.cz) < isle.R + 8;
@@ -6893,8 +6907,10 @@ body.v51-racing #v51-race{display:block}
     if (!renderer || renderer.__v51) return;
     const prev = renderer.render.bind(renderer);
     renderer.render = function (scene, camera) {
+      const activeCam = camera || CA.camera;
       try { prepView(); } catch (err) { _warnOnce("v51:prep-view", err); }
-      return prev(scene, camera || CA.camera);
+      try { return prev(scene, activeCam); }
+      finally { clearRallyShake(CA.camera); }
     };
     renderer.__v51 = 1;
   }

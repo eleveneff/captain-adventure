@@ -367,8 +367,10 @@ function syncDynamicSky(CA, force) {
 }
 
 function beforeRender(CA, cam) {
-  if (window.__v82Ride) return;
-  if (window.CAWorldCovered && window.CAWorldCovered()) return;
+  if (window.__v82Ride || (window.CAWorldCovered && window.CAWorldCovered())) {
+    window.__v82OwnsBlueFlameCam = false;
+    return;
+  }
   syncDynamicSky(CA, false);
   if (document.body.classList.contains("v51-racing") && !window.__v82StandaloneRally) {
     const road = CA.scene.getObjectByName("v51-rally-road");
@@ -376,11 +378,15 @@ function beforeRender(CA, cam) {
     const set = CA.scene.getObjectByName("v51-rally-set");
     if (set) set.visible = true;
   }
-  if (window.__libertyCam && window.__libertyCam.x != null) return;
+  if (window.__libertyCam && window.__libertyCam.x != null) {
+    window.__v82OwnsBlueFlameCam = false;
+    return;
+  }
   const mode = CA.mode;
   if (mode === "blueflame") {
     const car = CA.VEH && CA.VEH.blueflame;
     if (car && car.obj) {
+      window.__v82OwnsBlueFlameCam = true;
       const nowMs = performance.now();
       const dt = lastFrameMs ? Math.max(0.001, Math.min(0.05, (nowMs - lastFrameMs) / 1000)) : 1 / 60;
       lastFrameMs = nowMs;
@@ -398,7 +404,11 @@ function beforeRender(CA, cam) {
       }
       if (lines) lines.update(0, 0.5, 0, Math.min(1, Math.abs(car.v || 0) / 80), performance.now() / 1000);
       countView(CA, "blueflame");
+    } else {
+      window.__v82OwnsBlueFlameCam = false;
     }
+  } else {
+    window.__v82OwnsBlueFlameCam = false;
   }
   ladder(CA, 0.016);
 }

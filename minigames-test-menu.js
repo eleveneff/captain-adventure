@@ -317,12 +317,13 @@
     "#ca-mg-test-btn{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));z-index:45;min-width:48px;min-height:48px;padding:0 16px;border-radius:999px;border:3px solid #ffd23f;background:#0d2748;color:#fff;font:800 15px/1 'Trebuchet MS',system-ui,sans-serif;cursor:pointer;touch-action:manipulation;box-shadow:0 4px 14px rgba(0,0,0,.4)}",
     "#ca-mg-test-menu{position:fixed;inset:0;z-index:75;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(7,13,24,.78);box-sizing:border-box;font-family:'Trebuchet MS',system-ui,sans-serif}",
     "#ca-mg-test-menu.hidden{display:none}",
-    ".ca-mg-test-card{width:min(540px,calc(100vw - 32px));max-height:min(82vh,720px);display:flex;flex-direction:column;background:#e8f4ff;color:#0d2748;border:4px solid #1e88e5;border-radius:20px;padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.5);box-sizing:border-box}",
+    ".ca-mg-test-card{width:min(680px,calc(100vw - 32px));max-height:min(82vh,720px);display:flex;flex-direction:column;background:#e8f4ff;color:#0d2748;border:4px solid #1e88e5;border-radius:20px;padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.5);box-sizing:border-box}",
     ".ca-mg-test-hdr{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}",
     ".ca-mg-test-hdr h2{margin:0;font-size:22px;font-weight:900}",
     ".ca-mg-test-note{margin:0 0 10px;font-size:13px;font-weight:700;color:#1e4a7a}",
     "#ca-mg-test-close{min-width:48px;min-height:48px;border:0;border-radius:999px;background:#0d2748;color:#fff;font:900 18px/1 inherit;cursor:pointer;touch-action:manipulation}",
-    ".ca-mg-test-list{display:flex;flex-direction:column;gap:8px;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-right:4px}",
+    ".ca-mg-test-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-right:4px}",
+    "@media (max-width:560px){.ca-mg-test-list{grid-template-columns:1fr}}",
     ".ca-mg-test-item{min-width:48px;min-height:52px;width:100%;padding:10px 14px;border:2px solid #1e88e5;border-radius:14px;background:#fff;color:#0d2748;font:800 16px/1.2 inherit;text-align:left;cursor:pointer;touch-action:manipulation}",
     ".ca-mg-test-item:active{background:#d7ecff}"
   ].join("\n");

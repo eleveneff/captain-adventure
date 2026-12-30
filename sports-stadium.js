@@ -78,7 +78,8 @@
     draws: 0, tris: 0,
     tier: "high", avgFrameMs: 16.6, slowFrames: 0, lastFrameTs: 0,
     tierLog: [], disposedCount: 0,
-    boardDraws: 0, ribbonDraws: 0
+    boardDraws: 0, ribbonDraws: 0,
+    glTracker: null
   };
 
   function warn(tag, err) {
@@ -714,14 +715,19 @@
     var canvas = doc.createElement("canvas");
     canvas.width = 720; canvas.height = 450;
     mountVisibleCanvas(doc, canvas);
+    var glTracker = createGlTracker(canvas);
     var renderer;
     try {
       renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: "high-performance" });
     } catch (e) {
+      if (glTracker) glTracker.restore();
       _state.bootError = "webgl2-init:" + (e && e.message ? e.message : e);
       warn("webgl2-init", e);
       return false;
+    } finally {
+      if (glTracker) glTracker.restoreGetContext();
     }
+    _state.glTracker = glTracker;
     renderer.setPixelRatio(1);
     renderer.setSize(720, 450, false);
     renderer.shadowMap.enabled = false;
@@ -1281,9 +1287,108 @@
     };
   }
 
+  /* Track raw GPU handles created on this stadium canvas's own WebGL context so
+     dispose() releases Three.js internal fallback textures (4) and framebuffers (3)
+     that WebGLRenderer.dispose() omits before forceContextLoss(). */
+  function createGlTracker(canvas) {
+    if (!canvas || typeof canvas.getContext !== "function") return null;
+    var origGetContext = canvas.getContext;
+    var gl = null;
+    var originals = {};
+    var sets = {
+      buffers: typeof Set === "function" ? new Set() : null,
+      textures: typeof Set === "function" ? new Set() : null,
+      framebuffers: typeof Set === "function" ? new Set() : null,
+      renderbuffers: typeof Set === "function" ? new Set() : null
+    };
+    if (!sets.buffers) return null;
+    var pairs = [
+      ["createBuffer", "deleteBuffer", "buffers"],
+      ["createTexture", "deleteTexture", "textures"],
+      ["createFramebuffer", "deleteFramebuffer", "framebuffers"],
+      ["createRenderbuffer", "deleteRenderbuffer", "renderbuffers"]
+    ];
+    function attach(ctx) {
+      if (!ctx || gl) return;
+      gl = ctx;
+      for (var i = 0; i < pairs.length; i++) {
+        (function (cName, dName, key) {
+          if (typeof gl[cName] !== "function" || typeof gl[dName] !== "function") return;
+          var origC = gl[cName];
+          var origD = gl[dName];
+          originals[cName] = origC;
+          originals[dName] = origD;
+          gl[cName] = function () {
+            var obj = origC.apply(this, arguments);
+            if (obj) sets[key].add(obj);
+            return obj;
+          };
+          gl[dName] = function (obj) {
+            if (obj) sets[key].delete(obj);
+            return origD.apply(this, arguments);
+          };
+        })(pairs[i][0], pairs[i][1], pairs[i][2]);
+      }
+    }
+    canvas.getContext = function (type) {
+      var ctx = origGetContext.apply(this, arguments);
+      if (ctx && (type === "webgl2" || type === "webgl" || type === "experimental-webgl")) {
+        attach(ctx);
+      }
+      return ctx;
+    };
+    function restoreGetContext() {
+      if (canvas.getContext !== origGetContext) canvas.getContext = origGetContext;
+    }
+    function restore() {
+      restoreGetContext();
+      if (!gl) return;
+      for (var name in originals) {
+        if (Object.prototype.hasOwnProperty.call(originals, name)) gl[name] = originals[name];
+      }
+      originals = {};
+    }
+    function releaseRemaining() {
+      var freed = { buffers: 0, textures: 0, framebuffers: 0, renderbuffers: 0 };
+      if (!gl) { restore(); return freed; }
+      for (var i = 0; i < pairs.length; i++) {
+        var dName = pairs[i][1];
+        var key = pairs[i][2];
+        var origD = originals[dName] || gl[dName];
+        if (typeof origD === "function") {
+          sets[key].forEach(function (obj) {
+            try { origD.call(gl, obj); freed[key]++; } catch (e) { warn("dispose-gl-" + key, e); }
+          });
+        }
+        sets[key].clear();
+      }
+      restore();
+      gl = null;
+      return freed;
+    }
+    return {
+      restoreGetContext: restoreGetContext,
+      restore: restore,
+      releaseRemaining: releaseRemaining
+    };
+  }
+
   /* Full explicit GPU, shadow-map, render-list, context, and DOM canvas disposal. */
   function dispose() {
-    var rel = { geometries: 0, materials: 0, textures: 0, renderTargets: 0, shadowMaps: 0, canvases: 0 };
+    var rel = { geometries: 0, materials: 0, textures: 0, renderTargets: 0, shadowMaps: 0, instancedMeshes: 0, glBuffers: 0, glTextures: 0, glFramebuffers: 0, glRenderbuffers: 0, canvases: 0 };
+    var seenInst = typeof Set === "function" ? new Set() : null;
+    function disposeInst(mesh) {
+      if (!mesh || typeof mesh.dispose !== "function") return;
+      if (seenInst) { if (seenInst.has(mesh)) return; seenInst.add(mesh); }
+      mesh.dispose();
+      rel.instancedMeshes++;
+    }
+    if (_state.scene && typeof _state.scene.traverse === "function") {
+      _state.scene.traverse(function (o) { if (o && o.isInstancedMesh) disposeInst(o); });
+    }
+    if (_state.sphInst) disposeInst(_state.sphInst);
+    if (_state.boxInst) disposeInst(_state.boxInst);
+    if (_state.shadowInst) disposeInst(_state.shadowInst);
     _state.geometries.forEach(function (g) { if (g && g.dispose) { g.dispose(); rel.geometries++; } });
     _state.materials.forEach(function (m) { if (m && m.dispose) { m.dispose(); rel.materials++; } });
     _state.textures.forEach(function (t) { if (t && t.dispose) { t.dispose(); rel.textures++; } });
@@ -1305,9 +1410,17 @@
     if (_state.renderer) {
       if (_state.renderer.renderLists && _state.renderer.renderLists.dispose) _state.renderer.renderLists.dispose();
       if (_state.renderer.dispose) _state.renderer.dispose();
-      if (typeof _state.renderer.forceContextLoss === "function") {
-        try { _state.renderer.forceContextLoss(); } catch (e) { warn("dispose-context", e); }
-      }
+    }
+    if (_state.glTracker) {
+      var glFreed = _state.glTracker.releaseRemaining();
+      rel.glBuffers = glFreed.buffers;
+      rel.glTextures = glFreed.textures;
+      rel.glFramebuffers = glFreed.framebuffers;
+      rel.glRenderbuffers = glFreed.renderbuffers;
+      _state.glTracker = null;
+    }
+    if (_state.renderer && typeof _state.renderer.forceContextLoss === "function") {
+      try { _state.renderer.forceContextLoss(); } catch (e) { warn("dispose-context", e); }
     }
     if (_state.canvas) {
       if (_state.canvas.parentNode && _state.canvas.parentNode.removeChild) _state.canvas.parentNode.removeChild(_state.canvas);

@@ -85,8 +85,23 @@
       mode: ca.mode || "walk",
       x: null, y: null, z: null,
       rotY: null,
-      camPos: null
+      camPos: null,
+      saveJson: null,
+      ls: null
     };
+    /* Test play must leave saves untouched: keep a copy of the save object and localStorage. */
+    try {
+      if (typeof ca.state === "function" && ca.state()) snap.saveJson = JSON.stringify(ca.state());
+    } catch (e) { snap.saveJson = null; }
+    try {
+      if (root.localStorage) {
+        snap.ls = {};
+        for (var li = 0; li < root.localStorage.length; li++) {
+          var lk = root.localStorage.key(li);
+          snap.ls[lk] = root.localStorage.getItem(lk);
+        }
+      }
+    } catch (e) { snap.ls = null; }
     if (ca.captain && ca.captain.position) {
       snap.x = ca.captain.position.x;
       snap.y = ca.captain.position.y;
@@ -127,6 +142,48 @@
       ca.cameraObj.position.set(target.camPos.x, target.camPos.y, target.camPos.z);
     }
     if (typeof ca.snapCamera === "function") ca.snapCamera();
+    restoreSave(target, ca);
+  }
+
+  function restoreSave(target, ca) {
+    try {
+      if (target.saveJson && typeof ca.state === "function" && ca.state()) {
+        var live = ca.state();
+        var saved = JSON.parse(target.saveJson);
+        if (JSON.stringify(live) !== target.saveJson) {
+          for (var k in live) {
+            if (Object.prototype.hasOwnProperty.call(live, k)) delete live[k];
+          }
+          for (var sk in saved) {
+            if (Object.prototype.hasOwnProperty.call(saved, sk)) live[sk] = saved[sk];
+          }
+        }
+      }
+    } catch (e) {
+      if (root.console && root.console.warn) root.console.warn("mg-test:restore-save", e);
+    }
+    try {
+      var ls = root.localStorage;
+      if (target.ls && ls) {
+        var changed = ls.length !== Object.keys(target.ls).length;
+        for (var key in target.ls) {
+          if (Object.prototype.hasOwnProperty.call(target.ls, key) && ls.getItem(key) !== target.ls[key]) changed = true;
+        }
+        if (changed) {
+          var extra = [];
+          for (var xi = 0; xi < ls.length; xi++) {
+            var xk = ls.key(xi);
+            if (!Object.prototype.hasOwnProperty.call(target.ls, xk)) extra.push(xk);
+          }
+          for (var ri = 0; ri < extra.length; ri++) ls.removeItem(extra[ri]);
+          for (var wk in target.ls) {
+            if (Object.prototype.hasOwnProperty.call(target.ls, wk) && ls.getItem(wk) !== target.ls[wk]) ls.setItem(wk, target.ls[wk]);
+          }
+        }
+      }
+    } catch (e) {
+      if (root.console && root.console.warn) root.console.warn("mg-test:restore-storage", e);
+    }
   }
 
   function clearInputs(reason) {

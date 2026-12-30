@@ -439,4 +439,77 @@ test("13. P2 v82-track.js keeps BoxGeometry on 4 textured signs and makeTrackBox
   assert.match(trackSrc, /new THREE\.BoxGeometry\(1\.45, 0\.96, 0\.12\),/);
 });
 
-console.log(`ALL ${passed}/13 JOH-92 TIER 3 CHECKS PASSED.`);
+test("14. getCA resolves window.CaptainAdventure for live boat origin, visited state, and camera scaling", () => {
+  const THREE = makeMockTHREE();
+  const scene = new THREE.Group();
+  const env = makeMockEnv();
+  env.win.CaptainAdventure = {
+    scene,
+    getMode: () => "motorboat",
+    VEH: { motorboat: { obj: { position: { x: 400, y: 0.5, z: 200 } } } },
+    captain: { position: { x: 0, y: 1.5, z: 0 } },
+    camera: { position: { x: 400, y: 10, z: 240 } },
+    state: () => ({ v51: { landmarks: { home: true, cartographer: true } } })
+  };
+  const h = T3.create({ THREE, window: env.win, document: env.doc });
+  const moved = h.step(0.032);
+  assert.equal(moved, true);
+  assert.equal(h.getStats().lastTargetId, "pearl_harbor");
+  h.dispose();
+});
+
+test("15. Pearl Harbor target stays active while unfinished and clears once quest is completed", () => {
+  const phTarget = T3.DEFAULT_TARGETS.find((t) => t.id === "pearl_harbor");
+  assert.ok(phTarget, "DEFAULT_TARGETS must include pearl_harbor");
+  assert.equal(phTarget.x, 420);
+  assert.equal(phTarget.z, 210);
+
+  const THREE = makeMockTHREE();
+  const scene = new THREE.Group();
+  const env = makeMockEnv();
+  let phCompleted = false;
+  env.win.__pearlHarbor = { getQuestState: () => ({ completed: phCompleted }) };
+  const visitedBase = new Set(T3.DEFAULT_TARGETS.filter((t) => t.id !== "pearl_harbor").map((t) => t.id));
+  const h = T3.create({ THREE, scene, window: env.win, document: env.doc });
+
+  h.step(0.032, { origin: { x: 350, y: 1.5, z: 180 }, visited: visitedBase });
+  assert.equal(h.getStats().lastTargetId, "pearl_harbor");
+
+  phCompleted = true;
+  h.step(0.032, { origin: { x: 350, y: 1.5, z: 180 }, visited: visitedBase });
+  assert.equal(h.getStats().lastTargetId, null);
+  h.dispose();
+});
+
+test("16. 5-cycle attach/step/dispose leaves 0 scene children, 0 listeners, and all GPU objects disposed", () => {
+  const THREE = makeMockTHREE();
+  const scene = new THREE.Group();
+  const env = makeMockEnv();
+  for (let cycle = 0; cycle < 5; cycle++) {
+    const h1 = T3.attach({ THREE, scene, window: env.win, document: env.doc });
+    const h2 = T3.attach({ THREE, scene, window: env.win, document: env.doc });
+    assert.equal(h1, h2, "attach() must return existing live handle on duplicate call");
+    assert.equal(scene.children.length, 1);
+    assert.equal(env.listeners.doc.length, 1);
+    assert.equal(env.listeners.mq.length, 1);
+    const children = [...h1.root.children];
+    assert.equal(h1.step(0.032, { origin: { x: 0, y: 1.5, z: 0 } }), true);
+    h1.dispose();
+    assert.equal(scene.children.length, 0, `cycle ${cycle + 1} must leave 0 scene children`);
+    assert.equal(env.listeners.doc.length, 0, `cycle ${cycle + 1} must leave 0 doc listeners`);
+    assert.equal(env.listeners.mq.length, 0, `cycle ${cycle + 1} must leave 0 matchMedia listeners`);
+    for (const c of children) {
+      assert.equal(c.geometry.disposed, true);
+      assert.equal(c.material.disposed, true);
+    }
+  }
+});
+
+test("17. index.html pageshow guards against nulling live __ambientT3 and passes propKit", () => {
+  const idxSrc = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
+  assert.match(idxSrc, /CAWorldAmbientT3\.attach\(\{[^}]*propKit:\s*window\.PropKit/);
+  assert.match(idxSrc, /var t3 = window\.__ambientT3;\s*if \(t3 && t3\.getStats && t3\.getStats\(\)\.disposed\) window\.__ambientT3 = null;/);
+  assert.match(idxSrc, /var ph = window\.__pearlHarbor;\s*if \(ph && ph\.getStats && ph\.getStats\(\)\.disposed\) window\.__pearlHarbor = null;/);
+});
+
+console.log(`ALL ${passed}/17 JOH-92 TIER 3 CHECKS PASSED.`);

@@ -14,7 +14,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "joh-92-t3-1.0.0";
+  const VERSION = "joh-92-t3-1.1.0";
 
   const DEFAULT_TARGETS = Object.freeze([
     { id: "home", label: "Home Island", x: 0, y: 1.5, z: 0 },
@@ -23,7 +23,8 @@
     { id: "harbor", label: "Harbor Isle", x: 38, y: 2.4, z: -26 },
     { id: "liberty", label: "Liberty Isle", x: -58, y: 4.5, z: -42 },
     { id: "rushmore", label: "Mount Rushmore", x: 66, y: 5.0, z: 34 },
-    { id: "arch", label: "Gateway Arch", x: -46, y: 4.8, z: 48 }
+    { id: "arch", label: "Gateway Arch", x: -46, y: 4.8, z: 48 },
+    { id: "pearl_harbor", label: "Pearl Harbor Memorial", x: 420, y: 3.5, z: 210 }
   ]);
 
   const DEFAULT_BUOYS = Object.freeze([
@@ -54,6 +55,48 @@
 
   function getDoc() {
     return typeof document !== "undefined" ? document : null;
+  }
+
+  function getCA(w) {
+    if (!w) return null;
+    return w.CaptainAdventure || w.CA || null;
+  }
+
+  function resolvePlayerOrigin(ca, fallback) {
+    if (ca) {
+      const mode = typeof ca.getMode === "function" ? ca.getMode() : null;
+      if (mode && mode !== "walk" && ca.VEH && ca.VEH[mode] && ca.VEH[mode].obj && ca.VEH[mode].obj.position) {
+        return ca.VEH[mode].obj.position;
+      }
+      if (ca.captain && ca.captain.position) {
+        return ca.captain.position;
+      }
+    }
+    return fallback;
+  }
+
+  function resolveVisited(w, ca, explicitVisited) {
+    const base = explicitVisited || (ca && typeof ca.state === "function" && ca.state()?.v51?.landmarks) || null;
+    const ph = w && w.__pearlHarbor;
+    const phDone = !!(ph && typeof ph.getQuestState === "function" && ph.getQuestState()?.completed);
+    if (!phDone) return base;
+    if (typeof base === "function") {
+      return (id, target) => id === "pearl_harbor" || !!base(id, target);
+    }
+    const merged = new Set();
+    if (base) {
+      if (typeof base.forEach === "function" && typeof base.has === "function") {
+        base.forEach((id) => merged.add(id));
+      } else if (Array.isArray(base)) {
+        for (let i = 0; i < base.length; i++) merged.add(base[i]);
+      } else if (typeof base === "object") {
+        for (const k in base) {
+          if (Object.prototype.hasOwnProperty.call(base, k) && base[k]) merged.add(k);
+        }
+      }
+    }
+    merged.add("pearl_harbor");
+    return merged;
   }
 
   function clamp(v, lo, hi) {
@@ -394,7 +437,8 @@
     if (!THREE) {
       throw new Error("CAWorldAmbientT3.create requires THREE (WebGL2)");
     }
-    const scene = o.scene || (w && w.CA && w.CA.scene);
+    const caInit = getCA(w);
+    const scene = o.scene || (caInit && caInit.scene);
     if (!scene) {
       throw new Error("CAWorldAmbientT3.create requires a Three.js scene");
     }
@@ -706,9 +750,10 @@
       animTime += safeDt;
       activeFrames += 1;
 
-      const origin = ctx.origin || (w && w.CA && w.CA.captain && w.CA.captain.position) || defaultOrigin;
-      const visited = ctx.visited || (w && w.CA && typeof w.CA.state === "function" && w.CA.state()?.v51?.landmarks) || null;
-      const camPos = ctx.camPos || (w && w.CA && w.CA.camera && w.CA.camera.position) || null;
+      const ca = getCA(w);
+      const origin = ctx.origin || resolvePlayerOrigin(ca, defaultOrigin);
+      const visited = resolveVisited(w, ca, ctx.visited);
+      const camPos = ctx.camPos || (ca && ca.camera && ca.camera.position) || null;
 
       applyAmbientPose(animTime, camPos);
       applyWayfindingArc(origin, visited, animTime, true);
@@ -762,7 +807,9 @@
   }
 
   function attach(opts) {
-    if (activeHandle) return activeHandle;
+    if (activeHandle && !(typeof activeHandle.getStats === "function" && activeHandle.getStats().disposed)) {
+      return activeHandle;
+    }
     const handle = create(opts);
     activeHandle = handle;
     return handle;

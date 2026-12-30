@@ -1407,6 +1407,13 @@
           if (bpTracker.orig.createTexture) targetGl.createTexture = bpTracker.orig.createTexture;
           if (bpTracker.orig.createShader) targetGl.createShader = bpTracker.orig.createShader;
         }
+        var canvas = targetGl.canvas;
+        var lose = typeof targetGl.getExtension === "function" ? targetGl.getExtension("WEBGL_lose_context") : null;
+        if (lose && typeof lose.loseContext === "function") lose.loseContext();
+        if (canvas) {
+          canvas.width = 0;
+          canvas.height = 0;
+        }
       }
       bpTracker.buffers.length = 0;
       bpTracker.programs.length = 0;
@@ -1416,6 +1423,18 @@
       bpTracker.gl = null;
       gl = null;
       ext = null;
+      prog = null;
+      bufs = null;
+      meshes = null;
+      buckets = null;
+      fanProg = null;
+      fanMesh = null;
+      fanBucket = null;
+      seatProg = null;
+      pointProg = null;
+      pointBuf = null;
+      seatMesh = null;
+      seatBucket = null;
       bootError = null;
     }
   };

@@ -412,3 +412,8 @@
 ### 2026-12-30 — JOH-146 offscreen-copy precheck
 - **Detect disabled values, not only enabled literals:** The first preserveDrawingBuffer matcher only caught `true` and `!0`, so variables, shorthand properties, quoted keys and later property assignments slipped through. Flag every use except an explicit `false` or `!1`.
 - **Pin frozen exceptions to file, rule and exact snippet, and consume each entry once:** This makes a second copy, an edited legacy line, or the same line in another file fail. Compare declaration JSON semantically when a change claims to be formatting-only.
+
+### 2026-12-30 — `JOH-128` PR 4: sports-core default and ballpark context release
+- **Deleting GL objects is not a context release:** `CABallpark3D.dispose` deleted buffers, programs, textures, and shaders, but left the offscreen 960×600 WebGL canvas alive. Five Ballgame enter/exit cycles grew live contexts from 2 to 6. Call `WEBGL_lose_context`, zero the canvas, and drop the cached program/buffer/fan refs so the next boot rebuilds on a fresh context.
+- **The default baseball path still uses the offscreen ballpark blit:** Without `?stadium=1`, Ballgame still calls `CABallpark3D.render`, which keeps `preserveDrawingBuffer: true` and `drawImage(gl.canvas)`. Those JOH-146 sites stay reachable until the stadium renderer is the default.
+- **A dispose check titled x5 must loop five times:** `tests/sports-parity/run.mjs` said “x5” while `for (let i = 0; i < 3; i++)`. Match the loop bound to the claim.

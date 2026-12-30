@@ -1159,7 +1159,7 @@ if (sportsImpl() === "core") {
   const bpLive = boot();
   const bpLiveHost = makeHostGame(bpLive.world);
   const liveRounds = [];
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     bpLive.CAHomeRun.game.init(bpLiveHost);
     const st = bpLive.CABallgame.create({ diff: "easy", seed: SEED, team: "gulls", visitor: "gladiators" });
     st.phase = "bat";

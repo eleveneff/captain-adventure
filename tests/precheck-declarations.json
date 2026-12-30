@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "standards": {
+    "tickets": ["JOH-141", "JOH-142", "JOH-144"],
+    "duplicationThresholdPct": 40,
+    "duplicationFormula": "all trimmed non-blank lines (keep comments, braces, case; no >3-char filter; 1-to-1 unused line match vs merge base; 100 * matched / new nonblank, 2 decimals)",
+    "disposeCycles": 5
+  },
+  "duplication": {
+    "pairs": [
+      {
+        "newFile": "ballgame.js",
+        "baseFile": "sports-core.js",
+        "declaredPct": 99.40,
+        "deletionTicket": "JOH-128",
+        "note": "Temporary legacy/core sports pair; legacy body removed in JOH-128 PR 4."
+      },
+      {
+        "newFile": "gridiron.js",
+        "baseFile": "sports-core.js",
+        "declaredPct": 99.32,
+        "deletionTicket": "JOH-128",
+        "note": "Temporary legacy/core sports pair; legacy body removed in JOH-128 PR 4."
+      },
+      {
+        "newFile": "homerun.js",
+        "baseFile": "sports-core.js",
+        "declaredPct": 99.59,
+        "deletionTicket": "JOH-128",
+        "note": "Temporary legacy/core sports pair; legacy body removed in JOH-128 PR 4."
+      },
+      {
+        "newFile": "fieldgoal.js",
+        "baseFile": "sports-core.js",
+        "declaredPct": 95.69,
+        "deletionTicket": "JOH-128",
+        "note": "Temporary legacy/core sports pair; legacy body removed in JOH-128 PR 4."
+      }
+    ]
+  },
+  "livePath": {
+    "declaredSwitches": ["CA_SPORTS_IMPL", "CA_STADIUM_FLAG"]
+  },
+  "browserReload": {
+    "legacyBaseline": [
+      {
+        "file": "tests/arcade-play.mjs",
+        "snippet": "await page.goto(\"http://127.0.0.1:8765/index.html\", { waitUntil: \"networkidle0\", timeout: 90000 });"
+      },
+      {
+        "file": "tests/arcade-play.mjs",
+        "snippet": "await page.reload({ waitUntil: \"networkidle0\", timeout: 90000 });"
+      },
+      {
+        "file": "tests/baseball-fps.mjs",
+        "snippet": "await page.goto(\"http://127.0.0.1:8765/index.html\", { waitUntil: \"networkidle0\", timeout: 90000 });"
+      },
+      {
+        "file": "tests/comfort.mjs",
+        "snippet": "await page.goto(\"http://127.0.0.1:8871/index.html?quiet=1\", { waitUntil: \"networkidle0\", timeout: 120000 });"
+      },
+      {
+        "file": "tests/lair.mjs",
+        "snippet": "await page.goto(\"http://127.0.0.1:8765/index.html?debug=nogate,nofuel\", { waitUntil: \"networkidle0\", timeout: 60000 });"
+      },
+      {
+        "file": "tests/lair.mjs",
+        "snippet": "await page.reload({ waitUntil: \"networkidle0\" });"
+      },
+      {
+        "file": "tests/lh-view.mjs",
+        "snippet": "await page.goto(\"http://127.0.0.1:8765/index.html?debug=nogate,nofuel\", { waitUntil: \"networkidle0\", timeout: 60000 });"
+      },
+      {
+        "file": "tests/qa-gate-phase3.mjs",
+        "snippet": "await page.goto(`http://127.0.0.1:${port}/index.html?debug=nogate,nofuel`, { waitUntil: \"networkidle0\", timeout: 60000 });"
+      },
+      {
+        "file": "tests/sea-spread.mjs",
+        "snippet": "waitUntil: \"networkidle0\","
+      },
+      {
+        "file": "tests/smoke.mjs",
+        "snippet": "await page.goto(\"http://127.0.0.1:8765/index.html\", { waitUntil: \"networkidle0\", timeout: 60000 });"
+      },
+      {
+        "file": "tests/smoke.mjs",
+        "snippet": "await page.reload({ waitUntil: \"networkidle0\", timeout: 60000 });"
+      },
+      {
+        "file": "tests/v50-final.mjs",
+        "snippet": "await page.goto(url, { waitUntil: \"networkidle0\", timeout: 60000 });"
+      },
+      {
+        "file": "tests/v50-final.mjs",
+        "snippet": "await savePage.goto(\"http://127.0.0.1:8796/index.html?quiet=1\", { waitUntil: \"networkidle0\", timeout: 60000 });"
+      },
+      {
+        "file": "tests/v50-qc.mjs",
+        "snippet": "await page.goto(\"http://127.0.0.1:8794/index.html?quiet=1\", { waitUntil: \"networkidle0\", timeout: 60000 });"
+      },
+      {
+        "file": "tests/v50-qc.mjs",
+        "snippet": "await plain.goto(\"http://127.0.0.1:8794/index.html?quiet=1&plain=1\", { waitUntil: \"networkidle0\", timeout: 60000 });"
+      },
+      {
+        "file": "tests/v50.mjs",
+        "snippet": "await page.goto(\"http://127.0.0.1:8791/index.html?quiet=1\", { waitUntil: \"networkidle0\", timeout: 60000 });"
+      }
+    ]
+  }
+}

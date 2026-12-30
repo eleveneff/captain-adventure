@@ -398,3 +398,7 @@
 ### 2026-12-30 — `JOH-145` stadium sharpness/crowd
 - **Tap evidence must cover every overlay state while the 3D canvas is mounted, including the end card, not just the pre-game screens:** The teams-screen tap test passed before the stadium canvas mounted. Raising the HUD canvas to z-index 1 put the end card underneath it.
 - **Inline overlay styles can be overwritten by the host:** The host replaces `.mg-card` inline `cssText` when it shows the end card. A temporary stylesheet added on mount and removed on dispose keeps the card above the HUD across that replacement.
+
+### 2026-12-30 — `JOH-147`: test-only Minigames menu (`?stadium=1` or `?test=1`)
+- **Zero-impact flag gating:** With neither `?stadium=1` nor `?test=1` active, `minigames-test-menu.js` returns before injecting any DOM, CSS, or event listener, and `Uv.open()` double-checks the same flag before honoring `freePlay: true`.
+- **Keep normal economy byte-identical:** Test-menu launches skip unlocks, math-check gates, ticket cost, `save()`, `award()`, and `best/plays/today` writes via a single `fp` guard cleared in `re()`, restoring player position/rotation/camera after the host's full `dispose()`.

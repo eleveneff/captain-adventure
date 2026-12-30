@@ -439,7 +439,9 @@ const INV_FN = function (RANGE) {
     if (!g.boundingSphere) g.computeBoundingSphere();
     const bs = g.boundingSphere; const c = bs.center.clone().applyMatrix4(o.matrixWorld);
     const big = bs.radius * Math.max(o.scale.x, o.scale.y, o.scale.z) > 25;
-    const merged = big || nm === "pack-static" || /merged/.test(nm);
+    // JOH-14 merged home/island rocks and grass into batches whose radius is often <= 25 m.
+    // Sample those vertices so key-prop matching still sees each rock, not one batch centroid.
+    const merged = big || nm === "pack-static" || /merged/.test(nm) || /(^|<)v50-rock|(^|<)v50-grass/.test(nm);
     if (!big && Math.hypot(c.x - cap.x, c.z - cap.z) > RANGE) return;
     let inside = 0, total = 0; const step = Math.max(1, Math.floor(pos.count / 400));
     for (let k = 0; k < pos.count; k += step) { tmp.fromBufferAttribute(pos, k).applyMatrix4(o.matrixWorld); total++; if (!big || Math.hypot(tmp.x - cap.x, tmp.z - cap.z) <= RANGE) inside++; }
@@ -575,7 +577,10 @@ const DRAWN_FN = function (RANGE) {
     const wx = e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12], wz = e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14];
     if (Math.hypot(wx - cap.x, wz - cap.z) > RANGE) return;
     const d = Object.getOwnPropertyDescriptor(o, "visible"); const packed = hasV83 ? !!(o.userData && o.userData.v83packed) : !!(d && d.get);
-    const key = nm.slice(1).split("<").slice(0, 2).join("<") + "|" + Math.round(tris) + "|" + Math.round(wx / 4) * 4 + "," + Math.round(wz / 4) * 4;
+    // JOH-152: motorboat boot/sheer rails bob with the hull. The SE boat boot rail sits on the 4 m
+    // bucket edge (~49.77, 58.08), so -<-|528|48,56 flipped to 48,60 across runs. 8 m buckets for these named rails only.
+    const step = /^mb-(boot|sheer)-[sp]$/.test(o.name || "") ? 8 : 4;
+    const key = nm.slice(1).split("<").slice(0, 2).join("<") + "|" + Math.round(tris) + "|" + Math.round(wx / step) * step + "," + Math.round(wz / step) * step;
     (vis(o) || packed ? drawn : hidden).push(key);
   });
   return { drawn: drawn.sort(), hidden: hidden.sort() };

@@ -380,3 +380,8 @@
 - **Every workflow that runs merge-base tests needs `fetch-depth: 0`:** JOH-141 added `fetch-depth: 0` only to `precheck.yml`. `webgl-ci.yml` also runs `scripts/precheck.mjs` (via `npm run check`), and its depth-1 checkout has no `origin/main` or `main`, so `joh141-duplication` and `joh141-livepath` threw and WebGL CI failed 32/34. When a test needs git history, update the checkout step in every workflow that runs it.
 - **A missing merge base must fail loudly:** Both merge-base checks try `origin/main`, then `main`, then throw instead of falling back to HEAD. Verify this in a depth-1 clone, not only in a full local clone.
 - **Freeze baselines per file+snippet:** The `networkidle0` baseline lists each file and line, so swapping one frozen line for a new one fails. A count-only baseline would miss that swap.
+
+### 2026-12-30 — `JOH-145` stadium resolution and crowd band
+- **960×600 missed the SwiftShader fps gate:** Fresh-page bat samples were 24.6 fps stadium vs 48.4 fps legacy at 960×600, 27.0 vs 48.5 at 840×525, and 29.9 vs 47.4 at the 720×450 floor. Record both resolutions and both fps numbers when the full-size buffer misses 80%.
+- **Crowd height is the visible band above the wall:** Eight terrace rows at rise 1.0 still read as a thin strip until the terrace top cleared the 9.6 m wall. The iPad bat crowd band measured 43 px only after that top was raised.
+- **A hollow-arc test must read the live scene:** Rebuilding the annulus in the test still passed if the stands were missing. `getSceneMeshes()` has to see the bowl meshes, including after a draw merge that keeps those source meshes in the scene.

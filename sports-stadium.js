@@ -31,8 +31,8 @@
     thirdBaseBowl: { id: "third-base-bowl", kind: "stand", sign: -1, t0: 56, t1: 224, off0: 32, step: 2.9, rise: 0.78, rows: 6 },
     dugoutFirst: { id: "dugout-first", kind: "dugout", sign: 1, t0: 122, t1: 164, off: 27, height: 2.2, depth: 4.8 },
     dugoutThird: { id: "dugout-third", kind: "dugout", sign: -1, t0: 122, t1: 164, off: 27, height: 2.2, depth: 4.8 },
-    leftAlleyTerrace: { id: "outfield-terrace-left", kind: "stand", r0: WALL_R + 10, step: 3.6, rise: 0.75, rows: 4, ang0: -0.74, ang1: -0.26 },
-    rightAlleyTerrace: { id: "outfield-terrace-right", kind: "stand", r0: WALL_R + 10, step: 3.6, rise: 0.75, rows: 4, ang0: 0.26, ang1: 0.74 },
+    leftAlleyTerrace: { id: "outfield-terrace-left", kind: "stand", r0: WALL_R + 10, step: 3.6, rise: 1.0, rows: 8, ang0: -0.74, ang1: -0.26 },
+    rightAlleyTerrace: { id: "outfield-terrace-right", kind: "stand", r0: WALL_R + 10, step: 3.6, rise: 1.0, rows: 8, ang0: 0.26, ang1: 0.74 },
     videoboard: { id: "videoboard-main", kind: "landmark", x: 0, z: WALL_R + 18, w: 46, y0: 11.0, y1: 26.0, d: 1.6 },
     towers: [
       { id: "tower-lf", x: -215, z: 342, h: 52 },
@@ -51,7 +51,7 @@
 
   /* Camera presets (exported with exact pos/lookAt for verification & handoff). */
   var CAMERA_PRESETS = [
-    { name: "batter", eye: [0.6, 14.2, -46], at: [0.2, 3.8, 70], fov: 0.60, target: [0, 3.0, 60.5] },
+    { name: "batter", eye: [0.6, 13.4, -46], at: [0.2, 5.4, 78], fov: 0.58, target: [0, 3.0, 60.5] },
     { name: "pitcher", eye: [0.5, 20, 148], at: [0.5, 7.5, 0], fov: 0.36, target: [0, 2.0, 0] },
     { name: "follow", eye: [55, 20, 230], at: [-8, 8, 340], fov: 0.7, target: [0, 10, 260] },
     { name: "fielding", eye: [0, 36, -46], at: [0, 4, 210], fov: 1.02, target: [0, 2.0, 140] },
@@ -461,6 +461,7 @@
     var tex = new THREE.CanvasTexture(c);
     tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(3, 1); tex.colorSpace = THREE.SRGBColorSpace;
+    if (THREE.NearestFilter) { tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; }
     return trackTex(tex);
   }
 
@@ -702,7 +703,7 @@
     if (!doc || typeof doc.createElement !== "function") { _state.bootError = "missing-dom"; return false; }
 
     var canvas = doc.createElement("canvas");
-    canvas.width = 336; canvas.height = 210;
+    canvas.width = 720; canvas.height = 450;
     var renderer;
     try {
       renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: "high-performance" });
@@ -713,7 +714,7 @@
     }
     var tierCfg = QUALITY_TIERS[_state.tier] || QUALITY_TIERS.high;
     renderer.setPixelRatio(Math.min(root.devicePixelRatio || 1, tierCfg.pixelRatioCap));
-    renderer.setSize(336, 210, false);
+    renderer.setSize(720, 450, false);
     renderer.shadowMap.enabled = tierCfg.shadowMap;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.NoToneMapping;
@@ -722,7 +723,7 @@
     var scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0c1b36);
     scene.fog = null;
-    var camera = new THREE.PerspectiveCamera(32, 336 / 210, 0.4, 1200);
+    var camera = new THREE.PerspectiveCamera(32, 720 / 450, 0.4, 1200);
 
     var hemi = new THREE.HemisphereLight(0x4a70a8, 0x1d2e24, 0.82);
     scene.add(hemi);
@@ -798,12 +799,12 @@
     });
 
     var standTex = makeCrowdStandTexture(THREE);
-    var standMat = trackMat(new THREE.MeshBasicMaterial({ map: standTex }));
+    var standMat = trackMat(new THREE.MeshBasicMaterial({ map: standTex, color: 0xd8e2f0 }));
     var steelMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x6a82a4 }));
     var glowMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf4b860 }));
 
     [STAND_SPECS.homeBowl, STAND_SPECS.leftAlleyTerrace, STAND_SPECS.rightAlleyTerrace].forEach(function (sp) {
-      var baseH = sp.id === "home-bowl" ? 0 : 6.2;
+      var baseH = sp.id === "home-bowl" ? 0 : 17;
       for (var r = 0; r < sp.rows; r++) {
         var rIn = sp.r0 + r * sp.step, yTop = baseH + (r + 1) * sp.rise;
         var mesh = new THREE.Mesh(buildAnnularArcGeometry(THREE, rIn, rIn + sp.step, 0, yTop, sp.ang0, sp.ang1, sp.id === "home-bowl" ? 16 : 10), standMat);
@@ -890,6 +891,7 @@
     scene.add(ballMesh); scene.add(ballShadow);
 
     mergeStaticMeshes(THREE, scene);
+    mergeBowlMeshes(THREE, scene);
     var num7 = makeJerseyNumber(THREE, "7");
     var num1 = makeJerseyNumber(THREE, "1");
     scene.add(num7); scene.add(num1);
@@ -938,6 +940,46 @@
     mesh.visible = true;
   }
 
+  function mergeBowlMeshes(THREE, scene) {
+    if (!scene || typeof scene.traverse !== "function") return;
+    var bowls = [];
+    scene.traverse(function (obj) {
+      if (obj.isMesh && obj.userData && obj.userData.bowlId && obj.geometry && obj.geometry.attributes) bowls.push(obj);
+    });
+    if (bowls.length < 2) return;
+    var pos = [], nrm = [], uv = [], idx = [], base = 0;
+    bowls.forEach(function (mesh) {
+      var g = mesh.geometry;
+      var p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
+      if (!p || !p.array) return;
+      for (var i = 0; i < p.count; i++) {
+        pos.push(p.getX ? p.getX(i) : p.array[i * 3], p.getY ? p.getY(i) : p.array[i * 3 + 1], p.getZ ? p.getZ(i) : p.array[i * 3 + 2]);
+        if (n && n.array) nrm.push(n.getX ? n.getX(i) : n.array[i * 3], n.getY ? n.getY(i) : n.array[i * 3 + 1], n.getZ ? n.getZ(i) : n.array[i * 3 + 2]);
+        else nrm.push(0, 1, 0);
+        if (u && u.array) uv.push(u.getX ? u.getX(i) : u.array[i * 2], u.getY ? u.getY(i) : u.array[i * 2 + 1]);
+        else uv.push(0, 0);
+      }
+      if (g.index && g.index.array) {
+        for (var k = 0; k < g.index.count; k++) idx.push(base + (g.index.array[k]));
+      } else {
+        for (var v = 0; v < p.count; v++) idx.push(base + v);
+      }
+      base += p.count;
+      mesh.visible = false;
+    });
+    if (!pos.length) return;
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    trackGeo(geo);
+    var merged = new THREE.Mesh(geo, bowls[0].material);
+    merged.frustumCulled = false;
+    merged.name = "stands-merged";
+    scene.add(merged);
+  }
+
   function mergeStaticMeshes(THREE, scene) {
     if (!scene || typeof scene.updateMatrixWorld !== "function" || typeof scene.traverse !== "function") return;
     scene.updateMatrixWorld(true);
@@ -946,6 +988,7 @@
     scene.traverse(function (obj) {
       if (!obj.isMesh || obj.isInstancedMesh) return;
       if (obj === _state.ballMesh || obj === _state.ballShadow) return;
+      if (obj.userData && obj.userData.bowlId) return;
       if (obj.material && obj.material.side === THREE.BackSide) return;
       if (!obj.geometry || typeof obj.geometry.clone !== "function") return;
       list.push(obj);

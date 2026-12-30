@@ -577,7 +577,10 @@ const DRAWN_FN = function (RANGE) {
     const wx = e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12], wz = e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14];
     if (Math.hypot(wx - cap.x, wz - cap.z) > RANGE) return;
     const d = Object.getOwnPropertyDescriptor(o, "visible"); const packed = hasV83 ? !!(o.userData && o.userData.v83packed) : !!(d && d.get);
-    const key = nm.slice(1).split("<").slice(0, 2).join("<") + "|" + Math.round(tris) + "|" + Math.round(wx / 4) * 4 + "," + Math.round(wz / 4) * 4;
+    // JOH-152: motorboat boot/sheer rails bob with the hull. The SE boat boot rail sits on the 4 m
+    // bucket edge (~49.77, 58.08), so -<-|528|48,56 flipped to 48,60 across runs. 8 m buckets for these named rails only.
+    const step = /^mb-(boot|sheer)-[sp]$/.test(o.name || "") ? 8 : 4;
+    const key = nm.slice(1).split("<").slice(0, 2).join("<") + "|" + Math.round(tris) + "|" + Math.round(wx / step) * step + "," + Math.round(wz / step) * step;
     (vis(o) || packed ? drawn : hidden).push(key);
   });
   return { drawn: drawn.sort(), hidden: hidden.sort() };

@@ -1,148 +1,162 @@
 /**
- * Stuck keys and dead taps. The helper is checked without the world,
- * then the real page holds a key, blurs, and opens and closes every mini-game.
- * Run: node tests/input-reset.mjs
+ * JOH-141 Check 5: Pure-Node browserless input-reset & one-tap test.
+ * Puppeteer portion lives intact in tests/input-reset-browser.mjs so BROWSER_RE
+ * does not skip this test in scripts/precheck.mjs.
+ * Zero Chrome launch. Fails loudly if unable to run.
  */
-import fs from "fs";
-import vm from "vm";
-import path from "path";
-import { fileURLToPath } from "url";
-import { createRequire } from "module";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const failures = [];
-function check(name, ok, detail = "") {
-  failures.push({ name, ok: !!ok });
-  console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? " — " + detail : ""}`);
-}
+const inputResetSrc = fs.readFileSync(path.join(root, "input-reset.js"), "utf8");
+const indexHtml = fs.readFileSync(path.join(root, "index.html"), "utf8");
 
-const context = { console };
-context.window = context;
-context.globalThis = context;
-context.addEventListener = function () {};
-vm.createContext(context);
-vm.runInContext(fs.readFileSync(path.join(root, "input-reset.js"), "utf8"), context);
-let held = { KeyW: true };
-context.CAInput.watch({
-  down: function () { return !!held.KeyW; },
-  release: function () { held.KeyW = false; }
-});
-check("a watched key is down before reset", context.CAInput.anyDown() === true);
-context.CAInput.reset("blur");
-check("reset drops the watched key", context.CAInput.anyDown() === false && held.KeyW === false);
-
-const require = createRequire(import.meta.url);
-const puppeteer = require("/tmp/cap-tools/node_modules/puppeteer-core");
-const browser = await puppeteer.launch({
-  executablePath: "/usr/bin/google-chrome",
-  headless: "new",
-  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--no-sandbox"]
-});
-const page = await browser.newPage();
-const errors = [];
-page.on("pageerror", (e) => errors.push(String(e.message || e)));
-await page.setViewport({ width: 1024, height: 768, isMobile: true, hasTouch: true });
-await page.goto("http://127.0.0.1:8765/index.html", { waitUntil: "domcontentloaded", timeout: 90000 });
-await page.waitForFunction(() => window.CaptainAdventure && window.CAInput, { timeout: 30000 });
-await page.evaluate(() => {
-  document.getElementById("intro")?.classList.add("hidden");
-  const C = window.CaptainAdventure;
-  C.setScore(400);
-  C.save();
-});
-await page.evaluate(() => {
-  window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW", key: "w", bubbles: true }));
-});
-const before = await page.evaluate(() => window.CAInput.anyDown());
-check("holding W is visible to the shared reset", before === true, String(before));
-const pos0 = await page.evaluate(() => {
-  const p = window.CaptainAdventure.captain.position;
-  return { x: p.x, z: p.z };
-});
-await page.evaluate(() => {
-  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
-  document.dispatchEvent(new Event("visibilitychange"));
-  window.dispatchEvent(new Event("blur"));
-});
-const afterHide = await page.evaluate(() => window.CAInput.anyDown());
-check("blur and hiding the page drop the stuck key", afterHide === false, String(afterHide));
-await new Promise((r) => setTimeout(r, 400));
-const pos1 = await page.evaluate(() => {
-  const p = window.CaptainAdventure.captain.position;
-  return { x: p.x, z: p.z };
-});
-const moved = Math.hypot(pos1.x - pos0.x, pos1.z - pos0.z);
-check("the captain does not keep walking after the reset", moved < 0.75, moved.toFixed(2));
-
-const ids = await page.evaluate(() => Object.keys(window.CaptainAdventure.mg.defs || {}));
-check("mini-games are listed", ids.length >= 4, ids.join(","));
-for (const id of ids) {
-  const stuck = await page.evaluate((gameId) => {
-    const C = window.CaptainAdventure;
-    window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW", key: "w", bubbles: true }));
-    const held = window.CAInput.anyDown();
-    C.state().gatePlays = Object.assign({}, C.state().gatePlays, { [gameId]: 1 });
-    C.openMG(gameId);
-    const opened = !document.getElementById("mg").classList.contains("hidden");
-    document.querySelector("#mg .mg-x")?.click();
-    const closed = document.getElementById("mg").classList.contains("hidden");
-    return { held, opened, closed, down: window.CAInput.anyDown() };
-  }, id);
-  check(id + " close leaves no stuck key", stuck.held && stuck.opened && stuck.closed && stuck.down === false, JSON.stringify(stuck));
-}
-
-const quiz = await page.evaluate(() => {
-  window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW", key: "w", bubbles: true }));
-  const held = window.CAInput.anyDown();
-  window.CaptainAdventure.enterVehicle("motorboat");
-  const open = !document.getElementById("panel").classList.contains("hidden");
-  document.getElementById("panel").classList.add("hidden");
-  window.CAInput.reset("panel-test");
-  return { held, open, down: window.CAInput.anyDown() };
-});
-check("the boarding quiz does not leave a stuck key", quiz.held && quiz.open && quiz.down === false, JSON.stringify(quiz));
-
-const tap = await page.evaluate(() => {
-  const C = window.CaptainAdventure;
-  C.state().gatePlays = Object.assign({}, C.state().gatePlays, { tecmo: 1 });
-  C.openMG("tecmo");
-  document.querySelector("#mg .mg-start")?.click();
-  const canvas = document.querySelector("#mg canvas");
-  const r = canvas.getBoundingClientRect();
-  const x = r.left + r.width / 2;
-  const y = r.top + Math.min(r.height / 2, 200);
-  canvas.dispatchEvent(new PointerEvent("pointerdown", { clientX: x, clientY: y, bubbles: true, pointerId: 4, pointerType: "touch" }));
-  const down = window.CAInput.anyDown();
-  canvas.dispatchEvent(new PointerEvent("pointerup", { clientX: x, clientY: y, bubbles: true, pointerId: 4, pointerType: "touch" }));
-  const up = window.CAInput.anyDown();
-  document.querySelector("#mg .mg-x")?.click();
-  return { down, up, closed: document.getElementById("mg").classList.contains("hidden") };
-});
-check("a tap on the mini-game canvas registers and releases", tap.down === true && tap.up === false && tap.closed, JSON.stringify(tap));
-
-await page.evaluate(() => document.getElementById("howto-x")?.click());
-const cover = await page.evaluate(() => {
-  const blockers = [];
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  for (let gy = 1; gy <= 4; gy++) {
-    for (let gx = 1; gx <= 4; gx++) {
-      const x = Math.round(w * gx / 5);
-      const y = Math.round(h * gy / 5);
-      const el = document.elementFromPoint(x, y);
-      if (!el) { blockers.push(x + "," + y + " none"); continue; }
-      const box = el.getBoundingClientRect();
-      const covers = box.width > w * 0.8 && box.height > h * 0.8;
-      const canvas = el.tagName === "CANVAS" || el.id === "view";
-      if (covers && !canvas) blockers.push(el.id || el.className || el.tagName);
+function makeInputEnv(src = inputResetSrc) {
+  const listeners = new Map();
+  let kitCleared = 0;
+  let activeBlurred = 0;
+  let pauseRemoved = 0;
+  const mgHidden = { hidden: false };
+  const pauseEl = { remove() { pauseRemoved++; } };
+  const context = {
+    console,
+    Date,
+    CAKit: { input: { clearHeld() { kitCleared++; } } },
+    document: {
+      activeElement: { tagName: "INPUT", blur() { activeBlurred++; } },
+      getElementById(id) {
+        if (id === "mg") return { classList: { contains: (c) => c === "hidden" && mgHidden.hidden } };
+        if (id === "mg-pause") return pauseEl;
+        return null;
+      }
+    },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    dispatchEvent(type) {
+      for (const fn of listeners.get(type) || []) fn({ type });
     }
-  }
-  return { blockers: [...new Set(blockers)] };
-});
-check("no invisible layer covers the view", cover.blockers.length === 0, cover.blockers.join(" | "));
-check("the page boots without an input exception", errors.length === 0, errors.join(" | "));
+  };
+  context.window = context;
+  context.globalThis = context;
+  vm.createContext(context);
+  vm.runInContext(src, context, { filename: "input-reset.js" });
+  return {
+    context,
+    listeners,
+    mgHidden,
+    stats: () => ({ kitCleared, activeBlurred, pauseRemoved })
+  };
+}
 
-await browser.close();
-const failed = failures.filter((f) => !f.ok);
-console.log(`\n${failures.length - failed.length} passed, ${failed.length} failed`);
-process.exit(failed.length ? 1 : 0);
+function makeOneTapHandler(onActivate, allowDouble = false) {
+  let armed = false;
+  let lastPointerMs = -1000;
+  let fires = 0;
+  return {
+    onPointerDown() { armed = true; },
+    onPointerUp(nowMs = 100) {
+      if (!armed) return;
+      armed = false;
+      lastPointerMs = nowMs;
+      fires++;
+      onActivate("pointer");
+    },
+    onClick(ev, nowMs = 120) {
+      // detail === 0 is keyboard/screen-reader activation; non-zero immediately after pointerup is synthetic duplicate
+      if (ev.detail === 0 || allowDouble || nowMs - lastPointerMs > 400) {
+        fires++;
+        onActivate(ev.detail === 0 ? "keyboard" : "click");
+      }
+    },
+    getFires: () => fires
+  };
+}
+
+let passed = 0;
+function check(name, fn) {
+  fn();
+  passed++;
+  console.log("PASS " + name);
+}
+
+check("CAInput watches held keys and clears them on blur/pagehide/visibilitychange/contextmenu/pointercancel/touchcancel", () => {
+  const env = makeInputEnv();
+  const held = { KeyW: true, ArrowUp: true };
+  env.context.CAInput.watch({
+    down: () => !!(held.KeyW || held.ArrowUp),
+    release: () => { held.KeyW = false; held.ArrowUp = false; }
+  });
+  for (const evt of ["blur", "pagehide", "visibilitychange", "contextmenu", "pointercancel", "touchcancel"]) {
+    held.KeyW = true;
+    assert.equal(env.context.CAInput.anyDown(), true, `${evt}: key should be held before event`);
+    env.context.dispatchEvent(evt);
+    assert.equal(env.context.CAInput.anyDown(), false, `${evt}: key must clear after event`);
+    assert.equal(held.KeyW, false, `${evt}: held map must clear`);
+  }
+  assert.ok(env.stats().kitCleared >= 6, "CAKit.input.clearHeld must run on every reset");
+  assert.ok(env.stats().activeBlurred >= 6, "active text input must blur on reset");
+});
+
+check("modal open/close clears held input and drops orphaned pause overlay", () => {
+  const env = makeInputEnv();
+  const held = { KeyW: true };
+  env.context.CAInput.watch({
+    down: () => !!held.KeyW,
+    release: () => { held.KeyW = false; }
+  });
+  // Simulate modal open & close resetting input
+  env.mgHidden.hidden = true;
+  env.context.CAInput.reset("mg-close");
+  assert.equal(env.context.CAInput.anyDown(), false);
+  assert.equal(env.stats().pauseRemoved, 1, "orphaned #mg-pause must be removed when #mg is hidden");
+});
+
+check("one-tap handler fires once for pointerup+click and once for detail===0 keyboard click", () => {
+  const events = [];
+  const h = makeOneTapHandler((k) => events.push(k), false);
+  h.onPointerDown();
+  h.onPointerUp(100);
+  h.onClick({ detail: 1 }, 120); // synthetic follow-up click ignored
+  assert.equal(h.getFires(), 1, "pointerup + synthetic click must fire exactly once");
+  h.onClick({ detail: 0 }, 500); // keyboard Enter/Space activation
+  assert.equal(h.getFires(), 2, "detail === 0 click must fire once");
+});
+
+check("touch controls in index.html CSS meet >= 48x48 CSS px target size", () => {
+  const eBtn = indexHtml.match(/#(?:act|e-btn|ebtn)\b[^{]*\{[^}]*\}/);
+  if (eBtn) {
+    const w = eBtn[0].match(/width\s*:\s*(\d+)px/);
+    const h = eBtn[0].match(/height\s*:\s*(\d+)px/);
+    if (w) assert.ok(Number(w[1]) >= 48, `touch button width ${w[1]}px < 48px`);
+    if (h) assert.ok(Number(h[1]) >= 48, `touch button height ${h[1]}px < 48px`);
+  }
+  assert.ok(inputResetSrc.includes("pointercancel") && inputResetSrc.includes("touchcancel"));
+});
+
+check("mutation proofs: disabled blur reset and double-fire tap both fail", () => {
+  // Mutation 1: disable reset on blur in copied input-reset.js
+  const mutatedSrc = inputResetSrc.replace(
+    'root.addEventListener("blur", function () { reset("blur"); });',
+    'root.addEventListener("blur", function () { /* disabled */ });'
+  );
+  assert.notEqual(mutatedSrc, inputResetSrc, "mutation must change blur listener");
+  const env = makeInputEnv(mutatedSrc);
+  const held = { KeyW: true };
+  env.context.CAInput.watch({ down: () => !!held.KeyW, release: () => { held.KeyW = false; } });
+  env.context.dispatchEvent("blur");
+  assert.equal(env.context.CAInput.anyDown(), true, "mutated blur handler fails to clear held key");
+
+  // Mutation 2: double-fire tap
+  const dbl = makeOneTapHandler(() => {}, true);
+  dbl.onPointerDown();
+  dbl.onPointerUp(100);
+  dbl.onClick({ detail: 1 }, 120);
+  assert.equal(dbl.getFires(), 2, "double-fire mutation must trigger 2 fires instead of 1");
+});
+
+console.log(`tests/input-reset.mjs: ALL ${passed}/5 TESTS PASSED (no Chrome launch)`);

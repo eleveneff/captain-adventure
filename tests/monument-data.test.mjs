@@ -50,3 +50,52 @@ for (const [idx, b] of MD.BATTLES.entries()) {
 }
 
 console.log("tests/monument-data.test.mjs: ALL DATA-INTEGRITY CHECKS PASSED (PASSAGE=1940, QUESTIONS=3, BATTLES=5)");
+
+// JOH-61: Washington Monument practice choices must not reveal the answer by form.
+{
+const mon = fs.readFileSync(path.join(repoRoot, "monuments.js"), "utf8");
+const start = mon.indexOf("  function practiceFor(item");
+const end = mon.indexOf("  function choose(", start);
+assert.ok(start >= 0 && end > start, "practiceFor must exist in monuments.js");
+function run(data, i = 0) {
+  return vm.runInNewContext(mon.slice(start, end) + "\npracticeFor(item, idx);", {
+    Array, PRACTICE_DISTRACTORS: data, item: MD.QUESTIONS[i], idx: i
+  });
+}
+function checkChoice(text, correct, label) {
+  assert.equal(typeof text, "string", label);
+  assert.ok(/[.!?]$/.test(text), label + " must end with sentence punctuation: " + text);
+  assert.equal(text.slice(-1), correct.slice(-1), label + " punctuation must match the correct answer");
+  const ratio = text.length / correct.length;
+  assert.ok(ratio >= 0.8 && ratio <= 1.25, label + " length ratio " + ratio.toFixed(2) + ": " + text);
+}
+assert.equal(MD.PRACTICE_DISTRACTORS.length, MD.QUESTIONS.length);
+assert.ok(Object.isFrozen(MD.PRACTICE_DISTRACTORS));
+MD.QUESTIONS.forEach((q, i) => {
+  const list = MD.PRACTICE_DISTRACTORS[i];
+  assert.ok(Object.isFrozen(list));
+  assert.equal(list.length, 3);
+  const p = run(MD.PRACTICE_DISTRACTORS, i);
+  assert.equal(p.choices.length, 4);
+  assert.equal(p.choices[p.answer], q.explanation);
+  assert.equal(new Set(p.choices).size, 4);
+  p.choices.slice(1).forEach((c, j) => {
+    assert.equal(c, list[j]);
+    checkChoice(c, q.explanation, "Q" + i + " distractor " + j);
+  });
+  for (const bad of [undefined, [undefined], [null], [[], [], []], [["Only one.", "Only two."]], [["Only one.", "Only two.", ""]], [Array(3)]]) {
+    const data = bad === undefined ? undefined : MD.QUESTIONS.map(() => bad[0]);
+    const fallback = run(data, i);
+    assert.equal(fallback.choices.length, 4);
+    assert.equal(new Set(fallback.choices).size, 4);
+    fallback.choices.slice(1).forEach((c, j) => {
+      assert.ok(typeof c === "string" && c.trim().length > 0);
+      assert.ok(/[.!?]$/.test(c), "fallback punctuation: " + c);
+      assert.ok(j < 2 || typeof bad?.[0]?.[2] !== "string" || !bad[0][2] || c !== bad[0][2]);
+    });
+    assert.notEqual(fallback.choices[1], list[0]);
+    if (Array.isArray(bad?.[0]) && bad[0].length) assert.notEqual(fallback.choices[1], bad[0][0]);
+  }
+});
+console.log("JOH-61 practice punctuation, length and minimum distractors PASS");
+}

@@ -681,6 +681,7 @@
     pitchSlot.img = null;
     if (S && S.removePhoneHud) S.removePhoneHud();
     if (S && S.audio && S.audio.stopMusic) S.audio.stopMusic();
+    if (root.CASportsStadium && typeof root.CASportsStadium.dispose === "function") root.CASportsStadium.dispose();
     var st = n && n.sim ? n.sim : null;
     if (st) {
       st.camEye = null;
@@ -1089,8 +1090,9 @@
     }
   }
   function drawMeshNumbers(st, ctx) {
-    if (!root.CABallpark3D || !root.CABallpark3D.numbers) return;
-    var marks = root.CABallpark3D.numbers(st);
+    var pk = (root.CASportsStadium && root.CASportsStadium.enabled && root.CASportsStadium.enabled()) ? root.CASportsStadium : root.CABallpark3D;
+    if (!pk || !pk.numbers) return;
+    var marks = pk.numbers(st);
     marks.forEach(function (m) {
       ctx.font = "800 16px Trebuchet MS, sans-serif";
       ctx.textAlign = "center";
@@ -1128,7 +1130,8 @@
       st.clubKit = homeKit;
       st.oppKit = awayKit;
       if (st.ball && st.land && (st.phase === "live" || st.phase === "replay" || st.phase === "celebrate")) aimCam(st, 1 / 60);
-      if (root.CABallpark3D.render(st, ctx)) {
+      var _pk = (root.CASportsStadium && root.CASportsStadium.enabled && root.CASportsStadium.enabled()) ? root.CASportsStadium : root.CABallpark3D;
+      if (_pk.render(st, ctx) || (_pk !== root.CABallpark3D && root.CABallpark3D.render(st, ctx))) {
         drawMeshNumbers(st, ctx);
         drawHud(st, ctx);
         return;

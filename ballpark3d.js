@@ -534,7 +534,9 @@
     var cya = Math.cos(yaw), sya = Math.sin(yaw);
     add(kind, x + lx * cya + lz * sya, ly, z - lx * sya + lz * cya, sx, sy, sz, col, yaw + (extraYaw || 0), pitch || 0);
   }
-  function player(x, z, col, pants, anim, pose, marked, yaw, far, helmet, numInk) {
+  /* Shared figure builder. Legacy Ballgame draws these parts; the stadium
+     calls the same function so caps, uniforms, bats, and proportions match. */
+  function emitFigure(emit, x, z, col, pants, anim, pose, marked, yaw, far, helmet, numInk) {
     var skins = [[0.97, 0.8, 0.66], [0.86, 0.62, 0.44], [0.62, 0.42, 0.3], [0.93, 0.74, 0.56]];
     var skin = skins[(Math.abs(Math.round(x * 3 + z)) ) % skins.length];
     var belt = [0.95, 0.76, 0.18];
@@ -550,15 +552,16 @@
     var drop = pose === "crouch" ? 1.15 : 0;
     var yLift = bob - drop;
     var swing = pose === "swing" ? 1 : (pose === "bat" ? 0.18 : 0);
-    add("sph", x, 0.08 * BODY, z, (marked ? 2.3 : 1.85) * BODY, 0.045 * BODY, (marked ? 1.4 : 1.15) * BODY, [0.02, 0.07, 0.03], 0, 0);
+    emit("sph", x, 0.08 * BODY, z, (marked ? 2.3 : 1.85) * BODY, 0.045 * BODY, (marked ? 1.4 : 1.15) * BODY, [0.02, 0.07, 0.03], 0, 0);
     if (marked) {
       for (var k = 0; k < 12; k++) {
         var a = k / 12 * Math.PI * 2;
-        add("box", x + Math.cos(a) * 2.5 * BODY, 0.18 * BODY, z + Math.sin(a) * 2.5 * BODY, 0.36 * BODY, 0.07 * BODY, 0.14 * BODY, [1, 0.84, 0.2], a, 0);
+        emit("box", x + Math.cos(a) * 2.5 * BODY, 0.18 * BODY, z + Math.sin(a) * 2.5 * BODY, 0.36 * BODY, 0.07 * BODY, 0.14 * BODY, [1, 0.84, 0.2], a, 0);
       }
     }
     function part(kind, lx, ly, lz, sx, sy, sz, c, ey, ep) {
-      put(kind, x, z, yaw, lx * BODY, (ly + yLift) * BODY, lz * BODY, sx * BODY, sy * BODY, sz * BODY, c, ey, ep);
+      var cya = Math.cos(yaw), sya = Math.sin(yaw);
+      emit(kind, x + (lx * BODY) * cya + (lz * BODY) * sya, (ly + yLift) * BODY, z - (lx * BODY) * sya + (lz * BODY) * cya, sx * BODY, sy * BODY, sz * BODY, c, yaw + (ey || 0), ep || 0);
     }
     var plant = pose === "wind" ? -0.15 : -stride * 0.25;
     var lead = pose === "wind" ? kick * 0.7 : stride * 0.25;
@@ -615,6 +618,9 @@
       part("sph", 0, headY + 0.02, 0.5, 0.55, 0.36, 0.22, lid);
       part("box", 0, chestY, 0.52, 0.72, 0.5, 0.1, col);
     }
+  }
+  function player(x, z, col, pants, anim, pose, marked, yaw, far, helmet, numInk) {
+    emitFigure(add, x, z, col, pants, anim, pose, marked, yaw, far, helmet, numInk);
   }
   var HOME_ROWS = 7, HOME_COLS = 20, LINE_TIERS = 5, LINE_SEATS = 32;
   var FAN_STRIDE = 16;
@@ -1315,6 +1321,7 @@
     },
     plateFrame: plateFrame,
     materials: materials,
+    emitFigure: emitFigure,
     numbers: numbers,
     fans: crowdSize,
     error: function () { return bootError || ""; },

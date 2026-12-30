@@ -354,3 +354,24 @@
 ### 2026-12-29 — `JOH-128` PR 3: Core stall close and real ballpark dispose
 - **A gated fix is not closed:** Core `nextPitch()` only ran when `st.preserveCount` was set, and nothing in normal play set that flag, so all-miss ballgame still stalled like legacy. Enable the count preserve on continuing balls/strikes/fouls in core only, and reset it when the plate appearance ends.
 - **Dispose must see the real context:** Wrapping `CABallpark3D.dispose` does nothing unless core tracks the WebGL context `ballpark3d.js` actually creates. Hook later canvas `getContext("webgl")` calls from core, without editing `ballpark3d.js`, and measure live buffers/programs/textures across enter/exit, not only a mock that the test itself tracks.
+
+### 2026-12-30 — `JOH-135` R2: live stadium figures, fps, and duplication
+- **Mock instance pools do not prove player figures:** `tests/joh135-stadium-hero.test.mjs` passed articulated-player checks against a mock `InstancedMesh`, while live `?stadium=1` bat, fly, park, and Derby frames still draw stacked spheres. Judge figures from the 960×600 canvas bitmap on the child's play path.
+- **Compare SwiftShader fps on a fresh page:** After several stadium enter/exit cycles the loop sample fell to 0.87 fps. A fresh-page bat sample was 9.54 fps stadium vs 42.09 fps legacy (22.7%). Main-thread draw median stayed 0.80 ms.
+- **Use the locked duplication formula:** Keep braces and short lines. `sports-stadium.js` vs merge-base `ballpark3d.js` is 18.23% (192/1053), not a handoff percent that drops lines of 3 characters or fewer.
+
+### 2026-12-30 — `JOH-135` R3: live figures, fill cost, and fly fielders
+- **Call the legacy figure builder:** Stadium players have to come from `CABallpark3D.emitFigure`, the same parts `player()` draws. A second capsule builder passed the mock test and still drew blobs on the live canvas.
+- **SwiftShader stadium cost was fill, and the sky sphere was a large part of it:** Dropping the full-screen sky sphere and the shadow/PBR path moved fresh-page bat fps from about 10 to the legacy range. Judge speed on a fresh page, not after leak cycles.
+- **Live phase must draw fielders:** Fly pose is `phase: "live"` with `st.fielders` set. Drawing plate figures for every non-field phase left the fly frame empty.
+
+
+### 2026-12-29 — `JOH-128` PR 1–3 backfill: test-only fixes, the real GL leak, and duplication %
+- **A fix that runs only in tests is not a fix:** The core `freshPA` count-reset was active only under the test harness. Normal play still used the old path. Gate fixes on game state, never on a test flag, and prove each one with a live play-through or a host-code test.
+- **Grok Build caught the real GL dispose leak:** The mock dispose tracking passed while the real `ballpark3d.js` WebGL context still leaked buffers, programs and textures across enter/exit. Measure live `renderer.info.memory` or GL object counts on the real context.
+- **Declare the copy-paste % on every PR:** Core Ballgame and Gridiron were 97–99% copies of the legacy files. Every refactor PR must state its duplication % and the plan to delete the legacy bodies (here, PR 4).
+
+### 2026-12-29 — `JOH-135` R3 gate: render resolution and crowd band
+- **A speed win bought by shrinking the render target shows up as pixelation:** Round 3 set the stadium canvas to 336×210 (`sports-stadium.js:705`, `:716`) and stretched it to the 960×600 game canvas (`:1130`), a 2.86× upscale. The pixel-ratio cap of 1.0 (`:47-49`) is not the cause, and a real iPad at DPR 2 gets the same 336×210 buffer. Record the internal render size next to any fps claim, and compare sharpness against the legacy 960×600 canvas.
+- **A crowd texture cannot pass target 7 if the stands are a thin band:** The crowd texture has varied fan colors, but in bat view the outfield stands cover only about 20 px of height (y≈224–246), so the crowd reads as a dark strip. Judge crowd readability by the on-screen stand height, not by the texture contents.
+- **Check a geometry test still reads the live scene:** The R3 edit to the hollow-arc test rebuilds the annular geometry itself instead of reading `getSceneMeshes()`, so it would still pass if the stands were missing from the scene.

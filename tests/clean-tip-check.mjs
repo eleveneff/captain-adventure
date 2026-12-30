@@ -439,7 +439,9 @@ const INV_FN = function (RANGE) {
     if (!g.boundingSphere) g.computeBoundingSphere();
     const bs = g.boundingSphere; const c = bs.center.clone().applyMatrix4(o.matrixWorld);
     const big = bs.radius * Math.max(o.scale.x, o.scale.y, o.scale.z) > 25;
-    const merged = big || nm === "pack-static" || /merged/.test(nm);
+    // JOH-14 merged home/island rocks and grass into batches whose radius is often <= 25 m.
+    // Sample those vertices so key-prop matching still sees each rock, not one batch centroid.
+    const merged = big || nm === "pack-static" || /merged/.test(nm) || /(^|<)v50-rock|(^|<)v50-grass/.test(nm);
     if (!big && Math.hypot(c.x - cap.x, c.z - cap.z) > RANGE) return;
     let inside = 0, total = 0; const step = Math.max(1, Math.floor(pos.count / 400));
     for (let k = 0; k < pos.count; k += step) { tmp.fromBufferAttribute(pos, k).applyMatrix4(o.matrixWorld); total++; if (!big || Math.hypot(tmp.x - cap.x, tmp.z - cap.z) <= RANGE) inside++; }

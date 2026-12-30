@@ -72,7 +72,7 @@
     sphInst: null, boxInst: null, shadowInst: null,
     ballMesh: null, ballShadow: null,
     scratchObj: null, scratchCol: null, emitter: null,
-    lastCamFov: -1, lastCamAspect: -1,
+    lastCamFov: -1, lastCamAspect: -1, hudCanvas: null,
     geometries: [], materials: [], textures: [], renderTargets: [],
     built: false, bootError: null, youScreen: null,
     draws: 0, tris: 0,
@@ -713,6 +713,7 @@
 
     var canvas = doc.createElement("canvas");
     canvas.width = 720; canvas.height = 450;
+    mountVisibleCanvas(doc, canvas);
     var renderer;
     try {
       renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: "high-performance" });
@@ -721,8 +722,7 @@
       warn("webgl2-init", e);
       return false;
     }
-    var tierCfg = QUALITY_TIERS[_state.tier] || QUALITY_TIERS.high;
-    renderer.setPixelRatio(Math.min(root.devicePixelRatio || 1, tierCfg.pixelRatioCap));
+    renderer.setPixelRatio(1);
     renderer.setSize(720, 450, false);
     renderer.shadowMap.enabled = false;
     renderer.shadowMap.autoUpdate = false;
@@ -1093,7 +1093,7 @@
           if (_state.sunLight) _state.sunLight.castShadow = cfg.shadowMap;
           if (_state.renderer) {
             _state.renderer.shadowMap.enabled = cfg.shadowMap;
-            _state.renderer.setPixelRatio(Math.min(root.devicePixelRatio || 1, cfg.pixelRatioCap));
+            _state.renderer.setPixelRatio(1);
           }
           _state.tierLog.push({ tier: next, avgMs: Number(_state.avgFrameMs.toFixed(1)), pixelRatioCap: cfg.pixelRatioCap });
           if (typeof console !== "undefined" && console.info) {
@@ -1199,8 +1199,38 @@
     } else {
       updateCounts();
     }
-    if (ctx) ctx.drawImage(_state.canvas, 0, 0, _state.canvas.width, _state.canvas.height, 0, 0, 960, 600);
+    /* HUD stays on the 960x600 overlay canvas. Clear it so the 720x450 stadium shows through. */
+    if (ctx && typeof ctx.clearRect === "function") ctx.clearRect(0, 0, 960, 600);
     return true;
+  }
+
+  function mountVisibleCanvas(doc, canvas) {
+    if (!doc || typeof doc.querySelector !== "function" || !canvas) return;
+    var stage = doc.querySelector("#mg .mg-stage");
+    var hud = stage && typeof stage.querySelector === "function" ? stage.querySelector("canvas") : doc.querySelector("#mg canvas");
+    if (canvas.style) {
+      canvas.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:0;object-fit:fill;display:block";
+    }
+    if (canvas.setAttribute) canvas.setAttribute("data-stadium-gl", "1");
+    if (!stage || !hud) return;
+    if (hud.style) {
+      hud.style.position = "relative";
+      hud.style.zIndex = "1";
+      hud.style.background = "transparent";
+    }
+    if (hud.nextSibling) stage.insertBefore(canvas, hud.nextSibling);
+    else if (stage.appendChild) stage.appendChild(canvas);
+    _state.hudCanvas = hud;
+  }
+
+  function unmountVisibleCanvas() {
+    var hud = _state.hudCanvas;
+    if (hud && hud.style) {
+      hud.style.position = "";
+      hud.style.zIndex = "";
+      hud.style.background = "";
+    }
+    _state.hudCanvas = null;
   }
 
   function numbers(st) {
@@ -1261,6 +1291,7 @@
       _state.canvas.width = 0; _state.canvas.height = 0;
       rel.canvases++;
     }
+    unmountVisibleCanvas();
     _state.renderer = null; _state.canvas = null; _state.scene = null; _state.camera = null;
     _state.sunLight = null; _state.hemiLight = null; _state.skyMesh = null;
     _state.boardTex = null; _state.boardCtx = null; _state.boardKey = "";

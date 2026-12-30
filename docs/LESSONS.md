@@ -408,3 +408,7 @@
 - **A single-exit dispose proof can miss per-cycle leaks, so always run 5 cycles through every launch path:** The stadium left +4 buffers, +4 textures and +3 framebuffers behind on every exit. One exit looks like a small offset, but five cycles through both the normal path and the test-menu path show it growing each time.
 - **Release GPU handles on the stadium's own context only:** The tracker wraps create/delete on the context returned by the stadium canvas's own `getContext`, never the prototype, and restores those methods on dispose. The main renderer kept rendering after stadium exits.
 - **Measure the baseline after lazy allocations settle:** The texture count can rise by 1 once after load for reasons unrelated to the stadium. Compare cycle-to-cycle deltas, not only the first exit against an early baseline.
+
+### 2026-12-30 — JOH-146 offscreen-copy precheck
+- **Detect disabled values, not only enabled literals:** The first preserveDrawingBuffer matcher only caught `true` and `!0`, so variables, shorthand properties, quoted keys and later property assignments slipped through. Flag every use except an explicit `false` or `!1`.
+- **Pin frozen exceptions to file, rule and exact snippet, and consume each entry once:** This makes a second copy, an edited legacy line, or the same line in another file fail. Compare declaration JSON semantically when a change claims to be formatting-only.

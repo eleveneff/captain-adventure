@@ -208,9 +208,43 @@ export function findOffscreenCopyViolations(relFile, rawSrc, opts = {}) {
     }
   }
 
-  // Rule 2: runtime preserveDrawingBuffer: true (or !0)
-  const pdbRe = /\bpreserveDrawingBuffer\s*:\s*(?:true|!0)\b/g;
+  // Rule 2: runtime preserveDrawingBuffer with any value other than an explicit
+  // false / !1. Covers quoted and computed keys, shorthand properties, variables
+  // and later assignments. Bundled Three.js forwards this option internally.
+  const pdbRe = skipBundledThree
+    ? /\bpreserveDrawingBuffer\s*:\s*(?:true|!0)\b/g
+    : /\bpreserveDrawingBuffer\b/g;
+  function pdbFlagged(code, m) {
+    if (skipBundledThree) return true;
+    let before = code.slice(Math.max(0, m.index - 40), m.index);
+    let rest = code.slice(m.index + m[0].length);
+    const quote = before.slice(-1);
+    if ((quote === '"' || quote === "'" || quote === String.fromCharCode(96)) && rest[0] === quote) {
+      before = before.slice(0, -1);
+      rest = rest.slice(1);
+    }
+    if (rest.trimStart().startsWith("]") && before.trimEnd().endsWith("[")) {
+      rest = rest.trimStart().slice(1);
+      before = before.trimEnd().slice(0, -1);
+    }
+    rest = rest.trimStart();
+    let valueStart = -1;
+    if (rest.startsWith(":")) valueStart = 1;
+    else if (rest.startsWith("||=") || rest.startsWith("&&=") || rest.startsWith("??=")) valueStart = 3;
+    else if (rest.startsWith("=") && !rest.startsWith("==") && !rest.startsWith("=>")) valueStart = 1;
+    if (valueStart >= 0) {
+      const value = rest.slice(valueStart).trimStart();
+      const safe = value.match(/^(?:false|!1)/);
+      if (!safe) return true;
+      const tail = value.slice(safe[0].length).trimStart();
+      return tail.length > 0 && ![",", "}", "]", ")", ";"].includes(tail[0]);
+    }
+    const prev = before.trimEnd().slice(-1);
+    const next = rest[0];
+    return (prev === "{" || prev === ",") && (next === "}" || next === ",");
+  }
   while ((m = pdbRe.exec(code))) {
+    if (!pdbFlagged(code, m)) continue;
     const localLine = lineNumberAt(code, m.index);
     hits.push({
       rule: "preserve-drawing-buffer",
@@ -407,6 +441,23 @@ if (isMain) {
     );
     assert.equal(hitMin.length, 1);
     assert.equal(hitMin[0].rule, "preserve-drawing-buffer");
+
+    const dynamicForms = [
+      "new THREE.WebGLRenderer({ preserveDrawingBuffer: pdb });",
+      "new THREE.WebGLRenderer({ preserveDrawingBuffer });",
+      "new THREE.WebGLRenderer({ 'preserveDrawingBuffer': true });",
+      "canvas.getContext('webgl2', { preserveDrawingBuffer: pdb });",
+      "canvas.getContext('webgl2', { preserveDrawingBuffer });",
+      "options.preserveDrawingBuffer = true;",
+      "options['preserveDrawingBuffer'] = pdb;",
+      "new THREE.WebGLRenderer({ preserveDrawingBuffer: false || pdb });"
+    ];
+    for (const form of dynamicForms) {
+      const hits = findOffscreenCopyViolations("dynamic.js", form);
+      assert.equal(hits.length, 1, form);
+      assert.equal(hits[0].rule, "preserve-drawing-buffer", form);
+    }
+    assert.equal(findOffscreenCopyViolations("safe.js", "const a = { preserveDrawingBuffer: !1 }; options.preserveDrawingBuffer = false;").length, 0);
 
     const clean = findOffscreenCopyViolations(
       "clean.js",

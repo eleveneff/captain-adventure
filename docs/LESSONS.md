@@ -394,3 +394,7 @@
 ### 2026-12-30 — `JOH-145` R3: drop the offscreen stadium blit
 - **The remaining SwiftShader cost was the per-frame `drawImage` upscale, not the 720×450 scene:** Layering a visible 720×450 WebGL canvas under the 960×600 HUD canvas, with `setPixelRatio(1)` and `clearRect` instead of the blit, moved two fresh-page pairs from r2's 55.9–67.8% to 89.3% and 95.6% of legacy. Direct 960×600 still sat at 75.8%, so the shipped floor stays 720×450.
 - **Keep the original `#mg canvas` first and on top for taps:** Host input listens on the boot 2D canvas and maps through its `getBoundingClientRect()`. Insert the stadium canvas after it, `pointer-events: none`, and leave the HUD canvas as `querySelector("#mg canvas")`. Dispose must remove the WebGL canvas, lose that context, and restore the HUD canvas styles.
+
+### 2026-12-30 — `JOH-145` stadium sharpness/crowd
+- **Tap evidence must cover every overlay state while the 3D canvas is mounted, including the end card, not just the pre-game screens:** The teams-screen tap test passed before the stadium canvas mounted. Raising the HUD canvas to z-index 1 put the end card underneath it.
+- **Inline overlay styles can be overwritten by the host:** The host replaces `.mg-card` inline `cssText` when it shows the end card. A temporary stylesheet added on mount and removed on dispose keeps the card above the HUD across that replacement.

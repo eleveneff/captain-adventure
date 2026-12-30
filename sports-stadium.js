@@ -1221,6 +1221,24 @@
     if (hud.nextSibling) stage.insertBefore(canvas, hud.nextSibling);
     else if (stage.appendChild) stage.appendChild(canvas);
     _state.hudCanvas = hud;
+    /* End cards and win bursts are siblings of the HUD canvas. Keep them above it. */
+    var saved = [];
+    if (typeof stage.querySelectorAll === "function") {
+      var overlays = stage.querySelectorAll(".mg-card, .ca-win-burst");
+      for (var i = 0; i < overlays.length; i++) {
+        var el = overlays[i];
+        if (!el.style) continue;
+        saved.push({ el: el, zIndex: el.style.zIndex || "" });
+        el.style.zIndex = el.classList && el.classList.contains("ca-win-burst") ? "4" : "3";
+      }
+    }
+    _state.layerOverlays = saved;
+    /* The host replaces the card's inline cssText when it shows the end card,
+       and creates the win burst later. A stylesheet rule covers both cases. */
+    var layerStyle = doc.createElement("style");
+    layerStyle.textContent = "#mg .mg-stage > .mg-card{z-index:3}#mg .mg-stage > .ca-win-burst{z-index:4}";
+    stage.appendChild(layerStyle);
+    _state.layerStyle = layerStyle;
   }
 
   function unmountVisibleCanvas() {
@@ -1231,6 +1249,11 @@
       hud.style.background = "";
     }
     _state.hudCanvas = null;
+    var saved = _state.layerOverlays || [];
+    for (var i = 0; i < saved.length; i++) saved[i].el.style.zIndex = saved[i].zIndex;
+    _state.layerOverlays = null;
+    if (_state.layerStyle && _state.layerStyle.parentNode) _state.layerStyle.parentNode.removeChild(_state.layerStyle);
+    _state.layerStyle = null;
   }
 
   function numbers(st) {

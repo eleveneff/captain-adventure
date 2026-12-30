@@ -1029,7 +1029,8 @@
     if (st.phase === "pitch") drawPitchCards(st, ctx);
     if (st.msg && st.msgT > 0 && st.phase !== "final" && st.phase !== "replay") pill(ctx, st.msg);
     else if (root.sportPill) root.sportPill("");
-    var you = root.CABallpark3D && root.CABallpark3D.you && root.CABallpark3D.you();
+    var _youPk = (root.CASportsStadium && root.CASportsStadium.enabled && root.CASportsStadium.enabled()) ? root.CASportsStadium : root.CABallpark3D;
+    var you = _youPk && _youPk.you && _youPk.you();
     if (you && st.phase === "live") {
       round(ctx, you.x - 28, you.y - 46, 56, 24, 12, "#0d2748");
       ctx.fillStyle = "#ffd23f";

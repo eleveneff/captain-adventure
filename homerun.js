@@ -1674,7 +1674,7 @@
     ctx.fillStyle = "#20205c";
     ctx.fillRect(0, 0, 960, 600);
     if (st.view === "outfield") drawOutfield(st, ctx);
-    else drawPlateView(st, ctx);
+    else if (!(root.CASportsStadium && root.CASportsStadium.enabled && root.CASportsStadium.enabled() && root.CASportsStadium.render({ phase: st.swung ? "bat" : "wind", clubId: st.team || "gulls", oppId: st.oppId || "gladiators", home: st.score || 0, away: 0, inning: 1, swung: !!st.swung, windT: st.windT || 0, pitchT: st.pitchT || 0, u: st.u || 0, locX: st.locX || 0, playKind: st.result === "hr" ? "hr" : "" }, ctx))) drawPlateView(st, ctx);
     var kitsNow = uniforms(st);
     var mineName = kitsNow.batter.short;
     var oppName = kitsNow.field.short;
@@ -1963,6 +1963,7 @@
     if (S && S.removePhoneHud) S.removePhoneHud();
     if (S && S.audio && S.audio.stopMusic) S.audio.stopMusic();
     if (root.CABallgame && typeof root.CABallgame.dispose === "function") root.CABallgame.dispose(n);
+    if (root.CASportsStadium && typeof root.CASportsStadium.dispose === "function") root.CASportsStadium.dispose();
     var st = n && n.sim ? n.sim : null;
     if (st) {
       st.ballTrail = [];

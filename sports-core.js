@@ -5566,7 +5566,7 @@
       ctx.fillStyle = "#20205c";
       ctx.fillRect(0, 0, 960, 600);
       if (st.view === "outfield") drawOutfield(st, ctx);
-      else drawPlateView(st, ctx);
+      else if (!(root.CASportsStadium && root.CASportsStadium.enabled && root.CASportsStadium.enabled() && root.CASportsStadium.render({ phase: st.swung ? "bat" : "wind", clubId: st.team || "gulls", oppId: st.oppId || "gladiators", home: st.score || 0, away: 0, inning: 1, swung: !!st.swung, windT: st.windT || 0, pitchT: st.pitchT || 0, u: st.u || 0, locX: st.locX || 0, playKind: st.result === "hr" ? "hr" : "" }, ctx))) drawPlateView(st, ctx);
       var kitsNow = uniforms(st);
       var mineName = kitsNow.batter.short;
       var oppName = kitsNow.field.short;
@@ -6619,6 +6619,7 @@
       if (S && S.removePhoneHud) S.removePhoneHud();
       if (S && S.audio && S.audio.stopMusic) S.audio.stopMusic();
       if (root.CABallpark3D && typeof root.CABallpark3D.dispose === "function") root.CABallpark3D.dispose();
+      if (root.CASportsStadium && typeof root.CASportsStadium.dispose === "function") root.CASportsStadium.dispose();
       var st = n && n.sim ? n.sim : null;
       if (st) {
         st.camEye = null;
@@ -6966,7 +6967,8 @@
       if (st.phase === "pitch") drawPitchCards(st, ctx);
       if (st.msg && st.msgT > 0 && st.phase !== "final" && st.phase !== "replay") pill(ctx, st.msg);
       else if (root.sportPill) root.sportPill("");
-      var you = root.CABallpark3D && root.CABallpark3D.you && root.CABallpark3D.you();
+      var _youPk = (root.CASportsStadium && root.CASportsStadium.enabled && root.CASportsStadium.enabled()) ? root.CASportsStadium : root.CABallpark3D;
+      var you = _youPk && _youPk.you && _youPk.you();
       if (you && st.phase === "live") {
         round(ctx, you.x - 28, you.y - 46, 56, 24, 12, "#0d2748");
         ctx.fillStyle = "#ffd23f";
@@ -7460,6 +7462,7 @@
               fieldSlot.img = null;
               pitchSlot.img = null;
               if (root.CABallpark3D && typeof root.CABallpark3D.dispose === "function") root.CABallpark3D.dispose();
+              if (root.CASportsStadium && typeof root.CASportsStadium.dispose === "function") root.CASportsStadium.dispose();
               var cur = host && host.sim ? host.sim : null;
               if (cur) {
                 cur.camEye = null;

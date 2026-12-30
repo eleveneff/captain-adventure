@@ -1,7 +1,11 @@
 {
   "version": 1,
   "standards": {
-    "tickets": ["JOH-141", "JOH-142", "JOH-144"],
+    "tickets": [
+      "JOH-141",
+      "JOH-142",
+      "JOH-144"
+    ],
     "duplicationThresholdPct": 40,
     "duplicationFormula": "all trimmed non-blank lines (keep comments, braces, case; no >3-char filter; 1-to-1 unused line match vs merge base; 100 * matched / new nonblank, 2 decimals)",
     "disposeCycles": 5
@@ -11,7 +15,7 @@
       {
         "newFile": "ballgame.js",
         "baseFile": "sports-core.js",
-        "declaredPct": 99.40,
+        "declaredPct": 99.4,
         "deletionTicket": "JOH-128",
         "note": "Temporary legacy/core sports pair; legacy body removed in JOH-128 PR 4."
       },
@@ -39,7 +43,10 @@
     ]
   },
   "livePath": {
-    "declaredSwitches": ["CA_SPORTS_IMPL", "CA_STADIUM_FLAG"]
+    "declaredSwitches": [
+      "CA_SPORTS_IMPL",
+      "CA_STADIUM_FLAG"
+    ]
   },
   "browserReload": {
     "legacyBaseline": [
@@ -106,6 +113,31 @@
       {
         "file": "tests/v50.mjs",
         "snippet": "await page.goto(\"http://127.0.0.1:8791/index.html?quiet=1\", { waitUntil: \"networkidle0\", timeout: 60000 });"
+      }
+    ]
+  },
+  "offscreenCopy": {
+    "legacyBaseline": [
+      {
+        "file": "ballpark3d.js",
+        "rule": "preserve-drawing-buffer",
+        "snippet": "gl = canvas.getContext(\"webgl\", { antialias: false, alpha: false, preserveDrawingBuffer: true });",
+        "deletionTicket": "JOH-128",
+        "note": "Legacy ballpark WebGL context; remove when legacy path is retired in JOH-128 PR 4."
+      },
+      {
+        "file": "ballpark3d.js",
+        "rule": "webgl-canvas-drawImage",
+        "snippet": "if (ctx) ctx.drawImage(gl.canvas, 0, 0, 960, 600);",
+        "deletionTicket": "JOH-128",
+        "note": "Legacy offscreen WebGL canvas blit; remove when legacy path is retired in JOH-128 PR 4."
+      },
+      {
+        "file": "sports-stadium.js",
+        "rule": "preserve-drawing-buffer",
+        "snippet": "renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: \"high-performance\" });",
+        "deletionTicket": "JOH-128",
+        "note": "Stadium WebGL2 renderer still sets preserveDrawingBuffer: true; remove in follow-up cleanup."
       }
     ]
   }

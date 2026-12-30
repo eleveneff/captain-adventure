@@ -1,8 +1,7 @@
 /* CASportsCore — shared sports contract skeleton + Field Goal core slice (JOH-128 PR 1).
  *
- * Feature flag (legacy stays default):
- *   - Browser query param: ?sports=core  (or ?sports=legacy)
- *   - Node / runtime env:  CA_SPORTS_IMPL=core  (or window.CA_SPORTS_IMPL = "core")
+ * sports-core is the default for all four sports games.
+ * Legacy query flags and CA_SPORTS_IMPL overrides are accepted but ignored.
  *
  * PR 3 scope: CASportsCore skeleton + Field Goal + Gridiron + Home Run + Ballgame.
  *
@@ -18,33 +17,8 @@
     ballgame: true
   };
 
-  function readQueryFlag() {
-    try {
-      var loc = root.location || (typeof window !== "undefined" ? window.location : null);
-      if (!loc || !loc.search) return "";
-      if (typeof URLSearchParams === "function") {
-        return String(new URLSearchParams(loc.search).get("sports") || "").trim().toLowerCase();
-      }
-      var m = String(loc.search).match(/[?&]sports=([^&]+)/i);
-      return m ? decodeURIComponent(m[1]).trim().toLowerCase() : "";
-    } catch (e) {
-      if (typeof console !== "undefined" && console.warn) console.warn("sports-core:query-flag", e);
-      return "";
-    }
-  }
-
   function resolveImpl() {
-    var explicit = root.CA_SPORTS_IMPL;
-    if (explicit != null && String(explicit).trim() !== "") {
-      var norm = String(explicit).trim().toLowerCase();
-      return norm === "core" ? "core" : "legacy";
-    }
-    if (typeof process !== "undefined" && process.env && process.env.CA_SPORTS_IMPL) {
-      return String(process.env.CA_SPORTS_IMPL).trim().toLowerCase() === "core" ? "core" : "legacy";
-    }
-    var q = readQueryFlag();
-    if (q === "core") return "core";
-    if (q === "legacy") return "legacy";
+    // Legacy bodies were removed; old ?sports=legacy links and overrides use core.
     return "core";
   }
 

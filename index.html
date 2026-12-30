@@ -6396,7 +6396,7 @@ window.__loadGameKit = function (done) {
     if (!CA || !CA.scene || !window.THREE) { setTimeout(wireWave5, 250); return; }
     if (window.CAWorldAmbientT3 && !window.__ambientT3) {
       try {
-        window.__ambientT3 = window.CAWorldAmbientT3.attach({ THREE: window.THREE, scene: CA.scene, camera: CA.camera });
+        window.__ambientT3 = window.CAWorldAmbientT3.attach({ THREE: window.THREE, scene: CA.scene, camera: CA.camera, propKit: window.PropKit });
       } catch (err) {
         console.warn("[wave5:world-ambient-t3]", err);
       }
@@ -6513,12 +6513,11 @@ window.__loadGameKit = function (done) {
     if (window.__v8 && window.__v8.stop) window.__v8.stop();
     if (window.CAV82 && window.CAV82.disposeToboggan) window.CAV82.disposeToboggan();
   });
-  window.addEventListener("pageshow", function (event) {
-    if (!event || !event.persisted) return;
-    window.__ambientT3 = null;
-    window.__pearlHarbor = null;
-    wireWave5();
-    if (window.__v8 && window.__v8.start) window.__v8.start();
+  window.addEventListener("pageshow", function (e) {
+    if (!e || !e.persisted) return;
+    var t3 = window.__ambientT3; if (t3 && t3.getStats && t3.getStats().disposed) window.__ambientT3 = null;
+    var ph = window.__pearlHarbor; if (ph && ph.getStats && ph.getStats().disposed) window.__pearlHarbor = null;
+    wireWave5(); if (window.__v8 && window.__v8.start) window.__v8.start();
     if (window.CAV82 && window.CAV82.rebuildToboggan) window.CAV82.rebuildToboggan();
   });
 })();

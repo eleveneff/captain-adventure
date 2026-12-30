@@ -955,7 +955,6 @@
         root.InteriorRoom.hold(roomSpecs[roomId]);
         root.InteriorRoom.soften(CA.camera, roomGroups[roomId]);
       }
-      applyInteriorCamera();
       renderBar();
     }
 
@@ -1123,7 +1122,6 @@
         root.InteriorRoom.hold(roomSpecs[currentRoom]);
         root.InteriorRoom.soften(CA.camera, roomGroups[currentRoom]);
       }
-      applyInteriorCamera();
     }
 
     const core = getCACore();

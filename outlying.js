@@ -31,15 +31,15 @@
       name: "Tide and time",
       blurb: "A rising tide can lift a knot off a root.",
       questions: [
-        q("The walk down the path takes 10 minutes. Retieing the bow line takes 2 minutes.",
+        q("The walk down the path takes 10 minutes. Retying the bow line takes 2 minutes.",
           "How many minutes is the walk plus the knot?",
           ["12", "8", "20", "2"], 0, "10 + 2 = 12."),
         q("High water is at 4 o'clock. Mara leaves one hour before high water.",
           "What time does she leave?",
           ["3 o'clock", "5 o'clock", "4 o'clock", "2 o'clock"], 0, "One hour before 4 is 3."),
-        q("The tide rises for 4 hours. Mara waits those same 4 hours before she unties.",
-          "Has the tide been rising the whole time she waited?",
-          ["Yes", "No", "Only for 1 hour", "Only at the end"], 0, "She waited the same 4 hours the tide was rising.")
+        q("A rising tide can lift a loose knot off a palm root.",
+          "Why did Mara retie the bow line on her way down?",
+          ["So the rising tide would not loosen the knot", "So the boat would carry extra shells home", "So the parrot could learn a new word", "So the wind would rattle the palm trees"], 0, "A rising tide can lift a knot off a root, so she retied the bow line to keep it tight.")
       ]
     },
     "parrot-listen": {
@@ -47,15 +47,15 @@
       name: "Listen first",
       blurb: "Look closely, take nothing, and listen before you speak.",
       questions: [
-        q("A blue parrot landed on the chart table and said one word.",
+        q("On Parrot Palms, a blue parrot landed on the chart table and repeated one word.",
           "Which word did the parrot say?",
-          ["rope", "coins", "storm", "map"], 0, "The crew laughed because the parrot said rope."),
-        q("Mara did not bring food up the path.",
-          "Why did she leave the food on the boat?",
-          ["A fed parrot may stop hunting for fruit", "The path was closed", "Parrots do not eat", "The shells were the food"], 0, "A parrot fed from a hand may stop looking for its own fruit."),
-        q("Mara wrote two facts in the notebook before she left.",
-          "Which pair matches what she wrote?",
-          ["The palms were healthy and the path was dry", "The path was flooded and the birds were gone", "She took the shells home", "She fed the birds"], 0, "She wrote that the palms were healthy and the path was dry.")
+          ["rope", "sail", "dock", "wind"], 0, "The blue parrot landed on the chart table and said the word rope."),
+        q("Mara brought only a notebook up the path and left food on the boat.",
+          "Why did she not feed the parrots by hand?",
+          ["Hand-fed birds may stop hunting for fruit", "She wanted to feed them down by the dock", "She saved the snacks for the trip home", "The crew needed the fruit for a trade"], 0, "A parrot fed from a hand may stop hunting for its own fruit."),
+        q("Before leaving Parrot Palms, Mara wrote two facts in her notebook.",
+          "Which pair of facts matches what she wrote?",
+          ["The palms were healthy and the path was dry", "The palms were leaning and the path was wet", "The shells were buried and the boat was dry", "The birds were silent and the dock was gone"], 0, "She wrote that the palms were healthy and the path was dry.")
       ]
     },
     "sand-measure": {
@@ -145,30 +145,30 @@
       questions: [
         q("A useful log line tells a later crew what you actually saw.",
           "Which line belongs in the log?",
-          ["The lamp faces the channel", "The rock is made of cake", "We saw a dragon", "The sea is a road"], 0, "The lamp's direction is a fact a later captain can use."),
+          ["The lamp faces the channel", "The dock smells like fresh oak", "A gull flew near the boat", "The paint looks bright today"], 0, "The lamp's direction is a fact a later captain can use."),
         q("Keeping the lamp lit is a promise to boats.",
           "What does a dark lamp mean for a boat nearby?",
-          ["The crew cannot see the rock in time", "The boat goes faster", "The tide stops", "The log writes itself"], 0, "Without the light, the rock is easy to miss."),
+          ["The crew may miss the rock", "The boat gets extra fuel", "The harbor opens wider now", "The sun sets much earlier"], 0, "Without the light, the rock is easy to miss."),
         q("You write the time, then the heading, then the lamp.",
           "Which order matches that plan?",
-          ["Time, heading, lamp", "Lamp, time, heading", "Heading only", "Lamp only"], 0, "The plan was time, then heading, then the lamp.")
+          ["Time, heading, lamp", "Lamp, time, heading", "Heading, lamp, time", "Time, lamp, heading"], 0, "The plan was time, then heading, then the lamp.")
       ]
     },
     "light-lamp": {
       place: "lighthouse",
       name: "Light the lamp",
-      blurb: "Pay 25 coins to tend the lamp.",
+      blurb: "Pay " + LAMP_PRICE + " coins to tend the lamp.",
       price: LAMP_PRICE,
       questions: [
         q("The lamp burns only when someone checks the oil.",
           "What do you check before you light it?",
-          ["The oil", "The sandbar's length", "A parrot's shells", "The home garage"], 0, "A lamp needs oil before it will burn."),
-        q("Tending this lamp costs 19 coins. That price does not come back.",
+          ["The lamp oil", "The boat flag", "The dock rope", "The cabin map"], 0, "A lamp needs oil before it will burn."),
+        q("Tending this lamp costs " + LAMP_PRICE + " coins. That price does not come back.",
           "How many coins do you pay to tend the lamp?",
-          ["25", "20", "1", "0"], 0, "The lamp is a plain 25-coin purchase."),
+          [String(LAMP_PRICE), "25", "15", "0"], 0, "The lamp is a plain " + LAMP_PRICE + "-coin purchase."),
         q("The lit lamp is a promise, not a prize.",
           "Who is the light for?",
-          ["Boats that need to see the rock", "Only the captain who paid", "The parrots", "The sandbar marker"], 0, "The beam is for boats on the water.")
+          ["Boats passing the rock", "Only the lamp keeper", "People selling cold cups", "Kids reading the chart"], 0, "The beam is for boats on the water.")
       ]
     },
     "dolphin-count": {
@@ -185,7 +185,7 @@
           ["3/4", "1/2", "1/8", "2/8"], 0, "6 of 8 remain, and 6/8 is 3/4."),
         q("Dolphins stay in a pod while they hunt and watch for danger.",
           "Why do they swim together?",
-          ["To help each other hunt and stay safe", "Because the water is too cold alone", "To sleep on the sand", "To carry the boat"], 0, "A pod is a group that hunts and watches together.")
+          ["To hunt and watch for danger", "To dive past the sunny dock", "To hide under the tall palms", "To follow boats out of port"], 0, "A pod is a group that hunts and watches together.")
       ]
     },
     "whale-scale": {
@@ -213,13 +213,13 @@
       questions: [
         q("The buoy's code has three steps: face home, count 4 orange buoys, then turn toward dark water.",
           "What is the first step?",
-          ["Face home", "Count 4 orange buoys", "Turn toward dark water", "Dig a chest"], 0, "The code starts by facing home."),
+          ["Face home harbor", "Count four buoys", "Turn to dark sea", "Look for a chest"], 0, "The code starts by facing home."),
         q("Step 2 says to count 4 orange buoys. You have counted 3.",
           "How many more orange buoys do you count?",
           ["1", "4", "3", "7"], 0, "4 − 3 = 1."),
         q("The code ends by turning toward dark water. It does not say to land.",
-          "Is there a chest on this buoy to walk to?",
-          ["No", "Yes", "Only at low tide", "Only after 4 buoys"], 0, "The buoy is a marker. The code is the lesson.")
+          "What is the last step of the buoy's code?",
+          ["Turn toward dark water", "Drop anchor on the sand", "Climb up the rock tower", "Walk to a buried chest"], 0, "The last step is turning toward dark water. There is no chest to walk to.")
       ]
     },
     "treasure-bearing": {
@@ -235,18 +235,20 @@
           "How many degrees is a quarter turn?",
           ["90", "180", "45", "360"], 0, "360 ÷ 4 = 90."),
         q("You face home, then turn 90 degrees toward dark water.",
-          "Are you still facing home?",
-          ["No", "Yes", "Only if the tide is high", "Only on the sandbar"], 0, "A quarter turn means you are no longer facing the way you started.")
+          "Where is home harbor after your quarter turn?",
+          ["Off to your side now", "Straight ahead of you", "Farther out past sea", "Right behind the boat"], 0, "A 90-degree turn moves home harbor from straight ahead to one side.")
       ]
     }
   };
 
   function q(fact, question, choices, answer, explanation) {
     const practice = {
-      question: "Practice, for 0 coins. " + explanation + " Which choice matches that fact?",
-      choices: [explanation, "Turn away from the markers and guess", "Ignore the buoy colors in open water", "Sail straight without checking the chart"],
-      answer: 0,
-      explanation: explanation
+      fact: fact,
+      question: "Practice, for 0 coins. " + question,
+      choices: choices.slice(),
+      answer: answer,
+      explanation: explanation,
+      hint: "Read the clue carefully and try again."
     };
     return { fact: fact, question: question, choices: choices, answer: answer, explanation: explanation, practice: practice };
   }
@@ -849,9 +851,42 @@
     promptEl.textContent = text;
   }
 
+  function hasParrotSecret() {
+    if (CA.isl && typeof CA.isl.found === "function") return !!CA.isl.found("parrot");
+    const s = state();
+    return !!(s && s.v43 && s.v43.isles && s.v43.isles.parrot);
+  }
+
+  function showSecretNeeded() {
+    ensureCard();
+    session = null;
+    showPrompt("");
+    card.style.display = "block";
+    card.innerHTML = `<div style="font-weight:800;margin-bottom:6px">Listen first · Find the secret first</div><div style="margin-bottom:10px">Explore Parrot Palms and find the <b>Talking parrot</b> secret card first! Once you find it, come back here to answer these questions.</div><button type="button" id="outlying-gate-ok" style="padding:8px 14px;border-radius:10px;border:2px solid #1e88e5;background:#fff">Okay</button>`;
+    const okBtn = document.getElementById("outlying-gate-ok");
+    if (okBtn) okBtn.onclick = closeCard;
+    const tower = CA.scene.getObjectByName("lighthouse");
+    if (tower) tower.visible = false;
+  }
+
+  function choiceOrder(obj) {
+    const n = obj.choices.length;
+    if (n <= 1) return obj.choices.map((_, i) => i);
+    if (!obj._perm || obj._perm.length !== n) {
+      const seed = [...String(obj.question || obj.fact || "")].reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+      const shift = 1 + (seed % (n - 1));
+      obj._perm = Array.from({ length: n }, (_, i) => (i + shift) % n);
+    }
+    return obj._perm;
+  }
+
   function openSet(id) {
     const set = SETS[id];
     if (!set) return;
+    if (id === "parrot-listen" && !hasParrotSecret()) {
+      showSecretNeeded();
+      return;
+    }
     if (set.price && !bag().lamp) {
       if (coins() < set.price) {
         showPrompt("The lamp tending costs " + set.price + " coins.");
@@ -861,7 +896,7 @@
       bag().lamp = 1;
       persist();
     }
-    session = { id: id, i: 0, first: [], phase: "ask", practice: false, second: false };
+    session = { id: id, i: 0, first: [], phase: "ask", practice: false, second: false, practiceHint: "" };
     render();
   }
 
@@ -871,11 +906,15 @@
     const item = set.questions[session.i];
     const shown = session.phase === "practice" ? item.practice : item;
     const title = session.phase === "practice" ? "Practice · 0 coins" : set.name;
-    const buttons = shown.choices.map((choice, i) =>
-      `<button type="button" data-i="${i}" style="display:block;width:100%;margin:6px 0;padding:8px 10px;border-radius:10px;border:2px solid #1e88e5;background:#fff;text-align:left">${choice}</button>`
+    const perm = choiceOrder(shown);
+    const buttons = perm.map((src) =>
+      `<button type="button" data-i="${src}" style="display:block;width:100%;margin:6px 0;padding:8px 10px;border-radius:10px;border:2px solid #1e88e5;background:#fff;text-align:left">${shown.choices[src]}</button>`
     ).join("");
+    const hint = session.phase === "practice" && session.practiceHint
+      ? `<div style="margin:6px 0 8px;padding:6px 10px;border-radius:8px;background:#fff4d6;color:#5a3b00;font-size:14px">${session.practiceHint}</div>`
+      : "";
     card.style.display = "block";
-    card.innerHTML = `<div style="font-weight:800;margin-bottom:6px">${title}</div><div style="margin-bottom:8px">${shown.fact || item.fact}</div><div style="font-weight:700;margin-bottom:6px">${shown.question}</div>${buttons}<button type="button" data-i="close" style="margin-top:4px;background:none;border:0;color:#1e88e5">Close</button>`;
+    card.innerHTML = `<div style="font-weight:800;margin-bottom:6px">${title}</div><div style="margin-bottom:8px">${shown.fact || item.fact}</div><div style="font-weight:700;margin-bottom:6px">${shown.question}</div>${hint}${buttons}<button type="button" data-i="close" style="margin-top:4px;background:none;border:0;color:#1e88e5">Close</button>`;
     card.querySelectorAll("button").forEach((btn) => {
       btn.onclick = () => choose(btn.getAttribute("data-i"));
     });
@@ -889,6 +928,12 @@
     const item = set.questions[session.i];
     const pick = Number(which);
     if (session.phase === "practice") {
+      if (pick !== item.practice.answer) {
+        session.practiceHint = "Not quite yet — try again! " + (item.practice.hint || item.practice.explanation || "");
+        render();
+        return;
+      }
+      session.practiceHint = "";
       session.phase = "ask";
       session.second = true;
       render();
@@ -897,6 +942,7 @@
     const right = pick === item.answer;
     if (!right) {
       session.phase = "practice";
+      session.practiceHint = "";
       session.first[session.i] = false;
       render();
       return;

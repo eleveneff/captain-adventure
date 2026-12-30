@@ -77,8 +77,8 @@ test("stadium annular-arc stand meshes pass r >= rInner - 0.1 and per-triangle w
   const sb = makeSandbox();
   const specs = [
     { id: "home-bowl", r0: 42, step: 2.2, rows: 5, ang0: Math.PI - 0.72, ang1: Math.PI + 0.72, segs: 16 },
-    { id: "outfield-terrace-left", r0: 338, step: 3.6, rows: 4, ang0: -0.74, ang1: -0.26, segs: 10 },
-    { id: "outfield-terrace-right", r0: 338, step: 3.6, rows: 4, ang0: 0.26, ang1: 0.74, segs: 10 }
+    { id: "outfield-terrace-left", r0: 338, step: 3.6, rows: 8, ang0: -0.74, ang1: -0.26, segs: 10 },
+    { id: "outfield-terrace-right", r0: 338, step: 3.6, rows: 8, ang0: 0.26, ang1: 0.74, segs: 10 }
   ];
   let meshes = 0;
   for (const sp of specs) {
@@ -92,7 +92,7 @@ test("stadium annular-arc stand meshes pass r >= rInner - 0.1 and per-triangle w
       meshes++;
     }
   }
-  assert.equal(meshes, 13);
+  assert.equal(meshes, 21);
 });
 
 test("non-indexed FrontSide quad passes and DoubleSide reversed quad stays exempt", () => {

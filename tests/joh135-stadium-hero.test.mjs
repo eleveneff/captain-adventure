@@ -156,7 +156,8 @@ function makeMockThree() {
       MeshLambertMaterial: Material,
       NoToneMapping: 0,
       CanvasTexture,
-      BackSide: 1, DoubleSide: 2, RepeatWrapping: 1000, SRGBColorSpace: "srgb", PCFSoftShadowMap: 2, ACESFilmicToneMapping: 4
+      BackSide: 1, DoubleSide: 2, RepeatWrapping: 1000, SRGBColorSpace: "srgb", PCFSoftShadowMap: 2, ACESFilmicToneMapping: 4,
+      NearestFilter: 1003
     }
   };
 }
@@ -200,20 +201,8 @@ test("JOH-135 hollow annular-arc stands: 0 center vertices and 0 inverted triang
   const mock = makeMockThree();
   const sb = makeSandbox({ search: "?stadium=1", THREE: mock.THREE, document: makeMockDocument() });
   assert.equal(sb.CASportsStadium.render({ phase: "bat" }, null), true);
-  const specs = [
-    { id: "home-bowl", r0: 42, step: 2.2, rows: 5, ang0: Math.PI - 0.72, ang1: Math.PI + 0.72, segs: 16 },
-    { id: "outfield-terrace-left", r0: 338, step: 3.6, rows: 4, ang0: -0.74, ang1: -0.26, segs: 10 },
-    { id: "outfield-terrace-right", r0: 338, step: 3.6, rows: 4, ang0: 0.26, ang1: 0.74, segs: 10 }
-  ];
-  const bowlMeshes = [];
-  for (const sp of specs) {
-    for (let r = 0; r < sp.rows; r++) {
-      const rIn = sp.r0 + r * sp.step;
-      const geo = sb.CASportsStadium.buildAnnularArcGeometry(mock.THREE, rIn, rIn + sp.step, 0, 1, sp.ang0, sp.ang1, sp.segs);
-      bowlMeshes.push({ name: sp.id + "-row-" + r, geometry: geo, userData: { rInner: rIn } });
-    }
-  }
-  assert.equal(bowlMeshes.length, 13, "Expected 5 homeBowl + 4 left + 4 right annular-arc meshes");
+  const bowlMeshes = sb.CASportsStadium.getSceneMeshes().filter((m) => m.userData && ["home-bowl", "outfield-terrace-left", "outfield-terrace-right"].includes(m.userData.bowlId));
+  assert.equal(bowlMeshes.length, 21, "Expected 5 homeBowl + 8 left + 8 right live annular-arc meshes");
   let verts = 0, tris = 0;
   for (const m of bowlMeshes) {
     const pos = m.geometry.attributes.position.array;

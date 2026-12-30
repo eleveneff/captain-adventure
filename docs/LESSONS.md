@@ -380,3 +380,21 @@
 - **Every workflow that runs merge-base tests needs `fetch-depth: 0`:** JOH-141 added `fetch-depth: 0` only to `precheck.yml`. `webgl-ci.yml` also runs `scripts/precheck.mjs` (via `npm run check`), and its depth-1 checkout has no `origin/main` or `main`, so `joh141-duplication` and `joh141-livepath` threw and WebGL CI failed 32/34. When a test needs git history, update the checkout step in every workflow that runs it.
 - **A missing merge base must fail loudly:** Both merge-base checks try `origin/main`, then `main`, then throw instead of falling back to HEAD. Verify this in a depth-1 clone, not only in a full local clone.
 - **Freeze baselines per file+snippet:** The `networkidle0` baseline lists each file and line, so swapping one frozen line for a new one fails. A count-only baseline would miss that swap.
+
+### 2026-12-30 — `JOH-145` stadium resolution and crowd band
+- **960×600 missed the SwiftShader fps gate:** Fresh-page bat samples were 24.6 fps stadium vs 48.4 fps legacy at 960×600, 27.0 vs 48.5 at 840×525, and 29.9 vs 47.4 at the 720×450 floor. Record both resolutions and both fps numbers when the full-size buffer misses 80%.
+- **Crowd height is the visible band above the wall:** Eight terrace rows at rise 1.0 still read as a thin strip until the terrace top cleared the 9.6 m wall. The iPad bat crowd band measured 43 px only after that top was raised.
+- **A hollow-arc test must read the live scene:** Rebuilding the annulus in the test still passed if the stands were missing. `getSceneMeshes()` has to see the bowl meshes, including after a draw merge that keeps those source meshes in the scene.
+
+### 2026-12-30 — `JOH-145` R2: texture mipmaps, dead lights, bowl frustum culling & overdraw
+- **All-`MeshBasicMaterial` scenes still pay for default trilinear mipmaps and dead lights:** Only the crowd texture set `NearestFilter`; the other 8 `CanvasTexture`s defaulted to `LinearMipmapLinearFilter` (8-tap trilinear + mipmap generation) on SwiftShader, and 2 unused lights plus `receiveShadow` remained attached. Disable mipmaps (`generateMipmaps = false`, `anisotropy = 1`, `LinearFilter`/`NearestFilter`), skip adding unused lights, freeze `matrixAutoUpdate = false` on static meshes, and disable `shadowMap.autoUpdate`.
+- **Merge stands per bowl with `frustumCulled = true`:** Merging `home-bowl`, `outfield-terrace-left`, and `outfield-terrace-right` into one `frustumCulled = false` mesh kept the behind-camera home bowl submitting every frame in batter/field/follow/replay views.
+- **Trim transparent light-pool overdraw and `DoubleSide` wall rasterization:** Shrinking the 4 soft radial pool quads from `110×110` to `86×86` cuts alpha-blended area by ~39%, and switching the inside-viewed outfield `wall` from `DoubleSide` to `BackSide` halves wall rasterization with zero visible change. Offscreen `drawImage` upscale blit (`720×450` -> `960×600`) remains a Round 3 host-measured item if layered canvas is needed.
+
+### 2026-12-30 — `JOH-145` R3: drop the offscreen stadium blit
+- **The remaining SwiftShader cost was the per-frame `drawImage` upscale, not the 720×450 scene:** Layering a visible 720×450 WebGL canvas under the 960×600 HUD canvas, with `setPixelRatio(1)` and `clearRect` instead of the blit, moved two fresh-page pairs from r2's 55.9–67.8% to 89.3% and 95.6% of legacy. Direct 960×600 still sat at 75.8%, so the shipped floor stays 720×450.
+- **Keep the original `#mg canvas` first and on top for taps:** Host input listens on the boot 2D canvas and maps through its `getBoundingClientRect()`. Insert the stadium canvas after it, `pointer-events: none`, and leave the HUD canvas as `querySelector("#mg canvas")`. Dispose must remove the WebGL canvas, lose that context, and restore the HUD canvas styles.
+
+### 2026-12-30 — `JOH-145` stadium sharpness/crowd
+- **Tap evidence must cover every overlay state while the 3D canvas is mounted, including the end card, not just the pre-game screens:** The teams-screen tap test passed before the stadium canvas mounted. Raising the HUD canvas to z-index 1 put the end card underneath it.
+- **Inline overlay styles can be overwritten by the host:** The host replaces `.mg-card` inline `cssText` when it shows the end card. A temporary stylesheet added on mount and removed on dispose keeps the card above the HUD across that replacement.

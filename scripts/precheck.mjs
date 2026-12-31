@@ -516,10 +516,29 @@ function noLegacySportsBodiesCheck() {
   record("9 no legacy sports bodies", fails.length === 0, fails.length ? fails.join(" | ") : "0 lingering legacy sports module files or <script> tags", performance.now() - s);
 }
 
+async function quizIntegrityCheck() {
+  const s = performance.now();
+  const isCaptain = exists("harbor-lodge.js") || exists("layout.js");
+  if (!isCaptain || !exists("tests/quiz-integrity.test.mjs")) return;
+  const { runQuizIntegrity } = await import("../tests/quiz-integrity.test.mjs");
+  const res = runQuizIntegrity(root);
+  const parts = [
+    `${res.groups.length} groups, ${res.totalQuestions} questions (${res.baselinedCount} baselined, ${res.regressions.length} new regression(s), ${res.fixed.length} fixed)`
+  ];
+  if (res.fixed.length) {
+    parts.push("FIXED: " + res.fixed.join(", "));
+  }
+  if (res.regressions.length) {
+    parts.unshift(res.regressions.map((r) => `[${r.rule}] ${r.file} ${r.group} ${r.question}: ${r.msg}`).join(" | "));
+  }
+  record("10 quiz integrity", res.ok, parts.join(" ; "), performance.now() - s);
+}
+
 replayPayoutCheck();
 await nodeTests();
 await sportsParityDualCheck();
 noLegacySportsBodiesCheck();
+await quizIntegrityCheck();
 const failed = results.filter((r) => !r.ok);
 console.log((failed.length ? "PRECHECK FAIL" : "PRECHECK PASS") + ": " + (results.length - failed.length) + "/" + results.length + " checks passed in " + (performance.now() - t0).toFixed(0) + " ms");
 process.exit(failed.length ? 1 : 0);

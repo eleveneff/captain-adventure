@@ -1,0 +1,81 @@
+{
+  "_note": "Pre-existing known quiz-integrity findings frozen at Check 1 introduction (JOH-156). Fix in owning waves; do not add new regressions here.",
+  "count": 15,
+  "keys": [
+    {
+      "key": "landmarks-v2.js|bell|GROUP|answer-stuck-slot",
+      "rule": "answer-stuck-slot",
+      "msg": "All 6 answers stuck at raw index 0 with no shuffler"
+    },
+    {
+      "key": "landmarks-v2.js|rush|GROUP|answer-stuck-slot",
+      "rule": "answer-stuck-slot",
+      "msg": "All 6 answers stuck at raw index 0 with no shuffler"
+    },
+    {
+      "key": "landmarks-v2.js|rush|rush#2|length-giveaway",
+      "rule": "length-giveaway",
+      "msg": "Correct choice (44ch) much longer than distractors (avg 26.0ch, max 31ch)"
+    },
+    {
+      "key": "liberty-interior.js|QUESTIONS|GROUP|answer-stuck-slot",
+      "rule": "answer-stuck-slot",
+      "msg": "All 3 answers stuck at raw index 0 with no shuffler"
+    },
+    {
+      "key": "liberty-interior.js|QUESTIONS|liberty#1|joke-distractor",
+      "rule": "joke-distractor",
+      "msg": "Absurd/joke distractor \"The rules of a baseball game\""
+    },
+    {
+      "key": "liberty-interior.js|QUESTIONS|liberty#1|length-giveaway",
+      "rule": "length-giveaway",
+      "msg": "Correct choice (115ch) much longer than distractors (avg 31.0ch, max 40ch)"
+    },
+    {
+      "key": "liberty-interior.js|QUESTIONS|liberty#3|length-giveaway",
+      "rule": "length-giveaway",
+      "msg": "Correct choice (54ch) much longer than distractors (avg 25.3ch, max 32ch)"
+    },
+    {
+      "key": "monument-data.js|QUESTIONS|GROUP|answer-stuck-slot",
+      "rule": "answer-stuck-slot",
+      "msg": "All 3 answers stuck at raw index 0 with no shuffler"
+    },
+    {
+      "key": "monument-data.js|QUESTIONS|wash#1|joke-distractor",
+      "rule": "joke-distractor",
+      "msg": "Absurd/joke distractor \"The rules of a baseball game\""
+    },
+    {
+      "key": "monument-data.js|QUESTIONS|wash#1|length-giveaway",
+      "rule": "length-giveaway",
+      "msg": "Correct choice (73ch) much longer than distractors (avg 31.0ch, max 40ch)"
+    },
+    {
+      "key": "monument-data.js|QUESTIONS|wash#3|length-giveaway",
+      "rule": "length-giveaway",
+      "msg": "Correct choice (43ch) much longer than distractors (avg 15.3ch, max 18ch)"
+    },
+    {
+      "key": "sports-core.js|football-quiz|GROUP|answer-stuck-slot",
+      "rule": "answer-stuck-slot",
+      "msg": "All 3 answers stuck at raw index 0 with no shuffler"
+    },
+    {
+      "key": "v50.js|BANK|tower#38|length-giveaway",
+      "rule": "length-giveaway",
+      "msg": "Correct choice (59ch) much longer than distractors (avg 27.0ch, max 34ch)"
+    },
+    {
+      "key": "v82-toboggan.js|ENTRY|GROUP|answer-stuck-slot",
+      "rule": "answer-stuck-slot",
+      "msg": "All 3 answers stuck at raw index 0 with no shuffler"
+    },
+    {
+      "key": "v82-toboggan.js|PRACTICE|PRACTICE#1|joke-distractor",
+      "rule": "joke-distractor",
+      "msg": "Absurd/joke distractor \"A coin on the river\""
+    }
+  ]
+}

@@ -467,3 +467,8 @@
 ### 2026-12-30 — JOH-156 check 3/3: camera ownership check (gate)
 - **A mock camera guard proves the guard text, not the live writer:** tests/camera-ownership-check.mjs pulls the Zk() and Kk() guard conditions out of index.html and evaluates them against a spy camera. It does not run the real Zk, n4 or the render loop. It failed when the v51-racing exclusion was removed from Zk, and when the pre-JOH-157 index.html, v51.js, v82.js or harbor-lodge-interior.js was restored. Keep a real-browser Rally writer sample as the live proof.
 - **Revert each owning file separately:** Restoring v51.js, v82.js and the Lodge file one at a time each failed with a named assertion, which shows the check covers every JOH-157 owner and not just the index.html guard.
+
+### 2026-12-31 — Neon toboggan look, portable `neon-fx.js`
+- **A neon restyle can blow the draw budget even when every new mesh is instanced:** The first pass added trail, sparks, edge lights, and a second speed-streak InstancedMesh on top of `Ride.makeSpeedLines`, and settled toboggan draws went 115 → 121 (+5.2%). Keep one streak path per ride. Head then sat at 118 draws / 86,650 tris.
+- **Phong glass plus bright vertex-color edges washes the near chute:** Cyan edge vertex colors at `#3cf6ff` with shininess 96 turned the left lane into a white sheet on iPad. Dim the edge vertex colors, drop specular, and keep exposure at 1.0 so coins and HUD stay readable.
+- **Save renderer exposure on ride enter and restore it on every `stop()`:** The toboggan uses its own scene, but it still draws through `CA.renderer`. Exit restored outdoor fog, background, tone mapping 4, and exposure 1.12. Five dispose/rebuild cycles stayed flat at geo 550 / tex 48 / programs 159.

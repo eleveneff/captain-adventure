@@ -5,6 +5,7 @@ import * as Feel from "./vendor/game-kit/minigame/feel.js";
 import * as Ride from "./vendor/game-kit/minigame/ride.js";
 import * as Clutter from "./vendor/game-kit/minigame/clutter.js";
 import { buildGatewayArch } from "./v82-arch.js";
+import { createNeonFx, createNeonTheme, makeNeonTrackTexture } from "./neon-fx.js";
 
 const LEN = 1150;
 const CRUISE = 18;
@@ -482,10 +483,10 @@ function buildSkyDome(THREE) {
     depthWrite: false,
     fog: false,
     uniforms: {
-      uZenith: { value: new THREE.Color("#2e6ec9") },
-      uMid: { value: new THREE.Color("#7fb8eb") },
-      uHorizon: { value: new THREE.Color("#ffe0b5") },
-      uGround: { value: new THREE.Color("#b8d0e8") },
+      uZenith: { value: new THREE.Color("#070414") },
+      uMid: { value: new THREE.Color("#1a1450") },
+      uHorizon: { value: new THREE.Color("#3a1c72") },
+      uGround: { value: new THREE.Color("#12082a") },
       uSunDir: { value: new THREE.Vector3(0.28, 0.22, 0.93).normalize() }
     },
     vertexShader: `
@@ -510,8 +511,9 @@ function buildSkyDome(THREE) {
         col = mix(col, uZenith, smoothstep(0.22, 0.85, h));
         col = mix(col, uGround, smoothstep(0.0, -0.22, h));
         float sunAmt = max(dot(d, uSunDir), 0.0);
-        col += vec3(1.0, 0.86, 0.58) * pow(sunAmt, 10.0) * 0.42;
-        col += vec3(1.0, 0.96, 0.82) * smoothstep(0.9965, 0.9992, sunAmt) * 0.95;
+        col += vec3(0.35, 0.95, 1.0) * pow(sunAmt, 8.0) * 0.38;
+        col += vec3(1.0, 0.42, 0.86) * pow(max(dot(d, normalize(vec3(-0.55, 0.18, 0.4))), 0.0), 12.0) * 0.28;
+        col += vec3(0.85, 0.98, 1.0) * smoothstep(0.9965, 0.9992, sunAmt) * 0.72;
         gl_FragColor = vec4(col, 1.0);
       }
     `
@@ -553,10 +555,10 @@ function buildTrailMesh(THREE, trackTex) {
       positions.push(cx + off, y, z);
       const u = (off + BERM_HALF) / (BERM_HALF * 2);
       uvs.push(u, t);
-      if (ad > TRAIL_HALF) c.set("#e8f3fb");
-      else if (ad > TRAIL_HALF - 0.7) c.set("#2a4a78");
-      else if (ad < 0.15 || Math.abs(ad - LANE) < 0.25) c.set("#f4fbff");
-      else c.set("#b9def2");
+      if (ad > TRAIL_HALF) c.set("#16122e");
+      else if (ad > TRAIL_HALF - 0.7) c.set("#1a6f88");
+      else if (ad < 0.15 || Math.abs(ad - LANE) < 0.25) c.set("#2a8aa0");
+      else c.set("#0a1422");
       colors.push(c.r, c.g, c.b);
     }
   }
@@ -575,7 +577,14 @@ function buildTrailMesh(THREE, trackTex) {
   geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  const mat = new THREE.MeshLambertMaterial({ map: trackTex, vertexColors: true });
+  const mat = new THREE.MeshPhongMaterial({
+    map: trackTex,
+    vertexColors: true,
+    shininess: 72,
+    specular: new THREE.Color(0x1a6a80),
+    emissive: new THREE.Color(0x031018),
+    emissiveIntensity: 0.16
+  });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.name = "v82-sled-snow";
@@ -589,10 +598,10 @@ function buildValleyTerrain(THREE) {
   const offsets = [BERM_HALF - 0.6, 20, 34, 52, 82, 128, 195];
   const sides = [-1, 1];
   const parts = [];
-  const cTop = new THREE.Color("#fffdf8");
-  const cMid = new THREE.Color("#f3f8fc");
-  const cLow = new THREE.Color("#d5e6f4");
-  const cRock = new THREE.Color("#9aafc4");
+  const cTop = new THREE.Color("#2a2458");
+  const cMid = new THREE.Color("#1c1844");
+  const cLow = new THREE.Color("#14102e");
+  const cRock = new THREE.Color("#3a2a62");
   const tmp = new THREE.Color();
 
   for (const s of sides) {
@@ -652,19 +661,19 @@ function buildDistantPeaks(THREE) {
     const dist = 360 + rnd() * 140;
     const px = Math.cos(a) * dist + centerX(LEN * 0.65);
     const pz = LEN * 0.45 + Math.sin(a) * 520 + 280;
-    specs.push({ x: px, z: pz, r: 95 + rnd() * 75, h: 150 + rnd() * 130, col: "#546e94" });
+    specs.push({ x: px, z: pz, r: 95 + rnd() * 75, h: 150 + rnd() * 130, col: "#2a2458" });
   }
   for (let i = 0; i < 10; i++) {
     const px = centerX(LEN) + (i - 4.5) * 95;
     const pz = LEN + 170 + (i % 2) * 55;
-    specs.push({ x: px, z: pz, r: 78 + rnd() * 52, h: 95 + rnd() * 80, col: "#6480a6" });
+    specs.push({ x: px, z: pz, r: 78 + rnd() * 52, h: 95 + rnd() * 80, col: "#342868" });
   }
   specs.forEach((p) => {
     const baseY = trackY(Math.min(LEN, Math.max(0, p.z))) - 65;
     const yaw = rnd() * 6.28;
     parts.push(Clutter.P(new THREE.ConeGeometry(p.r, p.h, 8), p.col, p.x, baseY + p.h * 0.5, p.z, 0, yaw, 0, 1.18, 1, 0.92, 0.04));
-    parts.push(Clutter.P(new THREE.ConeGeometry(p.r * 0.62, p.h * 0.72, 7), "#6d86a8", p.x + p.r * 0.28, baseY + p.h * 0.36, p.z - p.r * 0.12, 0, yaw + 0.7, 0, 1.05, 1, 0.88, 0.04));
-    parts.push(Clutter.P(new THREE.ConeGeometry(p.r * 0.38, p.h * 0.34, 7), "#f7efe4", p.x, baseY + p.h * 0.84, p.z, 0, yaw, 0, 1.08, 1, 0.9, 0.02));
+    parts.push(Clutter.P(new THREE.ConeGeometry(p.r * 0.62, p.h * 0.72, 7), "#3a2e70", p.x + p.r * 0.28, baseY + p.h * 0.36, p.z - p.r * 0.12, 0, yaw + 0.7, 0, 1.05, 1, 0.88, 0.04));
+    parts.push(Clutter.P(new THREE.ConeGeometry(p.r * 0.38, p.h * 0.34, 7), "#8afbff", p.x, baseY + p.h * 0.84, p.z, 0, yaw, 0, 1.08, 1, 0.9, 0.02));
   });
   const mesh = new THREE.Mesh(Clutter.M(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
   mesh.name = "v82-sled-peaks";
@@ -917,9 +926,9 @@ function buildBumperMesh(THREE) {
   const positions = [];
   const colors = [];
   const indices = [];
-  const navy = new THREE.Color("#1d3d6e");
-  const wood = new THREE.Color("#b56a32");
-  const cream = new THREE.Color("#f3e2c4");
+  const navy = new THREE.Color("#3cf6ff");
+  const wood = new THREE.Color("#ff3dce");
+  const cream = new THREE.Color("#8afbff");
   const tmp = new THREE.Color();
   const sides = [-1, 1];
   for (const s of sides) {
@@ -1112,6 +1121,8 @@ export function installToboggan(THREE, CA, hooks) {
   let pennantMesh = null;
   const pennantZs = [];
   let culledArch = -1;
+  let neonFx = null;
+  let lastNear = -1;
 
   function trackTex(tex) {
     if (tex && !ownedTexSet.has(tex)) {
@@ -1482,9 +1493,9 @@ export function installToboggan(THREE, CA, hooks) {
 
     // 3. Timber + glowing lantern marker posts flanking the groomed trail (2 draw calls)
     const postGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.19, 2.35, 6));
-    const postMat = trackMat(new THREE.MeshLambertMaterial({ color: 0x6b4425 }));
+    const postMat = trackMat(new THREE.MeshLambertMaterial({ color: 0x1a1438, emissive: 0x12082a }));
     const bulbGeo = trackGeo(new THREE.SphereGeometry(0.24, 6, 5));
-    const bulbMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xffd166 }));
+    const bulbMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x3cf6ff }));
     const postSpots = [];
     for (let pz = 22; pz < LEN; pz += 32) {
       for (const s of [-1, 1]) {
@@ -1517,12 +1528,12 @@ export function installToboggan(THREE, CA, hooks) {
     cloudGrp = new THREE.Group();
     cloudGrp.name = "v82-sled-clouds";
     const cParts = [
-      Clutter.P(new THREE.IcosahedronGeometry(9, 1), "#fff8f0", 0, 0, 0, 0, 0, 0, 1.8, 0.55, 1.0),
-      Clutter.P(new THREE.IcosahedronGeometry(6.5, 1), "#fff2e4", -11, -1.2, 1.5, 0, 0, 0, 1.5, 0.5, 0.9),
-      Clutter.P(new THREE.IcosahedronGeometry(6.2, 1), "#fffaf5", 10.5, -1.4, -1, 0, 0, 0, 1.4, 0.48, 0.9)
+      Clutter.P(new THREE.IcosahedronGeometry(9, 1), "#9ad8ff", 0, 0, 0, 0, 0, 0, 1.8, 0.55, 1.0),
+      Clutter.P(new THREE.IcosahedronGeometry(6.5, 1), "#c9b6ff", -11, -1.2, 1.5, 0, 0, 0, 1.5, 0.5, 0.9),
+      Clutter.P(new THREE.IcosahedronGeometry(6.2, 1), "#8afbff", 10.5, -1.4, -1, 0, 0, 0, 1.4, 0.48, 0.9)
     ];
     const cloudGeo = trackGeo(Clutter.M(cParts));
-    const cloudMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xfff8f0, fog: false }));
+    const cloudMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xb8e8ff, fog: false }));
     const clouds = new THREE.InstancedMesh(cloudGeo, cloudMat, 14);
     for (let i = 0; i < 14; i++) {
       const cz = 80 + i * 92;
@@ -1561,7 +1572,7 @@ export function installToboggan(THREE, CA, hooks) {
     });
     const coinGeo = trackGeo(new THREE.CylinderGeometry(0.62, 0.62, 0.18, 10));
     coinGeo.rotateX(Math.PI / 2);
-    const coinMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffd038, metalness: 0.65, roughness: 0.25, emissive: 0x5c3b00 }));
+    const coinMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffd038, metalness: 0.55, roughness: 0.22, emissive: 0xffb020, emissiveIntensity: 0.85 }));
     coinMesh = new THREE.InstancedMesh(coinGeo, coinMat, coins.length);
     coinMesh.name = "v82-sled-coins";
     coins.forEach((co, i) => {
@@ -1824,21 +1835,21 @@ export function installToboggan(THREE, CA, hooks) {
   function buildWorld() {
     if (scene) return;
     scene = new THREE.Scene();
-    scene.background = new THREE.Color("#7eb6ea");
-    scene.fog = new THREE.Fog("#cfe4f6", 280, 820);
+    scene.background = new THREE.Color("#070414");
+    scene.fog = new THREE.Fog("#1a1244", 88, 540);
 
-    // Warm alpine sunlight + cool sky fill so snow stays bright without washing out
+    // Cool neon fill so the glass chute stays readable without a second shadow caster
     scene.add(trackMeshTree(buildSkyDome(THREE)));
-    const sun = new THREE.DirectionalLight(0xffe0b0, 1.55);
+    const sun = new THREE.DirectionalLight(0xc8f0ff, 1.05);
     sun.position.set(48, 90, 110);
     scene.add(sun);
-    scene.add(new THREE.HemisphereLight(0xb7dcff, 0xc9b089, 0.92));
-    const rim = new THREE.DirectionalLight(0xffc98a, 0.42);
+    scene.add(new THREE.HemisphereLight(0x8ad4ff, 0x2a1848, 0.92));
+    const rim = new THREE.DirectionalLight(0xff6ad8, 0.38);
     rim.position.set(-36, 28, -70);
     scene.add(rim);
 
-    // Continuous swept downhill trail with corduroy snow 3-lane guides
-    const trackTex = trackTexFn(makeSnowTrackTexture(THREE));
+    // Continuous swept downhill trail with dark-glass neon lane guides
+    const trackTex = trackTexFn(makeNeonTrackTexture(THREE) || makeSnowTrackTexture(THREE));
     scene.add(trackMeshTree(buildTrailMesh(THREE, trackTex)));
     scene.add(trackMeshTree(buildBumperMesh(THREE)));
 
@@ -1942,9 +1953,45 @@ export function installToboggan(THREE, CA, hooks) {
 
     const kit = { basic: (o) => new THREE.MeshBasicMaterial(o), puff() {} };
     lines = Ride.makeSpeedLines(kit, sled, { n: 18, spread: 3.4, reach: 9 });
-    if (lines && lines.mesh) trackMeshTree(lines.mesh);
+    if (lines && lines.mesh) {
+      trackMeshTree(lines.mesh);
+      if (lines.mesh.material && lines.mesh.material.color) lines.mesh.material.color.setHex(0x8afbff);
+    }
 
     cam = new THREE.PerspectiveCamera(65, 1194 / 834, 0.1, 1300);
+    scene.add(cam);
+  }
+
+  function enableNeonLook() {
+    if (!scene || !cam) return;
+    if (!neonFx) {
+      neonFx = createNeonFx({
+        THREE,
+        scene,
+        camera: cam,
+        renderer: CA && CA.renderer,
+        theme: createNeonTheme(),
+        streaks: false
+      });
+      const edgeSpots = [];
+      for (let ez = 24; ez < LEN; ez += 18) {
+        for (const s of [-1, 1]) {
+          edgeSpots.push({
+            x: centerX(ez) + s * (TRAIL_HALF + 0.15),
+            y: trackY(ez) + 0.22,
+            z: ez,
+            yaw: trailYaw(ez),
+            pitch: slopePitch(ez)
+          });
+        }
+      }
+      neonFx.makeNeonEdges(edgeSpots, { color: 0x3cf6ff, name: "v82-neon-edges" });
+    }
+    neonFx.enter();
+  }
+
+  function disableNeonLook() {
+    if (neonFx) neonFx.exit();
   }
 
   function trackTexFn(t) { return trackTex(t); }
@@ -2013,6 +2060,7 @@ export function installToboggan(THREE, CA, hooks) {
         if (!quiet) {
           feel.startHitStop(3 / 60);
           emitSpray(centerX(z) + lat * LANE, trackY(z), z, trailYaw(z), 2.2);
+          if (neonFx) neonFx.burst(centerX(z) + lat * LANE, trackY(z) + 0.4, z, "boost");
         }
       }
     });
@@ -2035,6 +2083,11 @@ export function installToboggan(THREE, CA, hooks) {
         if (airY <= 0.05) airV = 4.6;
         playSfx("hit");
         if (!quiet) emitSpray(centerX(z) + lat * LANE, trackY(z), z, trailYaw(z), 1.6);
+        return;
+      }
+      if (lastNear !== i && Math.abs(z - dr.z) < 3.4 && Math.abs(lat - dr.lane) >= 0.42 && Math.abs(lat - dr.lane) < 0.92 && airY < 1.2) {
+        lastNear = i;
+        if (!quiet && neonFx) neonFx.burst(centerX(z) + lat * LANE, trackY(z) + 0.5, z, "near");
       }
     });
     // Airtime gravity + landing squash puff
@@ -2062,6 +2115,7 @@ export function installToboggan(THREE, CA, hooks) {
         co.got = true;
         coinsGot++;
         playSfx("coin");
+        if (!quiet && neonFx) neonFx.burst(co.x, co.y, co.z, "coin");
         dirtyCoins = true;
         dummyObj.position.set(0, -999, 0);
         dummyObj.updateMatrix();
@@ -2159,6 +2213,7 @@ export function installToboggan(THREE, CA, hooks) {
     const lookZ = z + Math.max(10, Math.min(15, pose.lz));
     cam.lookAt(centerX(lookZ) + lat * LANE * 0.55, trackY(lookZ) + 1.55, lookZ);
     cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
 
     const steerDir = (steerLeftOn() ? -1 : 0) + (steerRightOn() ? 1 : 0);
     let lean = 0;
@@ -2195,6 +2250,18 @@ export function installToboggan(THREE, CA, hooks) {
     }
 
     if (lines) lines.update(0, 0.7, 0, quiet ? 0 : Math.max(0, Math.min(1, (speed + (boosting ? 6 : 0)) / 22)), z);
+    if (neonFx) {
+      neonFx.update(dt, {
+        x: p.x,
+        y: p.y + 0.12 + airY,
+        z: p.z - 1.15,
+        yaw: p.yaw,
+        speed: speed,
+        speed01: Math.max(0, Math.min(1, (speed + (boosting ? 6 : 0)) / BOOST)),
+        time: simTime,
+        quiet: quiet
+      });
+    }
     cullNearArch();
     updateRideHud();
   }
@@ -2347,6 +2414,7 @@ export function installToboggan(THREE, CA, hooks) {
     lastRamp = -1;
     lastBoost = -1;
     lastDrift = -1;
+    lastNear = -1;
     confettiOn = false;
     pending = null;
     taught = false;
@@ -2375,6 +2443,7 @@ export function installToboggan(THREE, CA, hooks) {
     window.__MG_OPEN = 1;
     document.body.classList.add("v82-riding");
     if (hudEl) hudEl.classList.add("on");
+    enableNeonLook();
     cam.position.set(centerX(8), trackY(8) + 5.8, -5.5);
     hintUntil = performance.now() + 2600;
     aim(0.016, false);
@@ -2407,6 +2476,7 @@ export function installToboggan(THREE, CA, hooks) {
     steerSmooth = 0;
     entryLeft = ENTRY.slice();
     if (gates.length) gates.forEach((g) => { g.hit = false; });
+    disableNeonLook();
   }
 
   function onKey(e) {
@@ -2511,11 +2581,13 @@ export function installToboggan(THREE, CA, hooks) {
       attachListeners();
     }
     if (!scene) buildWorld();
+    enableNeonLook();
     return !!scene;
   }
 
   function render() {
     if (!scene || !cam || !CA.renderer) return false;
+    enableNeonLook();
     const w = window.innerWidth || 1194;
     const h = window.innerHeight || 834;
     cam.aspect = w / h;
@@ -2527,6 +2599,7 @@ export function installToboggan(THREE, CA, hooks) {
 
   function setPreview(opts) {
     if (!scene || !cam || !sled) buildWorld();
+    enableNeonLook();
     const o = opts || {};
     if (o.z != null) z = o.z;
     if (o.lat != null) lat = o.lat;
@@ -2566,6 +2639,10 @@ export function installToboggan(THREE, CA, hooks) {
     if (disposed) return;
     disposed = true;
     stop();
+    if (neonFx) {
+      neonFx.dispose();
+      neonFx = null;
+    }
     detachListeners();
     ["v82-sled", "v82-hud", "v82-qbanner", "v82-sled-style", "v82-touch"].forEach((id) => {
       const el = document.getElementById(id);
@@ -2618,6 +2695,7 @@ export function installToboggan(THREE, CA, hooks) {
     pennantMesh = null;
     pennantZs.length = 0;
     culledArch = -1;
+    lastNear = -1;
   }
 
   return {

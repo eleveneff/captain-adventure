@@ -454,3 +454,8 @@
 - **Register the Node guard, and keep the multi-frame writer proof as a browser check:** The 9/9 string test is now in `scripts/precheck.mjs`. A 120-frame setter wrap across Rally, BlueFlame, and the interiors is too heavy for the 2-second precheck, so it stays a review/CI browser step.
 
 - **Compare dispose cycles against base before calling a rise a leak (gate):** Over 8 real-WebGL2 Rally enter/exit cycles, head went geo 459 -> 575 after cycle 1 and stayed 578-579 through cycle 8, textures 27 -> 60 flat. Base 841c035 showed the same one-time rise (464 -> 634, then 637-638; textures 26 -> 67 flat). The rise is a warm-up allocation that happens on base too, not a leak from this patch.
+
+### 2026-12-30 — JOH-156 check 1/3: quiz-integrity precheck (gate)
+- **Prove a frozen baseline against main, not against the branch:** The 15 frozen keys in tests/quiz-integrity-baseline.json match the 15 findings the same checker reports on main a7e99ae, one for one, so nothing new is hidden. Re-run the checker on main whenever a baseline is introduced.
+- **A planted giveaway must turn the check red:** Lengthening the correct choice in outlying.js sand-measure#1 made Check 10 fail with exit 1. A duplicate distractor also failed. A missing or empty baseline fails loudly.
+- **Punctuation giveaways are not covered yet:** Making only the correct choice end with a period ("8.") still passed. Add a punctuation-parity rule, and fail when a baselined issue gets worse under the same key.

@@ -488,3 +488,8 @@
 
 ### 2026-12-31 — Neon toboggan gate: FrontSide billboard orientation
 - **Copying the camera quaternion already points a PlaneGeometry at the camera:** A PlaneGeometry's front is local +Z, and a three.js camera looks down local -Z. The extra rotateY(Math.PI) in e30a263 turned FrontSide coin halos and sparks away from the camera. The draw count still dropped, but the glow disappeared on iPad. Check facing and a screenshot when switching a billboard to FrontSide.
+
+### 2026-12-31 — JOH-159 toboggan cleanup (gate)
+- **Check facing after every FrontSide switch:** Moving the trail and boost pads to FrontSide kept them visible because the trail's winding faces the chase camera (70/70 triangles facing at z≈60) and the boost pads are flat planes facing up (5/7 facing). The earlier a81a99e bug came from an extra rotateY(Math.PI), so count facing triangles or instances and compare the iPad shot with base before passing a side change.
+- **Pure-Node early-exit tests use a mock renderer:** tests/toboggan-early-exit.test.mjs restores a mock renderer's tone mapping and exposure. The gate confirmed the same restore in real WebGL2: after an early Exit, tone mapping 4, exposure 1.12 and fog colour 13624565 matched the pre-ride values, and 6 cycles stayed flat (geo 554, tex 45–46, programs 192–193).
+- **Compare reward-burst cleanup against base:** After an early Exit, #ca-reward-burst kept the text "BOOST!" on base 9def5d6 (opacity 0) and is empty on head, so the cleanup works. Opacity was already 0 on base, so this was a leftover string, not a visible stuck overlay.

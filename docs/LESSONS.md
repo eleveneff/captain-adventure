@@ -459,3 +459,7 @@
 - **Prove a frozen baseline against main, not against the branch:** The 15 frozen keys in tests/quiz-integrity-baseline.json match the 15 findings the same checker reports on main a7e99ae, one for one, so nothing new is hidden. Re-run the checker on main whenever a baseline is introduced.
 - **A planted giveaway must turn the check red:** Lengthening the correct choice in outlying.js sand-measure#1 made Check 10 fail with exit 1. A duplicate distractor also failed. A missing or empty baseline fails loudly.
 - **Punctuation giveaways are not covered yet:** Making only the correct choice end with a period ("8.") still passed. Add a punctuation-parity rule, and fail when a baselined issue gets worse under the same key.
+
+### 2026-12-30 — JOH-156 check 2/3: far-spot render check (gate)
+- **Mutation-proof a render guard against the real regression:** tests/far-spot-render-check.mjs loads the real pack-draws.js and asserts that it wrapped renderer.render. It failed when keepUnpacked was removed (fxPart visible lock), when all four opt-out flags were dropped (24 issues), when the pre-fix 112c8c5 world-ambient-t3.js was restored (24 issues), and when pack-draws.js was emptied.
+- **Know which flag actually protects the mesh:** Removing the fxPart skip inside the pack-draws.js farBits loop did not fail the check, because keepUnpacked, packKeep and noTrim also keep these meshes out of farBits. Mutate the condition that is actually load-bearing, and say which one that is.

@@ -603,7 +603,7 @@ async function runSuite(sources, { useDataUrls = false, verbose = true } = {}) {
     return `lat0=0.8 -> lat@1s=${r.lat.toFixed(4)}`;
   });
 
-  check('TOB-3', 'Toboggan onKey records KeyD (keydown+keyup) so holding D turns right to +1.05', () => {
+  check('TOB-3', 'Toboggan onKey records KeyS (keydown+keyup) so holding S turns right to +1.05 and ignores KeyD', () => {
     const onKeySrc = extractBalancedFunction(sources.toboggan, /function onKey\(e\)\s*\{/, 'v82-toboggan.js:onKey');
     const stepSrc = extractBalancedFunction(sources.toboggan, /function step\(dt\)\s*\{/, 'v82-toboggan.js:step');
     const keys = {};
@@ -639,16 +639,18 @@ async function runSuite(sources, { useDataUrls = false, verbose = true } = {}) {
     vm.runInContext(onKeySrc + '\n' + stepSrc, ctx);
     const ev = (type, code) => ({ type, code, preventDefault() { prevented++; } });
     ctx.onKey(ev('keydown', 'KeyD'));
-    assert.equal(keys.KeyD, true, `keydown KeyD should be recorded by onKey whitelist, got ${keys.KeyD}`);
-    assert.ok(prevented >= 1, 'keydown KeyD should be preventDefault-ed while riding');
+    assert.equal(keys.KeyD, undefined, `keydown KeyD must stay unused (W/Z/A/S + arrows), got ${keys.KeyD}`);
+    ctx.onKey(ev('keydown', 'KeyS'));
+    assert.equal(keys.KeyS, true, `keydown KeyS should be recorded by onKey whitelist, got ${keys.KeyS}`);
+    assert.ok(prevented >= 1, 'keydown KeyS should be preventDefault-ed while riding');
     for (let i = 0; i < 180; i++) ctx.step(1 / 60);
     const held = ctx.lat;
-    assert.ok(Math.abs(held - 1.05) < 1e-6, `holding D should carve right to +1.05, got ${held.toFixed(4)}`);
-    ctx.onKey(ev('keyup', 'KeyD'));
-    assert.equal(keys.KeyD, false, `keyup KeyD should release the key, got ${keys.KeyD}`);
+    assert.ok(Math.abs(held - 1.05) < 1e-6, `holding S should carve right to +1.05, got ${held.toFixed(4)}`);
+    ctx.onKey(ev('keyup', 'KeyS'));
+    assert.equal(keys.KeyS, false, `keyup KeyS should release the key, got ${keys.KeyS}`);
     for (let i = 0; i < 60; i++) ctx.step(1 / 60);
-    assert.ok(ctx.lat < held - 0.3, `after releasing D the sled should re-center, lat=${ctx.lat.toFixed(4)}`);
-    return `KeyD held -> lat=${held.toFixed(4)}, released -> lat@1s=${ctx.lat.toFixed(4)}`;
+    assert.ok(ctx.lat < held - 0.3, `after releasing S the sled should re-center, lat=${ctx.lat.toFixed(4)}`);
+    return `KeyS held -> lat=${held.toFixed(4)}, released -> lat@1s=${ctx.lat.toFixed(4)}`;
   });
 
   // --- Ride.makeSpring (vendor/game-kit/minigame/ride.js) ---
@@ -795,12 +797,12 @@ const FAULTS = [
   {
     id: 'P14',
     file: 'toboggan',
-    desc: 'Toboggan onKey whitelist drops KeyD (JOH-76 R2 bug)',
+    desc: 'Toboggan onKey whitelist drops KeyS (right-steer regression)',
     apply: (s) => {
-      const o = '/KeyW|KeyZ|KeyA|KeyS|KeyD|Arrow|Space|Shift/';
+      const o = '/KeyW|KeyZ|KeyA|KeyS|Arrow|Space|Shift/';
       const n = s.toboggan.split(o).length - 1;
-      if (n !== 2) throw new Error(`[P14] expected 2 onKey regexes with KeyD, found ${n}`);
-      return s.toboggan.split(o).join('/KeyW|KeyZ|KeyA|KeyS|Arrow|Space|Shift/');
+      if (n !== 2) throw new Error(`[P14] expected 2 onKey regexes with KeyS, found ${n}`);
+      return s.toboggan.split(o).join('/KeyW|KeyZ|KeyA|Arrow|Space|Shift/');
     },
     expectedTest: 'TOB-3',
   },

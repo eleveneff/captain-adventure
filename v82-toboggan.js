@@ -5,7 +5,7 @@ import * as Feel from "./vendor/game-kit/minigame/feel.js";
 import * as Ride from "./vendor/game-kit/minigame/ride.js";
 import * as Clutter from "./vendor/game-kit/minigame/clutter.js";
 import { buildGatewayArch } from "./v82-arch.js";
-import { createNeonFx, createNeonTheme, makeNeonTrackTexture } from "./neon-fx.js";
+import { createNeonFx, createNeonTheme, makeNeonTrackTexture, makeNeonEnvMap } from "./neon-fx.js";
 
 const LEN = 1150;
 const CRUISE = 18;
@@ -514,6 +514,13 @@ function buildSkyDome(THREE) {
         col += vec3(0.35, 0.95, 1.0) * pow(sunAmt, 8.0) * 0.38;
         col += vec3(1.0, 0.42, 0.86) * pow(max(dot(d, normalize(vec3(-0.55, 0.18, 0.4))), 0.0), 12.0) * 0.28;
         col += vec3(0.85, 0.98, 1.0) * smoothstep(0.9965, 0.9992, sunAmt) * 0.72;
+        float stars = step(0.992, fract(sin(dot(d.xy, vec2(12.9898, 78.233))) * 43758.5453));
+        col += vec3(0.75, 0.9, 1.0) * stars * smoothstep(0.08, 0.55, h) * 0.85;
+        float aurora = sin(d.x * 6.0 + d.z * 3.5) * 0.5 + 0.5;
+        col += vec3(0.15, 0.95, 0.85) * aurora * smoothstep(0.12, 0.42, h) * (1.0 - smoothstep(0.42, 0.78, h)) * 0.22;
+        col += vec3(0.95, 0.25, 0.85) * (1.0 - aurora) * smoothstep(0.18, 0.5, h) * (1.0 - smoothstep(0.5, 0.82, h)) * 0.12;
+        float grid = step(0.965, fract(d.x * 18.0)) + step(0.965, fract(d.z * 18.0));
+        col += vec3(0.25, 0.85, 1.0) * grid * smoothstep(0.02, 0.0, abs(h)) * 0.35;
         gl_FragColor = vec4(col, 1.0);
       }
     `
@@ -580,10 +587,12 @@ function buildTrailMesh(THREE, trackTex) {
   const mat = new THREE.MeshPhongMaterial({
     map: trackTex,
     vertexColors: true,
-    shininess: 72,
-    specular: new THREE.Color(0x1a6a80),
-    emissive: new THREE.Color(0x031018),
-    emissiveIntensity: 0.16
+    shininess: 128,
+    specular: new THREE.Color(0x7af6ff),
+    emissive: new THREE.Color(0x041820),
+    emissiveIntensity: 0.2,
+    reflectivity: 0.78,
+    combine: THREE.MixOperation
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
@@ -753,11 +762,11 @@ function buildEvergreenGeo(THREE) {
   parts.push(Clutter.P(new THREE.CylinderGeometry(0.28, 0.42, 2.4, 6), "#6a4328", 0, 1.2, 0));
   parts.push(Clutter.P(new THREE.ConeGeometry(2.55, 3.8, 8), "#1a6a42", 0, 3.55, 0));
   parts.push(Clutter.P(new THREE.ConeGeometry(1.7, 2.4, 7), "#165c38", 0.55, 3.15, 0.2, 0, 0.4, 0.08));
-  parts.push(Clutter.P(new THREE.ConeGeometry(2.05, 1.35, 8), "#f4fbff", 0, 4.85, 0));
+  parts.push(Clutter.P(new THREE.ConeGeometry(2.05, 1.35, 8), "#9af6ff", 0, 4.85, 0));
   parts.push(Clutter.P(new THREE.ConeGeometry(2.0, 3.3, 8), "#228454", 0, 5.85, 0));
-  parts.push(Clutter.P(new THREE.ConeGeometry(1.55, 1.2, 8), "#ffffff", 0, 6.95, 0));
+  parts.push(Clutter.P(new THREE.ConeGeometry(1.55, 1.2, 8), "#c8fbff", 0, 6.95, 0));
   parts.push(Clutter.P(new THREE.ConeGeometry(1.4, 2.7, 8), "#2d9a62", 0, 7.85, 0));
-  parts.push(Clutter.P(new THREE.ConeGeometry(1.02, 1.15, 8), "#ffffff", 0, 8.75, 0));
+  parts.push(Clutter.P(new THREE.ConeGeometry(1.02, 1.15, 8), "#e8feff", 0, 8.75, 0));
   return Clutter.M(parts);
 }
 
@@ -865,9 +874,9 @@ function buildFortClatsopArch(THREE, bannerTex) {
 
 function buildOverheadGate(THREE, choices, order, trackTexFn) {
   const grp = new THREE.Group();
-  const timber = "#6e4728";
-  const cap = "#4b301a";
-  const snow = "#f4f8fc";
+  const timber = "#2ad4e8";
+  const cap = "#ff3dce";
+  const snow = "#d8feff";
   const parts = [];
   // Tall A-frame timber towers flanking the trail
   for (const s of [-1, 1]) {
@@ -879,7 +888,7 @@ function buildOverheadGate(THREE, choices, order, trackTexFn) {
   // Overhead beam spanning all 3 lanes + snow cap
   parts.push(Clutter.P(new THREE.BoxGeometry(19.4, 0.9, 0.85), timber, 0, 8.8, 0));
   parts.push(Clutter.P(new THREE.BoxGeometry(20.0, 0.35, 1.1), snow, 0, 9.42, 0));
-  const frameMesh = new THREE.Mesh(Clutter.M(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const frameMesh = new THREE.Mesh(Clutter.M(parts), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x1488aa, emissiveIntensity: 0.85, transparent: true, opacity: 0.88, depthWrite: false }));
   frameMesh.castShadow = true;
   grp.add(frameMesh);
 
@@ -969,26 +978,26 @@ function buildBumperMesh(THREE) {
 
 function buildLodgeArchGeo(THREE) {
   const g = [];
-  const cream = "#f4e6cc";
-  const red = "#c9382e";
-  const wood = "#8a4e28";
-  const snow = "#f7fbff";
+  const cream = "#8afbff";
+  const red = "#ff3dce";
+  const wood = "#3cf6ff";
+  const snow = "#d8feff";
   for (const s of [-1, 1]) {
-    g.push(Clutter.P(new THREE.BoxGeometry(0.48, 10.2, 0.48), cream, s * 8.7, 5.1, 0));
-    g.push(Clutter.P(new THREE.BoxGeometry(0.68, 0.26, 0.68), wood, s * 8.7, 0.18, 0));
-    g.push(Clutter.P(new THREE.BoxGeometry(0.64, 0.2, 0.64), snow, s * 8.7, 10.3, 0));
+    g.push(Clutter.P(new THREE.BoxGeometry(0.28, 10.2, 0.28), wood, s * 8.7, 5.1, 0));
+    g.push(Clutter.P(new THREE.BoxGeometry(0.5, 0.18, 0.5), red, s * 8.7, 0.18, 0));
+    g.push(Clutter.P(new THREE.BoxGeometry(0.42, 0.14, 0.42), snow, s * 8.7, 10.3, 0));
   }
-  g.push(Clutter.P(new THREE.BoxGeometry(18.3, 0.55, 0.55), red, 0, 10.35, 0));
-  g.push(Clutter.P(new THREE.BoxGeometry(18.7, 0.22, 0.72), snow, 0, 10.72, 0));
-  g.push(Clutter.P(new THREE.BoxGeometry(3.6, 0.85, 0.1), red, 0, 9.45, -0.36));
-  g.push(Clutter.P(new THREE.BoxGeometry(3.25, 0.58, 0.07), cream, 0, 9.45, -0.42));
+  g.push(Clutter.P(new THREE.BoxGeometry(18.3, 0.28, 0.28), red, 0, 10.35, 0));
+  g.push(Clutter.P(new THREE.BoxGeometry(18.7, 0.12, 0.42), snow, 0, 10.62, 0));
+  g.push(Clutter.P(new THREE.BoxGeometry(3.6, 0.7, 0.06), red, 0, 9.45, -0.36));
+  g.push(Clutter.P(new THREE.BoxGeometry(3.25, 0.48, 0.04), cream, 0, 9.45, -0.42));
   return Clutter.M(g);
 }
 
 function buildPennantGeo(THREE) {
   return Clutter.M([
-    Clutter.P(new THREE.ConeGeometry(0.28, 0.72, 3), "#e04538", 0, 0, 0, 0, 0, Math.PI),
-    Clutter.P(new THREE.BoxGeometry(0.05, 0.16, 0.05), "#f4e6cc", 0, 0.42, 0)
+    Clutter.P(new THREE.ConeGeometry(0.28, 0.72, 3), "#3cf6ff", 0, 0, 0, 0, 0, Math.PI),
+    Clutter.P(new THREE.BoxGeometry(0.05, 0.16, 0.05), "#ff3dce", 0, 0.42, 0)
   ]);
 }
 
@@ -1002,10 +1011,10 @@ function buildGuardGeo(THREE) {
 
 function buildSpeedGateGeo(THREE) {
   const g = [];
-  g.push(Clutter.P(new THREE.BoxGeometry(0.28, 5.7, 0.28), "#8a4e28", -1.85, 2.85, 0));
-  g.push(Clutter.P(new THREE.BoxGeometry(0.28, 5.7, 0.28), "#8a4e28", 1.85, 2.85, 0));
-  g.push(Clutter.P(new THREE.BoxGeometry(4.05, 0.28, 0.28), "#c9382e", 0, 5.62, 0));
-  g.push(Clutter.P(new THREE.BoxGeometry(4.2, 0.14, 0.36), "#f7fbff", 0, 5.84, 0));
+  g.push(Clutter.P(new THREE.BoxGeometry(0.18, 5.7, 0.18), "#3cf6ff", -1.85, 2.85, 0));
+  g.push(Clutter.P(new THREE.BoxGeometry(0.18, 5.7, 0.18), "#3cf6ff", 1.85, 2.85, 0));
+  g.push(Clutter.P(new THREE.BoxGeometry(4.05, 0.18, 0.18), "#ff3dce", 0, 5.62, 0));
+  g.push(Clutter.P(new THREE.BoxGeometry(4.2, 0.1, 0.28), "#d8feff", 0, 5.84, 0));
   g.push(Clutter.P(new THREE.BoxGeometry(1.7, 0.78, 0.1), "#1f8a4a", 0, 4.85, -0.1));
   g.push(Clutter.P(new THREE.ConeGeometry(0.38, 0.62, 3), "#ffd04d", 0, 4.82, -0.2, Math.PI / 2, 0, 0));
   g.push(Clutter.P(new THREE.BoxGeometry(1.15, 0.16, 0.08), "#fff4c4", 0, 4.42, -0.18));
@@ -1122,6 +1131,7 @@ export function installToboggan(THREE, CA, hooks) {
   const pennantZs = [];
   let culledArch = -1;
   let neonFx = null;
+  let coinGlow = null;
   let lastNear = -1;
 
   function trackTex(tex) {
@@ -1256,6 +1266,8 @@ export function installToboggan(THREE, CA, hooks) {
       "#v82-pills{display:flex;align-items:center;gap:8px;pointer-events:auto}",
       ".v82-pill{background:rgba(14,34,70,.86);border:2.5px solid #ffcb42;border-radius:14px;padding:7px 12px;color:#fff8e8;font-size:15px;font-weight:900;white-space:nowrap;box-shadow:0 5px 14px rgba(8,20,44,.28)}",
       ".v82-pill.boost{background:linear-gradient(135deg,#0d9da8,#19638f);border-color:#7ef6ff}",
+      "#v82-boostchip{display:none;background:linear-gradient(135deg,#0d9da8,#19638f);border:2.5px solid #7ef6ff;border-radius:14px;padding:7px 12px;color:#fff8e8;font-size:14px;font-weight:900}",
+      "#v82-boostchip.on{display:inline-block}",
       "#v82-exit{pointer-events:auto;cursor:pointer;min-height:44px;min-width:44px;background:#8e2d24;border:2.5px solid #ffcb42;border-radius:14px;padding:7px 14px;color:#fff8e8;font:900 14px 'Trebuchet MS',sans-serif;box-shadow:0 5px 14px rgba(8,20,44,.28)}",
       "#v82-exit:hover{background:#a9362b}",
       "@media (max-width:560px){#v82-top{flex-wrap:wrap;gap:8px;top:10px;left:10px;right:10px}#v82-prog{flex:1 1 100%;max-width:none}#v82-pills{width:100%;justify-content:space-between}#v82-qbanner{top:128px;font-size:17px;padding:8px 14px}}",
@@ -1296,6 +1308,7 @@ export function installToboggan(THREE, CA, hooks) {
         '  <div id="v82-pills">',
         '    <span class="v82-pill" id="v82-coins">🪙 0</span>',
         '    <span class="v82-pill" id="v82-spd">18 mph</span>',
+        '    <span id="v82-boostchip">BOOST</span>',
         '    <button type="button" id="v82-exit">Exit</button>',
         '  </div>',
         '</div>'
@@ -1307,6 +1320,7 @@ export function installToboggan(THREE, CA, hooks) {
         dot: hudEl.querySelector("#v82-prog-dot"),
         coins: hudEl.querySelector("#v82-coins"),
         spd: hudEl.querySelector("#v82-spd"),
+        boost: hudEl.querySelector("#v82-boostchip"),
         exit: hudEl.querySelector("#v82-exit")
       };
       hudRefs.exit.addEventListener("click", () => stop());
@@ -1402,8 +1416,9 @@ export function installToboggan(THREE, CA, hooks) {
     hudRefs.dot.style.left = pct.toFixed(1) + "%";
     hudRefs.coins.textContent = "🪙 " + coinsGot;
     const boostLit = simTime < boostUntil || boostOn();
-    hudRefs.spd.textContent = Math.round(speed * 1.45) + (boostLit ? " BOOST" : " mph");
-    hudRefs.spd.className = boostLit ? "v82-pill boost" : "v82-pill";
+    hudRefs.spd.textContent = Math.round(speed * 1.45) + " mph";
+    hudRefs.spd.className = "v82-pill";
+    if (hudRefs.boost) hudRefs.boost.className = boostLit ? "on" : "";
 
     if (qBannerEl) {
       const nextG = gates.find((g) => !g.hit && g.z > z - 6);
@@ -1572,7 +1587,7 @@ export function installToboggan(THREE, CA, hooks) {
     });
     const coinGeo = trackGeo(new THREE.CylinderGeometry(0.62, 0.62, 0.18, 10));
     coinGeo.rotateX(Math.PI / 2);
-    const coinMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffd038, metalness: 0.55, roughness: 0.22, emissive: 0xffb020, emissiveIntensity: 0.85 }));
+    const coinMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffd038, metalness: 0.45, roughness: 0.18, emissive: 0xffc43a, emissiveIntensity: 1.15 }));
     coinMesh = new THREE.InstancedMesh(coinGeo, coinMat, coins.length);
     coinMesh.name = "v82-sled-coins";
     coins.forEach((co, i) => {
@@ -1588,7 +1603,7 @@ export function installToboggan(THREE, CA, hooks) {
 
     // 6. Glowing wooden Speed Gates (gold/green chevron) — 1 instanced draw
     const gateGeo = trackGeo(buildSpeedGateGeo(THREE));
-    const gateMat = trackMat(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const gateMat = trackMat(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x146878, emissiveIntensity: 0.9, transparent: true, opacity: 0.86, depthWrite: false }));
     const speedGates = new THREE.InstancedMesh(gateGeo, gateMat, BOOST_PADS.length);
     speedGates.name = "v82-speed-gates";
     BOOST_PADS.forEach((bp, i) => {
@@ -1684,8 +1699,8 @@ export function installToboggan(THREE, CA, hooks) {
     scene.add(warnMesh);
 
     // 9. Snow-spray rooster tail behind runners (1 draw call)
-    const spGeo = trackGeo(new THREE.DodecahedronGeometry(0.28, 0));
-    const spMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xf7fbff, transparent: true, opacity: 0.85 }));
+    const spGeo = trackGeo(new THREE.DodecahedronGeometry(0.14, 0));
+    const spMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xb8f6ff, transparent: true, opacity: 0.42 }));
     sprayMesh = new THREE.InstancedMesh(spGeo, spMat, 48);
     sprayMesh.name = "v82-snow-spray";
     sprayMesh.frustumCulled = false;
@@ -1720,7 +1735,7 @@ export function installToboggan(THREE, CA, hooks) {
 
     // 11. Red-and-cream timber lodge arches every ~10 m (1 draw)
     const archGeo = trackGeo(buildLodgeArchGeo(THREE));
-    const archMat = trackMat(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const archMat = trackMat(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x1a6a88, emissiveIntensity: 0.95, transparent: true, opacity: 0.82, depthWrite: false }));
     lodgeZs = [];
     for (let az = 36; az < LEN - 18; az += 10) {
       if (Math.abs(az - 46) < 18) continue;
@@ -1737,7 +1752,7 @@ export function installToboggan(THREE, CA, hooks) {
 
     // 12. Festive pennant strings between arches (1 draw)
     const penGeo = trackGeo(buildPennantGeo(THREE));
-    const penMat = trackMat(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const penMat = trackMat(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x1a88aa, emissiveIntensity: 0.7 }));
     const penCount = lodgeZs.length * 5;
     pennantMesh = new THREE.InstancedMesh(penGeo, penMat, penCount);
     pennantMesh.name = "v82-pennants";
@@ -1851,6 +1866,13 @@ export function installToboggan(THREE, CA, hooks) {
     // Continuous swept downhill trail with dark-glass neon lane guides
     const trackTex = trackTexFn(makeNeonTrackTexture(THREE) || makeSnowTrackTexture(THREE));
     scene.add(trackMeshTree(buildTrailMesh(THREE, trackTex)));
+    const snowMesh = scene.getObjectByName("v82-sled-snow");
+    const envMap = makeNeonEnvMap(THREE);
+    if (snowMesh && snowMesh.material && envMap) {
+      trackTexFn(envMap);
+      snowMesh.material.envMap = envMap;
+      snowMesh.material.needsUpdate = true;
+    }
     scene.add(trackMeshTree(buildBumperMesh(THREE)));
 
     // Wide valley flanks + layered distant mountain peaks
@@ -1986,6 +2008,9 @@ export function installToboggan(THREE, CA, hooks) {
         }
       }
       neonFx.makeNeonEdges(edgeSpots, { color: 0x3cf6ff, name: "v82-neon-edges" });
+      if (coins.length) {
+        coinGlow = neonFx.makeGlowField({ count: coins.length, color: 0xffd24a, size: 1.55, name: "v82-coin-glow" });
+      }
     }
     neonFx.enter();
   }
@@ -2025,7 +2050,7 @@ export function installToboggan(THREE, CA, hooks) {
       st.vx = rx * side * (1.8 + Math.random() * 1.5) - fx * 2.2;
       st.vy = 2.0 + Math.random() * 1.8 * intensity;
       st.vz = rz * side * (1.8 + Math.random() * 1.5) - fz * 2.2;
-      st.s = 0.55 + Math.random() * 0.55 * intensity;
+      st.s = 0.28 + Math.random() * 0.28 * intensity;
       placed++;
     }
   }
@@ -2120,11 +2145,13 @@ export function installToboggan(THREE, CA, hooks) {
         dummyObj.position.set(0, -999, 0);
         dummyObj.updateMatrix();
         coinMesh.setMatrixAt(i, dummyObj.matrix);
+        if (coinGlow) coinGlow.set(i, 0, -999, 0, 0.001);
         return;
       }
       if (!quiet && coinMesh && Math.abs(co.z - z) < 160) {
         dirtyCoins = true;
         dummyObj.position.set(co.x, co.y + Math.sin(simTime * 3.2 + i) * 0.22, co.z);
+        if (coinGlow) coinGlow.set(i, co.x, co.y + Math.sin(simTime * 3.2 + i) * 0.22, co.z, 1.05);
         dummyObj.rotation.set(0, simTime * 2.8 + i * 0.45, 0);
         dummyObj.scale.set(1, 1, 1);
         dummyObj.updateMatrix();
@@ -2132,6 +2159,10 @@ export function installToboggan(THREE, CA, hooks) {
       }
     });
     if (dirtyCoins && coinMesh) coinMesh.instanceMatrix.needsUpdate = true;
+    if (coinGlow) coinGlow.flush();
+    if (lodgeMesh && lodgeMesh.material) {
+      lodgeMesh.material.emissiveIntensity = quiet ? 0.9 : 0.82 + 0.28 * Math.sin(simTime * 3.2);
+    }
 
     // Animated environment shaders / puffs
     if (!quiet) {
@@ -2642,6 +2673,7 @@ export function installToboggan(THREE, CA, hooks) {
     if (neonFx) {
       neonFx.dispose();
       neonFx = null;
+      coinGlow = null;
     }
     detachListeners();
     ["v82-sled", "v82-hud", "v82-qbanner", "v82-sled-style", "v82-touch"].forEach((id) => {

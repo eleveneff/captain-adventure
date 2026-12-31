@@ -19,7 +19,9 @@ fx.enter();                       // save fog/background/renderer, apply neon lo
 fx.glossyFloorMaterial({ map });  // Phong glass floor
 fx.emissiveMaterial({ color });   // neon props
 fx.fakeBloomMaterial();           // additive sprite/ribbon glow
-fx.makeNeonEdges(spots);          // instanced edge lights
+fx.holoMaterial();                // translucent emissive gate/arch
+fx.makeNeonEdges(spots);          // additive halo edge lights
+fx.makeGlowField({ count, color, size }); // coin/prop halo cards
 fx.burst(x, y, z, "boost");       // pooled sparks: boost | coin | near
 fx.update(dt, { x, y, z, yaw, speed, speed01, time, quiet });
 fx.exit();                        // restore saved scene + renderer state
@@ -33,7 +35,8 @@ Helpers:
 | `NEON_PALETTE` | cyan / magenta / gold / glass hex |
 | `createNeonTheme()` | theme object other games can retint |
 | `makeNeonTrackTexture(THREE)` | dark-glass canvas with cyan/magenta streaks |
-| `createNeonFx(...)` | trail ribbon, spark pool, speed streaks, dispose |
+| `makeNeonEnvMap(THREE)` | cheap equirect reflection for Phong glass |
+| `createNeonFx(...)` | trail ribbon, spark pool, glow cards, speed streaks, dispose |
 
 ## Captain Adventure
 
@@ -90,6 +93,7 @@ Do not change AB coin values, saves, or the locked `v54.js` ride. Dispose only w
 ## Budget notes
 
 - One trail mesh, one spark InstancedMesh, one streak InstancedMesh, optional one edge InstancedMesh.
-- Fake bloom is additive sprites + emissive. No EffectComposer.
+- Fake bloom is additive halo cards + emissive. No EffectComposer. CA toboggan bloom cost is +1 draw (`v82-coin-glow`); edge halos reuse the existing edge InstancedMesh.
+- A half-res fullscreen bloom would hide the live scene draw count, so this round stays on halo cards and keeps quiz signs / HUD crisp.
 - No extra shadow-casting light.
 - `dispose()` must run on exit; prove flat `renderer.info.memory` over 5 enter/exit cycles.

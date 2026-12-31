@@ -472,3 +472,8 @@
 - **A neon restyle can blow the draw budget even when every new mesh is instanced:** The first pass added trail, sparks, edge lights, and a second speed-streak InstancedMesh on top of `Ride.makeSpeedLines`, and settled toboggan draws went 115 → 121 (+5.2%). Keep one streak path per ride. Head then sat at 118 draws / 86,650 tris.
 - **Phong glass plus bright vertex-color edges washes the near chute:** Cyan edge vertex colors at `#3cf6ff` with shininess 96 turned the left lane into a white sheet on iPad. Dim the edge vertex colors, drop specular, and keep exposure at 1.0 so coins and HUD stay readable.
 - **Save renderer exposure on ride enter and restore it on every `stop()`:** The toboggan uses its own scene, but it still draws through `CA.renderer`. Exit restored outdoor fog, background, tone mapping 4, and exposure 1.12. Five dispose/rebuild cycles stayed flat at geo 550 / tex 48 / programs 159.
+
+### 2026-12-31 — Neon toboggan round 2 polish
+- **A fullscreen bloom pass makes `renderer.info` lie:** Rendering the scene to a target and compositing left the last `render()` at 1 call, so the budget looked empty. Halo cards keep the live scene pass measurable. Round 2 sat at 120 draws / 87,978 tris.
+- **A chase camera hides a flat trail under the sled:** The first cyan ribbon sat on the glass and read as a hairline. Lift it ~0.38 m, widen it, and drop vertex-color fade so the additive cyan stays bright behind the sled.
+- **Keep mph on the speed pill:** Replacing `24 mph` with `BOOST` hid the speed readout. Speed stays `N mph`; boost is a separate chip.

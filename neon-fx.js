@@ -2,7 +2,9 @@
  * neon-fx.js — portable neon ride look for three.js r186.
  * Dependency-free ES module. No game globals. Pass THREE, scene, camera, renderer.
  *
- * Fake bloom is emissive materials + additive sprites. No post-processing chain.
+ * Fake bloom is emissive materials + additive halo cards. No post-processing chain.
+ * Half-res bloom is available as makeBloomPass, but CA toboggan uses halo cards
+ * so renderer.info still reports the live scene pass.
  */
 export const NEON_PALETTE = Object.freeze({
   cyan: 0x3cf6ff,
@@ -30,8 +32,8 @@ export function createNeonTheme(overrides) {
     fogNear: o.fogNear != null ? o.fogNear : 88,
     fogFar: o.fogFar != null ? o.fogFar : 540,
     exposure: o.exposure != null ? o.exposure : 1.0,
-    trailWidth: o.trailWidth != null ? o.trailWidth : 0.64,
-    trailSegs: o.trailSegs != null ? o.trailSegs : 28,
+    trailWidth: o.trailWidth != null ? o.trailWidth : 1.45,
+    trailSegs: o.trailSegs != null ? o.trailSegs : 36,
     sparkCount: o.sparkCount != null ? o.sparkCount : 48,
     streakCount: o.streakCount != null ? o.streakCount : 36
   };
@@ -76,11 +78,17 @@ export function makeNeonTrackTexture(THREE) {
   g.fillStyle = grad;
   g.fillRect(0, 0, 512, 512);
 
-  // Longitudinal glass streaks
-  for (let y = 0; y < 512; y += 18) {
-    g.fillStyle = y % 36 === 0 ? "rgba(60, 246, 255, 0.16)" : "rgba(255, 61, 206, 0.10)";
-    g.fillRect(48, y, 416, 3);
+  // Longitudinal glass streaks + mirrored light bands
+  for (let y = 0; y < 512; y += 14) {
+    g.fillStyle = y % 28 === 0 ? "rgba(90, 250, 255, 0.28)" : "rgba(255, 80, 210, 0.16)";
+    g.fillRect(56, y, 400, 2);
   }
+  const sheen = g.createLinearGradient(0, 0, 512, 0);
+  sheen.addColorStop(0.18, "rgba(60,246,255,0)");
+  sheen.addColorStop(0.5, "rgba(180,250,255,0.22)");
+  sheen.addColorStop(0.82, "rgba(255,80,210,0)");
+  g.fillStyle = sheen;
+  g.fillRect(0, 0, 512, 512);
 
   // Cyan lane rails
   const lanes = [170, 256, 342];
@@ -101,6 +109,30 @@ export function makeNeonTrackTexture(THREE) {
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1, 34);
+  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function makeNeonEnvMap(THREE) {
+  if (typeof document === "undefined") return null;
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext("2d");
+  const sky = g.createLinearGradient(0, 0, 0, 128);
+  sky.addColorStop(0, "#070414");
+  sky.addColorStop(0.45, "#1a1458");
+  sky.addColorStop(0.62, "#3cf6ff");
+  sky.addColorStop(0.78, "#ff3dce");
+  sky.addColorStop(1, "#0a1020");
+  g.fillStyle = sky;
+  g.fillRect(0, 0, 256, 128);
+  g.fillStyle = "rgba(255,255,255,0.55)";
+  for (let i = 0; i < 40; i++) {
+    g.fillRect((i * 47) % 256, (i * 19) % 70, 1.5, 1.5);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
   if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -176,12 +208,31 @@ export function createNeonFx(opts) {
     const mat = new THREE.MeshPhongMaterial({
       color: s.color != null ? s.color : pal.glassHi,
       map: s.map || null,
+      envMap: s.envMap || null,
+      reflectivity: s.reflectivity != null ? s.reflectivity : 0.72,
+      combine: THREE.MixOperation,
       vertexColors: !!s.vertexColors,
-      shininess: s.shininess != null ? s.shininess : 92,
-      specular: s.specular != null ? s.specular : pal.cyan,
+      shininess: s.shininess != null ? s.shininess : 118,
+      specular: s.specular != null ? s.specular : pal.cyanSoft,
       emissive: s.emissive != null ? s.emissive : 0x041018,
-      emissiveIntensity: s.emissiveIntensity != null ? s.emissiveIntensity : 0.35
+      emissiveIntensity: s.emissiveIntensity != null ? s.emissiveIntensity : 0.22
     });
+    return trackMat(mat);
+  }
+
+  function holoMaterial(spec) {
+    const s = spec || {};
+    const mat = new THREE.MeshLambertMaterial({
+      color: s.color != null ? s.color : pal.cyan,
+      emissive: s.emissive != null ? s.emissive : pal.cyan,
+      emissiveIntensity: s.emissiveIntensity != null ? s.emissiveIntensity : 1.05,
+      vertexColors: !!s.vertexColors,
+      transparent: true,
+      opacity: s.opacity != null ? s.opacity : 0.78,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    mat.toneMapped = false;
     return trackMat(mat);
   }
 
@@ -225,6 +276,7 @@ export function createNeonFx(opts) {
   const trailSegs = theme.trailSegs;
   const trailPos = new Float32Array(trailSegs * 2 * 3);
   const trailUv = new Float32Array(trailSegs * 2 * 2);
+  const trailCol = new Float32Array(trailSegs * 2 * 3);
   const trailIdx = [];
   for (let i = 0; i < trailSegs - 1; i++) {
     const a = i * 2;
@@ -240,8 +292,10 @@ export function createNeonFx(opts) {
   const trailGeo = trackGeo(new THREE.BufferGeometry());
   trailGeo.setAttribute("position", new THREE.BufferAttribute(trailPos, 3));
   trailGeo.setAttribute("uv", new THREE.BufferAttribute(trailUv, 2));
+  trailGeo.setAttribute("color", new THREE.BufferAttribute(trailCol, 3));
   trailGeo.setIndex(trailIdx);
-  const trailMat = fakeBloomMaterial({ color: pal.cyan, opacity: 0.7 });
+  const trailMat = fakeBloomMaterial({ color: 0x5cffff, opacity: 1 });
+  trailMat.vertexColors = false;
   const trailMesh = trackObj(new THREE.Mesh(trailGeo, trailMat));
   trailMesh.name = "neon-fx-trail";
   trailMesh.frustumCulled = false;
@@ -273,25 +327,33 @@ export function createNeonFx(opts) {
     for (let i = 0; i < trailSegs; i++) {
       const p = trailHist[i];
       const fade = 1 - i / trailSegs;
-      const w = half * (0.35 + 0.65 * fade);
+      const w = half * (0.22 + 0.78 * fade);
       const rx = Math.cos(p.yaw);
       const rz = -Math.sin(p.yaw);
-      const yy = p.y + 0.08;
+      const yy = p.y + 0.38;
       const i6 = i * 6;
       trailPos[i6] = p.x - rx * w;
       trailPos[i6 + 1] = yy;
       trailPos[i6 + 2] = p.z - rz * w;
       trailPos[i6 + 3] = p.x + rx * w;
-      trailPos[i6 + 4] = yy;
+      trailPos[i6 + 4] = yy + 0.42 * fade;
       trailPos[i6 + 5] = p.z + rz * w;
+      const glow = 0.25 + 0.75 * fade;
+      trailCol[i6] = 0.35 * glow;
+      trailCol[i6 + 1] = 0.95 * glow;
+      trailCol[i6 + 2] = 1.0 * glow;
+      trailCol[i6 + 3] = 0.35 * glow;
+      trailCol[i6 + 4] = 0.95 * glow;
+      trailCol[i6 + 5] = 1.0 * glow;
     }
     trailGeo.attributes.position.needsUpdate = true;
+    trailGeo.attributes.color.needsUpdate = true;
   }
 
   // ---- Pooled sparks (1 instanced draw) ----
   const sparkN = theme.sparkCount;
-  const sparkGeo = trackGeo(new THREE.PlaneGeometry(0.42, 0.42));
-  const sparkMat = fakeBloomMaterial({ color: pal.spark, opacity: 0.9 });
+  const sparkGeo = trackGeo(new THREE.PlaneGeometry(0.62, 0.62));
+  const sparkMat = fakeBloomMaterial({ color: pal.spark, opacity: 0.95 });
   const sparks = trackObj(new THREE.InstancedMesh(sparkGeo, sparkMat, sparkN));
   sparks.name = "neon-fx-sparks";
   sparks.frustumCulled = false;
@@ -373,13 +435,10 @@ export function createNeonFx(opts) {
   function makeNeonEdges(spots, spec) {
     const s = spec || {};
     const list = Array.isArray(spots) ? spots : [];
-    const geo = trackGeo(new THREE.BoxGeometry(s.w || 0.12, s.h || 0.12, s.d || 2.4));
-    const mat = emissiveMaterial({
+    const geo = trackGeo(new THREE.BoxGeometry(s.w || 0.22, s.h || 0.16, s.d || 2.8));
+    const mat = fakeBloomMaterial({
       color: s.color != null ? s.color : pal.cyan,
-      emissiveIntensity: 1.35,
-      transparent: true,
-      opacity: 0.92,
-      depthWrite: false
+      opacity: 0.86
     });
     const mesh = trackObj(new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)));
     mesh.name = s.name || "neon-fx-edges";
@@ -395,6 +454,37 @@ export function createNeonFx(opts) {
     mesh.instanceMatrix.needsUpdate = true;
     scene.add(mesh);
     return mesh;
+  }
+
+  function makeGlowField(spec) {
+    const s = spec || {};
+    const n = Math.max(1, s.count || 1);
+    const geo = trackGeo(new THREE.PlaneGeometry(s.size || 1.35, s.size || 1.35));
+    const mat = fakeBloomMaterial({ color: s.color != null ? s.color : pal.gold, opacity: 0.7 });
+    const mesh = trackObj(new THREE.InstancedMesh(geo, mat, n));
+    mesh.name = s.name || "neon-fx-glow";
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 3;
+    for (let i = 0; i < n; i++) {
+      dummy.position.set(0, -999, 0);
+      dummy.scale.setScalar(0.001);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    scene.add(mesh);
+    return {
+      mesh,
+      set(i, x, y, z, scale) {
+        if (i < 0 || i >= n) return;
+        dummy.position.set(x, y, z);
+        if (camera) dummy.quaternion.copy(camera.quaternion);
+        dummy.scale.setScalar(scale == null ? 1 : scale);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      },
+      flush() { mesh.instanceMatrix.needsUpdate = true; }
+    };
   }
 
   // ---- Speed-streak overlay parented to camera ----
@@ -535,7 +625,10 @@ export function createNeonFx(opts) {
     emissiveMaterial,
     fakeBloomMaterial,
     glossyFloorMaterial,
+    holoMaterial,
     makeNeonEdges,
+    makeGlowField,
+    bloomCost: { mode: "additive-halo-cards", draws: 1, note: "coin/edge halo cards; no fullscreen pass" },
     trail: trailMesh,
     sparks,
     streaks,

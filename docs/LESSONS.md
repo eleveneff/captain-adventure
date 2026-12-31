@@ -467,3 +467,24 @@
 ### 2026-12-30 — JOH-156 check 3/3: camera ownership check (gate)
 - **A mock camera guard proves the guard text, not the live writer:** tests/camera-ownership-check.mjs pulls the Zk() and Kk() guard conditions out of index.html and evaluates them against a spy camera. It does not run the real Zk, n4 or the render loop. It failed when the v51-racing exclusion was removed from Zk, and when the pre-JOH-157 index.html, v51.js, v82.js or harbor-lodge-interior.js was restored. Keep a real-browser Rally writer sample as the live proof.
 - **Revert each owning file separately:** Restoring v51.js, v82.js and the Lodge file one at a time each failed with a named assertion, which shows the check covers every JOH-157 owner and not just the index.html guard.
+
+### 2026-12-31 — Neon toboggan look, portable `neon-fx.js`
+- **A neon restyle can blow the draw budget even when every new mesh is instanced:** The first pass added trail, sparks, edge lights, and a second speed-streak InstancedMesh on top of `Ride.makeSpeedLines`, and settled toboggan draws went 115 → 121 (+5.2%). Keep one streak path per ride. Head then sat at 118 draws / 86,650 tris.
+- **Phong glass plus bright vertex-color edges washes the near chute:** Cyan edge vertex colors at `#3cf6ff` with shininess 96 turned the left lane into a white sheet on iPad. Dim the edge vertex colors, drop specular, and keep exposure at 1.0 so coins and HUD stay readable.
+- **Save renderer exposure on ride enter and restore it on every `stop()`:** The toboggan uses its own scene, but it still draws through `CA.renderer`. Exit restored outdoor fog, background, tone mapping 4, and exposure 1.12. Five dispose/rebuild cycles stayed flat at geo 550 / tex 48 / programs 159.
+
+### 2026-12-31 — Neon toboggan round 2 polish
+- **A fullscreen bloom pass makes `renderer.info` lie:** Rendering the scene to a target and compositing left the last `render()` at 1 call, so the budget looked empty. Halo cards keep the live scene pass measurable. Round 2 sat at 120 draws / 87,978 tris.
+- **A chase camera hides a flat trail under the sled:** The first cyan ribbon sat on the glass and read as a hairline. Lift it ~0.38 m, widen it, and drop vertex-color fade so the additive cyan stays bright behind the sled.
+- **Keep mph on the speed pill:** Replacing `24 mph` with `BOOST` hid the speed readout. Speed stays `N mph`; boost is a separate chip.
+
+### 2026-12-31 — Neon toboggan gate (PR #72)
+- **Compare draw counts at the same point on the track:** Toboggan draws fall as the ride goes on. Base is 115 at z≈40 but 112 from z≈120; head is 123 at z≈40 and 120 from z≈120. Build's 120 vs 115 mixed a settled head sample with an early base sample (+4.3%). Same-z, the rise is +8 draws (+7.0%), over the +5% line, though the settled head count of 120 is inside the 118–121 band and the renders show the intended look.
+- **Software-render frame times are only relative:** On SwiftShader (ANGLE Vulkan SwiftShader), median frame time in the ride was 92.8 ms on base and 143.8 ms on head, about 1.55× slower. Real iPad fps stays unverified.
+- **Read fog after it settles:** Outdoor fog near/far went 280/680 → 238/578 after exit on base and head alike, while colour 13624565, tone mapping 4 and exposure 1.12 matched the pre-entry values. Compare exit restore against base, not only against the pre-entry snapshot.
+
+### 2026-12-31 — Neon toboggan budget after the gate
+- **Transparent DoubleSide glow is two draws:** Sparks, coin halos, and edge cards were `DoubleSide`, so four new meshes cost eight draws. Head was 123 at z≈40 against base 115. FrontSide billboards, rotated to face the camera, brought the same-z counts to 120 / 115 at z≈40 and 117 / 112 at z≈120.
+
+### 2026-12-31 — Neon toboggan gate: FrontSide billboard orientation
+- **Copying the camera quaternion already points a PlaneGeometry at the camera:** A PlaneGeometry's front is local +Z, and a three.js camera looks down local -Z. The extra rotateY(Math.PI) in e30a263 turned FrontSide coin halos and sparks away from the camera. The draw count still dropped, but the glow disappeared on iPad. Check facing and a screenshot when switching a billboard to FrontSide.

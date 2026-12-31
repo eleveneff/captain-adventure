@@ -463,3 +463,7 @@
 ### 2026-12-30 — JOH-156 check 2/3: far-spot render check (gate)
 - **Mutation-proof a render guard against the real regression:** tests/far-spot-render-check.mjs loads the real pack-draws.js and asserts that it wrapped renderer.render. It failed when keepUnpacked was removed (fxPart visible lock), when all four opt-out flags were dropped (24 issues), when the pre-fix 112c8c5 world-ambient-t3.js was restored (24 issues), and when pack-draws.js was emptied.
 - **Know which flag actually protects the mesh:** Removing the fxPart skip inside the pack-draws.js farBits loop did not fail the check, because keepUnpacked, packKeep and noTrim also keep these meshes out of farBits. Mutate the condition that is actually load-bearing, and say which one that is.
+
+### 2026-12-30 — JOH-156 check 3/3: camera ownership check (gate)
+- **A mock camera guard proves the guard text, not the live writer:** tests/camera-ownership-check.mjs pulls the Zk() and Kk() guard conditions out of index.html and evaluates them against a spy camera. It does not run the real Zk, n4 or the render loop. It failed when the v51-racing exclusion was removed from Zk, and when the pre-JOH-157 index.html, v51.js, v82.js or harbor-lodge-interior.js was restored. Keep a real-browser Rally writer sample as the live proof.
+- **Revert each owning file separately:** Restoring v51.js, v82.js and the Lodge file one at a time each failed with a named assertion, which shows the check covers every JOH-157 owner and not just the index.html guard.

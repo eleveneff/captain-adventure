@@ -196,7 +196,7 @@ export function createNeonFx(opts) {
       opacity: s.opacity != null ? s.opacity : 0.72,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
+      side: s.side != null ? s.side : THREE.FrontSide,
       fog: false
     });
     mat.toneMapped = false;
@@ -294,7 +294,7 @@ export function createNeonFx(opts) {
   trailGeo.setAttribute("uv", new THREE.BufferAttribute(trailUv, 2));
   trailGeo.setAttribute("color", new THREE.BufferAttribute(trailCol, 3));
   trailGeo.setIndex(trailIdx);
-  const trailMat = fakeBloomMaterial({ color: 0x5cffff, opacity: 1 });
+  const trailMat = fakeBloomMaterial({ color: 0x5cffff, opacity: 1, side: THREE.DoubleSide });
   trailMat.vertexColors = false;
   const trailMesh = trackObj(new THREE.Mesh(trailGeo, trailMat));
   trailMesh.name = "neon-fx-trail";
@@ -418,7 +418,10 @@ export function createNeonFx(opts) {
       st.vy -= 6.5 * dt;
       const k = Math.max(0.04, st.life / st.max);
       dummy.position.set(st.x, st.y, st.z);
-      if (cam) dummy.quaternion.copy(cam.quaternion);
+      if (cam) {
+        dummy.quaternion.copy(cam.quaternion);
+        dummy.rotateY(Math.PI);
+      }
       dummy.scale.setScalar(st.s * (0.45 + 0.7 * k));
       dummy.updateMatrix();
       sparks.setMatrixAt(i, dummy.matrix);
@@ -478,7 +481,10 @@ export function createNeonFx(opts) {
       set(i, x, y, z, scale) {
         if (i < 0 || i >= n) return;
         dummy.position.set(x, y, z);
-        if (camera) dummy.quaternion.copy(camera.quaternion);
+        if (camera) {
+          dummy.quaternion.copy(camera.quaternion);
+          dummy.rotateY(Math.PI);
+        }
         dummy.scale.setScalar(scale == null ? 1 : scale);
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
@@ -628,7 +634,7 @@ export function createNeonFx(opts) {
     holoMaterial,
     makeNeonEdges,
     makeGlowField,
-    bloomCost: { mode: "additive-halo-cards", draws: 1, note: "coin/edge halo cards; no fullscreen pass" },
+    bloomCost: { mode: "additive-halo-cards", draws: 1, note: "coin halo cards, FrontSide so transparent glow is one pass; trail stays DoubleSide" },
     trail: trailMesh,
     sparks,
     streaks,

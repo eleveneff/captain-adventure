@@ -482,3 +482,6 @@
 - **Compare draw counts at the same point on the track:** Toboggan draws fall as the ride goes on. Base is 115 at z≈40 but 112 from z≈120; head is 123 at z≈40 and 120 from z≈120. Build's 120 vs 115 mixed a settled head sample with an early base sample (+4.3%). Same-z, the rise is +8 draws (+7.0%), over the +5% line, though the settled head count of 120 is inside the 118–121 band and the renders show the intended look.
 - **Software-render frame times are only relative:** On SwiftShader (ANGLE Vulkan SwiftShader), median frame time in the ride was 92.8 ms on base and 143.8 ms on head, about 1.55× slower. Real iPad fps stays unverified.
 - **Read fog after it settles:** Outdoor fog near/far went 280/680 → 238/578 after exit on base and head alike, while colour 13624565, tone mapping 4 and exposure 1.12 matched the pre-entry values. Compare exit restore against base, not only against the pre-entry snapshot.
+
+### 2026-12-31 — Neon toboggan budget after the gate
+- **Transparent DoubleSide glow is two draws:** Sparks, coin halos, and edge cards were `DoubleSide`, so four new meshes cost eight draws. Head was 123 at z≈40 against base 115. FrontSide billboards, rotated to face the camera, brought the same-z counts to 120 / 115 at z≈40 and 117 / 112 at z≈120.

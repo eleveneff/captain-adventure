@@ -477,3 +477,8 @@
 - **A fullscreen bloom pass makes `renderer.info` lie:** Rendering the scene to a target and compositing left the last `render()` at 1 call, so the budget looked empty. Halo cards keep the live scene pass measurable. Round 2 sat at 120 draws / 87,978 tris.
 - **A chase camera hides a flat trail under the sled:** The first cyan ribbon sat on the glass and read as a hairline. Lift it ~0.38 m, widen it, and drop vertex-color fade so the additive cyan stays bright behind the sled.
 - **Keep mph on the speed pill:** Replacing `24 mph` with `BOOST` hid the speed readout. Speed stays `N mph`; boost is a separate chip.
+
+### 2026-12-31 — Neon toboggan gate (PR #72)
+- **Compare draw counts at the same point on the track:** Toboggan draws fall as the ride goes on. Base is 115 at z≈40 but 112 from z≈120; head is 123 at z≈40 and 120 from z≈120. Build's 120 vs 115 mixed a settled head sample with an early base sample (+4.3%). Same-z, the rise is +8 draws (+7.0%), over the +5% line, though the settled head count of 120 is inside the 118–121 band and the renders show the intended look.
+- **Software-render frame times are only relative:** On SwiftShader (ANGLE Vulkan SwiftShader), median frame time in the ride was 92.8 ms on base and 143.8 ms on head, about 1.55× slower. Real iPad fps stays unverified.
+- **Read fog after it settles:** Outdoor fog near/far went 280/680 → 238/578 after exit on base and head alike, while colour 13624565, tone mapping 4 and exposure 1.12 matched the pre-entry values. Compare exit restore against base, not only against the pre-entry snapshot.

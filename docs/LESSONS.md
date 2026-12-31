@@ -454,3 +454,7 @@
 - **Register the Node guard, and keep the multi-frame writer proof as a browser check:** The 9/9 string test is now in `scripts/precheck.mjs`. A 120-frame setter wrap across Rally, BlueFlame, and the interiors is too heavy for the 2-second precheck, so it stays a review/CI browser step.
 
 - **Compare dispose cycles against base before calling a rise a leak (gate):** Over 8 real-WebGL2 Rally enter/exit cycles, head went geo 459 -> 575 after cycle 1 and stayed 578-579 through cycle 8, textures 27 -> 60 flat. Base 841c035 showed the same one-time rise (464 -> 634, then 637-638; textures 26 -> 67 flat). The rise is a warm-up allocation that happens on base too, not a leak from this patch.
+
+### 2026-12-30 — JOH-156 check 2/3: far-spot render check (gate)
+- **Mutation-proof a render guard against the real regression:** tests/far-spot-render-check.mjs loads the real pack-draws.js and asserts that it wrapped renderer.render. It failed when keepUnpacked was removed (fxPart visible lock), when all four opt-out flags were dropped (24 issues), when the pre-fix 112c8c5 world-ambient-t3.js was restored (24 issues), and when pack-draws.js was emptied.
+- **Know which flag actually protects the mesh:** Removing the fxPart skip inside the pack-draws.js farBits loop did not fail the check, because keepUnpacked, packKeep and noTrim also keep these meshes out of farBits. Mutate the condition that is actually load-bearing, and say which one that is.

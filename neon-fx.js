@@ -418,10 +418,7 @@ export function createNeonFx(opts) {
       st.vy -= 6.5 * dt;
       const k = Math.max(0.04, st.life / st.max);
       dummy.position.set(st.x, st.y, st.z);
-      if (cam) {
-        dummy.quaternion.copy(cam.quaternion);
-        dummy.rotateY(Math.PI);
-      }
+      if (cam) dummy.quaternion.copy(cam.quaternion);
       dummy.scale.setScalar(st.s * (0.45 + 0.7 * k));
       dummy.updateMatrix();
       sparks.setMatrixAt(i, dummy.matrix);
@@ -481,10 +478,7 @@ export function createNeonFx(opts) {
       set(i, x, y, z, scale) {
         if (i < 0 || i >= n) return;
         dummy.position.set(x, y, z);
-        if (camera) {
-          dummy.quaternion.copy(camera.quaternion);
-          dummy.rotateY(Math.PI);
-        }
+        if (camera) dummy.quaternion.copy(camera.quaternion);
         dummy.scale.setScalar(scale == null ? 1 : scale);
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);

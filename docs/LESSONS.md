@@ -485,3 +485,6 @@
 
 ### 2026-12-31 — Neon toboggan budget after the gate
 - **Transparent DoubleSide glow is two draws:** Sparks, coin halos, and edge cards were `DoubleSide`, so four new meshes cost eight draws. Head was 123 at z≈40 against base 115. FrontSide billboards, rotated to face the camera, brought the same-z counts to 120 / 115 at z≈40 and 117 / 112 at z≈120.
+
+### 2026-12-31 — Neon toboggan gate: FrontSide billboard orientation
+- **Copying the camera quaternion already points a PlaneGeometry at the camera:** A PlaneGeometry's front is local +Z, and a three.js camera looks down local -Z. The extra rotateY(Math.PI) in e30a263 turned FrontSide coin halos and sparks away from the camera. The draw count still dropped, but the glow disappeared on iPad. Check facing and a screenshot when switching a billboard to FrontSide.

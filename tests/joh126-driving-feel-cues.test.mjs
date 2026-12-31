@@ -170,7 +170,7 @@ check("JOH-126 Toboggan drag and steering agree within 2% across 30/60/120 fps",
   const stepSrc = extractBalancedFunction(tobSrc, /function step\(dt\)\s*\{/, "v82-toboggan.js:step");
   const runTob = (fps, mode) => {
     const dt = 1 / fps;
-    const keys = mode === "steer" ? { KeyD: true } : {};
+    const keys = mode === "steer" ? { KeyS: true } : {};
     const ctx = {
       running: true, keys, BOOST: 36, CRUISE: 24, LEN: 1000, slowUntil: 0,
       speed: mode === "drag" ? 30 : 20, lat: mode === "drag" ? 0.8 : 0, steerSmooth: 0, z: 0,

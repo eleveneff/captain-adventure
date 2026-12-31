@@ -22,7 +22,8 @@ check("syntax-level contracts stay intact", () => {
   assert.match(src, /function onKey\(e\)/);
   assert.match(src, /lat \+= steer \* dt \* 1\.8;/);
   assert.match(src, /expDrag\(lat,\s*-Math\.log\(0\.28\),\s*dt\)|lat \*= Math\.pow\(0\.28, dt\);/);
-  assert.equal(src.split("/KeyW|KeyZ|KeyA|KeyS|KeyD|Arrow|Space|Shift/").length - 1, 2);
+  assert.equal(src.split("/KeyW|KeyZ|KeyA|KeyS|Arrow|Space|Shift/").length - 1, 2);
+  assert.doesNotMatch(src, /KeyD/);
   assert.match(src, /Math\.max\(0\.001,\s*Math\.min\(0\.05,\s*\(now - last\) \/ 1000\)\)/);
 });
 
@@ -57,7 +58,7 @@ check("camera, dt physics, mute, reduce-motion, and lifecycle guards", () => {
 
 check("touch pad and desktop hint copy", () => {
   assert.match(src, /v82-touch/);
-  assert.match(src, /W gas · A left · S \/ D right · Space boost/);
+  assert.match(src, /W gas · A left · S right · Space boost/);
   assert.match(src, /#v82-left\{left:24px\}/);
   assert.match(src, /width:64px;height:64px/);
   assert.match(src, /performance\.now\(\) < hintUntil\) hud\(controlsHint\(\)\)/);

@@ -294,7 +294,7 @@ export function createNeonFx(opts) {
   trailGeo.setAttribute("uv", new THREE.BufferAttribute(trailUv, 2));
   trailGeo.setAttribute("color", new THREE.BufferAttribute(trailCol, 3));
   trailGeo.setIndex(trailIdx);
-  const trailMat = fakeBloomMaterial({ color: 0x5cffff, opacity: 1, side: THREE.DoubleSide });
+  const trailMat = fakeBloomMaterial({ color: 0x5cffff, opacity: 1, side: THREE.FrontSide });
   trailMat.vertexColors = false;
   const trailMesh = trackObj(new THREE.Mesh(trailGeo, trailMat));
   trailMesh.name = "neon-fx-trail";
@@ -628,7 +628,7 @@ export function createNeonFx(opts) {
     holoMaterial,
     makeNeonEdges,
     makeGlowField,
-    bloomCost: { mode: "additive-halo-cards", draws: 1, note: "coin halo cards, FrontSide so transparent glow is one pass; trail stays DoubleSide" },
+    bloomCost: { mode: "additive-halo-cards", draws: 1, note: "coin halo cards, FrontSide so transparent glow is one pass; trail is FrontSide" },
     trail: trailMesh,
     sparks,
     streaks,
